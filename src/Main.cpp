@@ -59,8 +59,12 @@ public:
         struct Behaviour : te::EngineBehaviour
         {
             te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
+            /* the interface is opened below, without its inputs until a song needs them (no mic question on a Mac) */
+            bool autoInitialiseDeviceManager() override { return false; }
+            bool shouldOpenAudioInputByDefault() override { return false; }
         };
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour>());
+        d4wn::inputs::start (*engine);
 
         engine->getPluginManager().createBuiltInType<SafetyPlugin>();
         engine->getPluginManager().createBuiltInType<MasterPlugin>();

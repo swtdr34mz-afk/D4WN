@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- No more microphone popups: D4WN opens the mic and interface inputs only when a song needs them (an audio track, recording audio, a hardware track). Making music with synths and beats never asks for the mic.
 
 ## 1.0.9
 - BEAT's buttons in colour groups with symbols: length (blue), actions (orange), what the pads show (purple), view (teal).

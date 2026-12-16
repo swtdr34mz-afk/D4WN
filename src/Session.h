@@ -5,6 +5,7 @@
  * only read and change the song through here. */
 #pragma once
 #include "Common.h"
+#include "AudioInputs.h"
 #include "SwtdLink.h"
 #include "StripEq.h"
 #include "Vca.h"
@@ -73,7 +74,8 @@ public:
     int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);
     static bool isInstrumentTrack (te::AudioTrack&);
-    StringArray audioInputs() const;                                    /* names of the interface inputs */
+    StringArray audioInputs() const;                                    /* names of the interface inputs (opens them first) */
+    void openAudioInputs() const;                                       /* mic / interface inputs, only when a song needs them */
     String inputOf (te::AudioTrack&) const;
     void setInput (te::AudioTrack&, const String&);
     te::MidiClip* addClip (te::AudioTrack&, te::BeatPosition start, te::BeatDuration length);
