@@ -121,6 +121,7 @@ public:
     uint32 seed() const { return var; }
     bool lit() const { return isOn && isOn(); }
     std::function<bool()> isOn;
+    bool litBefore = false;              /* the neon clock repaints a button whose light changed */
     std::function<void()> onClick;
     Colour light = theme::GLOW;
     String text;

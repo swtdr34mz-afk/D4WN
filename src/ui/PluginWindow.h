@@ -257,6 +257,11 @@ class ExtendedUIBehaviour : public te::UIBehaviour
 public:
     ExtendedUIBehaviour() = default;
 
+    /* without these the engine never says which keys were played on the armed track: the notes did not show while
+       recording */
+    te::Edit* getCurrentlyFocusedEdit() override { return focusedEdit(); }
+    te::Edit* getLastFocusedEdit() override      { return focusedEdit(); }
+
     std::unique_ptr<Component> createPluginWindow (te::PluginWindowState& pws) override
     {
         if (auto ws = dynamic_cast<te::Plugin::WindowState*> (&pws))

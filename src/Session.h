@@ -96,6 +96,12 @@ public:
     void togglePlay();
     void stop();
     void toggleRecord();
+    /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
+       REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
+    enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2 };
+    int recMode() const;
+    void setRecMode (int);
+    static String recModeName (int m) { return m == recReplace ? "REPLACE" : m == recStacked ? "STACKED" : "MERGE"; }
     te::AudioTrack* armForRecord();
     static bool starterContent;   /* tests only: new songs get a groove and chords; for users a new song is empty */
     int uiSetting (const String& key, int fallback) const;   /* small UI things kept between starts (zone height ...) */
@@ -431,6 +437,17 @@ public:
     void countInTick();
     struct CountTimer : Timer { Session& s; explicit CountTimer (Session& x) : s (x) {} void timerCallback() override { s.countInTick(); } };
     std::unique_ptr<CountTimer> countTimer;
+    /* while REC runs: a new round of the loop in MERGE commits the last one (heard at once); a finished take in
+       STACKED goes into its own lane */
+    struct RecWatch : Timer { Session& s; explicit RecWatch (Session& x) : s (x) {} void timerCallback() override { s.recTick(); } };
+    std::unique_ptr<RecWatch> recWatch;
+    double recLastBeat = -1;
+    bool recWas = false;
+    uint32 recGrace = 0;
+    StringArray recBefore;
+    void recTick();
+    void applyRecMode();
+    void afterTake();
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;

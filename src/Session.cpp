@@ -124,6 +124,7 @@ Session::~Session()
 {
     linkPoll.reset();
     countTimer.reset();
+    recWatch.reset();
     retireSong();
     surfaceOff();
 }
@@ -136,6 +137,7 @@ static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has t
 void Session::retireSong()
 {
     if (edit == nullptr) return;
+    focusedEdit() = nullptr;
     edit->getTransport().stop (false, true);
     edit->getAutomationRecordManager().punchOut (false);
 }
@@ -148,6 +150,7 @@ void Session::newSong()
     edit.reset();
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
+    focusedEdit() = edit.get();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
     edit->state.setProperty (consoleSongID, true, nullptr);   /* new songs sound like the console */
@@ -187,6 +190,7 @@ bool Session::load (const File& f)
     for (auto& fn : beforeSongChange) fn();
     releaseSongPointers();
     edit = std::move (loaded);
+    focusedEdit() = edit.get();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
     selTrack = selClip = {};
@@ -797,6 +801,85 @@ te::AudioTrack* Session::armForRecord()
     return isArmed (*t) ? t : nullptr;
 }
 
+int Session::recMode() const { return jlimit (0, 2, playSettings().getIntValue ("recMode", recMerge)); }
+
+void Session::setRecMode (int m)
+{
+    playSettings().setValue ("recMode", jlimit (0, 2, m));
+    playSettings().saveIfNeeded();
+    applyRecMode();
+    say ("REC mode: " + recModeName (recMode()) + (m == recMerge ? " - plays over what is there; with LOOP every round is heard right away"
+                                                  : m == recReplace ? " - overwrites what is there; with LOOP the last round stays"
+                                                                    : " - every take in its own lane under the track, the newest plays; with LOOP one take per round"));
+    changed();
+}
+
+/* the engine's MIDI inputs: merge, replace or (neither) one clip per take */
+void Session::applyRecMode()
+{
+    const int m = recMode();
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr) { d->mergeRecordings = m == recMerge; d->replaceExistingClips = m == recReplace; }
+}
+
+void Session::recTick()
+{
+    if (edit == nullptr) return;
+    auto& tr = edit->getTransport();
+    const bool rec = tr.isRecording();
+    const double b = beatsNow();
+    if (rec && ! recWas)
+    {
+        recBefore.clear();
+        for (auto* t : tracks()) for (auto* c : t->getClips()) recBefore.add (c->itemID.toString());
+        recLastBeat = b;
+    }
+    else if (rec && tr.looping.get() && recMode() == recMerge && b < recLastBeat - 0.5)
+    {
+        /* the loop came round: what was played lands now and plays in the next round (Cubase: cycle record, MIX) */
+        tr.stopRecording (false);
+        applyRecMode();
+        tr.record (false);
+        recLastBeat = b;
+        recWas = true;
+        recGrace = Time::getMillisecondCounter() + 400;   /* the engine needs a moment to be recording again */
+        return;
+    }
+    if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this] { afterTake(); }); }
+    recWas = rec;
+    recLastBeat = b;
+    if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
+}
+
+/* STACKED: the new clips of the take get their own lane, and they play where they overlap the older takes */
+void Session::afterTake()
+{
+    if (edit == nullptr || recMode() != recStacked) return;
+    for (auto* t : tracks())
+    {
+        Array<te::Clip*> fresh;
+        for (auto* c : t->getClips()) if (! recBefore.contains (c->itemID.toString())) fresh.add (c);
+        if (fresh.isEmpty()) continue;
+        bool overlaps = false;
+        for (auto* c : t->getClips())
+            for (auto* f : fresh)
+                if (c != f && ! fresh.contains (c) && c->getPosition().time.overlaps (f->getPosition().time)) overlaps = true;
+        for (auto* f : fresh) if (f->hasAnyTakes()) overlaps = true;   /* several rounds of the loop */
+        if (! overlaps) continue;
+        showTakes (*t, true);
+        Array<te::Clip*> now;
+        for (auto* c : t->getClips()) if (! recBefore.contains (c->itemID.toString())) now.add (c);
+        if (! now.isEmpty())
+        {
+            te::Clip* newest = now.getLast();
+            for (auto* c : now) if (! c->isMuted()) newest = c;
+            compTake (*newest);
+        }
+    }
+    changed();
+}
+
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
@@ -804,8 +887,9 @@ void Session::toggleRecord()
     else if (countingIn()) { countInTo = -1; stopPlay(); say ("Count-in cancelled"); }
     else
     {
+        applyRecMode();
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
-        if (auto* t = armForRecord()) say ("REC on " + t->getName() + " - R on a track picks where it goes");
+        if (auto* t = armForRecord()) say ("REC (" + recModeName (recMode()) + ") on " + t->getName() + " - R on a track picks where it goes, right-click REC for the mode");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
         const int pre = edit->getNumCountInBeats();
         if (pre > 0 && ! tr.isPlaying())
@@ -829,7 +913,15 @@ void Session::toggleRecord()
             countTimer->startTimer (5);
             say ("Count-in: " + String (pre) + " beats, then it records");
         }
-        else tr.record (false);
+        else
+        {
+            /* LOOP on and stopped: the take starts at the loop's start (Cubase: cycle record) */
+            if (! tr.isPlaying() && tr.looping.get()) tr.setPosition (tr.getLoopRange().getStart());
+            tr.record (false);
+        }
+        if (recWatch == nullptr) recWatch = std::make_unique<RecWatch> (*this);
+        recWas = false;
+        recWatch->startTimer (10);
     }
     changed();
 }

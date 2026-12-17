@@ -1185,6 +1185,11 @@ private:
                     if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
+            if (args.contains ("clicklit"))   /* CLICK, PRE and REC lit together (the top bar as during a count-in) */
+            {
+                v.session.edit->clickTrackEnabled = true;
+                v.session.edit->setCountInMode (te::Edit::CountIn::twoBar);
+            }
             if (args.contains ("meters")) v.demoMeters();
             /* every button asked whether it is lit - hidden ones too (the neon asks them all; a crash here once
                killed the start on Windows: the master's mute asked a track the master doesn't have) */

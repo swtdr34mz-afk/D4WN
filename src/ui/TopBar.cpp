@@ -75,6 +75,17 @@ TopBar::TopBar (Session& se) : s (se)
     rec.light = theme::REC;
     rec.isOn = [this] { return s.edit->getTransport().isRecording(); };
     rec.onClick = [this] { s.toggleRecord(); };
+    rec.onRightClick = [this] {
+        PopupMenu m;
+        m.addSectionHeader ("How a MIDI take lands");
+        const int cur = s.recMode();
+        m.addItem ("MERGE - play over what is there (LOOP: every round heard at once)", true, cur == Session::recMerge, [this] { s.setRecMode (Session::recMerge); });
+        m.addItem ("REPLACE - overwrite what is there (LOOP: the last round stays)", true, cur == Session::recReplace, [this] { s.setRecMode (Session::recReplace); });
+        m.addItem ("STACKED - every take in its own lane, the newest plays (LOOP: one take per round)", true, cur == Session::recStacked, [this] { s.setRecMode (Session::recStacked); });
+        m.addSeparator();
+        m.addItem ("LOOP on: REC records between the loop markers, round after round", false, false, [] {});
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (rec));
+    };
     /* PRE: the count-in before recording, one click; right-click: how long (it remembers) */
     pre.textHeight = 11.0f;
     pre.isOn = [this] { return s.edit->getCountInMode() != te::Edit::CountIn::none; };
@@ -205,7 +216,7 @@ TopBar::TopBar (Session& se) : s (se)
 
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
-    rec.setTooltip ("Record onto the armed tracks (R)");
+    rec.setTooltip ("Record onto the armed tracks (R). Right-click: MERGE / REPLACE / STACKED - with LOOP on it records round after round between the loop markers");
     beat.setTooltip ("BEAT: channel rack and playlist (F2)");
     track.setTooltip ("TRACK: arrangement and key editor (F1)");
     mix.setTooltip ("MIX: the mixer (F3)");

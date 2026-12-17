@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Recording: the notes you play now show live in the take while REC runs (the engine was never told which song is open)
+- REC modes (right-click REC): MERGE plays over what is there, REPLACE overwrites it, STACKED puts every take in its own lane under the track and the newest plays
+- Loop recording: with LOOP on, REC starts at the left loop marker and records round after round; in MERGE every round is heard in the next one right away
+- Top bar: a button that lights up or goes out by itself (CLICK during the count-in) no longer keeps half of its old light
 - K1T and 4AM: a SIZE button next to the PLUGIN tab - FIT fills the zone, or a fixed size (75 to 150 %) that stays readable on a 1920x1080 screen (scroll if the zone is smaller); K1T now opens the lower zone taller
 - Automation lanes: the parameter menu lists what is already automated on the track first and lights it (plugins with automation too)
 - Mac: the app now carries a proper signature, so macOS remembers "allow access" and the microphone answer instead of asking at every start and for every plugin during the scan

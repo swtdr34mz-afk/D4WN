@@ -21,3 +21,6 @@ inline juce::File d4wnHome()
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("D4WN");
    #endif
 }
+
+/* the song that is open: the engine asks for it to send played keys to the armed track (live notes while REC runs) */
+inline tracktion::engine::Edit*& focusedEdit() { static tracktion::engine::Edit* e = nullptr; return e; }
