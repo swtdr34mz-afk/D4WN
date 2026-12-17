@@ -12,6 +12,18 @@
  #include <windows.h>
 
 static std::function<void()> spaceAction;
+static bool keysToD4wn = false;   /* KEYS on: the note letters never reach a plugin's own shortcuts */
+
+static bool isKeysLetter (WPARAM vk)
+{
+    switch (vk)
+    {
+        case 'A': case 'W': case 'S': case 'E': case 'D': case 'F': case 'T': case 'G': case 'Y': case 'H': case 'U':
+        case 'J': case 'K': case 'O': case 'L': case 'P': case 'Z': case 'X': case 'C': case 'V':
+        case VK_OEM_1: case VK_OEM_7: return true;   /* ; and ' */
+        default: return false;
+    }
+}
 static HHOOK hook = nullptr;
 static ULONGLONG lastHookSpace = 0;
 
@@ -36,6 +48,11 @@ static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
             lastHookSpace = GetTickCount64();
             if (spaceAction) spaceAction();   /* ... D4WN plays */
         }
+        else if (keysToD4wn && m != nullptr && (m->message == WM_KEYDOWN || m->message == WM_KEYUP) && isKeysLetter (m->wParam)
+                 && m->hwnd != nullptr && ! isTextBox (m->hwnd)
+                 && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr)
+                 && (GetKeyState (VK_CONTROL) & 0x8000) == 0 && (GetKeyState (VK_MENU) & 0x8000) == 0)
+            m->message = WM_NULL;   /* D4WN plays the note itself (it reads the keys), the plugin's shortcut stays quiet */
         else if (m != nullptr && m->message == WM_KEYUP && m->wParam == VK_SPACE && m->hwnd != nullptr && ! isTextBox (m->hwnd)
                  && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr))
             m->message = WM_NULL;
@@ -68,6 +85,8 @@ void pollPluginSpace()
     spaceAction();
 }
 
+void keysToD4wnOnly (bool on) { keysToD4wn = on; }
+
 void installPluginSpaceHook (std::function<void()> action)
 {
     spaceAction = std::move (action);
@@ -82,6 +101,7 @@ void removePluginSpaceHook()
 #else
 /* macOS / Linux: the plugin's view lives in D4WN's own window, the keys come through JUCE (PluginWindow, focus) */
 void installPluginSpaceHook (std::function<void()>) {}
+void keysToD4wnOnly (bool) {}   /* Mac / Linux: a plugin's panel still gets the letters */
 void pollPluginSpace() {}
 void removePluginSpaceHook() {}
 #endif

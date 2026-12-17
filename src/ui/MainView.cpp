@@ -890,6 +890,7 @@ void MainView::releaseKeys()
 
 void MainView::pollKeys()
 {
+    keysToD4wnOnly (session.computerKeys);
     auto* focus = Component::getCurrentlyFocusedComponent();
     const bool typing = dynamic_cast<TextEditor*> (focus) != nullptr;
     if (! session.computerKeys || typing || ! Process::isForegroundProcess()

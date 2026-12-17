@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- KEYS on Windows: the note letters no longer reach a plugin's own shortcuts while its panel has the focus - play the keys and turn the plugin's knobs with the mouse at the same time
 
 ## 1.5
 - KEYS (top bar, or M): play with the computer keyboard when no MIDI keyboard is around - A W S E D F T G Y H U J K O L P are the notes like piano keys, Z / X octave down / up, C / V softer / harder. The selected track plays it and REC records it
