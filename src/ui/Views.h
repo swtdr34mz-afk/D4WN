@@ -731,7 +731,7 @@ private:
 
 /* ------------------------------------------------------------------------ the workspaces --- */
 /* hosts a plugin's own editor inside a workspace instead of a floating window (our drum machines dock into BEAT) */
-class DockedPlugin : public Component, private Timer
+class DockedPlugin : public Component, public FileDragAndDropTarget, private Timer
 {
 public:
     DockedPlugin()
@@ -757,7 +757,14 @@ public:
     void resized() override;
     void paint (Graphics&) override;
     te::Plugin* shown() const { return plugin.get(); }
+    /* a sample from the SAMPLES browser (or the file browser) onto a machine that takes samples (SWTD Link) */
+    bool isInterestedInFileDrag (const StringArray&) override;
+    void fileDragEnter (const StringArray&, int, int) override { dropHover = true; repaint(); }
+    void fileDragExit (const StringArray&) override { dropHover = false; repaint(); }
+    void filesDropped (const StringArray&, int, int) override;
+    void paintOverChildren (Graphics&) override;
 private:
+    bool dropHover = false;
     te::Plugin::Ptr plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<Component> own;      /* our own instruments' panels (4AM) */
@@ -859,9 +866,13 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
 
-class TrackView : public Component, public DragAndDropContainer
+class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget
 {
 public:
+    /* a sample dragged from SAMPLES over the DRUMS tab opens DRUMS, so it can go onto the docked machine */
+    bool isInterestedInFileDrag (const StringArray& f) override { return f.size() > 0 && File (f[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
+    void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && drumsTab.getBounds().contains (x, y)) setLower (drumsT); }
+    void filesDropped (const StringArray&, int, int) override {}
     TrackView (Session&, Host&);
     void paint (Graphics&) override;
     void resized() override;

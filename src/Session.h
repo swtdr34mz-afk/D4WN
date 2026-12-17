@@ -197,6 +197,9 @@ public:
     static bool isLinkMachine (const String& name);                   /* the SWTD drum machines that speak SWTD Link */
     bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
     void setRackPlays (bool);
+    /* SWTD Link sampleIn: a machine that takes samples from D4WN (its name, empty: none) and handing it one */
+    String sampleTarget (te::Plugin*);
+    bool handSample (te::Plugin*, const File&);
     struct Lock { int ch, st; String param; float value; };          /* value 0..1 of the parameter's range */
     Array<Lock> locks() const;
     std::optional<float> lockAt (int ch, int st, const String& param) const;
@@ -417,6 +420,7 @@ public:
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
+    int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */
     /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */
     double countInTo = -1;
     bool countInClick = false, countInLoop = false, countInRecOnly = false;

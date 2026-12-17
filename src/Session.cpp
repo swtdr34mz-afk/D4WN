@@ -1508,6 +1508,34 @@ static void setPluginXml (juce::AudioPluginInstance& inst, const XmlElement& xml
     inst.setStateInformation (data.getData(), (int) data.getSize());
 }
 
+String Session::sampleTarget (te::Plugin* p)
+{
+    auto* inst = instanceOf (p);
+    if (inst == nullptr) return {};
+    std::unique_ptr<XmlElement> outer;
+    auto xml = pluginXml (*inst, outer);
+    if (xml == nullptr) return {};
+    return swtd::link::sampleInProperty (ValueTree::fromXml (*xml)).isNotEmpty() ? p->getName() : String();
+}
+
+/* the machine loads the file into its selected voice: D4WN sets the machine's sampleIn property and hands the
+   state back (SWTD Link) */
+bool Session::handSample (te::Plugin* p, const File& f)
+{
+    auto* inst = instanceOf (p);
+    if (inst == nullptr || ! f.existsAsFile()) return false;
+    std::unique_ptr<XmlElement> outer;
+    auto xml = pluginXml (*inst, outer);
+    if (xml == nullptr) return false;
+    auto st = ValueTree::fromXml (*xml);
+    const auto prop = swtd::link::sampleInProperty (st);
+    if (prop.isEmpty()) return false;
+    st.setProperty (prop, swtd::link::sampleInValue (-1, f), nullptr);
+    if (auto x = st.createXml()) setPluginXml (*inst, *x, outer.get());
+    say (f.getFileName() + " is now on " + p->getName() + "'s selected track");
+    return true;
+}
+
 static int64 linkStepsHash (const std::vector<swtd::link::Voice>&);
 
 bool Session::connectLink (bool importPattern)
@@ -1727,7 +1755,21 @@ void Session::pollLink()
     std::unique_ptr<XmlElement> outer;
     auto xml = pluginXml (*inst, outer);
     if (xml == nullptr) return;
-    auto v = swtd::link::read (ValueTree::fromXml (*xml));
+    const auto tree = ValueTree::fromXml (*xml);
+    /* the machine's pattern has locks, conditions ... the rack can't play: the machine plays it itself (once per
+       new lock - a user who switches back to the rack keeps it) */
+    const int extras = swtd::link::hasExtras (tree) ? 1 : 0;
+    const bool handOver = extras == 1 && linkExtras != 1 && linkExtras != -2;
+    linkExtras = (linkExtras == -2 && extras == 1) ? -2 : extras;
+    if (handOver)
+    {
+        const auto name = beatInstrument()->getName();
+        setRackPlays (false);
+        linkExtras = 1;
+        say (name + " plays its own pattern now: it has locks or conditions only it can play (BEAT: PLAYS)");
+        return;
+    }
+    auto v = swtd::link::read (tree);
     if (v.empty()) return;
     /* what the rack plays for a voice: velocity per step (0 none), the rack's pattern length */
     auto* c = stepClip();
@@ -1785,6 +1827,7 @@ bool Session::rackPlays() const
 void Session::setRackPlays (bool rack)
 {
     if (auto* bt = beatTrack()) bt->state.setProperty ("d4wnRackPlays", rack, nullptr);
+    linkExtras = rack ? -2 : 0;
     if (beatInstrument() == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr)
         if (auto* c = stepClip()) c->setMuted (false);
     connectLink (rack);

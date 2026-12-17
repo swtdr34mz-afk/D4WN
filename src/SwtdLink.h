@@ -19,6 +19,8 @@
  *           the state back, once. A machine without such a mode leaves both out.
  *   dawParam / dawParamValue  the same done by a parameter instead (its host name and the 0..1 value to set),
  *           for machines whose sequencer mode is a knob (dawParam()).
+ *   extras  1: the pattern has parameter locks, conditions ... that a host playing notes cannot play (extras()).
+ *   sampleIn  the state property a host sets to "<note>|<file>" to hand the machine a sample (sampleIn()).
  *   seqView / seqViewValue  the state property (on the state's top) that makes the editor open in its SEQ view (the
  *           step sequencer). A host where the machine plays its own pattern sets it, so the steps are there at once.
  *
@@ -103,6 +105,20 @@ inline void seqView (juce::ValueTree& state, const juce::String& prop, const juc
     t.setProperty ("seqView", prop, nullptr);
     t.setProperty ("seqViewValue", value, nullptr);
 }
+
+/* extras="1": the playing pattern holds what a host playing notes cannot play (parameter locks, trig conditions,
+   retrigs ...). A host that plays the pattern itself should hand the playing back to the machine (D4WN does, and
+   says why), or the machine would sound plainer than its panel shows. */
+inline void extras (juce::ValueTree& state, bool has) { state.getChildWithName (tag).setProperty ("extras", has ? 1 : 0, nullptr); }
+inline bool hasExtras (const juce::ValueTree& state) { return (int) state.getChildWithName (tag).getProperty ("extras", 0) != 0; }
+
+/* sampleIn: the state property (on the state's top) through which a host hands the machine a sound file, e.g. one
+   dragged from its sample browser onto the machine's window: the host sets it to "<note>|<full path>" (note -1: the
+   voice selected on the machine) and loads the state back; the machine loads the file into that voice and forgets
+   the property. A machine that takes no samples leaves it out. */
+inline void sampleIn (juce::ValueTree& state, const juce::String& prop) { state.getChildWithName (tag).setProperty ("sampleIn", prop, nullptr); }
+inline juce::String sampleInProperty (const juce::ValueTree& state) { return state.getChildWithName (tag)["sampleIn"].toString(); }
+inline juce::String sampleInValue (int note, const juce::File& f) { return juce::String (note) + "|" + f.getFullPathName(); }
 
 #if JUCE_MODULE_AVAILABLE_juce_audio_processors
 /* the host names of a voice's knobs: every parameter whose id (split at '_') or name (split at spaces) holds one

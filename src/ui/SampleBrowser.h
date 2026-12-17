@@ -331,6 +331,12 @@ private:
         PopupMenu m;
         m.addItem (favs.contains (e.file.getFullPathName()) ? "Out of FAVOURITES" : "Into FAVOURITES", [this, &e] { toggleFav (e); });
         m.addItem ("Show in the file browser", [&e] { e.file.revealToUser(); });
+        if (auto* bi = s.beatInstrument())
+            if (s.sampleTarget (bi).isNotEmpty())
+            {
+                te::Plugin::Ptr p = bi;
+                m.addItem ("To " + bi->getName() + " (its selected track)", [this, p, f = e.file] { s.handSample (p.get(), f); });
+            }
         m.showMenuAsync ({});
     }
 

@@ -1194,6 +1194,31 @@ static Image deviceSurface (int w, int h)
     return im;
 }
 
+static bool isSoundFile (const String& path)
+{
+    return File (path).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3");
+}
+
+bool DockedPlugin::isInterestedInFileDrag (const StringArray& files)
+{
+    return session != nullptr && plugin != nullptr && files.size() > 0 && isSoundFile (files[0])
+        && session->sampleTarget (plugin.get()).isNotEmpty();
+}
+
+void DockedPlugin::filesDropped (const StringArray& files, int, int)
+{
+    dropHover = false;
+    repaint();
+    if (session != nullptr && plugin != nullptr && ! files.isEmpty()) session->handSample (plugin.get(), File (files[0]));
+}
+
+void DockedPlugin::paintOverChildren (Graphics& g)
+{
+    if (! dropHover) return;
+    g.setColour (Colour (0xff35e0ff).withAlpha (0.8f));
+    g.drawRect (getLocalBounds().reduced (2), 3);
+}
+
 void DockedPlugin::paint (Graphics& g)
 {
     if (surface.getWidth() != getWidth() || surface.getHeight() != getHeight()) surface = deviceSurface (getWidth(), getHeight());
