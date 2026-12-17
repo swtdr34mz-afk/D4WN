@@ -153,7 +153,7 @@ public:
             k->get = [this, which] { auto* kt = s.kit(); return kt != nullptr ? kt->knob (note(), which) : kit::knobDefault (which); };
             k->set = [this, which] (float v) { if (auto* kt = s.kit()) { kt->setKnob (note(), which, v); wave.repaint(); } };
             k->resetTo = kit::knobDefault (which);
-            k->text = [this, which] { auto* kt = s.kit(); return read (which, kt != nullptr ? kt->knob (note(), which) : kit::knobDefault (which)); };
+            k->text = [this, which] { auto* kt = s.kit(); return readFor (which, kt != nullptr ? kt->knob (note(), which) : kit::knobDefault (which)); };
             k->setTooltip (tip);
             knobWhich.add (which);
             return k;
@@ -173,17 +173,38 @@ public:
         knobFor (kit::SWING, 721, "Swing for this lane only: the off-beat 16ths come later");
         knobFor (kit::MPITCH, 771, "PITCH: the machine's note");
         knobFor (kit::MDECAY, 772, "DECAY: how long it rings");
-        knobFor (kit::MCOLOR, 773, "COLOR: click and drive (KICK), noise (SNARE), brightness (METAL), FM depth (PERC, TONE), chord type (CHORD)");
-        knobFor (kit::MSHAPE, 774, "SHAPE: punch (KICK), noise band (SNARE), spread (METAL), FM ratio (PERC), wave fold (TONE), voicing (CHORD)");
-        knobFor (kit::MSWEEP, 775, "SWEEP: how far the pitch falls at the hit");
-        knobFor (kit::MCONTOUR, 776, "CONTOUR: how fast the pitch falls");
+        knobFor (kit::MCOLOR, 773, "COLOR: square modulation + drive (KICK), inharmonic (SNARE, PERC), tight (CLAP), tune A (METAL), ratio (TONE), chord (CHORD)");
+        knobFor (kit::MSHAPE, 774, "SHAPE: FM amount and feedback (KICK, SNARE, METAL), the hands spread (CLAP), FM amount (PERC, TONE), spread (CHORD)");
+        knobFor (kit::MSWEEP, 775, "SWEEP: pitch drop depth and time (KICK, SNARE, PERC), filter drop (CLAP), tune B (METAL), feedback (TONE), wave (CHORD)");
+        knobFor (kit::MCONTOUR, 776, "CONTOUR: how much of the FM fades with the hit (CLAP: FM ring, CHORD: filter envelope)");
+        /* ERROR KIT: the deeper knobs of the LXR engine (SHAPE page) */
+        knobFor (kit::EWAVE, 901, "WAVE: the main oscillator - sine, triangle, saw, rectangle, noise, pulse");
+        knobFor (kit::EPWM, 902, "PWM: the pulse width when WAVE is pulse");
+        knobFor (kit::EFMWAVE, 903, "FM WAVE: the wave of the (first) modulation oscillator");
+        knobFor (kit::EFMMODE, 904, "MODE: FM - the second oscillator modulates the first  |  MIX - both are mixed (808 cowbell)");
+        knobFor (kit::EFM2WAVE, 905, "FM2 WAVE: the wave of the second modulation oscillator");
+        knobFor (kit::EATTACK, 906, "ATTACK: rise time; with REPEAT on, the time of the repeats (claps)");
+        knobFor (kit::ESLOPE, 907, "SLOPE: the decay curve - left exponential (tight), middle linear, right logarithmic (fat)");
+        knobFor (kit::EREPEAT, 908, "REPEAT: retriggers the start of the envelope - 3 or 4 for a clap");
+        knobFor (kit::EMODSLOPE, 909, "SWEEP SLOPE: the curve of the pitch sweep");
+        knobFor (kit::ECLICK, 910, "CLICK: the attack - SNAP (pitch snap), OFFSET (start phase pop) or a short sample");
+        knobFor (kit::ECLICKVOL, 911, "CLICK LEVEL: how loud the click is (SNAP: how deep, OFFSET: how hard the pop)");
+        knobFor (kit::ECLICKFREQ, 912, "CLICK PITCH: how fast the click plays (SNAP: how short)");
+        knobFor (kit::EFILTTYPE, 913, "FILTER: LP, HP, BP, unity BP, notch, peak or LP2 (screaming digital resonance)");
+        knobFor (kit::EFILTF, 914, "CUTOFF: the filter frequency");
+        knobFor (kit::EFILTR, 915, "RESO: the filter resonance");
+        knobFor (kit::EFILTDRV, 916, "DRIVE: how hot the filter is driven");
+        knobFor (kit::EDIST, 917, "DIST: soft saturation up to hard clipping");
+        knobFor (kit::ECRUSH, 918, "CRUSH: sample rate reduction - from crisp to destroyed");
         for (int i = 0; i < (int) kit::NMACHINE; ++i)
         {
             auto& b = machineBtn[i];
             b.text = kit::machineName (i);
             addChildComponent (b);
             b.textHeight = 10.0f;
-            b.setTooltip (i == 0 ? "SAMPLE: the lane plays a sample file" : "A synthesized drum: six knobs, no sample needed");
+            b.setTooltip (i == 0 ? "SAMPLE: the lane plays a sample file"
+                          : kit::isError (i) ? "ERROR KIT: a drum voice of the LXR engine - more knobs on the SHAPE page"
+                                             : "FM KIT: a synthesized FM drum, six knobs, no sample needed");
             b.isOn = [this, i] { return (int) flag ("machine", 0) == i; };
             b.onClick = [this, i] { setFlag ("machine", i); };
         }
@@ -251,20 +272,22 @@ public:
             wave.fadeOut = (float) (kit::fadeOutMs (k->knob (note(), kit::FADEOUT)) / 1000.0 / len);
             wave.reverse = (bool) flag ("reverse", false);
         }
-        const bool synth = machine() != kit::M_SAMPLE;
+        const bool synth = machine() != kit::M_SAMPLE, err = kit::isError (machine());
         wave.setVisible (ok && page == 1 && ! synth);
         for (int i = 0; i < knobs.size(); ++i)
         {
             const int w = knobWhich[i];
-            const int pg = w == kit::SWING ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) ? 2 : 1;
+            const int pg = w == kit::SWING ? 3 : (w >= kit::ATTACK && w <= kit::DRIVE) || w >= kit::EWAVE ? 2 : 1;
             bool show = ok && pg == page;
-            if (pg == 1 && w >= kit::MPITCH) show = show && synth;                        /* the machine's six knobs */
+            if (w >= kit::EWAVE) show = show && errorKnobs().contains (w);                /* ERROR KIT: its SHAPE page */
+            else if (pg == 2) show = show && ! err;                                        /* it has its own envelope and filter */
+            else if (pg == 1 && w >= kit::MPITCH) show = show && synth;                    /* the machine's six knobs */
             else if (pg == 1 && w != kit::GAIN && w != kit::PAN) show = show && ! synth;   /* the sample's knobs */
             knobs[i]->setVisible (show);
         }
         for (auto& b : machineBtn) b.setVisible (ok && page == 1);
         for (auto* b : { &loadBtn, &revBtn, &normBtn, &sliceBtn, &fitBtn }) b->setVisible (ok && page == 1 && ! synth);
-        for (auto& b : filterBtn) b.setVisible (ok && page == 2);
+        for (auto& b : filterBtn) b.setVisible (ok && page == 2 && ! err);
         for (auto& b : chokeBtn) b.setVisible (ok && page == 3);
         for (auto* b : { &gateBtn, &dupBtn, &ownBtn }) b->setVisible (ok && page == 3);
         fitBtn.text = (double) flag ("fitBpm", 0.0) > 1 ? "FIT " + String ((double) flag ("fitBpm", 0.0), 1) : String ("FIT TO TEMPO");
@@ -296,10 +319,16 @@ public:
         {
             /* MACHINE: SAMPLE or one of the six synthesized drums */
             r.removeFromTop (6);
-            if (wide) split (row (26), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
+            /* row 1: SAMPLE and the ERROR KIT's four voices, row 2: the FM KIT's seven machines */
+            if (wide)
+            {
+                split (row (26), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL], &machineBtn[kit::M_EHAT] }, 4, 84);
+                split (row (26).withTrimmedLeft (88), { &machineBtn[1], &machineBtn[2], &machineBtn[7], &machineBtn[3], &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 4, 84);
+            }
             else
             {
-                split (row (24), { &machineBtn[0], &machineBtn[1], &machineBtn[2], &machineBtn[3] }, 3);
+                split (row (24), { &machineBtn[0], &machineBtn[kit::M_EDRUM], &machineBtn[kit::M_ESNARE], &machineBtn[kit::M_ECYMBAL], &machineBtn[kit::M_EHAT] }, 3);
+                split (row (24), { &machineBtn[1], &machineBtn[2], &machineBtn[7], &machineBtn[3] }, 3);
                 split (row (24), { &machineBtn[4], &machineBtn[5], &machineBtn[6] }, 3);
             }
         }
@@ -331,6 +360,19 @@ public:
             r.removeFromTop (4);
             knobRow ({ kit::TUNE, kit::FINE, kit::GAIN, kit::PAN });
             knobRow ({ kit::FADEIN, kit::FADEOUT });
+        }
+        else if (page == 2 && kit::isError (machine()))
+        {
+            /* the LXR engine's own sound: oscillators and envelope, then click, filter and dirt */
+            r.removeFromTop (4);
+            auto ek = errorKnobs();
+            const int per = wide ? 8 : 4;
+            for (int i = 0; i < ek.size(); i += per)
+            {
+                Array<int> rowK;
+                for (int j = i; j < jmin (ek.size(), i + per); ++j) rowK.add (ek[j]);
+                knobRow (rowK);
+            }
         }
         else if (page == 2)
         {
@@ -372,12 +414,20 @@ public:
         for (int i = 0; i < knobs.size(); ++i)
             if (knobs[i]->isVisible())
             {
-                static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING", "PITCH", "DECAY", "COLOR", "SHAPE", "SWEEP", "CONTOUR" };
+                static const char* names[kit::NKNOB] = { "START", "END", "FADE IN", "FADE OUT", "TUNE", "FINE", "LEVEL", "PAN", "ATTACK", "DECAY", "RELEASE", "CUTOFF", "RESO", "DRIVE", "SWING", "PITCH", "DECAY", "COLOR", "SHAPE", "SWEEP", "CONTOUR",
+                                                         "WAVE", "PWM", "ATTACK", "SLOPE", "REPEAT", "SWP SLOPE", "FM WAVE", "MODE", "FM2 WAVE",
+                                                         "CLICK", "CLICK LVL", "CLICK PIT", "CUTOFF", "RESO", "FILTER", "DRIVE", "DIST", "CRUSH" };
                 auto kb = knobs[i]->getBounds().toFloat();
-                print (g, names[knobWhich[i]], kb.withY (kb.getY() - 15).withHeight (13), Justification::centred, 9.5f, DIM);
+                const char* nm = errorName (knobWhich[i]);
+                print (g, nm != nullptr ? nm : names[knobWhich[i]], kb.withY (kb.getY() - 15).withHeight (13), Justification::centred, 9.5f, DIM);
             }
         if (page == 1 && machineBtn[0].isVisible())
-            print (g, "MACHINE", machineBtn[0].getBounds().toFloat().withY ((float) machineBtn[0].getY() - 15).withHeight (13).withWidth (80), Justification::centredLeft, 9.5f, DIM);
+        {
+            print (g, "MACHINE  |  ERROR KIT", machineBtn[0].getBounds().toFloat().withY ((float) machineBtn[0].getY() - 15).withHeight (13).withWidth (200), Justification::centredLeft, 9.5f, DIM);
+            const auto fm = machineBtn[1].getBounds().toFloat();
+            if (fm.getY() > machineBtn[0].getBottom() && fm.getX() > 80)
+                print (g, "FM KIT", fm.withX (fm.getX() - 86).withWidth (80), Justification::centredRight, 9.5f, DIM);
+        }
         if (page == 2 && filterBtn[0].isVisible())
             print (g, "FILTER", filterBtn[0].getBounds().toFloat().withY ((float) filterBtn[0].getY() - 16).withHeight (13).withWidth (80), Justification::centredLeft, 9.5f, DIM);
         if (page == 3 && chokeBtn[0].isVisible())
@@ -396,8 +446,55 @@ private:
     CapButton filterBtn[4] { { "OFF", 741 }, { "LP", 742 }, { "HP", 743 }, { "BP", 744 } };
     CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
     CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
-    CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 } };
+    CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 }, { "", 788 },
+                                          { "", 789 }, { "", 790 }, { "", 791 }, { "", 792 } };
     int machine() const { return (int) flag ("machine", 0); }
+    /* ERROR KIT: which deeper knobs this voice has, in the order of its SHAPE page */
+    Array<int> errorKnobs() const
+    {
+        using namespace kit;
+        switch (machine())
+        {
+            case M_EDRUM:   return { EWAVE, EPWM, EFMWAVE, EFMMODE, EATTACK, ESLOPE, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
+            case M_ESNARE:  return { EWAVE, EPWM, EATTACK, ESLOPE, EREPEAT, EMODSLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
+            case M_ECYMBAL: return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, EREPEAT, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
+            case M_EHAT:    return { EWAVE, EPWM, EFMWAVE, EFM2WAVE, EATTACK, ESLOPE, ECLICK, ECLICKVOL, ECLICKFREQ, EFILTTYPE, EFILTF, EFILTR, EFILTDRV, EDIST, ECRUSH };
+            default:        return {};
+        }
+    }
+    /* ERROR KIT: what the six main knobs do on this voice (nullptr: the usual name) */
+    const char* errorName (int which) const
+    {
+        const int m = machine();
+        if (! kit::isError (m) || which < kit::MCOLOR || which > kit::MCONTOUR) return nullptr;
+        static const char* drum[4]  = { "FM AMT", "FM PITCH", "SWEEP", "SWP TIME" };
+        static const char* snare[4] = { "NOISE", "NOISE MIX", "SWEEP", "SWP TIME" };
+        static const char* metal[4] = { "MOD1 PIT", "MOD1 AMT", "MOD2 PIT", "MOD2 AMT" };
+        const int i = which - kit::MCOLOR;
+        return m == kit::M_EDRUM ? drum[i] : m == kit::M_ESNARE ? snare[i] : metal[i];
+    }
+    String readFor (int which, float v) const
+    {
+        if (! kit::isError (machine())) return read (which, v);
+        const int q = roundToInt (jlimit (0.0f, 1.0f, v) * 127.0f);
+        static const char* waves[6] = { "SINE", "TRI", "SAW", "RECT", "NOISE", "PULSE" };
+        static const char* filt[7] = { "LP", "HP", "BP", "UNITY BP", "NOTCH", "PEAK", "LP2" };
+        switch (which)
+        {
+            case kit::MPITCH:    return MidiMessage::getMidiNoteName (q, true, true, 3);
+            case kit::MSHAPE:    if (machine() == kit::M_EDRUM) return MidiMessage::getMidiNoteName (q, true, true, 3); break;
+            case kit::MCOLOR:    if (machine() == kit::M_ECYMBAL || machine() == kit::M_EHAT) return MidiMessage::getMidiNoteName (q, true, true, 3); break;
+            case kit::MSWEEP:    if (machine() == kit::M_ECYMBAL || machine() == kit::M_EHAT) return MidiMessage::getMidiNoteName (q, true, true, 3); break;
+            case kit::EWAVE: case kit::EFMWAVE: case kit::EFM2WAVE: return waves[jmin (5, q * 6 / 128)];
+            case kit::EFMMODE:   return q >= 64 ? "MIX" : "FM";
+            case kit::EFILTTYPE: return filt[jmin (6, q * 7 / 128)];
+            case kit::ECLICK:    return lxr_transientName (q * 14 / 128);
+            case kit::EREPEAT:   { const int n = q * 16 / 128; return n == 0 ? String ("OFF") : "x" + String (n); }
+            case kit::GAIN: case kit::PAN: case kit::FINE: case kit::TUNE: return read (which, v);
+            default: break;
+        }
+        return String (q);
+    }
 
     int note() const
     {

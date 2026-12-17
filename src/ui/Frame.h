@@ -47,7 +47,7 @@ public:
             addChildComponent (k);
         }
         for (int i = 0; i < 3; ++i) { addChildComponent (clipBtn[i]); clipBtn[i].textHeight = 10.5f; }
-        for (int i = 0; i < 2; ++i) { addChildComponent (nextBtn[i]); nextBtn[i].textHeight = 10.5f; nextBtn[i].light = theme::GLOW; }
+        for (int i = 0; i < 4; ++i) { addChildComponent (nextBtn[i]); nextBtn[i].textHeight = 10.5f; nextBtn[i].light = theme::GLOW; }
         for (auto* b : { &inBtn, &outBtn }) { addChildComponent (*b); b->textHeight = 10.5f; }
         inBtn.onClick = [this] { inMenu(); };
         outBtn.onClick = [this] { outMenu(); };
@@ -131,12 +131,20 @@ public:
         auto b = Rectangle<int> (r.getX(), top + factRows() * 46 + 6, r.getWidth(), 30);
         const int bw = (b.getWidth() - 8) / 3;
         for (auto& c : clipBtn) { c.setBounds (b.removeFromLeft (bw)); b.removeFromLeft (4); }
-        auto n = nextArea().reduced (10, 8);
-        auto nb = n.removeFromBottom (28);
-        const int nw = (nb.getWidth() - 6) / 2;
-        nextBtn[0].setBounds (nb.removeFromLeft (nw));
-        nb.removeFromLeft (6);
-        nextBtn[1].setBounds (nb);
+        {
+            /* NEXT STEP's buttons: one row of two, or two rows when there are three or four */
+            int shown = 0; for (auto& b : nextBtn) if (b.isVisible()) ++shown;
+            auto n = nextArea().reduced (10, 8);
+            const int rows = shown > 2 ? 2 : 1;
+            auto nb = n.removeFromBottom (rows * 28 + (rows - 1) * 4);
+            const int nw = (nb.getWidth() - 6) / 2;
+            for (int i = 0; i < 4; ++i)
+            {
+                auto cell = Rectangle<int> (nb.getX() + (i % 2) * (nw + 6), nb.getY() + (i / 2) * 32, nw, 28);
+                if (shown == 1 && i == 0) cell = nb.withHeight (28);
+                nextBtn[i].setBounds (cell);
+            }
+        }
         /* the hologram stands in the empty space between the controls and NEXT STEP */
         int used = top + factRows() * 46 + 40;
         for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 18);
@@ -162,14 +170,14 @@ private:
     OwnedArray<ArtKnob> trackKnobs;
     StringArray knobNames;
     CapButton clipBtn[3] { { "QUANTIZE", 821 }, { "HUMANIZE", 822 }, { "DUPLICATE", 823 } };
-    CapButton nextBtn[2] { { "", 831 }, { "", 832 } };
+    CapButton nextBtn[4] { { "", 831 }, { "", 832 }, { "", 833 }, { "", 834 } };
     /* ROUTING of the selected track: where it comes from, where it goes (master or a group), sends, ducking */
     CapButton inBtn { "", 841 }, outBtn { "", 842 };
     String sendText, duckText;
     bool routing = false;
     Rectangle<int> routeArea;
     void inMenu();
-    void quickFx (te::AudioTrack&);
+    void quickFx (te::AudioTrack&, Component& near);
     void outMenu();
     enum class Mode { none, lane, clip, notes, track } mode = Mode::none;
     /* the key editor's selection, only notes that still belong to the selected clip */
@@ -193,7 +201,12 @@ private:
         const int w = (getWidth() - 28 - 6) / 2;
         return { 14 + (i % 2) * (w + 6), factTop + (i / 2) * 46, w, 40 };
     }
-    Rectangle<int> nextArea() const { return nextText.isEmpty() ? Rectangle<int> (14, getHeight() - 10, getWidth() - 28, 0) : Rectangle<int> (14, getHeight() - 112, getWidth() - 28, 102); }
+    Rectangle<int> nextArea() const
+    {
+        int shown = 0; for (auto& b : nextBtn) if (b.isVisible()) ++shown;
+        const int h = shown > 2 ? 134 : 102;
+        return nextText.isEmpty() ? Rectangle<int> (14, getHeight() - 10, getWidth() - 28, 0) : Rectangle<int> (14, getHeight() - h - 10, getWidth() - 28, h);
+    }
 
     void timerCallback() override
     {
@@ -359,14 +372,28 @@ private:
             if (ducked && sc == nullptr) duckText = pump->getSource() == PumpPlugin::tempo ? String ("PUMP in tempo") : "to the " + String (PumpPlugin::sourceName (pump->getSource())).toLowerCase();
             if (! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
                 next ("Make room for the kick: this track dips on every kick.", { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
-                                                                                  { "QUICK FX", [this, t] { quickFx (*t); } } });
+                                                                                  { "QUICK FX", [this, t] { quickFx (*t, nextBtn[1]); } } });
             else if (t != s.beatTrack())
                 next (fx == 0 ? "No effects yet - one click does the usual." : "One click: duck, space, echo, dirt, low cut.",
-                      { { "QUICK FX", [this, t] { quickFx (*t); } }, { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
+                      { { "QUICK FX", [this, t] { quickFx (*t, nextBtn[0]); } }, { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
             else if (fx == 0)
                 next ("No effects on this track yet.", { { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
         }
         else { title = "NOTHING SELECTED"; sub = "click a track, a clip or a rack lane"; colour = DIM; }
+        /* QUICK FX: always there, whatever is selected - for the track of the clip, the lane or the track */
+        {
+            te::AudioTrack* qt = mode == Mode::lane ? s.beatTrack()
+                               : clip != nullptr ? dynamic_cast<te::AudioTrack*> (clip->getTrack()) : t;
+            bool has = false; int used = 0;
+            for (auto& b : nextBtn) if (b.isVisible()) { ++used; has = has || b.text == "QUICK FX"; }
+            if (qt != nullptr && ! has && used < 4)
+            {
+                if (nextText.isEmpty()) nextText = "One click: duck, space, echo, dirt, low cut.";
+                nextBtn[used].text = "QUICK FX";
+                nextBtn[used].onClick = [this, qt, used] { quickFx (*qt, nextBtn[used]); };
+                nextBtn[used].setVisible (true);
+            }
+        }
         resized();
         repaint();
     }
@@ -472,11 +499,11 @@ private:
 };
 
 /* QUICK FX: the usual moves in one click each */
-inline void Inspector::quickFx (te::AudioTrack& t)
+inline void Inspector::quickFx (te::AudioTrack& t, Component& near)
 {
     auto* pump = s.pumpOf (&t);
     const int src = pump != nullptr && pump->isEnabled() ? pump->getSource() : -1;
-    const bool beat = s.stepClip() != nullptr;
+    const bool beat = s.stepClip() != nullptr && &t != s.beatTrack();   /* the beat does not duck under itself */
     PopupMenu m;
     m.addSectionHeader ("DUCK - make room for the drums");
     m.addItem ("DUCK TO KICK  - dips on every kick", beat, src == PumpPlugin::kick, [this, &t] { s.duckTo (t, PumpPlugin::kick); sig = {}; });
@@ -497,7 +524,7 @@ inline void Inspector::quickFx (te::AudioTrack& t)
         m.addItem ("LOW CUT  - clears the mud below 150 Hz", [this, eq] {
             eq->loFreq->setParameter (150.0f, sendNotification); eq->loGain->setParameter (StripEqPlugin::minGain, sendNotification);
             eq->setEnabled (true); s.say ("LOW CUT: the low end is free for the kick and the bass"); sig = {}; });
-    m.showMenuAsync (PopupMenu::Options().withTargetComponent (nextBtn[0]));
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (near));
 }
 
 inline void Inspector::inMenu()

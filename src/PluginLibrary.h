@@ -26,7 +26,7 @@ struct PluginLibrary : public ChangeBroadcaster
     void removeFrom (int folder, const String& id) { if (isPositiveAndBelow (folder, folders.size())) { folders.getReference (folder).ids.removeString (id); save(); } }
     bool inFolder (int folder, const String& id) const { return isPositiveAndBelow (folder, folders.size()) && folders[folder].ids.contains (id); }
 
-    static File file() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("plugin-folders.xml"); }
+    static File file() { return d4wnHome().getChildFile ("plugin-folders.xml"); }
 
     void save()
     {

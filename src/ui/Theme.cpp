@@ -6,7 +6,7 @@
 
 namespace theme
 {
-static File lookFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("look.txt"); }
+static File lookFile() { return d4wnHome().getChildFile ("look.txt"); }
 bool graphite() { static const bool on = lookFile().loadFileAsString().trim() == "graphite"; return on; }
 void setGraphite (bool on) { lookFile().getParentDirectory().createDirectory(); lookFile().replaceWithText (on ? "graphite" : "night"); }
 Colour dark (uint32 argb)

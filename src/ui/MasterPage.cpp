@@ -41,6 +41,7 @@ MasterPage::MasterPage (Session& se) : s (se)
             };
             knobModule.add (m);
             knobLabel.add (d.label);
+            k->light = moduleColour (m);
         }
     for (int m = 0; m < 6; ++m)
     {
@@ -49,6 +50,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isOn (m); };
         b->onClick = [this, m] { if (auto* mp = s.masterPlugin()) { mp->setOn (m, ! mp->isOn (m)); repaint(); } };
         b->setTooltip (String ("Switch ") + moduleNames[m] + " on or off");
+        b->light = moduleColour (m);
     }
     for (int i = 0; i < 5; ++i)
     {
@@ -64,6 +66,20 @@ MasterPage::MasterPage (Session& se) : s (se)
     autoBtn.isOn = [this] { return autoLoud; };
     autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
     autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
+    /* BYPASS: before / after - the whole D4WN MASTER off and on, lit while you hear the mix without it */
+    addAndMakeVisible (bypassBtn);
+    bypassBtn.textHeight = 13.0f;
+    bypassBtn.light = WARN;
+    bypassBtn.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && ! mp->isEnabled(); };
+    bypassBtn.onClick = [this] {
+        if (auto* mp = s.masterPlugin())
+        {
+            mp->setEnabled (! mp->isEnabled());
+            s.say (mp->isEnabled() ? "AFTER: the master is on" : "BEFORE: the mix without the master (BYPASS)");
+        }
+        repaint();
+    };
+    bypassBtn.setTooltip ("BYPASS: hear the mix before and after the mastering - click again to go back");
     addAndMakeVisible (assistant);
     assistant.textHeight = 14.0f;
     assistant.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isListening(); };
@@ -111,7 +127,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         b->isOn = [this, i] { return target == (i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f); };
         b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); };
     }
-    startTimerHz (15);
+    startTimerHz (30);
     addMouseListener (this, true);   /* a click anywhere on the scan closes it, knobs underneath included */
 }
 
@@ -119,6 +135,23 @@ void MasterPage::timerCallback()
 {
     if (! isShowing()) return;
     auto* mp = s.masterPlugin();
+    if (mp != nullptr)
+    {
+        auto& me = mp->meters;
+        const bool playing = s.edit->getTransport().isPlaying();
+        maxHist[histPos] = playing ? jlimit (0.0f, 1.0f, Decibels::decibelsToGain (me.peakDb.load())) : 0.0f;
+        grHist[histPos] = playing ? me.gainReductionDb.load() : 0.0f;
+        histPos = (histPos + 1) % 96;
+        auto& p = mp->params;
+        const float bandGr = jmax (me.bandGrDb[0].load(), me.bandGrDb[1].load(), me.bandGrDb[2].load());
+        const float want[6] = { playing ? jmin (1.0f, (std::abs (p.lowEnd.load()) + std::abs (p.air.load())) / 6.0f) : 0.0f,
+                                playing ? jmin (1.0f, bandGr / 4.0f) : 0.0f, playing ? jmin (1.0f, me.glueGrDb.load() / 4.0f) : 0.0f,
+                                playing ? jmin (1.0f, p.exciter.load() * 2.0f) : 0.0f, playing ? jmin (1.0f, std::abs (p.width.load() - 1.0f) * 2.0f) : 0.0f,
+                                playing ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
+        bool moved = false;
+        for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
+        if (playing || moved) repaint (moduleArea (0).getUnion (moduleArea (5)).expanded (2));
+    }
     if (mp != nullptr && mp->isListening())
     {
         const double secs = mp->listen.seconds.load();
@@ -237,6 +270,8 @@ void MasterPage::resized()
     /* three rows, so nothing runs under anything on a narrow screen: targets / CHARACTER / reference and listening */
     auto arow = getLocalBounds().reduced (16).withTrimmedTop (96).removeFromTop (34);
     assistant.setBounds (arow.removeFromRight (230));
+    arow.removeFromRight (8);
+    bypassBtn.setBounds (arow.removeFromRight (110));
     arow.removeFromRight (10);
     phone.setBounds (arow.removeFromRight (80));
     arow.removeFromRight (6);
@@ -251,13 +286,16 @@ void MasterPage::resized()
     for (int m = 0; m < 6; ++m)
     {
         auto a = moduleArea (m);
-        powers[m]->setBounds (a.getRight() - 34, a.getY() + 10, 24, 20);
+        powers[m]->setBounds (a.getRight() - 34, a.getY() + 7, 24, 20);
         Array<ArtKnob*> mine;
         for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) mine.add (knobs[i]);
-        auto kArea = a.withTrimmedTop (70).withTrimmedBottom (20);
-        const int kh = kArea.getHeight() / jmax (1, mine.size());
+        /* the knobs in a row at the bottom of the module, the live picture above them */
+        auto kArea = a.withTrimmedTop (42).withTrimmedBottom (14).reduced (8, 0);
+        const int sz = jlimit (30, 54, jmin (kArea.getWidth() / jmax (1, mine.size()) - 8, kArea.getHeight() / 2));
+        auto row = kArea.removeFromBottom (sz);
+        const int kw = row.getWidth() / jmax (1, mine.size());
         for (int i = 0; i < mine.size(); ++i)
-            mine[i]->setBounds (kArea.withY (kArea.getY() + i * kh).withHeight (kh).withSizeKeepingCentre (90, jmin (kh, 96)));
+            mine[i]->setBounds (row.withX (row.getX() + i * kw).withWidth (kw).withSizeKeepingCentre (jmax (sz, 64), sz));
     }
 }
 
@@ -279,17 +317,24 @@ void MasterPage::paint (Graphics& g)
     {
         auto a = moduleArea (m).toFloat();
         const bool on = mp != nullptr && mp->isOn (m);
+        const Colour mc = moduleColour (m);
         g.setColour (COAT);
         g.fillRoundedRectangle (a, 8);
-        g.setColour (on ? GLOW.withAlpha (0.5f) : LINE);
-        g.drawRoundedRectangle (a.reduced (0.5f), 8, 1.0f);
-        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 10).withHeight (20), Justification::centredLeft, 14.0f, on ? TEXT : DIM);
-        print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 32).withHeight (16), Justification::centredLeft, 10.5f, DIM);
+        if (on && activity[m] > 0.02f)   /* it glows the harder it works */
+        {
+            g.setColour (mc.withAlpha (0.06f + 0.18f * activity[m]));
+            g.fillRoundedRectangle (a, 8);
+        }
+        g.setColour (on ? mc.withAlpha (0.45f + 0.45f * activity[m]) : LINE);
+        g.drawRoundedRectangle (a.reduced (0.5f), 8, on ? 1.2f + activity[m] : 1.0f);
+        if (on) paintVisual (g, m, visArea (m));
+        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 7).withHeight (20), Justification::centredLeft, 14.0f, on ? mc.interpolatedWith (Colours::white, 0.35f) : DIM);
+        print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 25).withHeight (14), Justification::centredLeft, 10.5f, DIM);
     }
     for (int i = 0; i < knobs.size(); ++i)
     {
         auto kb = knobs[i]->getBounds().toFloat();
-        print (g, knobLabel[i], kb.withY (kb.getY() - 4).withHeight (14), Justification::centred, 10.5f, DIM);
+        print (g, knobLabel[i], kb.withY (kb.getY() - 15).withHeight (14).expanded (10, 0), Justification::centred, 10.5f, DIM);
     }
 
     /* meters: loudness against the target, peak, gain reduction */
@@ -356,5 +401,140 @@ void MasterPage::paintOverChildren (Graphics& g)
         if (std::fmod (Time::getMillisecondCounterHiRes(), 500.0) < 280.0) { g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (txt.getX(), txt.getY() + 4, 9.0f, 15.0f); }
         print (g, "click to close", a.removeFromBottom (18).reduced (10, 0), Justification::centredRight, 9.0f, DIM);
         theme::glass (g, a);
+    }
+}
+
+Colour MasterPage::moduleColour (int m)
+{
+    static const uint32 c[6] = { 0xff4ddc8a, 0xff4aa3ff, 0xffff9a3d, 0xffffd24a, 0xffb07cff, 0xffff4d5a };
+    return Colour (c[jlimit (0, 5, m)]);
+}
+
+/* the room above the knobs, under the module's name */
+Rectangle<float> MasterPage::visArea (int m) const
+{
+    auto a = moduleArea (m).toFloat().withTrimmedTop (44).reduced (12, 0);
+    float top = a.getBottom();
+    for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) top = jmin (top, (float) knobs[i]->getY() - 18.0f);
+    return a.withBottom (top - 4);
+}
+
+/* each module shows what it does, live */
+void MasterPage::paintVisual (Graphics& g, int m, Rectangle<float> r)
+{
+    auto* mp = s.masterPlugin();
+    if (mp == nullptr || r.getHeight() < 14 || r.getWidth() < 30) return;
+    const Colour c = moduleColour (m);
+    auto& me = mp->meters;
+    auto& p = mp->params;
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (r.toNearestInt());
+    g.setColour (Colour (0x30000000)); g.fillRoundedRectangle (r, 4);
+    switch (m)
+    {
+        case 0:   /* EQ: the curve LOW END and AIR make, over the music's three bands */
+        {
+            g.setColour (c.withAlpha (0.14f));
+            for (int b = 0; b < 3; ++b)
+            {
+                const float lvl = jlimit (0.0f, 1.0f, (me.bandLvlDb[b].load() + 60.0f) / 60.0f);
+                auto br = Rectangle<float> (r.getX() + r.getWidth() * (float) b / 3.0f + 2, r.getBottom() - lvl * r.getHeight(), r.getWidth() / 3.0f - 4, lvl * r.getHeight());
+                g.fillRect (br);
+            }
+            const float lo = p.lowEnd.load(), hi = p.air.load();
+            Path curve;
+            for (int x = 0; x <= (int) r.getWidth(); x += 2)
+            {
+                const double f = 20.0 * std::pow (1000.0, x / (double) r.getWidth());
+                const double lw = 1.0 / (1.0 + std::pow (f / 90.0, 2.0)), hw = std::pow (f / 8000.0, 2.0) / (1.0 + std::pow (f / 8000.0, 2.0));
+                const float db = (float) (lo * lw + hi * hw);
+                const float y = r.getCentreY() - db / 7.0f * r.getHeight() * 0.5f;
+                if (x == 0) curve.startNewSubPath (r.getX(), y); else curve.lineTo (r.getX() + (float) x, y);
+            }
+            g.setColour (Colour (0x30ffffff)); g.drawHorizontalLine ((int) r.getCentreY(), r.getX(), r.getRight());
+            g.setColour (c); g.strokePath (curve, PathStrokeType (2.0f));
+            break;
+        }
+        case 1:   /* DYNAMICS: how hard each band is held back right now */
+        {
+            const char* names[3] = { "LO", "MID", "HI" };
+            const float bw = r.getWidth() / 3.0f;
+            for (int b = 0; b < 3; ++b)
+            {
+                auto col = Rectangle<float> (r.getX() + bw * (float) b + 6, r.getY() + 4, bw - 12, r.getHeight() - 16);
+                g.setColour (Colour (0x18ffffff)); g.fillRoundedRectangle (col, 2);
+                const float gr = jlimit (0.0f, 1.0f, me.bandGrDb[b].load() / 6.0f);
+                g.setColour (c); g.fillRoundedRectangle (col.withHeight (jmax (1.5f, gr * col.getHeight())), 2);
+                theme::print (g, names[b], col.withY (col.getBottom()).withHeight (12), Justification::centred, 8.5f, theme::DIM);
+            }
+            break;
+        }
+        case 2:   /* GLUE: a needle like on the bus compressor */
+        {
+            auto ctr = Point<float> (r.getCentreX(), r.getBottom() - 4);
+            const float rad = jmin (r.getWidth() * 0.45f, r.getHeight() - 8);
+            Path arc; arc.addCentredArc (ctr.x, ctr.y, rad, rad, 0, -1.1f, 1.1f, true);
+            g.setColour (Colour (0x40ffffff)); g.strokePath (arc, PathStrokeType (1.5f));
+            for (int k = 0; k <= 4; ++k)
+            {
+                const float an = -1.1f + 2.2f * (float) k / 4.0f;
+                g.drawLine (Line<float> (ctr.getPointOnCircumference (rad - 5, an), ctr.getPointOnCircumference (rad, an)), 1.2f);
+            }
+            const float gr = jlimit (0.0f, 1.0f, me.glueGrDb.load() / 8.0f);
+            const float an = 1.1f - 2.2f * gr;   /* rest on the right, it falls to the left as it compresses */
+            g.setColour (c); g.drawLine (Line<float> (ctr, ctr.getPointOnCircumference (rad - 2, an)), 2.0f);
+            g.fillEllipse (Rectangle<float> (6, 6).withCentre (ctr));
+            break;
+        }
+        case 3:   /* EXCITER: sparks in the top, more the further it is turned up and the louder the top is */
+        {
+            const float amount = p.exciter.load(), top = jlimit (0.0f, 1.0f, (me.topLvlDb.load() + 60.0f) / 50.0f);
+            const int n = (int) (amount * top * 60.0f);
+            Random rnd ((int64) (Time::getMillisecondCounter() / 60));
+            for (int i = 0; i < n; ++i)
+            {
+                const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + std::pow (rnd.nextFloat(), 1.6f) * r.getHeight();
+                const float sz = 1.0f + rnd.nextFloat() * 2.5f;
+                g.setColour (c.withAlpha (0.4f + 0.6f * rnd.nextFloat()));
+                g.fillEllipse (x - sz * 0.5f, y - sz * 0.5f, sz, sz);
+            }
+            break;
+        }
+        case 4:   /* WIDTH: the stereo picture (mid up, sides left and right) */
+        {
+            auto sq = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight() * 1.6f), r.getHeight());
+            g.setColour (Colour (0x30ffffff));
+            g.drawVerticalLine ((int) sq.getCentreX(), sq.getY(), sq.getBottom());
+            const int pos = me.scopePos.load();
+            for (int i = 0; i < MasterMeters::scopeN; ++i)
+            {
+                const int k = (pos + i) % MasterMeters::scopeN;
+                const float L = me.scopeL[(size_t) k].load(), R = me.scopeR[(size_t) k].load();
+                const float x = sq.getCentreX() + (L - R) * 0.5f * sq.getWidth() * 0.9f, y = sq.getBottom() - std::abs (L + R) * 0.5f * sq.getHeight() * 0.95f;
+                g.setColour (c.withAlpha (0.15f + 0.6f * (float) i / MasterMeters::scopeN));
+                g.fillRect (x - 0.8f, y - 0.8f, 1.6f, 1.6f);
+            }
+            break;
+        }
+        case 5:   /* MAXIMIZER: the output, flattened at the red line, and how much it takes off */
+        {
+            const float ceil = Decibels::decibelsToGain (p.ceilingDb.load());
+            const float bw = r.getWidth() / 96.0f;
+            for (int i = 0; i < 96; ++i)
+            {
+                const int k = (histPos + i) % 96;
+                const float h = maxHist[k] / jmax (0.1f, ceil) * (r.getHeight() - 10) * 0.5f;
+                const float x = r.getX() + (float) i * bw;
+                g.setColour (grHist[k] > 0.5f ? c : c.withAlpha (0.55f));
+                g.fillRect (x, r.getCentreY() - h, jmax (1.0f, bw - 0.5f), h * 2.0f);
+            }
+            g.setColour (Colour (0xffff4d5a).withAlpha (0.9f));
+            g.drawHorizontalLine ((int) (r.getCentreY() - (r.getHeight() - 10) * 0.5f), r.getX(), r.getRight());
+            g.drawHorizontalLine ((int) (r.getCentreY() + (r.getHeight() - 10) * 0.5f), r.getX(), r.getRight());
+            const float gr = me.gainReductionDb.load();
+            theme::print (g, gr < 0.05f ? String ("0.0 dB") : "-" + String (gr, 1) + " dB", r.reduced (4, 2), Justification::topRight, 9.5f, Colours::white.withAlpha (0.8f));
+            break;
+        }
+        default: break;
     }
 }

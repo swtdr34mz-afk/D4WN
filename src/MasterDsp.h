@@ -47,6 +47,11 @@ struct MasterMeters
     std::atomic<float> loudness { -70.0f };  /* short-term, roughly LUFS (K-weighted, 3 s) */
     std::atomic<float> peakDb { -70.0f };
     std::atomic<float> gainReductionDb { 0.0f };
+    /* for the modules' live pictures */
+    std::atomic<float> bandGrDb[3] { 0.0f, 0.0f, 0.0f }, bandLvlDb[3] { -90.0f, -90.0f, -90.0f }, glueGrDb { 0.0f }, topLvlDb { -90.0f };
+    static constexpr int scopeN = 256;
+    std::array<std::atomic<float>, scopeN> scopeL {}, scopeR {};   /* the last output samples, every 4th: the stereo picture */
+    std::atomic<int> scopePos { 0 };
 };
 
 class MasterDsp
@@ -55,7 +60,7 @@ public:
     void prepare (double sr)
     {
         fs = sr;
-        lookahead = (int) (0.002 * sr);
+        lookahead = (int) (0.005 * sr);
         for (auto& d : delay) d.assign ((size_t) lookahead + 1, 0.0f);
         delayPos = 0;
         reset();
@@ -68,7 +73,8 @@ public:
         for (auto& b : xHi) for (auto& s : b) s = {};
         for (auto& s : monoLo) s = {};
         for (auto& e : bandEnv) e = 0;
-        glueEnv = 0; limGain = 1; loudAcc = 0; loudN = 0;
+        glueEnv = 0; limGain = 1; loudAcc = 0; loudN = 0; glueGr = 0; limHoldLvl = 0; limHold = 0;
+        for (auto& g : bandGr) g = 0;
         for (auto& s : glueHp) s = {};
     }
 
@@ -104,43 +110,50 @@ public:
                 band[0][c] = lo; band[1][c] = mid; band[2][c] = rest - mid;
             }
 
-            /* 2 DYNAMICS: each band levelled towards its own threshold */
+            /* 2 DYNAMICS: each band levelled gently (2:1, 6 dB soft knee, RMS-ish detector, smoothed gain) */
             if (onDyn && dyn > 0.001f)
                 for (int b = 0; b < 3; ++b)
                 {
-                    const float lvl = std::max (std::abs (band[b][0]), std::abs (band[b][1]));
-                    const float coef = lvl > bandEnv[b] ? bandAtt[b] : bandRel[b];
-                    bandEnv[b] = lvl + coef * (bandEnv[b] - lvl);
-                    const float thr = std::pow (10.0f, (-12.0f - 18.0f * dyn) / 20.0f);
-                    float g = 1.0f;
-                    if (bandEnv[b] > thr) g = std::pow (bandEnv[b] / thr, 1.0f / 3.0f - 1.0f);     /* 3:1 */
-                    const float makeup = 1.0f + dyn * 0.6f;
-                    band[b][0] *= g * makeup; band[b][1] *= g * makeup;
+                    const float sq = 0.5f * (band[b][0] * band[b][0] + band[b][1] * band[b][1]);
+                    const float coef = sq > bandEnv[b] ? bandAtt[b] : bandRel[b];
+                    bandEnv[b] = sq + coef * (bandEnv[b] - sq);
+                    const float lvlDb = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b]));
+                    const float thrDb = -16.0f - 14.0f * dyn, knee = 6.0f, ratio = 1.6f + dyn;
+                    const float over = lvlDb - thrDb;
+                    float grDb = 0.0f;
+                    if (over > knee * 0.5f) grDb = over * (1.0f - 1.0f / ratio);
+                    else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
+                    const float target = std::min (6.0f, grDb) - dyn * 2.0f;   /* at most 6 dB, a little make-up */
+                    bandGr[b] += (target - bandGr[b]) * 0.002f;                 /* no zipper, no pumping on single hits */
+                    const float g = std::pow (10.0f, -bandGr[b] / 20.0f);
+                    band[b][0] *= g; band[b][1] *= g;
                 }
-
             /* 4 EXCITER on the top band, before summing */
             if (onExc && exc > 0.001f)
                 for (int c = 0; c < 2; ++c)
                 {
                     const float h = band[2][c];
-                    band[2][c] = h + exc * 0.6f * (std::tanh (h * 4.0f) / 4.0f * 2.5f - h * 0.9f);
+                    band[2][c] = h + exc * 0.35f * (std::tanh (h * 3.0f) / 3.0f - h * 0.5f) * 2.0f;
                 }
             for (int c = 0; c < 2; ++c) x[c] = band[0][c] + band[1][c] + band[2][c];
 
-            /* 3 GLUE: SSL-style bus compressor, side chain without the lowest end */
+            /* 3 GLUE: SSL-style bus compressor, side chain without the lowest end, gain smoothed in dB */
             if (onGlue && glue > 0.001f)
             {
-                const float sc = std::max (std::abs (glueHp[0].run (x[0], cGlueHp)), std::abs (glueHp[1].run (x[1], cGlueHp)));
-                const float coef = sc > glueEnv ? glueAtt : glueRel;
-                glueEnv = sc + coef * (glueEnv - sc);
-                const float thr = std::pow (10.0f, (-6.0f - 18.0f * glue) / 20.0f);
-                const float ratio = glue > 0.6f ? 4.0f : 2.0f;
-                float g = 1.0f;
-                if (glueEnv > thr) g = std::pow (glueEnv / thr, 1.0f / ratio - 1.0f);
-                const float makeup = std::pow (10.0f, glue * 4.0f / 20.0f);
-                x[0] *= g * makeup; x[1] *= g * makeup;
+                const float h0 = glueHp[0].run (x[0], cGlueHp), h1 = glueHp[1].run (x[1], cGlueHp);
+                const float sq = 0.5f * (h0 * h0 + h1 * h1);
+                const float coef = sq > glueEnv ? glueAtt : glueRel;
+                glueEnv = sq + coef * (glueEnv - sq);
+                const float lvlDb = 10.0f * std::log10 (std::max (1e-10f, glueEnv));
+                const float thrDb = -10.0f - 14.0f * glue, ratio = glue > 0.6f ? 4.0f : 2.0f, knee = 4.0f;
+                const float over = lvlDb - thrDb;
+                float grDb = 0.0f;
+                if (over > knee * 0.5f) grDb = over * (1.0f - 1.0f / ratio);
+                else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
+                glueGr += (std::min (8.0f, grDb) - glueGr) * 0.003f;
+                const float g = std::pow (10.0f, (-glueGr + glue * 2.5f) / 20.0f);
+                x[0] *= g; x[1] *= g;
             }
-
             /* 5 WIDTH, bass in mono */
             if (onWidth)
             {
@@ -149,21 +162,33 @@ public:
                 x[0] = mid + side; x[1] = mid - side;
             }
 
-            /* 6 MAXIMIZER: drive, then a look-ahead limiter (2 ms) to the ceiling */
+            /* 6 MAXIMIZER: drive, then a look-ahead limiter (5 ms): the gain is down before a peak arrives,
+               it comes down smoothly (no clicks) and goes back up slowly (no pumping) */
             if (onMax)
             {
                 x[0] *= drive; x[1] *= drive;
                 delay[0][(size_t) delayPos] = x[0]; delay[1][(size_t) delayPos] = x[1];
                 const float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
-                const float need = lvl > ceiling ? ceiling / lvl : 1.0f;
-                limGain = need < limGain ? need : limGain + (1.0f - limGain) * limRel;
+                if (lvl >= limHoldLvl) { limHoldLvl = lvl; limHold = lookahead; }
+                else if (limHold > 0) --limHold;
+                else limHoldLvl = lvl + (limHoldLvl - lvl) * limRelEnv;
+                const float target = limHoldLvl > ceiling ? ceiling / limHoldLvl : 1.0f;
+                limGain += (target - limGain) * (target < limGain ? limAtt : limRel);
                 const int rd = (delayPos + 1) % (lookahead + 1);
                 delayPos = rd;
-                x[0] = std::clamp (delay[0][(size_t) rd] * limGain, -ceiling, ceiling);
-                x[1] = std::clamp (delay[1][(size_t) rd] * limGain, -ceiling, ceiling);
+                for (int c = 0; c < 2; ++c)
+                {
+                    float y = delay[c][(size_t) rd] * limGain;
+                    const float a = std::abs (y);
+                    if (a > ceiling * 0.97f)   /* what is left over: a soft knee up to the ceiling, never a hard edge */
+                    {
+                        const float k = ceiling * 0.97f, room = ceiling - k;
+                        y = std::copysign (k + room * std::tanh ((a - k) / room), y);
+                    }
+                    x[c] = y;
+                }
                 grMax = std::max (grMax, -20.0f * std::log10 (std::max (1e-6f, limGain)));
             }
-
             L[i] = x[0]; R[i] = x[1];
             peak = std::max ({ peak, std::abs (x[0]), std::abs (x[1]) });
 
@@ -183,6 +208,14 @@ public:
         }
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
         m.gainReductionDb = grMax;
+        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = onDyn ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
+        m.glueGrDb = onGlue ? std::max (0.0f, glueGr) : 0.0f;
+        m.topLvlDb = m.bandLvlDb[2].load();
+        {
+            int sp = m.scopePos.load();
+            for (int i = 0; i < n; i += 4) { m.scopeL[(size_t) sp] = L[i]; m.scopeR[(size_t) sp] = R[i]; sp = (sp + 1) % MasterMeters::scopeN; }
+            m.scopePos = sp;
+        }
     }
 
     /* measure the raw mix (runs on the audio thread only while the assistant listens) */
@@ -221,7 +254,8 @@ private:
     Coefs cLow, cHigh, cLowCut, cLp150, cLp3k, cMono, cGlueHp, cKShelf, cKHp;
     std::array<Biquad, 2> lowShelf, highShelf, lowCut, kShelf, kHp, glueHp, monoLo;
     std::array<std::array<Biquad, 2>, 2> xLo, xHi;
-    float bandEnv[3] {}, bandAtt[3] {}, bandRel[3] {}, glueEnv = 0, glueAtt = 0, glueRel = 0, limGain = 1, limRel = 0;
+    float bandEnv[3] {}, bandAtt[3] {}, bandRel[3] {}, bandGr[3] {}, glueEnv = 0, glueAtt = 0, glueRel = 0, glueGr = 0, limGain = 1, limRel = 0, limAtt = 0, limRelEnv = 0, limHoldLvl = 0;
+    int limHold = 0;
     std::vector<float> delay[2];
     int lookahead = 96, delayPos = 0, loudN = 0;
     double loudAcc = 0, loudMs = 0;
@@ -262,9 +296,10 @@ private:
         {
             cLowCut = pass (false, 25); cLp150 = pass (true, 150); cLp3k = pass (true, 3000); cMono = pass (false, 120);
             cGlueHp = pass (false, 100); cKShelf = shelf (false, 1500, 4.0); cKHp = pass (false, 38, 0.5);
-            bandAtt[0] = tc (fs, 30); bandRel[0] = tc (fs, 250); bandAtt[1] = tc (fs, 15); bandRel[1] = tc (fs, 150);
-            bandAtt[2] = tc (fs, 5); bandRel[2] = tc (fs, 80);
-            glueAtt = tc (fs, 10); glueRel = tc (fs, 300); limRel = 1.0f - tc (fs, 60);
+            bandAtt[0] = tc (fs, 40); bandRel[0] = tc (fs, 300); bandAtt[1] = tc (fs, 20); bandRel[1] = tc (fs, 200);
+            bandAtt[2] = tc (fs, 10); bandRel[2] = tc (fs, 120);
+            glueAtt = tc (fs, 10); glueRel = tc (fs, 300);
+            limAtt = 1.0f - tc (fs, 1.2); limRel = 1.0f - tc (fs, 120); limRelEnv = tc (fs, 40);
         }
         if (p.lowEnd != lastLow) { lastLow = p.lowEnd; cLow = shelf (true, 70, lastLow); }
         if (p.air != lastHigh) { lastHigh = p.air; cHigh = shelf (false, 10000, lastHigh); }
@@ -311,6 +346,6 @@ inline MasterSuggestion suggestMaster (const MasterListen& a, int genre, float t
 
     /* drive: from the measured loudness to the target; the chain's own make-up adds roughly 2 dB */
     s.measuredLoud = (float) (-0.691 + 10.0 * std::log10 (std::max (1e-12, a.kMs / a.count)));
-    s.drive = (float) std::clamp ((double) targetLufs - s.measuredLoud - 2.0, 0.0, 12.0);
+    s.drive = (float) std::clamp ((double) targetLufs - s.measuredLoud - 3.0, 0.0, 8.0);   /* more than 8 dB of limiting only crushes */
     return s;
 }

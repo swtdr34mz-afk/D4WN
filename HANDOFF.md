@@ -1,6 +1,15 @@
 # HANDOFF - D4WN
 
-## Latest (16.12.2026)
+## Latest (16.12.2026 night) - ERROR KIT
+- New default drum engine: ERROR KIT = the voices of the open-source Erica Synths LXR-02 firmware (GPL-3.0-only, github.com/erica-synths/lxr-desktop-app). Name "LXR"/"Erica Synths" must not appear as a product name (NOTICE.md trademark term); credit line in README + third_party/lxr/README.md is fine.
+- third_party/lxr: firmware sound modules unchanged (src/, inc/), shims (shim/: STM32 header with ARM intrinsics in C, config.h at 44.1 kHz), d4wn/lxrVoice.c = one voice per object (DRUM, SN/CLP, CYMBAL, HIHAT) following DrumVoice.c/Snare.c/CymbalVoice.c/HiHat.c, no LFO. CMake target D4wnLxr (C11).
+- KitDsp.h: machines M_EDRUM..M_EHAT (KitMachines.h), knobs EWAVE..ECRUSH, errorParams() maps knobs to firmware 0..127 values (6 main knobs = most played params, so rack bars + locks work), renderError() runs 64-sample blocks at 44.1 kHz and resamples (Hermite); ERROR voices are mono per lane.
+- src/ErrorKits.h: ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH (Session::applyErrorKit, new kits start as ERROR HOUSE). FM machines stay as FM KIT (KIT menu: ERROR KIT / FM KIT submenus).
+- Lane editor: SOUND = machine rows (SAMPLE + ERROR, FM KIT row) + 6 main knobs; SHAPE = the ERROR voice's deeper knobs (no D4WN filter/env for ERROR lanes). Self-test args errsound / errshape (with tab4).
+- Tests: kit_test checks every ERROR kit lane (audible, < 0 dBFS, dies away) and every E knob (finite, <= 1.2 because Hermite overshoots on clipped waves). D4WN_ERRORDEMO=<file.raw> writes a demo.
+- Open: Tom listens to the kits and says which lanes to retune. Not released yet. Not checked: MSVC/Mac compile of the C code until CI is green, sound by ear.
+
+## Earlier (16.12.2026)
 - Released 1.0.7 (P0RT4L shows v1.0.7, Discord post sent): KIT machines (src/KitMachines.h, lane editor MACHINE page, inspector shows the lane in BEAT), start screen (StartCard: templates, community, projects with EMPTY, save location/name, recent.txt via Session::noteRecent), automation (AUTO = te AutomationRecordManager writing, Arrange::watchAutomation opens the lane, pencil = Arrange::drawAuto; only LEARNed controller knobs are written), MIX at the bottom on start (lowerH2, share 0.36, mixer min 290), autosave fix.
 - Released 1.0.3 (6 assets, Discord post sent): the hologram talks (src/ui/NovaLines.h, ~130 lines + 8 questions, bubble + tap answers, SETUP switch), floats, nods, hair wind (Hologram.cpp drawFigure).
 - On main, not released yet (Unreleased in CHANGES.md):
@@ -132,3 +141,10 @@ cmake --build build -j
   live MIDI take drawing (Arrange::paintLive, te MidiKeyChangeDispatcher).
 - Not checked on screen: the live take drawing (needs real MIDI input) and the QUICK FX menu.
 - Next: release 1.0.8 when the owner says so; REPLIKANT into the delay return.
+
+## 16.12.2026 evening
+- Released 1.0.8, 1.0.9, 1.0.10. Since then on main (not released): own count-in (Session::countInTick), piano roll right-click delete / ctrl+right menu / left-edge resize / audition,
+  lower zone starts small (tabH per tab, session only), SAMPLES tab (src/ui/SampleBrowser.h: folders in d4wnHome()/sample-folders.txt, favourites in sample-favourites.txt,
+  background scan + lazy waveform peaks, preview via its own AudioSourcePlayer on the device manager, drag = external file drag).
+- Mac: d4wnHome() = ~/Music/D4WN (Documents is TCC-protected), elsewhere Documents/D4WN.
+- Asked for next: sample slicing in the SAMPLER with slices playable as MIDI steps, audio clips cut/move like MIDI clips, stretch shown as a clip.

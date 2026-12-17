@@ -10,3 +10,14 @@ namespace te = tracktion;
 
 /* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */
 inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }
+
+/* D4WN's own folder: settings, autosaves, samples, the default place for songs.
+   Mac: in Music - Documents is a protected folder there, and every access would ask the user again and again. */
+inline juce::File d4wnHome()
+{
+   #if JUCE_MAC
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("D4WN");
+   #else
+    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("D4WN");
+   #endif
+}

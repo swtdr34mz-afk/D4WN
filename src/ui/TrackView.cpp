@@ -3,6 +3,7 @@
 #include "Views.h"
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
+#include "SampleBrowser.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -978,6 +979,18 @@ void Arrange::mouseDown (const MouseEvent& e)
                 w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
                 w->enterModalState (true, ModalCallbackFunction::create ([this, t, w] (int r) { if (r == 1) { t->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
             });
+            {
+                /* the track's colour: its header, its clips (those without their own colour) and its mixer strip */
+                PopupMenu col;
+                for (int i = 0; i < 12; ++i)
+                {
+                    PopupMenu::Item it (String (CharPointer_UTF8 ("\xe2\x96\xa0  ")) + "Colour " + String (i + 1));
+                    it.setColour (theme::trackColour (i)).setTicked (t->getColour() == theme::trackColour (i))
+                      .setAction ([this, t, i] { t->setColour (theme::trackColour (i)); s.changed(); repaint(); });
+                    col.addItem (std::move (it));
+                }
+                m.addSubMenu ("Colour", col);
+            }
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
                 if (auto nt = s.edit->copyTrack (t, Session::after (*t))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });
@@ -2006,17 +2019,33 @@ void PianoRoll::mouseDown (const MouseEvent& e)
         bandToggle = noteAt (e.position);
         return;
     }
+    /* ctrl + right-click: the edit menu; right-click: delete (drag on with it held: delete every note you pass) */
+    if (e.mods.isPopupMenu() && ctrl) { if (auto* n = noteAt (e.position)) if (! sel.contains (n)) { sel.clear(); sel.add (n); } noteMenu(); return; }
+    if (e.mods.isPopupMenu())
+    {
+        if (auto* n = noteAt (e.position))
+        {
+            const bool many = sel.contains (n) && sel.size() > 1;
+            if (many) { for (auto* x : sel) c->getSequence().removeNote (*x, um); sel.clear(); }
+            else { c->getSequence().removeNote (*n, um); sel.removeAllInstancesOf (n); }
+        }
+        drag = nullptr;
+        mode = erase;
+        repaint();
+        return;
+    }
     if (auto* n = noteAt (e.position))
     {
         if (e.mods.isAltDown()) { c->getSequence().removeNote (*n, um); sel.removeAllInstancesOf (n); drag = nullptr; repaint(); return; }
         if (! sel.contains (n)) { if (! e.mods.isShiftDown()) sel.clear(); sel.add (n); }
-        if (e.mods.isPopupMenu()) { noteMenu(); return; }
         drag = n;
-        mode = e.position.x > beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats()) - 7 ? resize : move;
+        const float x0 = beatToX (n->getStartBeat().inBeats()), x1 = beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats());
+        const float edge = jmin (7.0f, (x1 - x0) * 0.3f);   /* both ends: drag to make it longer or shorter */
+        mode = e.position.x > x1 - edge ? resize : e.position.x < x0 + edge ? resizeL : move;
+        if (mode == move) audition (n->getNoteNumber());
     }
     else
     {
-        if (e.mods.isPopupMenu()) { noteMenu(); return; }
         if (! sel.isEmpty()) { sel.clear(); repaint(); return; }   /* first click on empty space: deselect */
         const double b = snap (xToBeat (e.position.x));
         if (b < 0 || b >= c->getLengthInBeats().inBeats()) return;
@@ -2024,6 +2053,7 @@ void PianoRoll::mouseDown (const MouseEvent& e)
         sel.clear();
         sel.add (drag);
         mode = resize;
+        audition (drag->getNoteNumber());
     }
     grabBeat = xToBeat (e.position.x);
     grabNote = yToNote (e.position.y);
@@ -2074,6 +2104,12 @@ void PianoRoll::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    if (mode == erase)
+    {
+        if (auto* c = s.selectedClip())
+            if (auto* n = noteAt (e.position)) { c->getSequence().removeNote (*n, &s.edit->getUndoManager()); sel.removeAllInstancesOf (n); repaint(); }
+        return;
+    }
     if (drag == nullptr) return;
     auto* um = &s.edit->getUndoManager();
     const double d = xToBeat (e.position.x) - grabBeat;
@@ -2087,6 +2123,18 @@ void PianoRoll::mouseDrag (const MouseEvent& e)
             sel[i]->setStartAndLength (te::BeatPosition::fromBeats (starts[i].start + step), te::BeatDuration::fromBeats (starts[i].len), um);
             sel[i]->setNoteNumber (starts[i].note + dn, um);
         }
+        if (drag != nullptr && drag->getNoteNumber() != lastHeard) audition (drag->getNoteNumber());
+    }
+    else if (mode == resizeL)
+    {
+        /* the left end: earlier start, the end stays where it was */
+        const double dl = std::round (d / grid) * grid;
+        for (int i = 0; i < sel.size(); ++i)
+        {
+            const double end = starts[i].start + starts[i].len;
+            const double st = jlimit (0.0, end - grid, starts[i].start + dl);
+            sel[i]->setStartAndLength (te::BeatPosition::fromBeats (st), te::BeatDuration::fromBeats (end - st), um);
+        }
     }
     else if (mode == resize)
     {
@@ -2096,6 +2144,24 @@ void PianoRoll::mouseDrag (const MouseEvent& e)
         lastLen = jmax (grid, startLen + dl);
     }
     repaint();
+}
+
+/* stopped: a short hit of the note on the clip's track, so you hear what you set */
+void PianoRoll::audition (int note)
+{
+    lastHeard = note;
+    auto* c = s.selectedClip();
+    if (c == nullptr || s.edit->getTransport().isPlaying()) return;
+    auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack());
+    if (t == nullptr) return;
+    static const te::MPESourceID src = te::createUniqueMPESourceID();
+    t->injectLiveMidiMessage (MidiMessage::noteOn (1, note, (uint8) 100), src);
+    Component::SafePointer<PianoRoll> self (this);
+    Timer::callAfterDelay (260, [self, note] {
+        if (self == nullptr) return;
+        if (auto* cl = self->s.selectedClip())
+            if (auto* tr = dynamic_cast<te::AudioTrack*> (cl->getTrack())) tr->injectLiveMidiMessage (MidiMessage::noteOff (1, note), src);
+    });
 }
 
 void PianoRoll::mouseUp (const MouseEvent& e)
@@ -2111,6 +2177,7 @@ void PianoRoll::mouseUp (const MouseEvent& e)
     bandToggle = nullptr;
     drag = nullptr;
     mode = none;
+    lastHeard = -1;
     repaint();
 }
 
@@ -2429,8 +2496,14 @@ bool PianoRoll::keyPressed (const KeyPress& k)
 void PianoRoll::mouseMove (const MouseEvent& e)
 {
     auto* n = noteAt (e.position);
-    setMouseCursor (n != nullptr && e.position.x > beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats()) - 7
-                        ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+    bool edge = false;
+    if (n != nullptr)
+    {
+        const float x0 = beatToX (n->getStartBeat().inBeats()), x1 = beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats());
+        const float w = jmin (7.0f, (x1 - x0) * 0.3f);
+        edge = e.position.x > x1 - w || e.position.x < x0 + w;
+    }
+    setMouseCursor (edge ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
 }
 
 void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
@@ -2621,9 +2694,10 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplerC = makeSamplerTab (s);
     chordsC = std::make_unique<ChordBar> (s);
     remoteC = makeRemoteTab (s);
-    for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get() }) addChildComponent (c);
+    samplesC = std::make_unique<SampleBrowser> (s);
+    for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get(), samplesC.get() }) addChildComponent (c);
     const std::pair<CapButton*, int> tabs[] = { { &mixTab, mixT }, { &editorTab, editT }, { &drumsTab, drumsT }, { &samplerTab, samplerT },
-                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT } };
+                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT }, { &samplesTab, samplesT } };
     for (auto& [b, w] : tabs)
     {
         addAndMakeVisible (b);
@@ -2637,6 +2711,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
     chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
     remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
+    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, drag onto a track or lane  |  double-click: big");
     modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
     docked.onGone = [this] { closePlugin(); };
@@ -2655,8 +2730,9 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
     /* dragging the bar sets one height for every tab (and leaves the big view) */
-    userLowerH = s_.uiSetting ("lowerH2", 0);   /* lowerH2: older versions saved the big opening, start fresh */   /* the height you dragged it to, also after a restart */
-    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; userLowerH = lc->getHeight(); s_.setUiSetting ("lowerH2", userLowerH); } };
+    /* every start: the lower zone at its small default (a third). A height you drag is kept per tab, for this session
+       only - a big BEAT must never make the MIX start big the next time. */
+    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; tabH[lower] = lc->getHeight(); } };
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
@@ -2672,6 +2748,7 @@ Component* TrackView::lowerComp (int which) const
         case samplerT: return samplerC.get();
         case chordsT:  return chordsC.get();
         case remoteT:  return remoteC.get();
+        case samplesT: return samplesC.get();
         default:       return nullptr;
     }
 }
@@ -2701,7 +2778,7 @@ void TrackView::tabClick (int which)
 void TrackView::setLower (int which)
 {
     lower = which;
-    for (int w = editT; w <= remoteT; ++w)
+    for (int w = editT; w <= samplesT; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
@@ -2709,10 +2786,13 @@ void TrackView::setLower (int which)
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
     const double avail = jmax (200.0, (double) getHeight() - 64.0);
-    const double share = maxed ? 0.88 : userLowerH > 0 ? jlimit (0.15, 0.75, userLowerH / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
+    const int dragged = tabH.count (which) > 0 ? tabH[which] : 0;
+    const double share = maxed ? 0.88 : dragged > 0 ? jlimit (0.15, 0.75, dragged / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
-    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : 120, -1.0, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &plugTab }) b->repaint();
+    /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
+    const double maxH = -1.0;
+    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : 120, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab }) b->repaint();
     resized();
 }
 
@@ -2727,9 +2807,9 @@ void TrackView::resized()
     auto r = getLocalBounds();
     tools.setBounds (r.removeFromTop (34));
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab })
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
     {
-        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab ? 88 : 74));
+        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? 88 : 74));
         tabs.removeFromLeft (4);
     }
     tabs.removeFromLeft (8);

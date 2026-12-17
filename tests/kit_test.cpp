@@ -1,5 +1,7 @@
 /* KitDsp: a pad plays, reverse plays the end first, choke cuts, gate releases, the slicer finds the hits of a loop */
 #include "../src/KitDsp.h"
+#include "../src/ErrorKits.h"
+#include <cstdlib>
 #include <cstdio>
 
 static int fails = 0;
@@ -123,6 +125,122 @@ int main()
         std::printf ("machine %s: %d / %d blocks, peak %.2f\n", kit::machineName (m), shortB, longB, lastPeak);
         CHECK (longB > shortB, "machine: DECAY rings longer");
     }
+    /* every knob of every machine changes the sound over its whole range, and nothing clips (at 0, 0.5 and 1 of each knob) */
+    for (int m = 1; m < kit::NMACHINE; ++m)
+        for (int kn = kit::MPITCH; kn <= kit::MCONTOUR; ++kn)
+        {
+            auto hit = [&] (float v, float& peak)
+            {
+                kit::Engine me; me.prepare (sr); me.numPads = 1; me.pads[0].note = 36; me.pads[0].machine = m;
+                me.pads[0].k[kit::MDECAY] = 0.4f;
+                me.pads[0].k[kn] = v;
+                me.noteOn (0, 1.0f);
+                std::vector<float> out, L (512), R (512);
+                for (int b = 0; b < 24; ++b)
+                {
+                    std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                    me.render (L.data(), R.data(), 512, 120.0);
+                    out.insert (out.end(), L.begin(), L.end());
+                }
+                for (float x : out) peak = std::max (peak, std::abs (x));
+                return out;
+            };
+            float peak = 0;
+            const auto a = hit (0.0f, peak), mid = hit (0.5f, peak), b = hit (1.0f, peak);
+            double d1 = 0, d2 = 0, e = 0;
+            for (size_t i = 0; i < a.size(); ++i) { d1 += std::abs (a[i] - mid[i]); d2 += std::abs (mid[i] - b[i]); e += std::abs (mid[i]); }
+            const bool changes = d1 > 0.02 * e && d2 > 0.02 * e;
+            if (! changes) std::printf ("  %s knob %d: %.3f %.3f of %.3f\n", kit::machineName (m), kn, d1, d2, e);
+            CHECK (changes, "machine knob changes the sound in both halves");
+            CHECK (peak < 1.0f, "machine knob sweep: no clipping");
+        }
+    /* ERROR KIT: every lane of every kit sounds, stays finite and below clipping, and dies away (open hats and cymbals
+     * may ring longer); D4WN_ERRORDEMO=<file.raw>: each lane three times, then each kit as a groove, mono float 48k */
+    {
+        int nk = 0;
+        const auto* kits = kit::errorKits (nk);
+        CHECK (nk == 5, "ERROR KIT: five kits");
+        FILE* demo = std::getenv ("D4WN_ERRORDEMO") != nullptr ? std::fopen (std::getenv ("D4WN_ERRORDEMO"), "wb") : nullptr;
+        static const char* laneN[8] = { "Kick", "Snare", "Clap", "CH", "OH", "Tom", "Rim", "Bell" };
+        for (int ki = 0; ki < nk; ++ki)
+        {
+            kit::Engine e;
+            e.prepare (48000.0);
+            e.numPads = 8;
+            for (int l = 0; l < 8; ++l)
+            {
+                auto& p = e.pads[(size_t) l];
+                p.note = 36 + l;
+                p.machine = kits[ki].lanes[l].machine;
+                kit::applyErrorLane (kits[ki].lanes[l], [&p] (int k, float v) { p.k[k] = v; });
+            }
+            for (int l = 0; l < 8; ++l)
+            {
+                e.noteOn (l, 0.9f);
+                std::vector<float> L (480), R (480);
+                float peak = 0, last = 0; bool finite = true; int blocks = 0, loud = 0;
+                double sum = 0, zc = 0; float prev = 0;
+                while (e.activeVoices() > 0 && blocks < 600)
+                {
+                    std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                    e.render (L.data(), R.data(), 480, 120.0);
+                    float bp = 0;
+                    for (float x : L) { finite = finite && std::isfinite (x); bp = std::max (bp, std::abs (x)); if ((x > 0) != (prev > 0)) zc += 1; prev = x; sum += x * x; }
+                    peak = std::max (peak, bp); last = bp;
+                    if (bp > peak * 0.01f) loud = blocks;
+                    if (demo != nullptr) std::fwrite (L.data(), 4, L.size(), demo);
+                    ++blocks;
+                }
+                juce::ignoreUnused (last);
+                std::printf ("%-13s %-5s %-9s peak %.2f  -40dB after %4d ms  zero-x %5.0f /s\n", kits[ki].name, laneN[l], kit::machineName (e.pads[(size_t) l].machine),
+                             peak, loud * 10, zc / std::max (1, blocks) * 100);
+                CHECK (finite, "ERROR KIT lane: finite");
+                CHECK (peak > 0.05f && peak < 1.0f, "ERROR KIT lane: audible, not clipping");
+                CHECK (blocks < 600, "ERROR KIT lane: dies away");
+                if (demo != nullptr) { std::vector<float> z (9600, 0.0f); std::fwrite (z.data(), 4, z.size(), demo); }
+            }
+            if (demo != nullptr)
+            {
+                /* two bars of a groove at 124 bpm */
+                static const char* pat[8] = { "x...x...x...x...", "....x.......x...", "....x.......x..x", "x.x.x.x.x.x.x.x.",
+                                              "..x...x...x...x.", "..........x...x.", ".......x.......x", "...x......x....." };
+                const int stepN = (int) (48000 * 60.0 / 124 / 4);
+                std::vector<float> L ((size_t) stepN), R ((size_t) stepN);
+                for (int st = 0; st < 64; ++st)
+                {
+                    for (int l = 0; l < 8; ++l) if (pat[l][st % 16] == 'x') e.noteOn (l, st % 4 == 0 ? 1.0f : 0.8f);
+                    std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                    e.render (L.data(), R.data(), stepN, 124.0);
+                    std::fwrite (L.data(), 4, L.size(), demo);
+                }
+                std::vector<float> z (24000, 0.0f); std::fwrite (z.data(), 4, z.size(), demo);
+            }
+        }
+        if (demo != nullptr) std::fclose (demo);
+    }
+    /* ERROR KIT: every deeper knob at 0, 1/2 and 1 on every voice stays finite and near full scale (hard clipped waves
+     * overshoot a little when resampled from 44.1 kHz: up to 1.2 is allowed, the master limiter catches it) */
+    for (int m = kit::M_EDRUM; m <= kit::M_EHAT; ++m)
+        for (int kn = kit::EWAVE; kn < kit::NKNOB; ++kn)
+            for (float val : { 0.0f, 0.5f, 1.0f })
+            {
+                kit::Engine me; me.prepare (sr); me.numPads = 1; me.pads[0].note = 36; me.pads[0].machine = m;
+                me.pads[0].k[kn] = val;
+                me.noteOn (0, 1.0f);
+                std::vector<float> L (512), R (512);
+                bool finite = true; float peak = 0;
+                for (int b = 0; b < 40; ++b)
+                {
+                    std::fill (L.begin(), L.end(), 0.0f); std::fill (R.begin(), R.end(), 0.0f);
+                    me.render (L.data(), R.data(), 512, 120.0);
+                    for (float x : L) { finite = finite && std::isfinite (x); peak = std::max (peak, std::abs (x)); }
+                }
+                if (! finite || peak > 1.2f) std::printf ("  %s knob %s = %.1f: peak %.2f\n", kit::machineName (m), kit::knobId (kn), val, peak);
+                CHECK (finite && peak <= 1.2f, "ERROR KIT knob: finite, near full scale");
+            }
+    /* the pitch knob spans +-24 semitones on every machine */
+    for (int m = 1; m < kit::NMACHINE; ++m)
+        CHECK (std::abs (kit::machineHz (m, 1.0f) / kit::machineHz (m, 0.0f) - 16.0f) < 0.01f, "PITCH: four octaves");
     /* D4WN_KITDEMO=<file.wav>: two bars of the new kit's eight machines, to listen to */
     if (const char* demo = std::getenv ("D4WN_KITDEMO"))
     {

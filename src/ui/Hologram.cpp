@@ -9,7 +9,7 @@
 #include "../Session.h"
 #include "../Monitor.h"
 
-static File holoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram.txt"); }
+static File holoFile() { return d4wnHome().getChildFile ("hologram.txt"); }
 bool Hologram::touring = false;
 bool Hologram::enabled() { static int on = holoFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
 void Hologram::setEnabled (bool on)
@@ -18,7 +18,7 @@ void Hologram::setEnabled (bool on)
     holoFile().replaceWithText (on ? "1" : "0");
 }
 
-static File whoFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram_who.txt"); }
+static File whoFile() { return d4wnHome().getChildFile ("hologram_who.txt"); }
 bool Hologram::male() { return whoFile().loadFileAsString().trim() == "m"; }
 bool Hologram::chosen() { return whoFile().existsAsFile(); }
 void Hologram::setMale (bool m)
@@ -75,7 +75,7 @@ static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, fl
     }
 }
 
-static File novaFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("nova.txt"); }
+static File novaFile() { return d4wnHome().getChildFile ("nova.txt"); }
 bool Hologram::talks() { static int on = novaFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
 void Hologram::setTalks (bool on) { novaFile().getParentDirectory().createDirectory(); novaFile().replaceWithText (on ? "1" : "0"); }
 
@@ -494,7 +494,7 @@ void Hologram::mouseUp (const MouseEvent& e)
 }
 
 /* the glitch thread: the next line of it, in order, remembered across sessions; the projection stutters with it */
-static File glitchFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("hologram_trace.txt"); }
+static File glitchFile() { return d4wnHome().getChildFile ("hologram_trace.txt"); }
 void Hologram::glitchLine()
 {
     const int n = (int) std::size (nova::glitch);

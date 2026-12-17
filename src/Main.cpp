@@ -16,7 +16,7 @@
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
 #endif
 
-File logFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("d4wn.log"); }
+File logFile() { return d4wnHome().getChildFile ("d4wn.log"); }
 
 /* D4WN --shot <file.png> <view 0|1|2> [w h]: renders a view to a PNG without a window (for checks and CI) */
 class D4wnApp : public JUCEApplication
@@ -576,7 +576,21 @@ private:
                         t->insertWaveClip ("Kick " + String (bar + 1), f, { { te::TimePosition::fromSeconds (bar * 1.94), te::TimeDuration::fromSeconds (0.6) }, {} }, false);
                 }
             if (args[5] == "mixer" || args[6] == "mixer") v.lowerZone (1);
-            for (int i = 0; i < 8; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            for (int i = 0; i < 9; ++i) if (args.contains ("tab" + String (i))) v.lowerZone (i);
+            if (args.contains ("errshape") || args.contains ("errsound"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
+            {
+                std::function<ChannelRack* (Component*)> find = [&find] (Component* c) -> ChannelRack* {
+                    if (auto* r = dynamic_cast<ChannelRack*> (c)) return r;
+                    for (auto* ch : c->getChildren()) if (auto* r = find (ch)) return r;
+                    return nullptr;
+                };
+                if (auto* rack = find (&v)) rack->showLaneTab (args.contains ("errshape") ? 2 : 1);
+                std::function<void (Component*)> pages = [&pages, &args] (Component* c) {
+                    if (auto* lp = dynamic_cast<LanePanel*> (c)) { lp->page = args.contains ("errshape") ? 2 : 1; lp->update(); }
+                    for (auto* ch : c->getChildren()) pages (ch);
+                };
+                pages (&v);
+            }
             if (args.contains ("abmix"))
                 if (auto* t1 = v.session.tracks()[1])
                 {
@@ -953,6 +967,51 @@ private:
                     for (int i = 0; i < jmin (4, mc->getSequence().getNumNotes()); ++i) fake.add (mc->getSequence().getNotes()[i]);
                     v.session.noteSelection = &fake;
                 }
+            }
+            if (args.contains ("playtoggle"))
+            {
+                /* PLAY twice: plays, then stops - also after a recording was punched out */
+                auto& tr = v.session.edit->getTransport();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p1 = tr.isPlaying();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p2 = tr.isPlaying();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (200);
+                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                v.session.toggleRecord(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p3 = tr.isPlaying(), r3 = tr.isRecording();
+                v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                const bool p4 = tr.isPlaying();
+                std::printf ("playtoggle: %d %d | after punch-out playing %d rec %d | then %d\n", p1, p2, p3, r3, p4);
+                expect (p1 && ! p2 && ! p4, "PLAY toggles play and stop, also after REC punched out");
+            }
+            if (args.contains ("snaptake"))
+            {
+                /* a counted-in take that started a 16th early: the early note moves onto the 1, the clip starts there */
+                auto* tr0 = v.session.tracks()[1];
+                auto& ts = v.session.edit->tempoSequence;
+                auto clip = tr0->insertMIDIClip ({ ts.toTime (te::BeatPosition::fromBeats (15.75)), ts.toTime (te::BeatPosition::fromBeats (20.0)) }, nullptr);
+                clip->getSequence().addNote (36, te::BeatPosition::fromBeats (0.1), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                clip->getSequence().addNote (38, te::BeatPosition::fromBeats (1.25), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                v.session.snapTake (16.0);
+                double first = 1e9;
+                for (auto* n : clip->getSequence().getNotes()) first = jmin (first, clip->getStartBeat().inBeats() + n->getStartBeat().inBeats() - clip->getOffsetInBeats().inBeats());
+                std::printf ("snaptake: clip at %.3f, first note at %.3f\n", clip->getStartBeat().inBeats(), first);
+                expect (std::abs (clip->getStartBeat().inBeats() - 16.0) < 0.01 && std::abs (first - 16.0) < 0.01, "count-in take: an early note lands on the 1");
+            }
+            if (args.contains ("autorec"))
+            {
+                /* AUTO: the engine only records on tracks that write - AUTO must switch them, and back */
+                auto& arm = v.session.edit->getAutomationRecordManager();
+                arm.setWritingAutomation (true);
+                v.session.surfaceTick();
+                bool allWrite = true;
+                for (auto* tr : te::getAllTracks (*v.session.edit)) allWrite = allWrite && tr->automationMode.get() == te::AutomationMode::latch;
+                arm.setWritingAutomation (false);
+                v.session.surfaceTick();
+                bool allRead = true;
+                for (auto* tr : te::getAllTracks (*v.session.edit)) allRead = allRead && tr->automationMode.get() == te::AutomationMode::read;
+                expect (allWrite && allRead, "AUTO: tracks write while AUTO is lit, read when it is off");
             }
             if (args.contains ("learn"))
             {

@@ -57,10 +57,10 @@ public:
     }
     /* every sample a kit uses is kept in Documents/D4WN/Samples: a loop from Downloads that is moved or deleted
        later never leaves a song silent (FL Studio's "collect", done by itself) */
-    static File samplesFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/Samples"); }
+    static File samplesFolder() { return d4wnHome().getChildFile ("Samples"); }
     static File collect (const File& f)
     {
-        const auto home = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN");
+        const auto home = d4wnHome();
         if (! f.existsAsFile() || f.isAChildOf (home) || f.isAChildOf (File::getSpecialLocation (File::currentApplicationFile).getParentDirectory())) return f;
         samplesFolder().createDirectory();
         auto dst = samplesFolder().getChildFile (f.getFileName());

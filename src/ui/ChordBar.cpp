@@ -7,7 +7,7 @@
 using namespace theme;
 namespace cm = chordmode;
 
-static File setsFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("Chord Sets"); }
+static File setsFolder() { return d4wnHome().getChildFile ("Chord Sets"); }
 
 /* a set as a small text file: name, mood, key, then the eight chords by name ("Am F C G ...") */
 static String setToText (const cm::Set& s)

@@ -24,7 +24,7 @@ struct Host
 void openPluginWindow (te::Plugin&);
 te::Plugin* instrumentOf (te::AudioTrack&);
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
-inline File uiSettingsFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/ui.txt"); }
+inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
 void installPluginSpaceHook (std::function<void()>);   /* Windows: Space is PLAY even inside a plugin's panel */
@@ -326,7 +326,7 @@ private:
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Click: note  |  ctrl+drag: select a frame  |  ctrl+A: all  |  drag: move (all selected)  |  right-click: edit menu  |  arrows: transpose / nudge"; }
+    String getTooltip() override { return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -386,7 +386,9 @@ private:
     double snap (double b) const { return std::floor (b / grid) * grid; }
 
     te::MidiNote* drag = nullptr;
-    enum { none, move, resize } mode = none;
+    enum { none, move, resize, resizeL, erase } mode = none;
+    int lastHeard = -1;
+    void audition (int note);   /* stopped: you hear the note you set or move */
     /* the selection: the notes the next edit acts on */
     Array<te::MidiNote*> sel, bandBase;
     struct Start { double start, len; int note; };
@@ -465,6 +467,7 @@ private:
     CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
 public:
     void hidePlaylistButton() { playlistBtn.setVisible (false); }
+    void showLaneTab (int t) { if (t >= 0 && t < 4) tabBtn[t].onClick(); }   /* for the self-test pictures */
 private:
     ArtKnob stepVel { 52.0f, 61 }, stepChance { 52.0f, 62 }, stepLen { 52.0f, 63 };
     OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */
@@ -481,6 +484,8 @@ private:
     int stepW = 30;
     /* HERZRASEN-style rows: code + name, M / S, 16 steps, the voice's knobs as value bars; they scroll */
     int firstRow = 0, dragBarCh = -1, dragBarI = -1;
+    int stepSelCh = -1, stepSelSt = -1;   /* right-click on a step: the bars of its row edit that step (locks) */
+    bool stepMode (int ch) const { return ch == stepSelCh && stepSelSt >= 0; }
     float dragBarStart = 0;
     int visRows() const;
     float rowY (int ch) const { return (float) (headH + (ch - firstRow) * rowH); }
@@ -537,8 +542,16 @@ private:
     OwnedArray<ArtKnob> knobs;
     Array<int> knobModule;
     StringArray knobLabel;
+    /* the live pictures of the six modules */
+    float maxHist[96] {}, grHist[96] {};
+    int histPos = 0;
+    float activity[6] {};
+    Rectangle<float> visArea (int module) const;
+    void paintVisual (Graphics&, int module, Rectangle<float>);
+    static Colour moduleColour (int m);
     OwnedArray<CapButton> powers, presets, targets;
     bool showSubTitle = true;
+    CapButton bypassBtn { "BYPASS", 1709 };
     CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 }, assistant { "LISTEN AND MASTER", 1702 },
               refLoad { "REFERENCE ...", 1703 }, refAB { "A: MIX", 1704 }, phone { "PHONE", 1705 };
     std::unique_ptr<FileChooser> refChooser;
@@ -840,7 +853,7 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     /* the lower zone (Cubase's MixConsole / Editor / Drum Machine ... tabs): everything under the arrangement */
-    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT };
+    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT, samplesT };
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
@@ -873,14 +886,15 @@ private:
     PianoRoll keys;
     Component* drumsC = nullptr;
     MixView* mixC = nullptr;
-    std::unique_ptr<Component> samplerC, chordsC, remoteC;
+    std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC;
+    CapButton samplesTab { "SAMPLES", 95 };
     CapButton mixTab { "MIX", 82 }, editorTab { "EDIT", 81 }, drumsTab { "DRUMS", 88 }, samplerTab { "SAMPLER", 89 },
               chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
     Component* lowerComp (int which) const;
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
     bool maxed = false;                  /* double-click a tab: the lower zone almost fills the screen */
-    int userLowerH = -1;                 /* the height the user dragged the lower zone to: kept for every tab */
+    std::map<int, int> tabH;             /* the height you dragged each tab to (this session only) */
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;

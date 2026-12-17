@@ -9,7 +9,10 @@
 #include <array>
 #include <cmath>
 #include <memory>
+#include <vector>
+#include <algorithm>
 #include "KitMachines.h"
+#include "lxrVoice.h"
 
 namespace kit
 {
@@ -23,15 +26,21 @@ using SampleRef = std::shared_ptr<const Sample>;
 
 /* the knobs, all 0..1 (what they mean: see the mapping functions below) */
 enum Knob { START, END, FADEIN, FADEOUT, TUNE, FINE, GAIN, PAN, ATTACK, DECAY, RELEASE, CUTOFF, RESO, DRIVE, SWING,
-            MPITCH, MDECAY, MCOLOR, MSHAPE, MSWEEP, MCONTOUR, NKNOB };   /* M...: the machine's six knobs */
+            MPITCH, MDECAY, MCOLOR, MSHAPE, MSWEEP, MCONTOUR,   /* M...: the machine's six knobs */
+            /* E...: the ERROR KIT's deeper knobs (the six above are its main ones) */
+            EWAVE, EPWM, EATTACK, ESLOPE, EREPEAT, EMODSLOPE, EFMWAVE, EFMMODE, EFM2WAVE,
+            ECLICK, ECLICKVOL, ECLICKFREQ, EFILTF, EFILTR, EFILTTYPE, EFILTDRV, EDIST, ECRUSH, NKNOB };
 inline const char* knobId (int k)
 {
-    static const char* ids[NKNOB] = { "start", "end", "fadeIn", "fadeOut", "tune", "fine", "gain", "pan", "attack", "decay", "release", "cutoff", "reso", "drive", "swing", "mPitch", "mDecay", "mColor", "mShape", "mSweep", "mContour" };
+    static const char* ids[NKNOB] = { "start", "end", "fadeIn", "fadeOut", "tune", "fine", "gain", "pan", "attack", "decay", "release", "cutoff", "reso", "drive", "swing", "mPitch", "mDecay", "mColor", "mShape", "mSweep", "mContour",
+                                      "eWave", "ePwm", "eAttack", "eSlope", "eRepeat", "eModSlope", "eFmWave", "eFmMode", "eFm2Wave",
+                                      "eClick", "eClickVol", "eClickFreq", "eCutoff", "eReso", "eFilter", "eFilterDrive", "eDist", "eCrush" };
     return ids[k];
 }
 inline float knobDefault (int k)
 {
-    static const float d[NKNOB] = { 0, 1, 0, 0, 0.5f, 0.5f, 0.75f, 0.5f, 0, 1, 0.2f, 1, 0, 0, 0, 0.5f, 0.4f, 0.4f, 0.5f, 0.3f, 0.4f };
+    static const float d[NKNOB] = { 0, 1, 0, 0, 0.5f, 0.5f, 0.75f, 0.5f, 0, 1, 0.2f, 1, 0, 0, 0, 0.5f, 0.4f, 0.4f, 0.5f, 0.3f, 0.4f,
+                                    0, 0.5f, 0, 0.2f, 0, 0.2f, 0, 0, 0.75f, 0, 0.5f, 0.5f, 1, 0, 0, 0, 0, 0 };
     return d[k];
 }
 enum FilterMode { F_OFF, F_LP, F_HP, F_BP };
@@ -61,6 +70,41 @@ inline float cutoffHz (float v)    { return 20.0f * std::pow (1000.0f, v); }
 inline float fadeInMs (float v)    { return v * v * 500.0f; }
 inline float fadeOutMs (float v)   { return v * v * 2000.0f; }
 
+/* ERROR KIT: a lane's knobs as the LXR engine's 0..127 values (-1: not used by this machine). The six main knobs
+ * (PITCH, DECAY, COLOR, SHAPE, SWEEP, CONTOUR) are the voice's most played parameters, so the rack's bars and the
+ * step locks reach them; the E... knobs hold the rest. */
+inline void errorParams (const Pad& p, int out[LP_NPARAM])
+{
+    auto q = [&p] (int k) { return (int) std::lround (juce::jlimit (0.0f, 1.0f, p.k[k]) * 127.0f); };
+    for (int i = 0; i < LP_NPARAM; ++i) out[i] = -1;
+    out[LP_COARSE] = q (MPITCH);
+    out[LP_FINE] = juce::jlimit (0, 127, 64 + (int) std::lround (cents (p.k[FINE]) * 0.63f));
+    out[LP_DECAY] = q (MDECAY);
+    out[LP_WAVE] = q (EWAVE);      out[LP_PWM] = q (EPWM);
+    out[LP_ATTACK] = q (EATTACK);  out[LP_SLOPE] = q (ESLOPE);
+    out[LP_CLKWAVE] = q (ECLICK);  out[LP_CLKVOL] = q (ECLICKVOL);  out[LP_CLKFREQ] = q (ECLICKFREQ);
+    out[LP_FILTF] = q (EFILTF);    out[LP_FILTR] = q (EFILTR);      out[LP_FILTTYPE] = q (EFILTTYPE);  out[LP_FILTDRV] = q (EFILTDRV);
+    out[LP_DIST] = q (EDIST);      out[LP_DECIM] = q (ECRUSH);
+    switch (p.machine)
+    {
+        case M_EDRUM:
+            out[LP_FMAMT] = q (MCOLOR);  out[LP_FMFREQ] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
+            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_FMWAVE] = q (EFMWAVE);  out[LP_FMMODE] = q (EFMMODE);
+            break;
+        case M_ESNARE:
+            out[LP_NOISEF] = q (MCOLOR);  out[LP_MIX] = q (MSHAPE);  out[LP_MODAMT] = q (MSWEEP);  out[LP_MODDECAY] = q (MCONTOUR);
+            out[LP_MODSLOPE] = q (EMODSLOPE);  out[LP_REPEAT] = q (EREPEAT);
+            break;
+        default:   /* CYMBAL, HIHAT */
+            out[LP_FMFREQ] = q (MCOLOR);  out[LP_FMAMT] = q (MSHAPE);  out[LP_FM2FREQ] = q (MSWEEP);  out[LP_FM2AMT] = q (MCONTOUR);
+            out[LP_FMWAVE] = q (EFMWAVE);  out[LP_FM2WAVE] = q (EFM2WAVE);
+            if (p.machine == M_ECYMBAL) out[LP_REPEAT] = q (EREPEAT);
+            break;
+    }
+}
+inline int errorType (int machine) { return machine == M_EDRUM ? LXR_DRUM : machine == M_ESNARE ? LXR_SNARE : machine == M_ECYMBAL ? LXR_CYMBAL : LXR_HAT; }
+inline constexpr float errorMakeup = 1.0f;   /* full scale of the LXR = 0 dBFS, as its line out */
+
 class Engine
 {
 public:
@@ -77,12 +121,41 @@ public:
         const auto& p = pads[(size_t) pad];
         const bool synth = p.machine != M_SAMPLE;
         if (! synth && (p.smp == nullptr || p.smp->buf.getNumSamples() < 2)) return;
+        if (isError (p.machine))
+        {
+            /* ERROR KIT voices are mono per lane, like the hardware: a new hit restarts the one that rings */
+            if (p.choke > 0)
+                for (auto& x : voices) if (x.active && x.choke == p.choke && x.pad != pad) x.choking = true;
+            Voice* ev = nullptr;
+            for (auto& x : voices) if (x.active && x.err && x.pad == pad && x.errType == errorType (p.machine) && ! x.choking) { ev = &x; break; }
+            if (ev == nullptr)
+            {
+                for (auto& x : voices) if (! x.active) { ev = &x; break; }
+                if (ev == nullptr) { ev = &voices[0]; for (auto& x : voices) if (x.age > ev->age) ev = &x; }
+                ev->errType = errorType (p.machine);
+                lxr_init (ev->lxr(), ev->errType);
+                for (auto& h : ev->hist) h = 0;
+                ev->frac = 1.0; ev->bi = LXR_BLOCK; ev->lxrDead = false;
+            }
+            int prm[LP_NPARAM];
+            errorParams (p, prm);
+            for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (ev->lxr(), i, prm[i]);
+            const int noteNr = juce::jlimit (0, 127, 60 + semis (p.k[TUNE]) + (int) std::lround (tuneSemis));
+            lxr_trigger (ev->lxr(), juce::jlimit (1, 127, (int) std::lround (velocity * 127.0f)), noteNr);
+            ev->lxrDead = false;
+            ev->synth = true; ev->err = true;
+            ev->pad = pad; ev->choke = p.choke; ev->vel = juce::jlimit (0.0f, 1.0f, velocity);
+            ev->tuneOff = tuneSemis; ev->panOff = panShift; ev->smp = nullptr;
+            ev->env = 1; ev->stage = 1; ev->elapsed = 0; ev->age = 0; ev->choking = false; ev->released = false;
+            ev->active = true;
+            return;
+        }
         if (p.choke > 0)    /* the same group: the others fade out fast (open hat cut by the closed one) */
             for (auto& v : voices) if (v.active && v.choke == p.choke) v.choking = true;
         Voice* v = nullptr;
         for (auto& x : voices) if (! x.active) { v = &x; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& x : voices) if (x.age > v->age) v = &x; }   /* the oldest goes */
-        v->synth = synth;
+        v->synth = synth; v->err = false;
         if (synth)
         {
             v->mv.start (p.machine, p.mk(), sr);
@@ -119,6 +192,7 @@ public:
         {
             if (! v.active) continue;
             const auto& p = pads[(size_t) v.pad];
+            if (v.synth && v.err) { renderError (v, p, L, R, n); ++v.age; continue; }
             if (v.synth) { renderMachine (v, p, L, R, n); ++v.age; continue; }
             const auto& b = v.smp->buf;
             const float* c0 = b.getReadPointer (0);
@@ -183,6 +257,13 @@ public:
 private:
     struct Voice
     {
+        Voice() : lxrMem ((size_t) lxr_voiceSize() + 16) {}
+        LxrVoice* lxr() { return reinterpret_cast<LxrVoice*> (lxrMem.data()); }
+        std::vector<double> lxrMem;              /* an ERROR KIT voice (allocated up front, never on the audio thread) */
+        int errType = 0, bi = LXR_BLOCK;
+        bool err = false, lxrDead = false;
+        float blk[LXR_BLOCK] {}, hist[4] {};
+        double frac = 1.0;
         bool active = false, choking = false, released = false, synth = false;
         MachineVoice mv;
         float tuneOff = 0.0f, panOff = 0.0f;
@@ -194,6 +275,45 @@ private:
     };
     std::array<Voice, maxVoices> voices;
     double sr = 48000.0;
+
+    /* an ERROR KIT voice: the LXR engine at 44.1 kHz in blocks of 64, resampled (4-point Hermite) to the host rate,
+     * then the lane's GAIN and PAN; it has its own filter and drive */
+    void renderError (Voice& v, const Pad& p, float* L, float* R, int n)
+    {
+        if (! isError (p.machine) || errorType (p.machine) != v.errType) { v.active = false; return; }   /* the lane was switched */
+        int prm[LP_NPARAM];
+        errorParams (p, prm);
+        for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (v.lxr(), i, prm[i]);
+        const float g = juce::Decibels::decibelsToGain (gainDb (p.k[GAIN]), -80.0f) * errorMakeup;
+        const float pan = juce::jlimit (0.0f, 1.0f, p.k[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
+        const float gl = g * std::cos (pan) * 1.41421356f, gr = g * std::sin (pan) * 1.41421356f;
+        const float chk = std::exp (-6.9f / (0.006f * (float) sr));
+        const double step = (double) LXR_RATE / sr;
+        for (int i = 0; i < n; ++i)
+        {
+            while (v.frac >= 1.0)
+            {
+                if (v.bi >= LXR_BLOCK)
+                {
+                    if (v.lxrDead) std::fill (std::begin (v.blk), std::end (v.blk), 0.0f);
+                    else if (! lxr_render (v.lxr(), v.blk)) v.lxrDead = true;
+                    v.bi = 0;
+                }
+                v.hist[0] = v.hist[1]; v.hist[1] = v.hist[2]; v.hist[2] = v.hist[3]; v.hist[3] = v.blk[v.bi++];
+                v.frac -= 1.0;
+            }
+            const float f = (float) v.frac, h0 = v.hist[0], h1 = v.hist[1], h2 = v.hist[2], h3 = v.hist[3];
+            const float c1 = 0.5f * (h2 - h0), c2 = h0 - 2.5f * h1 + 2.0f * h2 - 0.5f * h3, c3 = 0.5f * (h3 - h0) + 1.5f * (h1 - h2);
+            float y = ((c3 * f + c2) * f + c1) * f + h1;
+            v.frac += step;
+            if (v.choking) v.env *= chk;
+            if (v.env < 0.0001f || (v.lxrDead && h0 == 0 && h1 == 0 && h2 == 0 && h3 == 0)) { v.active = false; break; }
+            y *= v.env;
+            L[i] += y * gl;
+            R[i] += y * gr;
+            ++v.elapsed;
+        }
+    }
 
     /* a machine voice: its sound, then the lane's GAIN, PAN, DRIVE and FILTER like a sample */
     void renderMachine (Voice& v, const Pad& p, float* L, float* R, int n)

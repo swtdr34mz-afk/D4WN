@@ -272,7 +272,7 @@ void LiveView::paint (Graphics& g)
     if (ts.isEmpty()) print (g, "Add a track first (TRACK > + TRACK)", getLocalBounds().toFloat(), Justification::centred, 16.0f, DIM);
 }
 
-static File padFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("perform-pads.txt"); }
+static File padFile() { return d4wnHome().getChildFile ("perform-pads.txt"); }
 
 void LiveView::loadPadMap()
 {

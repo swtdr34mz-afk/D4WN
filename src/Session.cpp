@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "ErrorKits.h"
 #include "ui/Theme.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -106,7 +107,7 @@ Array<File> Session::drumKit()
 /* --------------------------------------------------------------------------------- session --- */
 File Session::songsFolder()
 {
-    auto d = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN");
+    auto d = d4wnHome();
     d.createDirectory();
     return d;
 }
@@ -120,6 +121,7 @@ Session::Session (te::Engine& e) : engine (e)
 Session::~Session()
 {
     linkPoll.reset();
+    countTimer.reset();
     if (edit != nullptr) edit->getTransport().stop (false, true);
     surfaceOff();
 }
@@ -141,7 +143,7 @@ void Session::newSong()
     changed();
 }
 
-static File recentFile() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("recent.txt"); }
+static File recentFile() { return d4wnHome().getChildFile ("recent.txt"); }
 
 Array<File> Session::recentSongs()
 {
@@ -718,7 +720,7 @@ void Session::addEffect (te::Track& t, const PluginDescription& d)
 /* what STOP does with the playhead (SETUP): back to the start (or the loop's start), back to where PLAY began, or stay */
 static PropertiesFile& playSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("playback.txt"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("playback.txt"), {});
     return f;
 }
 int Session::onStopMode() const { return playSettings().getIntValue ("onStop", 0); }
@@ -743,7 +745,7 @@ void Session::stopPlay()
 void Session::togglePlay()
 {
     auto& tr = edit->getTransport();
-    if (tr.isPlaying()) stopPlay();
+    if (tr.isPlaying() || tr.isRecording()) stopPlay();   /* playing, recording or counting in: PLAY stops */
     else startPlay();
     changed();
 }
@@ -774,12 +776,35 @@ void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
     if (tr.isRecording()) { tr.stopRecording (false); say ("Recording stopped - the song plays on (STOP stops it)"); }   /* punch out: it keeps playing */
+    else if (countingIn()) { countInTo = -1; stopPlay(); say ("Count-in cancelled"); }
     else
     {
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
         if (auto* t = armForRecord()) say ("REC on " + t->getName() + " - R on a track picks where it goes");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
-        tr.record (false);
+        const int pre = edit->getNumCountInBeats();
+        if (pre > 0 && ! tr.isPlaying())
+        {
+            /* PRE: start the song PRE beats early with the click, punch in on the beat (our own count-in: exact and audible) */
+            auto& ts = edit->tempoSequence;
+            const auto at = tr.looping.get() ? tr.getLoopRange().getStart() : tr.getPosition();
+            countInTo = ts.toBeats (at).inBeats();
+            countInClick = edit->clickTrackEnabled.get();
+            countInLoop = tr.looping.get();
+            countInRecOnly = edit->clickTrackRecordingOnly.get();
+            edit->clickTrackEnabled = true;
+            edit->clickTrackRecordingOnly = false;   /* the count-in clicks before REC is really on */
+            playStartedAt = ts.toTime (te::BeatPosition::fromBeats (countInTo));
+            clipsBefore.clear();
+            for (auto* t0 : tracks()) for (auto* cl : t0->getClips()) clipsBefore.add (cl->itemID.toString());
+            tr.looping = false;   /* no jump into the loop while counting in */
+            tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (countInTo - pre - 0.12)));   /* a hair before the first count beat: the engine only clicks on a beat it passes, so the first one is heard too */
+            tr.play (false);
+            if (countTimer == nullptr) countTimer = std::make_unique<CountTimer> (*this);
+            countTimer->startTimer (5);
+            say ("Count-in: " + String (pre) + " beats, then it records");
+        }
+        else tr.record (false);
     }
     changed();
 }
@@ -1567,6 +1592,90 @@ void Session::soloLane (int ch)
     bool soloed = ! laneMuted (ch);
     for (int i = 0; i < n; ++i) if (i != ch && ! laneMuted (i)) soloed = false;
     for (int i = 0; i < n; ++i) setLaneMuted (i, soloed ? false : i != ch);
+}
+
+/* AUTO lit: every track writes (latch - a moved knob keeps its new value until STOP); off: tracks only read.
+   The engine records nothing on a track in READ mode, so this is what makes AUTO work for a knob moved in a plugin. */
+void Session::syncAutomationMode()
+{
+    if (edit == nullptr) return;
+    const auto want = edit->getAutomationRecordManager().isWritingAutomation() ? te::AutomationMode::latch : te::AutomationMode::read;
+    for (auto* t : te::getAllTracks (*edit))
+        if (t->automationMode.get() != want) t->automationMode = want;
+}
+
+int Session::countInBeatsLeft() const
+{
+    if (! countingIn()) return 0;
+    return jlimit (0, jmax (1, edit->getNumCountInBeats()), (int) std::ceil (countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()));
+}
+
+void Session::countInTick()
+{
+    auto& tr = edit->getTransport();
+    if (snapTo >= 0 && ! countingIn())
+    {
+        /* after the count-in: wait for the take to end, then pull the early notes onto the 1 */
+        if (! tr.isRecording())
+        {
+            const double b = snapTo;
+            snapTo = -1;
+            countTimer->stopTimer();
+            Timer::callAfterDelay (400, [this, b] {
+                /* the engine can file a take that started in the count-in (before 0) a whole count-in too late:
+                   every new clip of this take goes back to where REC really punched in, a 16th before the 1 */
+                const auto punch = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b - 0.25));
+                for (auto* t0 : tracks())
+                    for (auto* cl : t0->getClips())
+                        if (! clipsBefore.contains (cl->itemID.toString()) && std::abs ((cl->getPosition().getStart() - punch).inSeconds()) > 0.02)
+                            cl->setStart (punch, false, true);
+                clipsBefore.clear();
+                snapTake (b);
+            });
+        }
+        return;
+    }
+    if (! countingIn()) { countTimer->stopTimer(); return; }
+    if (! tr.isPlaying())   /* stopped during the count-in */
+    {
+        countInTo = -1; countTimer->stopTimer();
+        edit->clickTrackEnabled = countInClick; edit->clickTrackRecordingOnly = countInRecOnly; tr.looping = countInLoop;
+        return;
+    }
+    const double now = edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
+    if (now >= countInTo - 0.25)   /* a 16th before the 1: a note played a little early still lands in the take */
+    {
+        snapTo = countInTo;
+        countInTo = -1;
+        tr.looping = countInLoop;
+        edit->clickTrackEnabled = countInClick;
+        edit->clickTrackRecordingOnly = countInRecOnly;
+        tr.record (false);
+        changed();
+    }
+}
+
+/* the take started a 16th early: notes played before the 1 move onto the 1, the clip starts on the 1 */
+void Session::snapTake (double beat)
+{
+    auto& ts = edit->tempoSequence;
+    auto* um = &edit->getUndoManager();
+    for (auto* t : tracks())
+        for (auto* cl : t->getClips())
+            if (auto* mc = dynamic_cast<te::MidiClip*> (cl))
+            {
+                const double cs = mc->getStartBeat().inBeats();
+                if (cs < beat - 0.4 || cs >= beat - 0.001) continue;
+                const double off = beat - cs + mc->getOffsetInBeats().inBeats();   /* the 1, in the clip's own beats */
+                for (auto* n : mc->getSequence().getNotes())
+                    if (n->getStartBeat().inBeats() < off)
+                    {
+                        const double end = n->getStartBeat().inBeats() + n->getLengthBeats().inBeats();
+                        n->setStartAndLength (te::BeatPosition::fromBeats (off), te::BeatDuration::fromBeats (jmax (0.05, end - off)), um);
+                    }
+                mc->setStart (ts.toTime (te::BeatPosition::fromBeats (beat)), true, false);
+            }
+    changed();
 }
 
 bool Session::isLinkMachine (const String& n)
@@ -2560,7 +2669,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
 /* ---------------------------------------------------------------- controller (Surface.h) --- */
 static PropertiesFile& surfaceSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("controllers.txt"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("controllers.txt"), {});
     return f;
 }
 
@@ -2746,6 +2855,7 @@ String Session::midiDeviceName (uint32 source) const
 void Session::surfaceTick()
 {
     surface::Shared::get().autoWrite = edit != nullptr && edit->getAutomationRecordManager().isWritingAutomation();
+    syncAutomationMode();
     if (const int lt = surface::Shared::get().learnedTransport.exchange (0); lt > 0)
     {
         auto& sf1 = surface::Shared::get();
@@ -3332,29 +3442,69 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     if (auto* k = dynamic_cast<KitPlugin*> (p.get()); k != nullptr && withDrums)
     {
         /* a new kit is a drum machine: every lane a synthesized voice with its own six knobs (SOUND switches a lane to a sample) */
-        struct Voice { int machine; float pitch, decay, color, shape, sweep, contour; };
-        static const Voice voices[8] = {
-            { kit::M_KICK,  0.45f, 0.45f, 0.35f, 0.60f, 0.45f, 0.30f },   /* Kick */
-            { kit::M_SNARE, 0.45f, 0.35f, 0.55f, 0.45f, 0.20f, 0.20f },   /* Snare */
-            { kit::M_SNARE, 0.60f, 0.28f, 0.95f, 0.35f, 0.00f, 0.20f },   /* Clap */
-            { kit::M_METAL, 0.60f, 0.12f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Closed Hat */
-            { kit::M_METAL, 0.60f, 0.40f, 0.80f, 0.50f, 0.00f, 0.20f },   /* Open Hat */
-            { kit::M_PERC,  0.35f, 0.40f, 0.15f, 0.10f, 0.35f, 0.30f },   /* Tom */
-            { kit::M_PERC,  0.75f, 0.08f, 0.50f, 0.60f, 0.10f, 0.20f },   /* Rim */
-            { kit::M_TONE,  0.65f, 0.50f, 0.50f, 0.20f, 0.00f, 0.20f } }; /* Bell */
-        for (int i = 0; i < 8; ++i)
-        {
-            const auto& v = voices[i];
-            const int n = kitNotes[i];
-            k->setFlag (n, "name", String (kitNames[i]));
-            k->setFlag (n, "machine", v.machine);
-            k->setKnob (n, kit::MPITCH, v.pitch); k->setKnob (n, kit::MDECAY, v.decay); k->setKnob (n, kit::MCOLOR, v.color);
-            k->setKnob (n, kit::MSHAPE, v.shape); k->setKnob (n, kit::MSWEEP, v.sweep); k->setKnob (n, kit::MCONTOUR, v.contour);
-        }
+        for (int i = 0; i < 8; ++i) k->setFlag (kitNotes[i], "name", String (kitNames[i]));
+        applyErrorKit (*k, 0);
         k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
         k->setFlag (46, "choke", 1);
     }
     return p;
+}
+
+/* D4WN KIT sounds: five starting points, chart drums made with FM (pitch, decay, color, shape, sweep, contour per lane) */
+const char* Session::kitStyleName (int s) { static const char* n[5] = { "HOUSE", "TECH HOUSE", "FUTURE", "BIG ROOM", "AFRO" }; return n[jlimit (0, 4, s)]; }
+
+void Session::applyKitStyle (KitPlugin& k, int style)
+{
+    struct V { int m; float pitch, decay, color, shape, sweep, contour; };
+    using namespace kit;
+    static const V styles[5][8] = {
+        { { M_KICK, 0.45f, 0.45f, 0.35f, 0.25f, 0.45f, 0.55f }, { M_SNARE, 0.55f, 0.30f, 0.40f, 0.45f, 0.25f, 0.40f },
+          { M_CLAP, 0.50f, 0.35f, 0.45f, 0.45f, 0.15f, 0.20f }, { M_METAL, 0.80f, 0.10f, 0.55f, 0.55f, 0.40f, 0.60f },
+          { M_METAL, 0.80f, 0.38f, 0.55f, 0.55f, 0.40f, 0.40f }, { M_PERC, 0.55f, 0.25f, 0.35f, 0.40f, 0.30f, 0.50f },
+          { M_PERC, 0.85f, 0.07f, 0.62f, 0.55f, 0.10f, 0.70f }, { M_TONE, 0.60f, 0.45f, 0.25f, 0.45f, 0.20f, 0.50f } },   /* HOUSE */
+        { { M_KICK, 0.42f, 0.38f, 0.25f, 0.15f, 0.35f, 0.60f }, { M_SNARE, 0.62f, 0.18f, 0.60f, 0.30f, 0.10f, 0.60f },
+          { M_CLAP, 0.55f, 0.28f, 0.70f, 0.35f, 0.10f, 0.10f }, { M_METAL, 0.85f, 0.08f, 0.70f, 0.65f, 0.55f, 0.60f },
+          { M_METAL, 0.85f, 0.30f, 0.70f, 0.65f, 0.55f, 0.40f }, { M_PERC, 0.45f, 0.30f, 0.30f, 0.25f, 0.45f, 0.60f },
+          { M_PERC, 0.90f, 0.06f, 0.70f, 0.60f, 0.05f, 0.80f }, { M_TONE, 0.35f, 0.25f, 0.10f, 0.60f, 0.30f, 0.70f } },   /* TECH HOUSE */
+        { { M_KICK, 0.50f, 0.40f, 0.50f, 0.40f, 0.55f, 0.50f }, { M_SNARE, 0.60f, 0.35f, 0.45f, 0.55f, 0.35f, 0.35f },
+          { M_CLAP, 0.55f, 0.40f, 0.40f, 0.60f, 0.30f, 0.40f }, { M_METAL, 0.78f, 0.10f, 0.45f, 0.45f, 0.30f, 0.50f },
+          { M_METAL, 0.78f, 0.35f, 0.45f, 0.45f, 0.30f, 0.30f }, { M_PERC, 0.65f, 0.20f, 0.50f, 0.50f, 0.40f, 0.50f },
+          { M_PERC, 0.80f, 0.08f, 0.55f, 0.50f, 0.15f, 0.60f }, { M_CHORD, 0.55f, 0.40f, 0.15f, 0.50f, 0.30f, 0.60f } },  /* FUTURE */
+        { { M_KICK, 0.42f, 0.60f, 0.60f, 0.50f, 0.70f, 0.50f }, { M_SNARE, 0.50f, 0.50f, 0.50f, 0.60f, 0.40f, 0.30f },
+          { M_CLAP, 0.45f, 0.50f, 0.35f, 0.70f, 0.20f, 0.30f }, { M_METAL, 0.82f, 0.12f, 0.60f, 0.60f, 0.45f, 0.50f },
+          { M_METAL, 0.82f, 0.45f, 0.60f, 0.60f, 0.45f, 0.30f }, { M_PERC, 0.40f, 0.45f, 0.25f, 0.35f, 0.55f, 0.40f },
+          { M_PERC, 0.85f, 0.10f, 0.60f, 0.50f, 0.10f, 0.60f }, { M_CHORD, 0.50f, 0.55f, 0.00f, 0.50f, 0.50f, 0.50f } },  /* BIG ROOM */
+        { { M_KICK, 0.45f, 0.40f, 0.20f, 0.10f, 0.30f, 0.60f }, { M_SNARE, 0.60f, 0.20f, 0.50f, 0.35f, 0.20f, 0.50f },
+          { M_CLAP, 0.60f, 0.30f, 0.55f, 0.40f, 0.10f, 0.25f }, { M_METAL, 0.84f, 0.08f, 0.50f, 0.50f, 0.35f, 0.60f },
+          { M_METAL, 0.84f, 0.30f, 0.50f, 0.50f, 0.35f, 0.40f }, { M_PERC, 0.60f, 0.30f, 0.25f, 0.30f, 0.40f, 0.50f },
+          { M_PERC, 0.80f, 0.10f, 0.45f, 0.40f, 0.20f, 0.60f }, { M_TONE, 0.75f, 0.30f, 0.55f, 0.50f, 0.00f, 0.60f } } }; /* AFRO */
+    const auto& st = styles[jlimit (0, 4, style)];
+    for (int i = 0; i < 8; ++i)
+    {
+        const auto& v = st[i];
+        const int n = kitNotes[i];
+        k.setFlag (n, "machine", v.m);
+        k.setKnob (n, kit::MPITCH, v.pitch); k.setKnob (n, kit::MDECAY, v.decay); k.setKnob (n, kit::MCOLOR, v.color);
+        k.setKnob (n, kit::MSHAPE, v.shape); k.setKnob (n, kit::MSWEEP, v.sweep); k.setKnob (n, kit::MCONTOUR, v.contour);
+    }
+}
+
+/* ERROR KIT: the LXR engine's kits (ErrorKits.h) on the first eight lanes */
+int Session::numErrorKits() { int n = 0; kit::errorKits (n); return n; }
+const char* Session::errorKitName (int i) { int n = 0; auto* k = kit::errorKits (n); return k[jlimit (0, n - 1, i)].name; }
+
+void Session::applyErrorKit (KitPlugin& k, int which)
+{
+    int n = 0;
+    const auto* kits = kit::errorKits (n);
+    const auto& ek = kits[jlimit (0, n - 1, which)];
+    for (int i = 0; i < 8; ++i)
+    {
+        const int note = kitNotes[i];
+        k.setFlag (note, "machine", ek.lanes[i].machine);
+        k.setFlag (note, "filter", 0);
+        kit::applyErrorLane (ek.lanes[i], [&k, note] (int kn, float v) { k.setKnob (note, kn, v); });
+    }
 }
 
 KitPlugin* Session::ensureKit()
@@ -3593,7 +3743,7 @@ MonitorPlugin* Session::monitor()
 /* the speakers belong to this computer, not to the song */
 static PropertiesFile& roomSettings()
 {
-    static PropertiesFile f (File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/controlroom.settings"), {});
+    static PropertiesFile f (d4wnHome().getChildFile ("controlroom.settings"), {});
     return f;
 }
 

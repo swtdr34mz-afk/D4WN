@@ -162,6 +162,11 @@ public:
     void setBeatInstrument (const PluginDescription*);                /* null: back to the built-in kit */
     /* D4WN KIT: the built-in drum sampler of the BEAT track (a pad per lane) */
     KitPlugin* kit() const;
+    static void applyKitStyle (KitPlugin&, int style);                /* D4WN KIT sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
+    static const char* kitStyleName (int);
+    static void applyErrorKit (KitPlugin&, int which);                /* ERROR KIT (LXR engine): ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH */
+    static int numErrorKits();
+    static const char* errorKitName (int);
     te::AudioTrack* addBeatTrack();                                   /* a BEAT track with kit and pattern */
     void setUpBeatTrack (te::AudioTrack&);
     int beatLane = 0;
@@ -180,6 +185,7 @@ public:
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
     void pollLink();
+    void syncAutomationMode();                                        /* AUTO: tracks write, else they read */
     void previewLane (int ch);
     /* M / S per rack lane: a muted lane plays note 0 (nothing), its own note is kept on the channel */
     bool laneMuted (int ch) const;
@@ -393,7 +399,7 @@ public:
     bool follow() const { return edit != nullptr && (bool) edit->state.getProperty ("d4wnFollow", false); }
     void setFollow (bool on) { if (edit != nullptr) edit->state.setProperty ("d4wnFollow", on, nullptr); }
     /* TRACK PRESETS (Bitwig): a track's instrument, effects, mixer and colour, without its clips */
-    static File trackPresetFolder() { return File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN/Track Presets"); }
+    static File trackPresetFolder() { return d4wnHome().getChildFile ("Track Presets"); }
     bool saveTrackPreset (te::AudioTrack&, const String& name);
     te::AudioTrack* loadTrackPreset (const File&);
     /* SONG TIME MACHINE: the saved versions of this song, newest first; going back keeps the song's own file */
@@ -409,6 +415,19 @@ public:
     void changed() { sendChangeMessage(); }
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
+    /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */
+    double countInTo = -1;
+    bool countInClick = false, countInLoop = false, countInRecOnly = false;
+    double snapTo = -1;
+    StringArray clipsBefore;   /* the clips that were there before the take: the new ones are the take */   /* the take's 1: notes played up to a 16th early are pulled onto it when the take ends */
+    void countInTick();
+    struct CountTimer : Timer { Session& s; explicit CountTimer (Session& x) : s (x) {} void timerCallback() override { s.countInTick(); } };
+    std::unique_ptr<CountTimer> countTimer;
+public:
+    bool countingIn() const { return countInTo >= 0; }
+    int countInBeatsLeft() const;
+    void snapTake (double beat);   /* also for tests */
+private:
     struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };
     std::unique_ptr<LinkPoll> linkPoll;
     Array<te::EditItemID> clipSel;
