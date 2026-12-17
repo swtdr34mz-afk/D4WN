@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- K1T and 4AM: a SIZE button next to the PLUGIN tab - FIT fills the zone, or a fixed size (75 to 150 %) that stays readable on a 1920x1080 screen (scroll if the zone is smaller); K1T now opens the lower zone taller
+- Automation lanes: the parameter menu lists what is already automated on the track first and lights it (plugins with automation too)
+- Mac: the app now carries a proper signature, so macOS remembers "allow access" and the microphone answer instead of asking at every start and for every plugin during the scan
+- No more microphone popups: D4WN opens the mic and interface inputs only when a song needs them (an audio track, recording audio, a hardware track). Making music with synths and beats never asks for the mic.
 
 ## 1.2
 - BEAT hands the playing to a linked machine (e.g. HERZRASEN) when its pattern has locks or conditions, so they are heard; PLAYS switches back

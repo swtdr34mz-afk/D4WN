@@ -188,19 +188,52 @@ void Arrange::autoMenu (te::AudioTrack& t)
             repaint();
         };
     };
+    /* parameters that already have automation are lit (and listed first), the one shown has a tick */
+    auto* cur = autoParam (t);
+    const Colour used = theme::GLOW;
+    auto item = [&] (PopupMenu& menu, te::Plugin* p, te::AutomatableParameter* a, const String& name)
+    {
+        const bool has = a->getCurve().getNumPoints() > 0;
+        PopupMenu::Item it (has ? name + "  (automated)" : name);
+        it.setTicked (a == cur).setAction (pick (p, a));
+        if (has) it.setColour (used);
+        menu.addItem (std::move (it));
+        return has;
+    };
+    {
+        auto skip = [] (te::Plugin* p) { return dynamic_cast<ChordModePlugin*> (p) != nullptr || dynamic_cast<VcaGainPlugin*> (p) != nullptr; };
+        bool header = false;
+        int n = 0;
+        for (auto* p : t.pluginList.getPlugins())
+            if (! skip (p))
+                for (auto* a : p->getAutomatableParameters())
+                    if (a->getCurve().getNumPoints() > 0 && n++ < 40)
+                    {
+                        if (! header) { m.addSectionHeader ("AUTOMATED ON THIS TRACK"); header = true; }
+                        item (m, p, a, (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr ? String() : p->getName() + ": ") + a->getParameterName());
+                    }
+        if (header) m.addSeparator();
+    }
     if (auto* vp = t.getVolumePlugin())
     {
-        m.addItem ("Volume", pick (vp, vp->volParam.get()));
-        m.addItem ("Pan", pick (vp, vp->panParam.get()));
+        item (m, vp, vp->volParam.get(), "Volume");
+        item (m, vp, vp->panParam.get(), "Pan");
     }
     for (auto* p : t.pluginList.getPlugins())
     {
         if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<ChordModePlugin*> (p) != nullptr || dynamic_cast<VcaGainPlugin*> (p) != nullptr) continue;
         PopupMenu sub;
         int k = 0;
+        bool any = false;
         for (auto* a : p->getAutomatableParameters())
-            if (k++ < 400) sub.addItem (a->getParameterName(), pick (p, a));
-        if (sub.getNumItems() > 0) m.addSubMenu (p->getName(), sub);
+            if (k++ < 400) any = item (sub, p, a, a->getParameterName()) || any;
+        if (sub.getNumItems() > 0)
+        {
+            PopupMenu::Item it (any ? p->getName() + "  (automated)" : p->getName());
+            it.subMenu = std::make_unique<PopupMenu> (sub);
+            if (any) it.setColour (used);
+            m.addItem (std::move (it));
+        }
     }
     m.addSeparator();
     if (auto* a = autoParam (t)) m.addItem ("Clear this automation", [this, a] { a->getCurve().clear (&s.edit->getUndoManager()); repaint(); });
@@ -2732,7 +2765,9 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     addChildComponent (docked);
     docked.session = &s;
     docked.onGone = [this] { closePlugin(); };
-    for (auto* b : { &plugTab, &popOut }) { addChildComponent (b); b->textHeight = 11.0f; }
+    for (auto* b : { &plugTab, &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
+    sizeBtn.onClick = [this] { sizeMenu(); };
     plugTab.isOn = [this] { return lower == pluginT; };
     plugTab.onClick = [this] { tabClick (pluginT); };
     plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
@@ -2792,12 +2827,40 @@ void TrackView::tabClick (int which)
     setLower (lower == which ? -1 : which);
 }
 
+void TrackView::sizeMenu()
+{
+    if (! docked.hasOwnPanel()) return;
+    PopupMenu m;
+    const int cur = docked.ownSize();
+    m.addSectionHeader ("Panel size");
+    m.addItem (1, "FIT (fills the zone)", true, cur <= 0);
+    for (int pc : { 75, 90, 100, 115, 125, 150 })
+        m.addItem (pc, String (pc) + " %", true, cur == pc);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (sizeBtn), [this] (int r) {
+        if (r <= 0 || ! docked.hasOwnPanel()) return;
+        const int pc = r == 1 ? 0 : r;
+        docked.setOwnSize (pc);
+        maxed = false;
+        tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+        setLower (pluginT);
+    });
+}
+
 void TrackView::setLower (int which)
 {
     lower = which;
     for (int w = editT; w <= samplesT; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
-    popOut.setVisible (which == pluginT && docked.shown() != nullptr);
+    popOut.setVisible (which == pluginT && docked.shown() != nullptr && ! docked.hasOwnPanel());
+    sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
+    if (docked.hasOwnPanel())
+    {
+        const int pc = docked.ownSize();
+        sizeBtn.text = pc > 0 ? "SIZE: " + String (pc) + " %" : "SIZE: FIT";
+        /* our own panel opens tall enough to read (FIT: 60 % of the height, a fixed size: its own height) */
+        if (which == pluginT && tabH.count (pluginT) == 0)
+            tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+    }
     if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
     bar.setVisible (which >= 0);
     if (which < 0) maxed = false;
@@ -2832,7 +2895,11 @@ void TrackView::resized()
     tabs.removeFromLeft (8);
     plugTab.setBounds (tabs.removeFromLeft (jmin (200, 30 + (int) plugTab.text.length() * 8)));
     tabs.removeFromLeft (6);
-    popOut.setBounds (tabs.removeFromLeft (110));
+    {
+        auto pb = tabs.removeFromLeft (110);
+        popOut.setBounds (pb);
+        sizeBtn.setBounds (pb);
+    }
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { arrange.setBounds (r); return; }

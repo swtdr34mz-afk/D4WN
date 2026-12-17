@@ -92,15 +92,16 @@ public:
             explicit Behaviour (bool r) : recover (r) {}
             bool recover;
             te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
-            bool autoInitialiseDeviceManager() override { return ! recover; }
+            /* the interface is opened below by D4WN itself, without its inputs until a song needs them (no mic
+               question on a Mac) */
+            bool autoInitialiseDeviceManager() override { return false; }
+            bool shouldOpenAudioInputByDefault() override { return false; }
         };
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
         if (audioRecover)
         {
             Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");
             engine->getPropertyStorage().removeProperty (te::SettingID::audio_device_setup);
-            engine->getDeviceManager().initialise (engine->getEngineBehaviour().shouldOpenAudioInputByDefault() ? te::DeviceManager::defaultNumChannelsToOpen : 0,
-                                                   te::DeviceManager::defaultNumChannelsToOpen);
             Timer::callAfterDelay (2500, [] {
                 AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "AUDIO",
                     "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
@@ -108,6 +109,7 @@ public:
                     "Try the interface again in SETUP > Audio and MIDI - or use Windows Audio, that works with every interface.");
             });
         }
+        d4wn::inputs::start (*engine);   /* the stored (or, after a crash, the standard) device - inputs only if wanted */
         audioMark.deleteFile();
 
         /* plugins are looked at in a helper process: one that crashes there doesn't take D4WN down */

@@ -757,6 +757,11 @@ public:
     void resized() override;
     void paint (Graphics&) override;
     te::Plugin* shown() const { return plugin.get(); }
+    /* our own panels (K1T, 4AM): FIT (0) fills the zone, or a fixed size in % (100 = 1600 x 640) with scroll bars */
+    bool hasOwnPanel() const { return own != nullptr; }
+    int ownSize() const;
+    void setOwnSize (int percent);
+    int ownHeightFor (int percent) const { return percent <= 0 ? 0 : (int) std::ceil (640.0f * (float) percent / 100.0f) + 20; }
     /* a sample from the SAMPLES browser (or the file browser) onto a machine that takes samples (SWTD Link) */
     bool isInterestedInFileDrag (const StringArray&) override;
     void fileDragEnter (const StringArray&, int, int) override { dropHover = true; repaint(); }
@@ -768,6 +773,9 @@ private:
     te::Plugin::Ptr plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<Component> own;      /* our own instruments' panels (4AM) */
+    Viewport ownView;                    /* holds the panel at a fixed size */
+    String ownKey() const;               /* the size is kept per instrument (k1t / 4am) */
+    void placeOwn();
     Image surface;                       /* the device surface behind (drawn once per size) */
     bool tooBig = false;
     CapButton popBtn { "OWN WINDOW", 88 };
@@ -906,7 +914,8 @@ private:
         String ideaText; int ideaVariation = 0; te::EditItemID ideaTrack;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 };
+    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;
     MixView* mixC = nullptr;

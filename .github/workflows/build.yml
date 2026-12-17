@@ -103,7 +103,11 @@ jobs:
                      ./dist/D4WN-$V-windows-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //CURRENTUSER "//DIR=$(cygpath -w "$T")"
                      for i in $(seq 1 30); do [ -f "$T/D4WN.exe" ] && break; sleep 2; done
                      test -f "$T/D4WN.exe" && echo "installer: ok" ;;
-            macOS)   pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
+            macOS)   # a real (ad-hoc) signature over the whole app, so macOS remembers "allow access" and the mic answer
+                     # (the linker's signature does not cover the bundle: macOS asked again at every start and every scan)
+                     codesign --force --deep --sign - --identifier io.github.swtdr34mz.d4wn "$A/D4WN.app"
+                     codesign --verify --deep --strict "$A/D4WN.app" && echo "signature: ok"
+                     pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
                      (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip") ;;
             Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN
                      # a .deb: D4WN in the app menu, removable like any program

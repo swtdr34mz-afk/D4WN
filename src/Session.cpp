@@ -200,6 +200,8 @@ bool Session::load (const File& f)
             if (auto* k = dynamic_cast<KitPlugin*> (p); k != nullptr && k->missing > 0)
                 say (String (k->missing) + " sample(s) of " + t->getName() + " not found - load them again on their lanes");
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
+    for (auto* t : tracks())                        /* a song that records from the interface opens its inputs */
+        if (isHardware (*t) || inputOf (*t).isNotEmpty()) { openAudioInputs(); break; }
     enableInputs();
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
@@ -611,6 +613,7 @@ te::AudioTrack* Session::addAudioTrack()
     t->setName ("AUDIO " + String (n));
     t->setColour (theme::trackColour (ts.size() + 1));
     ensureChannelStrip (t->pluginList);
+    openAudioInputs();
     if (auto* def = engine.getDeviceManager().getDefaultWaveInDevice()) setInput (*t, def->getName());
     selectTrack (t.get());
     return t.get();
@@ -626,8 +629,14 @@ bool Session::isInstrumentTrack (te::AudioTrack& t)
 
 static const Identifier inputID ("d4wnInput");
 
+void Session::openAudioInputs() const
+{
+    if (d4wn::inputs::ensure (engine)) const_cast<Session*> (this)->enableInputs();
+}
+
 StringArray Session::audioInputs() const
 {
+    openAudioInputs();
     StringArray out;
     for (auto* w : engine.getDeviceManager().getWaveInputDevices()) out.add (w->getName());
     return out;
@@ -836,6 +845,7 @@ String Session::catchLastMinutes()
 void Session::setArmed (te::AudioTrack& t, bool arm)
 {
     const bool inst = isInstrumentTrack (t) || &t == beatTrack();
+    if (arm && ! inst) openAudioInputs();
     const String input = inputOf (t);
     for (auto* in : edit->getAllInputDevices())
     {
@@ -1120,6 +1130,7 @@ te::AudioTrack* Session::addHardware (const var& dev)
             i->name = dev["name"].toString();
             auto outs = midiOutputs();
             if (! outs.isEmpty()) i->outputDevice = outs[0];
+            openAudioInputs();
             if (auto* w = engine.getDeviceManager().getDefaultWaveInDevice()) i->inputDevice = w->getName();
             i->updateDeviceTypes();
         }

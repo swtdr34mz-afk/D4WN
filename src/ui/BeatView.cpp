@@ -1047,8 +1047,8 @@ void DockedPlugin::show (te::Plugin* p)
     if (p == plugin.get() && (editor != nullptr || own != nullptr)) return;
     clear();
     plugin = p;
-    if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); addAndMakeVisible (*own); resized(); return; }
-    if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); addAndMakeVisible (*own); resized(); return; }
+    if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); placeOwn(); return; }
+    if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); placeOwn(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
@@ -1081,13 +1081,68 @@ void DockedPlugin::clear()
             if (auto* inst = ext->getAudioPluginInstance()) inst->editorBeingDeleted (editor.get());
     if (editor != nullptr) editor->removeKeyListener (&hostKeyListener());
     editor.reset();
+    ownView.setViewedComponent (nullptr, false);
+    ownView.setVisible (false);
     own.reset();
     plugin = nullptr;
 }
 
+/* ------------------------------------------------------------ size of our own panels (K1T, 4AM) --- */
+static PropertiesFile& panelSizes()
+{
+    static PropertiesFile f (d4wnHome().getChildFile ("panelsizes.txt"), {});
+    return f;
+}
+
+String DockedPlugin::ownKey() const { return dynamic_cast<KitPlugin*> (plugin.get()) != nullptr ? "k1t" : "4am"; }
+int DockedPlugin::ownSize() const   { return own != nullptr ? panelSizes().getIntValue (ownKey(), 0) : 0; }
+
+void DockedPlugin::setOwnSize (int percent)
+{
+    if (own == nullptr) return;
+    panelSizes().setValue (ownKey(), jlimit (0, 200, percent));
+    panelSizes().saveIfNeeded();
+    placeOwn();
+}
+
+void DockedPlugin::placeOwn()
+{
+    if (own == nullptr) return;
+    const int pc = ownSize();
+    if (pc <= 0)
+    {
+        ownView.setViewedComponent (nullptr, false);
+        ownView.setVisible (false);
+        addAndMakeVisible (*own);
+    }
+    else
+    {
+        if (ownView.getParentComponent() == nullptr) addChildComponent (ownView);
+        ownView.setScrollBarsShown (true, true, false, false);
+        ownView.setScrollBarThickness (10);
+        own->setSize ((int) std::round (1600.0f * (float) pc / 100.0f), (int) std::round (640.0f * (float) pc / 100.0f));
+        ownView.setViewedComponent (own.get(), false);
+        ownView.setVisible (true);
+    }
+    resized();
+}
+
 void DockedPlugin::resized()
 {
-    if (own != nullptr) { own->setBounds (getLocalBounds()); return; }
+    if (own != nullptr)
+    {
+        if (ownView.isVisible())
+        {
+            /* smaller than the zone: centred; bigger: the zone with scroll bars */
+            auto r = getLocalBounds();
+            const bool scrollW = own->getWidth() > r.getWidth(), scrollH = own->getHeight() > r.getHeight();
+            const int w = jmin (r.getWidth(),  own->getWidth()  + (scrollH ? 10 : 0));
+            const int h = jmin (r.getHeight(), own->getHeight() + (scrollW ? 10 : 0));
+            ownView.setBounds (r.withSizeKeepingCentre (w, h));
+        }
+        else own->setBounds (getLocalBounds());
+        return;
+    }
     if (editor == nullptr) return;
     auto area = getLocalBounds().reduced (8);
     /* fill the space if the editor can be resized, keep its own size and centre it if not */
