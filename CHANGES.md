@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- KEYS now really plays: the computer keyboard's input is routed to the selected track like any MIDI keyboard (1.5 left it out)
+- A note could hang after loading a synth (e.g. 4AM) - a new instrument now starts silent, and a note heard in the key editor always gets its note-off
 - KEYS on Windows: the note letters no longer reach a plugin's own shortcuts while its panel has the focus - play the keys and turn the plugin's knobs with the mouse at the same time
 
 ## 1.5

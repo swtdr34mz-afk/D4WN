@@ -415,6 +415,16 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
     }
 }
 
+static const char* keysDeviceName = "D4WN KEYS";
+
+/* what plays an instrument track: every hardware keyboard, and KEYS (the computer keyboard's virtual input) -
+   not the engine's "all MIDI ins" device, which would play every note twice */
+bool Session::isKeyboard (const te::InputDevice& d)
+{
+    return d.getDeviceType() == te::InputDevice::physicalMidiDevice
+        || (d.getDeviceType() == te::InputDevice::virtualMidiDevice && d.getName() == keysDeviceName);
+}
+
 void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
@@ -549,7 +559,7 @@ void Session::selectTrack (te::AudioTrack* t)
     if (isRack (*t) && rackSel != t->itemID) { rackSel = t->itemID; beatLane = 0; }
     /* the keyboard always plays the selected track (like FL Studio and Cubase) */
     for (auto* in : edit->getAllInputDevices())
-        if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice)
+        if (isKeyboard (in->getInputDevice()))
             [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
     placeChordMode();   /* CHORD MODE and mapped PERFORM pads follow the selected track */
     changed();
@@ -563,6 +573,16 @@ void Session::selectClip (te::MidiClip* c)
     if (c != nullptr)
         if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) { selectTrack (t); return; }
     changed();
+}
+
+/* a new instrument starts silent: a note-off that got lost while it was put in (a key, a preview) cannot hang */
+static void hushLater (te::Edit& e, te::EditItemID id)
+{
+    Timer::callAfterDelay (400, [ed = &e, id] {
+        if (focusedEdit() != ed) return;   /* the song was closed meanwhile */
+        if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*ed, id)))
+            for (int ch = 1; ch <= 16; ++ch) t->injectLiveMidiMessage (MidiMessage::allNotesOff (ch), {});
+    });
 }
 
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
@@ -591,6 +611,7 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
     t->setColour (theme::trackColour (ts.size() + 1));
     ensureChannelStrip (t->pluginList);
     selectTrack (t.get());
+    hushLater (*edit, t->itemID);
     return t.get();
 }
 
@@ -609,7 +630,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr || dynamic_cast<FourAmPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
                                      : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
-    if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); }   /* the input helper back in front */
+    if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();
 }
@@ -887,7 +908,6 @@ void Session::afterTake()
     changed();
 }
 
-static const char* keysDeviceName = "D4WN KEYS";
 
 void Session::setComputerKeys (bool on)
 {
@@ -987,7 +1007,7 @@ void Session::setArmed (te::AudioTrack& t, bool arm)
     for (auto* in : edit->getAllInputDevices())
     {
         auto& dev = in->getInputDevice();
-        const bool midi = dev.getDeviceType() == te::InputDevice::physicalMidiDevice;
+        const bool midi = isKeyboard (dev);
         const bool wave = dev.getDeviceType() == te::InputDevice::waveDevice;
         const bool wanted = inst ? midi : (wave && (input.isEmpty() || dev.getName() == input));
         if (! wanted)

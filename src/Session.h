@@ -104,6 +104,7 @@ public:
     int keysVelocity = 100;
     void setComputerKeys (bool on);
     void keysNote (int note, bool on);
+    static bool isKeyboard (const te::InputDevice&);
     /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
        REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
     enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2 };

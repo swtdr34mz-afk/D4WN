@@ -39,7 +39,7 @@ public:
     bool producesAudioWhenNoAudioInput() override { return true; }
     int getNumOutputChannelsGivenInputs (int) override { return 2; }
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
-    void initialise (const te::PluginInitialisationInfo& info) override { const ScopedLock sl (lock); engine.prepare (info.sampleRate); sr = info.sampleRate; }
+    void initialise (const te::PluginInitialisationInfo& info) override { const ScopedLock sl (lock); engine.prepare (info.sampleRate); engine.allOff(); sr = info.sampleRate; }   /* a fresh start: no voice left sounding */
     void deinitialise() override {}
     void reset() override { const ScopedLock sl (lock); engine.allOff(); }
     void restorePluginStateFromValueTree (const ValueTree& v) override

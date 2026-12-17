@@ -2205,11 +2205,11 @@ void PianoRoll::audition (int note)
     if (t == nullptr) return;
     static const te::MPESourceID src = te::createUniqueMPESourceID();
     t->injectLiveMidiMessage (MidiMessage::noteOn (1, note, (uint8) 100), src);
+    /* the note-off goes to the same track, even if another clip or track is selected by then (else the note hangs) */
     Component::SafePointer<PianoRoll> self (this);
-    Timer::callAfterDelay (260, [self, note] {
-        if (self == nullptr) return;
-        if (auto* cl = self->s.selectedClip())
-            if (auto* tr = dynamic_cast<te::AudioTrack*> (cl->getTrack())) tr->injectLiveMidiMessage (MidiMessage::noteOff (1, note), src);
+    Timer::callAfterDelay (260, [self, note, id = t->itemID] {
+        if (self == nullptr || self->s.edit == nullptr) return;
+        if (auto* tr = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*self->s.edit, id))) tr->injectLiveMidiMessage (MidiMessage::noteOff (1, note), src);
     });
 }
 
