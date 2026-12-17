@@ -70,7 +70,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 };
     Array<double> taps;
 public:
     void tap();
@@ -986,6 +986,13 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     bool keyPressed (const KeyPress&) override;
+    /* KEYS: the computer keyboard plays notes (Session::computerKeys); polled, so a held key gives one long note */
+    struct KeysPoll : Timer { MainView& v; explicit KeysPoll (MainView& m) : v (m) {} void timerCallback() override { v.pollKeys(); } };
+    std::unique_ptr<KeysPoll> keysPoll;
+    bool keysHeld[18] {}, keysOctaveDown[4] {};
+    int keysPlaying[18] {};
+    void pollKeys();
+    void releaseKeys();
     void setView (int);
     void toggleChords() { if (top.view == 1 && track.lowerTab() == TrackView::chordsT) track.setLower (-1); else { setView (1); track.setLower (TrackView::chordsT); } top.repaint(); }
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;

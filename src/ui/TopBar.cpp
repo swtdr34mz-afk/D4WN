@@ -5,7 +5,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -57,6 +57,10 @@ TopBar::TopBar (Session& se) : s (se)
     undoBtn.setTooltip ("UNDO (Ctrl+Z): back one step - a take that was no good, a clip deleted by mistake");
     redoBtn.setTooltip ("REDO (Ctrl+Shift+Z): forward again");
     /* AUTO: while it is lit and the song plays, every knob you turn is written as automation */
+    keysBtn.textHeight = 10.0f;
+    keysBtn.isOn = [this] { return s.computerKeys; };
+    keysBtn.onClick = [this] { s.setComputerKeys (! s.computerKeys); };
+    keysBtn.setTooltip ("KEYS (M): play with the computer keyboard - A W S E D F T G Y H U J K O L P are the notes, Z / X octave, C / V softer / harder. REC records it like a MIDI keyboard");
     autoW.textHeight = 10.0f;
     autoW.light = Colour (0xffff5a4a);
     autoW.isOn = [this] { return s.edit->getAutomationRecordManager().isWritingAutomation(); };
@@ -233,7 +237,7 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
         b->setBounds (r.removeFromLeft (tw));

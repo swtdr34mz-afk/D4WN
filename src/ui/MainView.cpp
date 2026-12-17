@@ -82,6 +82,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     inspector.onEditKit = [this] { devices.onEditKit(); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
+    keysPoll = std::make_unique<KeysPoll> (*this);
+    keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
         struct SpacePoll : Timer { void timerCallback() override { pollPluginSpace(); } };
         static SpacePoll poll;
@@ -878,8 +880,52 @@ void MainView::openPalette()
     palette->setBounds (getLocalBounds());
 }
 
+static const char* keysMap = "awsedftgyhujkolp;'";   /* C to F an octave up, like a piano: white keys on A S D ..., black on W E T Y U O P */
+
+void MainView::releaseKeys()
+{
+    for (int i = 0; i < 18; ++i)
+        if (keysHeld[i]) { session.keysNote (keysPlaying[i], false); keysHeld[i] = false; }
+}
+
+void MainView::pollKeys()
+{
+    auto* focus = Component::getCurrentlyFocusedComponent();
+    const bool typing = dynamic_cast<TextEditor*> (focus) != nullptr;
+    if (! session.computerKeys || typing || ! Process::isForegroundProcess()
+        || ModifierKeys::getCurrentModifiersRealtime().isCommandDown() || ModifierKeys::getCurrentModifiersRealtime().isAltDown())
+    {
+        releaseKeys();
+        return;
+    }
+    for (int i = 0; i < 18; ++i)
+    {
+        const bool down = KeyPress::isKeyCurrentlyDown (KeyPress (keysMap[i], 0, 0).getKeyCode());
+        if (down == keysHeld[i]) continue;
+        keysHeld[i] = down;
+        if (down) { keysPlaying[i] = session.keysOctave * 12 + 12 + i; session.keysNote (keysPlaying[i], true); }
+        else session.keysNote (keysPlaying[i], false);
+    }
+    const char* ctl = "zxcv";
+    for (int i = 0; i < 4; ++i)
+    {
+        const bool down = KeyPress::isKeyCurrentlyDown (KeyPress (ctl[i], 0, 0).getKeyCode());
+        if (down && ! keysOctaveDown[i])
+        {
+            if (i < 2) { session.keysOctave = jlimit (0, 8, session.keysOctave + (i == 0 ? -1 : 1)); session.say ("KEYS: octave C" + String (session.keysOctave)); }
+            else { session.keysVelocity = jlimit (20, 127, session.keysVelocity + (i == 2 ? -20 : 20)); session.say ("KEYS: velocity " + String (session.keysVelocity)); }
+        }
+        keysOctaveDown[i] = down;
+    }
+}
+
 bool MainView::keyPressed (const KeyPress& k)
 {
+    if (k.getTextCharacter() == 'm' && ! k.getModifiers().isAnyModifierKeyDown()) { session.setComputerKeys (! session.computerKeys); top.repaint(); return true; }
+    if (session.computerKeys && ! k.getModifiers().isCommandDown() && ! k.getModifiers().isAltDown()
+        && String ("awsedftgyhujkolp;'zxcv").containsChar (CharacterFunctions::toLowerCase (k.getTextCharacter())))
+        return true;   /* KEYS on: these letters are notes, not shortcuts */
+
     if (k == KeyPress ('k', ModifierKeys::commandModifier, 0) || k.getTextCharacter() == '?') { openPalette(); return true; }
     if (k == KeyPress::spaceKey) { session.togglePlay(); return true; }
     if (k == KeyPress::F1Key) { setView (1); return true; }

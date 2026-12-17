@@ -1185,6 +1185,18 @@ private:
                     if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
+            if (args.contains ("keysdev"))   /* KEYS: the computer keyboard's virtual MIDI input exists and takes notes */
+            {
+                v.session.setComputerKeys (true);
+                MessageManager::getInstance()->runDispatchLoopUntil (600);   /* the engine adds the input a moment later */
+                bool found = false;
+                for (auto& d : v.session.engine.getDeviceManager().getMidiInDevices()) if (d != nullptr && d->getName() == "D4WN KEYS") found = true;
+                v.session.keysNote (60, true); v.session.keysNote (60, false);
+                for (auto& d : v.session.engine.getDeviceManager().getMidiInDevices()) if (d != nullptr) std::printf ("keys: midi in %s\n", d->getName().toRawUTF8());
+                const bool midi = ! v.session.engine.getDeviceManager().getMidiInDevices().empty();   /* a machine without any MIDI system has no inputs at all */
+                expect (found || ! midi, "KEYS: the virtual MIDI input D4WN KEYS is there");
+                std::printf ("keys: device %s\n", found ? "found" : "missing");
+            }
             if (args.contains ("clicklit"))   /* CLICK, PRE and REC lit together (the top bar as during a count-in) */
             {
                 v.session.edit->clickTrackEnabled = true;

@@ -887,6 +887,44 @@ void Session::afterTake()
     changed();
 }
 
+static const char* keysDeviceName = "D4WN KEYS";
+
+void Session::setComputerKeys (bool on)
+{
+    computerKeys = on;
+    if (on)
+    {
+        auto& dm = engine.getDeviceManager();
+        bool have = false;
+        for (auto& d : dm.getMidiInDevices()) if (d != nullptr && d->getName() == keysDeviceName) have = true;
+        if (! have)
+        {
+            /* the engine adds the new input a moment later: then it is routed like every keyboard */
+            dm.createVirtualMidiDevice (keysDeviceName);
+            Timer::callAfterDelay (300, [this, alive = std::weak_ptr<bool> (aliveFlag)] { if (! alive.expired() && edit != nullptr) enableInputs(); });
+        }
+        say ("KEYS on: A W S E D F T G Y H U J K O L P play, Z / X octave down / up, C / V softer / harder (M: off)");
+    }
+    else say ("KEYS off");
+    changed();
+}
+
+void Session::keysNote (int note, bool on)
+{
+    if (note < 0 || note > 127) return;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr && d->getName() == keysDeviceName)
+        {
+            auto m = on ? MidiMessage::noteOn (1, note, (uint8) jlimit (1, 127, keysVelocity)) : MidiMessage::noteOff (1, note);
+            m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001);
+            d->handleIncomingMidiMessage (nullptr, m);
+            return;
+        }
+    /* no MIDI system (or the input is not there yet): at least the selected track plays it */
+    if (auto* t = selectedTrack())
+        t->injectLiveMidiMessage (on ? MidiMessage::noteOn (1, note, (uint8) jlimit (1, 127, keysVelocity)) : MidiMessage::noteOff (1, note), {});
+}
+
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();

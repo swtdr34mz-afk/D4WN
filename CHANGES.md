@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- KEYS (top bar, or M): play with the computer keyboard when no MIDI keyboard is around - A W S E D F T G Y H U J K O L P are the notes like piano keys, Z / X octave down / up, C / V softer / harder. The selected track plays it and REC records it
 
 ## 1.4
 - Start screen: hover a song under PROJECTS and click its X to take it off the list; right-click for Open, Show in folder, Remove from the list or Delete the song (moves it to the trash)

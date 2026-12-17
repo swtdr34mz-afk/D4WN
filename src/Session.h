@@ -96,6 +96,14 @@ public:
     void togglePlay();
     void stop();
     void toggleRecord();
+    /* KEYS: the computer keyboard as a MIDI keyboard (no keyboard with you). It plays through a virtual MIDI input,
+       so the selected track hears it and REC records it like any keyboard */
+    bool computerKeys = false;
+    std::shared_ptr<bool> aliveFlag = std::make_shared<bool> (true);   /* for delayed calls: gone with the session */
+    int keysOctave = 4;                  /* the A key is C of this octave (C4 = 60) */
+    int keysVelocity = 100;
+    void setComputerKeys (bool on);
+    void keysNote (int note, bool on);
     /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
        REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
     enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2 };
