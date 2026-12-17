@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Start screen: hover a song under PROJECTS and click its X to take it off the list; right-click for Open, Show in folder, Remove from the list or Delete the song (moves it to the trash)
 
 ## 1.3
 - Recording: the notes you play now show live in the take while REC runs (the engine was never told which song is open)

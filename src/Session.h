@@ -132,6 +132,7 @@ public:
     void retireSong();   /* stop the song and close its automation writing, before it is freed */
     static File songsFolder();
     static Array<File> recentSongs();          /* newest first, only files that are still there */
+    static void forgetRecent (const File&);                   /* off the start screen's list (the file stays) */
     static void noteRecent (const File&);
 
     /* BEGINNER keeps it as simple as GarageBand, PRO shows everything (Cubase); chosen per song at the start */

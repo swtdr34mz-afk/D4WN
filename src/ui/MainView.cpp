@@ -421,7 +421,17 @@ public:
             const auto& file = recent.getReference (i);
             print (g, file.getFileNameWithoutExtension().toUpperCase(), r.reduced (14, 4).withHeight (20), Justification::centredLeft, 13.5f, TEXT);
             print (g, file.getLastModificationTime().formatted ("%d.%m.%Y  %H:%M") + "   " + file.getParentDirectory().getFileName(),
-                   r.reduced (14, 4).withTrimmedTop (20), Justification::centredLeft, 10.0f, DIM);
+                   r.reduced (14, 4).withTrimmedTop (20).withTrimmedRight (30), Justification::centredLeft, 10.0f, DIM);
+            if (h)
+            {
+                /* the X: off this list (the song stays on disk); right-click: more */
+                auto x = removeBox (i).toFloat();
+                const bool on = removeHover == i;
+                g.setColour (on ? theme::REC : DIM);
+                const float k = 4.5f;
+                g.drawLine (x.getCentreX() - k, x.getCentreY() - k, x.getCentreX() + k, x.getCentreY() + k, 1.6f);
+                g.drawLine (x.getCentreX() - k, x.getCentreY() + k, x.getCentreX() + k, x.getCentreY() - k, 1.6f);
+            }
         }
     }
 
@@ -448,14 +458,23 @@ public:
         int h = -1;
         if (emptyArea().contains (e.getPosition())) h = 100;
         for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) h = 200 + i;
-        if (h != hover) { hover = h; repaint(); }
+        int rh = -1;
+        for (int i = 0; i < recent.size(); ++i) if (removeBox (i).contains (e.getPosition())) rh = i;
+        if (h != hover || rh != removeHover) { hover = h; removeHover = rh; repaint(); }
     }
     void mouseExit (const MouseEvent&) override { if (hover != -1) { hover = -1; repaint(); } }
 
     void mouseDown (const MouseEvent& e) override
     {
         if (emptyArea().contains (e.getPosition())) { empty(); return; }
-        for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) { openSong (recent[i]); return; }
+        for (int i = 0; i < recent.size(); ++i)
+            if (recentRow (i).contains (e.getPosition()))
+            {
+                if (e.mods.isPopupMenu()) { recentMenu (i); return; }
+                if (removeBox (i).contains (e.getPosition())) { forget (i); return; }
+                openSong (recent[i]);
+                return;
+            }
         for (int i = 0; i < kTiles; ++i)
             if (tileArea (i).contains (e.getPosition())) { chosen ^= flagOf (i); repaint(); start.repaint(); return; }
         for (int i = 0; i < 2; ++i)
@@ -504,6 +523,44 @@ private:
     Rectangle<int> levelRow() const { return leftArea().withTrimmedTop (28 + 2 * tileH() + 12 + 18).withHeight (40); }
     Rectangle<int> levelBtn (int i) const { auto r = levelRow(); return { r.getX() + i * 128, r.getY(), 120, r.getHeight() }; }
     Rectangle<int> recentRow (int i) const { return rightArea().withTrimmedTop (28 + (i + 1) * 52).withHeight (46); }
+    Rectangle<int> removeBox (int i) const { auto r = recentRow (i); return r.removeFromRight (34).withSizeKeepingCentre (24, 24); }
+    int removeHover = -1;
+
+    void refill()
+    {
+        recent.clear();
+        for (auto& f : Session::recentSongs()) if (recent.size() < 5) recent.add (f);
+        hover = removeHover = -1;
+        repaint();
+    }
+    void forget (int i)
+    {
+        if (! isPositiveAndBelow (i, recent.size())) return;
+        Session::forgetRecent (recent[i]);
+        refill();
+    }
+    void recentMenu (int i)
+    {
+        const File f = recent[i];
+        PopupMenu m;
+        m.addSectionHeader (f.getFileNameWithoutExtension());
+        m.addItem ("Open", [this, f] { openSong (f); });
+        m.addItem ("Show in folder", [f] { f.revealToUser(); });
+        m.addSeparator();
+        m.addItem ("Remove from this list (the song stays on disk)", [this, i] { forget (i); });
+        m.addItem ("Delete the song ... (moves it to the trash)", [this, f] {
+            auto opts = MessageBoxOptions::makeOptionsOkCancel (MessageBoxIconType::WarningIcon, "DELETE SONG",
+                            "Move \"" + f.getFileNameWithoutExtension() + "\" to the trash?\n\nIts recordings and samples stay where they are.",
+                            "Delete", "Keep it", this);
+            AlertWindow::showAsync (opts, [sp = Component::SafePointer<StartCard> (this), f] (int r) {
+                if (r != 1 || sp == nullptr) return;
+                Session::forgetRecent (f);
+                if (! f.moveToTrash()) f.deleteFile();
+                sp->refill();
+            });
+        });
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (recentRow (i))));
+    }
 
     void tile (Graphics& g, int i)
     {

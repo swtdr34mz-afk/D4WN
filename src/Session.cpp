@@ -172,6 +172,13 @@ Array<File> Session::recentSongs()
     return out;
 }
 
+void Session::forgetRecent (const File& f)
+{
+    StringArray lines;
+    for (auto& r : recentSongs()) if (r != f) lines.add (r.getFullPathName());
+    recentFile().replaceWithText (lines.joinIntoString ("\n"));
+}
+
 void Session::noteRecent (const File& f)
 {
     if (! f.existsAsFile() || f.isAChildOf (autosaveFolder()) || f.isAChildOf (songsFolder().getChildFile ("Backups"))) return;
