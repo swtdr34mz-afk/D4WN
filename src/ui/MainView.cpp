@@ -991,13 +991,20 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
-    if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { saveSong (false); return true; }
-    if (k == KeyPress ('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { saveSong (true); return true; }
+    if (cmdKey (k, 's')) { saveSong (false); return true; }
+    if (cmdKey (k, 's', true)) { saveSong (true); return true; }
     if (k == KeyPress ('r', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { top.capture(); return true; }
     if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
-    if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }
-    if (k == KeyPress ('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)
-        || k == KeyPress ('y', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().redo(); return true; }
+    if (cmdKey (k, 'z')) { session.edit->getUndoManager().undo(); return true; }
+    if (cmdKey (k, 'z', true) || cmdKey (k, 'y')) { session.edit->getUndoManager().redo(); return true; }
+    /* the clip commands also when the arrangement itself does not have the keyboard */
+    if (top.view == 1)
+    {
+        if (cmdKey (k, 'x')) { session.cutClips(); return true; }
+        if (cmdKey (k, 'c')) { session.copyClips(); return true; }
+        if (cmdKey (k, 'v')) { session.pasteClips(); return true; }
+        if (cmdKey (k, 'd')) { session.duplicateClips (1); return true; }
+    }
     return false;
 }
 

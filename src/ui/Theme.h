@@ -6,6 +6,17 @@
 #pragma once
 #include "../Common.h"
 
+/* Ctrl / Cmd + a letter, however the system hands it over: on a Mac the key code, the character or a control
+   character can carry the letter (Cmd+Z and Cmd+X did nothing on a Mac with a strict comparison) */
+inline bool cmdKey (const KeyPress& k, char letter, bool shift = false)
+{
+    const auto m = k.getModifiers();
+    if (! (m.isCommandDown() || m.isCtrlDown()) || m.isAltDown() || m.isShiftDown() != shift) return false;
+    const auto lo = [] (int c) { return (int) CharacterFunctions::toLowerCase ((juce_wchar) c); };
+    const int t = (int) k.getTextCharacter();
+    return lo (k.getKeyCode()) == letter || lo (t) == letter || (t > 0 && t < 27 && t == letter - 'a' + 1);
+}
+
 namespace theme
 {
     /* GRAPHITE look (SETUP): every dark surface lifted to a neutral graphite, the lights stay. Read once at start. */

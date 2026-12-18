@@ -1126,6 +1126,8 @@ void Arrange::mouseDown (const MouseEvent& e)
     {
         const bool ctrl = e.mods.isCommandDown() || e.mods.isCtrlDown();
         if (ctrl && ! e.mods.isPopupMenu()) { s.toggleClipSelected (c); return; }      /* ctrl+click: add / take away */
+        /* shift+click: add to the selection (and drag them all on); a selected one stays selected */
+        if (e.mods.isShiftDown() && ! e.mods.isPopupMenu() && ! s.isClipSelected (c)) s.toggleClipSelected (c);
         if (! s.isClipSelected (c)) s.selectOnly (c);
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
         else s.selectTrack (t);
@@ -1721,8 +1723,8 @@ bool Arrange::keyPressed (const KeyPress& k)
         if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.rangeDelete (rangeA, rangeB, rangeTracks(), false); rangeR0 = rangeR1 = -1; return true; }
         if (k == KeyPress (KeyPress::deleteKey, ModifierKeys::shiftModifier, 0) || k == KeyPress (KeyPress::backspaceKey, ModifierKeys::shiftModifier, 0))
             { s.rangeDelete (rangeA, rangeB, rangeTracks(), true); rangeR0 = rangeR1 = -1; return true; }
-        if (k == KeyPress ('c', cmd, 0)) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.copyClips(); return true; }
-        if (k == KeyPress ('x', cmd, 0)) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.cutClips(); rangeR0 = rangeR1 = -1; return true; }
+        if (cmdKey (k, 'c')) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.copyClips(); return true; }
+        if (cmdKey (k, 'x')) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.cutClips(); rangeR0 = rangeR1 = -1; return true; }
     }
     if (k == KeyPress::escapeKey && (tool != select || hasRange())) { rangeR0 = rangeR1 = -1; setTool (select); return true; }
     /* zoom like Cubase: G out, H in; Z: the whole song fits (Ableton) */
@@ -1753,11 +1755,11 @@ bool Arrange::keyPressed (const KeyPress& k)
         return true;
     }
     if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.deleteClips(); return true; }
-    if (k == KeyPress ('c', cmd, 0)) { s.copyClips(); return true; }
-    if (k == KeyPress ('x', cmd, 0)) { s.cutClips(); return true; }
-    if (k == KeyPress ('v', cmd, 0)) { s.pasteClips(); return true; }
-    if (k == KeyPress ('d', cmd, 0)) { s.duplicateClips (1); return true; }
-    if (k == KeyPress ('a', cmd, 0)) { Array<te::Clip*> all; for (auto* t : s.tracks()) for (auto* c : t->getClips()) all.add (c); s.setClipSelection (all); return true; }
+    if (cmdKey (k, 'c')) { s.copyClips(); return true; }
+    if (cmdKey (k, 'x')) { s.cutClips(); return true; }
+    if (cmdKey (k, 'v')) { s.pasteClips(); return true; }
+    if (cmdKey (k, 'd')) { s.duplicateClips (1); return true; }
+    if (cmdKey (k, 'a')) { Array<te::Clip*> all; for (auto* t : s.tracks()) for (auto* c : t->getClips()) all.add (c); s.setClipSelection (all); return true; }
     if (k == KeyPress ('x', ModifierKeys::altModifier, 0)) { s.splitClipsAtPlayhead(); return true; }
     if (k == KeyPress ('m', ModifierKeys::shiftModifier, 0)) { s.muteClips(); return true; }
     if (k == KeyPress ('j', cmd, 0)) { s.glueClips(); return true; }
