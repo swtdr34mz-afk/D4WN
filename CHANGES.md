@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- No more droning note when a song opens: D4WN sends all notes off to every track after loading, and a controller's DAW port (pad lights) no longer plays instruments
 
 ## 2.3
 - Windows installer: refreshes the icon cache, so a pinned D4WN shows the new icon after an update

@@ -161,6 +161,7 @@ void Session::newSong()
     buildDefaultSong();
     ensureMastering();
     enableInputs();
+    hushSong();                                     /* a note a controller or plugin sent while the song opened never hangs */
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
     changed();
@@ -219,6 +220,7 @@ bool Session::load (const File& f)
     for (auto* t : tracks())                        /* a song that records from the interface opens its inputs */
         if (isHardware (*t) || inputOf (*t).isNotEmpty()) { openAudioInputs(); break; }
     enableInputs();
+    hushSong();                                     /* a note a controller or plugin sent while the song opened never hangs */
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
     noteRecent (f);
@@ -424,9 +426,16 @@ static const char* keysDeviceName = "D4WN KEYS";
 
 /* what plays an instrument track: every hardware keyboard, and KEYS (the computer keyboard's virtual input) -
    not the engine's "all MIDI ins" device, which would play every note twice */
+/* a controller's DAW port (Launchkey and co.) sends notes for its pad lights and buttons, not music:
+   it never plays an instrument */
+static bool isDawPort (const String& n)
+{
+    return n.containsWholeWordIgnoreCase ("DAW") || n.startsWithIgnoreCase ("MIDIIN2 (Launchkey");
+}
+
 bool Session::isKeyboard (const te::InputDevice& d)
 {
-    return d.getDeviceType() == te::InputDevice::physicalMidiDevice
+    return (d.getDeviceType() == te::InputDevice::physicalMidiDevice && ! isDawPort (d.getName()))
         || (d.getDeviceType() == te::InputDevice::virtualMidiDevice && d.getName() == keysDeviceName);
 }
 
@@ -581,13 +590,20 @@ void Session::selectClip (te::MidiClip* c)
 }
 
 /* a new instrument starts silent: a note-off that got lost while it was put in (a key, a preview) cannot hang */
-static void hushLater (te::Edit& e, te::EditItemID id)
+static void hushLater (te::Edit& e, te::EditItemID id, int ms = 400)
 {
-    Timer::callAfterDelay (400, [ed = &e, id] {
+    Timer::callAfterDelay (ms, [ed = &e, id] {
         if (focusedEdit() != ed) return;   /* the song was closed meanwhile */
         if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*ed, id)))
             for (int ch = 1; ch <= 16; ++ch) t->injectLiveMidiMessage (MidiMessage::allNotesOff (ch), {});
     });
+}
+
+/* after a song opens: all notes off on every track, once the plugins are up and again when slow ones are */
+void Session::hushSong()
+{
+    for (int ms : { 400, 1500 })
+        for (auto* t : tracks()) hushLater (*edit, t->itemID, ms);
 }
 
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)

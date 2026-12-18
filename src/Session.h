@@ -387,6 +387,7 @@ public:
     std::array<float, 8> lastKnob { -1, -1, -1, -1, -1, -1, -1, -1 };
     void say (const String& m) { status = m; statusTime = Time::getMillisecondCounter(); }
     void refreshLiveInputs();
+    void hushSong();
     void enableInputs();                                     /* the plugin sits on the selected instrument track only */
     void recordChordPress (int slot);                          /* while recording: into the chord track */
     void chordModeTakes (const Array<te::EditItemID>& clipsBefore, int startSlot);   /* after recording */
