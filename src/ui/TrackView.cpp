@@ -2771,13 +2771,23 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     plugTab.isOn = [this] { return lower == pluginT; };
     plugTab.onClick = [this] { tabClick (pluginT); };
     plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
-    popOut.setTooltip ("Take this plugin out into a window of its own (e.g. for a second screen)");
-    popOut.onClick = [this] {
+    popOut.text = "FLOAT";
+    popOut.setTooltip ("Take this plugin into a window inside D4WN - drag it by its title, size it at its corner, DOCK puts it back. Right-click: a window of its own (e.g. for a second screen)");
+    auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
         plugTab.setVisible (false);
         setLower (0);
-        if (p != nullptr) p->showWindowExplicitly();
+        if (p == nullptr) return;
+        if (! ownWindow && floatPluginHook()) floatPluginHook() (p.get());
+        else p->showWindowExplicitly();
+    };
+    popOut.onClick = [takeOut] { takeOut (false); };
+    popOut.onRightClick = [this, takeOut] {
+        PopupMenu m;
+        m.addItem ("Float inside D4WN", [takeOut] { takeOut (false); });
+        m.addItem ("A window of its own (second screen)", ! docked.hasOwnPanel(), false, [takeOut] { takeOut (true); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (popOut));
     };
     layout.setItemLayout (0, 120, -1.0, -0.55);
     layout.setItemLayout (1, 6, 6, 6);
@@ -2851,7 +2861,7 @@ void TrackView::setLower (int which)
     lower = which;
     for (int w = editT; w <= samplesT; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
-    popOut.setVisible (which == pluginT && docked.shown() != nullptr && ! docked.hasOwnPanel());
+    popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
     if (docked.hasOwnPanel())
     {
@@ -2898,7 +2908,8 @@ void TrackView::resized()
     {
         auto pb = tabs.removeFromLeft (110);
         popOut.setBounds (pb);
-        sizeBtn.setBounds (pb);
+        tabs.removeFromLeft (4);
+        sizeBtn.setBounds (tabs.removeFromLeft (110));
     }
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));

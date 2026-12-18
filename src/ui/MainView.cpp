@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "FloatPanel.h"
 #include "CommandPalette.h"
 #include "BugReport.h"
 
@@ -82,6 +83,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     inspector.onEditKit = [this] { devices.onEditKit(); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
+    floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
@@ -878,6 +880,37 @@ void MainView::openPalette()
     palette = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
     addAndMakeVisible (*palette);
     palette->setBounds (getLocalBounds());
+}
+
+std::function<void (te::Plugin*)>& floatPluginHook() { static std::function<void (te::Plugin*)> f; return f; }
+
+void MainView::floatPlugin (te::Plugin* p)
+{
+    if (p == nullptr) return;
+    for (auto* f : floats) if (f->shown() == p) { f->toFront (true); return; }
+    auto* f = floats.add (new FloatPanel (session, *p));
+    f->onClose = [this, f] { MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this), f] { if (sp != nullptr) sp->closeFloat (f); }); };
+    f->onDock = [this, f] (te::Plugin* pl) {
+        MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this), f, pl = te::Plugin::Ptr (pl)] {
+            if (sp == nullptr) return;
+            sp->closeFloat (f);
+            if (pl != nullptr) openPluginWindow (*pl);
+        });
+    };
+    addAndMakeVisible (f);
+    /* first as big as there is room, then the size the plugin likes */
+    auto room = getLocalBounds().reduced (40);
+    f->setBounds (room.withSizeKeepingCentre ((int) (room.getWidth() * 0.8), (int) (room.getHeight() * 0.8)));
+    f->open();
+    const auto w = f->wanted();
+    const int off = 28 * ((floats.size() - 1) % 6);
+    f->setBounds (room.withSizeKeepingCentre (jmin (w.x, room.getWidth()), jmin (w.y, room.getHeight())).translated (off, off));
+    f->toFront (true);
+}
+
+void MainView::closeFloat (FloatPanel* f)
+{
+    if (floats.contains (f)) floats.removeObject (f);
 }
 
 static const char* keysMap = "awsedftgyhujkolp;'";   /* C to F an octave up, like a piano: white keys on A S D ..., black on W E T Y U O P */

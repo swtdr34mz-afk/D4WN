@@ -1185,6 +1185,12 @@ private:
                     if (auto* c = dynamic_cast<te::MidiClip*> (v.session.tracks()[i]->getClips().getFirst())) { v.session.selectOnly (c); v.session.selectClip (c); break; }
             v.session.edit->getTransport().setPosition (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.5)));
             MessageManager::getInstance()->runDispatchLoopUntil (200);
+            if (args.contains ("floatpanel"))   /* a 4AM in a window inside D4WN */
+            {
+                if (auto* t = v.session.addTrack (nullptr))
+                    if (auto* p = instrumentOf (*t)) { if (floatPluginHook()) floatPluginHook() (p); }
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+            }
             if (args.contains ("keysdev"))   /* KEYS: the computer keyboard's virtual MIDI input exists and takes notes */
             {
                 v.session.setComputerKeys (true);

@@ -36,7 +36,9 @@ inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { n
    Found at the next start = D4WN died while opening it (an ASIO driver crash): it then starts with the default device. */
 inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.txt"); }
 void installPluginSpaceHook (std::function<void()>);
-void keysToD4wnOnly (bool);   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
+void keysToD4wnOnly (bool);
+class FloatPanel;
+std::function<void (te::Plugin*)>& floatPluginHook();   /* MainView: open a plugin in a window inside D4WN */   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
 void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the focus */   /* Windows: Space is PLAY even inside a plugin's panel */
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
@@ -986,6 +988,10 @@ public:
     ~MainView() override;
     void paint (Graphics&) override;
     void resized() override;
+    /* plugins in windows inside D4WN (FLOAT) */
+    OwnedArray<FloatPanel> floats;
+    void floatPlugin (te::Plugin*);
+    void closeFloat (FloatPanel*);
     bool keyPressed (const KeyPress&) override;
     /* KEYS: the computer keyboard plays notes (Session::computerKeys); polled, so a held key gives one long note */
     struct KeysPoll : Timer { MainView& v; explicit KeysPoll (MainView& m) : v (m) {} void timerCallback() override { v.pollKeys(); } };

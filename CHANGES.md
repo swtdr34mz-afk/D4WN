@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- FLOAT (next to the PLUGIN tab, was OWN WINDOW): a plugin in a window inside D4WN - drag it by its title, size it at its corner, DOCK (or a double-click on the title) puts it back. Works for 4AM, K1T and other plugins; right-click FLOAT still gives a window of its own for a second screen
 
 ## 1.6
 - KEYS now really plays: the computer keyboard's input is routed to the selected track like any MIDI keyboard (1.5 left it out)
