@@ -16,6 +16,9 @@ public:
     static bool male();            /* the figure: her (default) or him - D4WN either way */
     static bool chosen();          /* asked on the first start already? */
     static void setMale (bool);    /* switches every D4WN on screen at once */
+    static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
+    static bool dances();          /* she dances to the beat while the song plays */
+    static void setDances (bool);
     void paint (Graphics&) override;
     void visibilityChanged() override { update(); }
     void parentHierarchyChanged() override { update(); }
@@ -42,6 +45,11 @@ private:
     Session& s;
     Image img, glow;
     float headEnd = 0.175f;
+    /* the dance: a loop of frames (JPEG, black background) kept packed; only the one on screen is unpacked */
+    std::vector<std::pair<const char*, int>> danceFrames;
+    Image danceImg;
+    int danceShown = -1;
+    const Image& figureNow();
     void loadFigure();
     static Array<Hologram*>& all();
     double t0 = Time::getMillisecondCounterHiRes();

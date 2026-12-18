@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The hologram dances to the beat while the song plays, in step with the bars at any tempo (SETUP > THE HOLOGRAM to switch it off)
 
 ## 2.7
 - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)

@@ -343,6 +343,7 @@ private:
                 for (auto* c : v.getChildren())
                     if (auto* b = dynamic_cast<BugReportCard*> (c)) b->showSent();
             if (args[5] == "master") v.openMastering();
+            for (auto& a : args) if (a.startsWith ("dance=")) Hologram::danceBeatOverride = a.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
             if (args.contains ("mcheck"))
                 if (auto* mp = v.session.masterPlugin()) { mp->place = 1; mp->service = 1; }
             if (args.contains ("norack"))   /* the last drum rack deleted: every view still draws */
