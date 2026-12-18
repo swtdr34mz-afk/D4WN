@@ -142,6 +142,7 @@ void Session::retireSong()
     focusedEdit() = nullptr;
     edit->getTransport().stop (false, true);
     edit->getAutomationRecordManager().punchOut (false);
+    if (overrideOn == edit.get()) { edit->getParameterChangeHandler().removeListener (autoOverride); overrideOn = nullptr; }
 }
 
 void Session::newSong()
@@ -153,6 +154,7 @@ void Session::newSong()
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     focusedEdit() = edit.get();
+    attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
     edit->state.setProperty (consoleSongID, true, nullptr);   /* new songs sound like the console */
@@ -200,6 +202,7 @@ bool Session::load (const File& f)
     releaseSongPointers();
     edit = std::move (loaded);
     focusedEdit() = edit.get();
+    attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
     selTrack = selClip = {};
@@ -1915,6 +1918,45 @@ void Session::soloLane (int ch)
 
 /* AUTO lit: every track writes (latch - a moved knob keeps its new value until STOP); off: tracks only read.
    The engine records nothing on a track in READ mode, so this is what makes AUTO work for a knob moved in a plugin. */
+void Session::attachAutoOverride()
+{
+    if (edit == nullptr || overrideOn == edit.get()) return;
+    edit->getParameterChangeHandler().addListener (autoOverride);
+    overrideOn = edit.get();
+}
+
+void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap, bool isFollowingAutomation)
+{
+    if (isFollowingAutomation || s.edit == nullptr || ! ap.hasAutomationPoints()) return;
+    auto& curve = ap.getCurve();
+    const bool writing = s.edit->getTransport().isPlaying() && s.edit->getAutomationRecordManager().isWritingAutomation();
+    if (writing)
+    {
+        if (curve.bypass.get()) curve.bypass = false;   /* written into: it plays again */
+        return;
+    }
+    if (curve.bypass.get()) return;
+    curve.bypass = true;
+    s.say (ap.getParameterName().toUpperCase() + ": automation off for this knob, it stays where you put it - right-click AUTO: automation back on");
+}
+
+int Session::overriddenCount() const
+{
+    if (edit == nullptr) return 0;
+    int n = 0;
+    for (auto* ap : edit->getAllAutomatableParams (true))
+        if (ap->hasAutomationPoints() && ap->getCurve().bypass.get()) ++n;
+    return n;
+}
+
+void Session::reenableAutomation()
+{
+    if (edit == nullptr) return;
+    for (auto* ap : edit->getAllAutomatableParams (true))
+        if (ap->getCurve().bypass.get()) ap->getCurve().bypass = false;
+    say ("Automation back on for every knob");
+}
+
 void Session::syncAutomationMode()
 {
     if (edit == nullptr) return;

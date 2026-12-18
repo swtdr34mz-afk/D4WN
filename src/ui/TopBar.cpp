@@ -77,6 +77,13 @@ TopBar::TopBar (Session& se) : s (se)
         s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track). Controller knobs: only the ones you taught with LEARN (L) are written"
                                          : "AUTO off: the automation plays back, knobs don't write");
     };
+    autoW.onRightClick = [this] {
+        PopupMenu m;
+        const int n = s.overriddenCount();
+        m.addItem (n > 0 ? "Automation back on (" + String (n) + (n == 1 ? " knob was turned by hand)" : " knobs were turned by hand)")
+                         : String ("Automation back on (all knobs follow their automation)"), n > 0, false, [this] { s.reenableAutomation(); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (autoW));
+    };
     autoW.setTooltip ("AUTO: write automation - play, turn any knob, it is recorded. Stop: the lane shows under the track, edit it with the pencil");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Automation: a knob with automation, turned by hand while AUTO is off or the song is stopped, now stays where you put it (its automation steps aside, as in other DAWs). Right-click AUTO: "Automation back on". With AUTO lit and the song playing, every knob you turn is written - also into automation you switched off before
 
 ## 2.0
 - New app icon: D4 in cyan neon, easy to spot in the taskbar

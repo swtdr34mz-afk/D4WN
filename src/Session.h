@@ -209,7 +209,21 @@ public:
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
     void pollLink();
-    void syncAutomationMode();                                        /* AUTO: tracks write, else they read */
+    void syncAutomationMode();
+    /* A knob with automation, turned by hand while nothing is written (AUTO off, or stopped): its automation steps
+       aside (the curve is bypassed) and the knob stays where you put it - as in other DAWs. Writing into it (AUTO on,
+       playing) or "automation back on" (right-click AUTO) brings it back. */
+    struct AutoOverride : te::ParameterChangeHandler::Listener
+    {
+        Session& s;
+        explicit AutoOverride (Session& ss) : s (ss) {}
+        void pluginParameterChanged (te::AutomatableParameter&, bool isFollowingAutomation) override;
+    };
+    AutoOverride autoOverride { *this };
+    te::Edit* overrideOn = nullptr;               /* the edit the listener is attached to */
+    void attachAutoOverride();
+    int overriddenCount() const;                  /* knobs whose automation stepped aside */
+    void reenableAutomation();                                        /* AUTO: tracks write, else they read */
     void previewLane (int ch);
     /* M / S per rack lane: a muted lane plays note 0 (nothing), its own note is kept on the channel */
     bool laneMuted (int ch) const;

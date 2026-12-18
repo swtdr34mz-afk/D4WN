@@ -1120,6 +1120,27 @@ private:
                 for (auto* tr : te::getAllTracks (*v.session.edit)) allRead = allRead && tr->automationMode.get() == te::AutomationMode::read;
                 expect (allWrite && allRead, "AUTO: tracks write while AUTO is lit, read when it is off");
             }
+            if (args.contains ("autooverride"))
+            {
+                /* bug #194: a knob with automation, turned by hand while nothing is written, stays where it was put
+                   (its automation steps aside); right-click AUTO brings the automation back */
+                auto* tr0 = te::getAudioTracks (*v.session.edit).getFirst();
+                auto* vol = tr0 != nullptr && tr0->getVolumePlugin() != nullptr ? tr0->getVolumePlugin()->volParam.get() : nullptr;
+                bool ok = vol != nullptr;
+                if (ok)
+                {
+                    auto& c = vol->getCurve();
+                    c.addPoint (te::TimePosition::fromSeconds (0.0), 0.2f, 0.0f, nullptr);
+                    c.addPoint (te::TimePosition::fromSeconds (4.0), 0.2f, 0.0f, nullptr);
+                    v.session.edit->getAutomationRecordManager().setWritingAutomation (false);
+                    vol->setNormalisedParameter (0.8f, sendNotification);   /* by hand, stopped */
+                    ok = c.bypass.get() && std::abs (vol->getCurrentNormalisedValue() - 0.8f) < 0.02f && v.session.overriddenCount() >= 1;
+                    v.session.reenableAutomation();
+                    ok = ok && ! c.bypass.get() && v.session.overriddenCount() == 0;
+                    c.clear (nullptr);
+                }
+                expect (ok, "automation: a knob turned by hand keeps its place, AUTO's menu brings the automation back");
+            }
             if (args.contains ("newwhilerec"))
             {
                 /* bug #178: a new song while the old one plays and writes automation - must not crash */
