@@ -234,6 +234,7 @@ public:
     void setLaneMuted (int ch, bool);
     void soloLane (int ch);                                           /* again on the soloed lane: all back on */
     int laneNote (int ch) const;                                      /* the lane's own note, muted or not */                                        /* hear one lane of the rack (stopped only) */                                                  /* edits made in the machine's own window come over */
+    bool hasBeat();   /* the user made a beat: steps in a rack, or notes on a rack or an SWTD drum machine */
     static bool isLinkMachine (const String& name);                   /* the SWTD drum machines that speak SWTD Link */
     bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
     void setRackPlays (bool);

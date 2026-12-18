@@ -2087,6 +2087,27 @@ void Session::snapTake (double beat)
     changed();
 }
 
+bool Session::hasBeat()
+{
+    for (auto* t : tracks())
+    {
+        bool drums = isRack (*t);
+        if (! drums)
+            for (auto* p : t->pluginList) if (isLinkMachine (p->getName())) { drums = true; break; }
+        if (! drums) continue;
+        for (auto* c : t->getClips())
+        {
+            if (auto* sc = dynamic_cast<te::StepClip*> (c))
+                for (auto pat : sc->getPatterns())
+                {
+                    for (int ch = 0; ch < sc->getChannels().size(); ++ch) if (! pat.getChannel (ch).isZero()) return true;
+                }
+            if (auto* mc = dynamic_cast<te::MidiClip*> (c)) if (mc->getSequence().getNumNotes() > 0) return true;
+        }
+    }
+    return false;
+}
+
 bool Session::isLinkMachine (const String& n)
 {
     for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R" })

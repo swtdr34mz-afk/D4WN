@@ -82,11 +82,20 @@ void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDire
 
 /* while the song plays she dances: the loop's frames are laid over the bars (8 beats, 16 when the song is fast),
    so every move lands on the same beat in every bar - at any tempo, and in step after a jump */
+bool Hologram::wantsDance()
+{
+    if (guide || male() || ! dances()) return false;
+    if (danceShotState >= 0) return danceShotState == 2;
+    if (! s.edit->getTransport().isPlaying()) return false;
+    /* only once there is a beat to dance to (looked at once a second, not on every frame) */
+    if (clockMs() > beatCheckAt) { beatCheckAt = clockMs() + 1000.0; beatThere = s.hasBeat(); }
+    return beatThere;
+}
+
 const Image& Hologram::figureNow()
 {
     auto& tr = s.edit->getTransport();
     const bool shot = danceBeatOverride >= 0.0;
-    if (guide || male() || ! (tr.isPlaying() || shot) || ! dances()) return img;
     if (danceFrames.empty())
     {
         const auto* d = BinaryData::hologram_dance_bin;
@@ -386,7 +395,20 @@ void Hologram::paint (Graphics& g)
     if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
-    const Image& fig = figureNow();
+    /* standing still <-> dancing: the projector re-projects her - the old picture fades out, a glitch, the new
+       one fades in (0.5 s), never two of her at once and never a jump */
+    {
+        const float dt = (float) jlimit (0.0, 0.2, (now - danceMixAt) / 1000.0);
+        danceMixAt = now;
+        const float before = danceMix;
+        danceMix = wantsDance() ? jmin (1.0f, danceMix + dt / 0.5f) : jmax (0.0f, danceMix - dt / 0.5f);
+        if ((before < 0.5f) != (danceMix < 0.5f) && glitchUntil < now)
+        {
+            glitchUntil = now + 160.0; glitchY = 0.15f + 0.5f * rnd.nextFloat(); glitchH = 0.05f + 0.06f * rnd.nextFloat();
+            glitchDx = (rnd.nextBool() ? 1.0f : -1.0f) * 6.0f;
+        }
+    }
+    const Image& danceFig = danceMix > 0.0f ? figureNow() : img;
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
     const float sc = (float) getWidth() * (male() ? 1.45f : 1.55f) / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
@@ -399,6 +421,9 @@ void Hologram::paint (Graphics& g)
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
     auto dest = Rectangle<float> (x, y, w, h * breathe);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
+    auto drawWith = [&] (const Image& fig, float layerAlpha)
+    {
+    const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
     /* the bloom: a soft halo that breathes with her */
     if (glow.isValid())
     {
@@ -469,6 +494,10 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::GLOW.withAlpha (jmin (1.0f, 0.55f * tw * alpha * 2.0f)));
         g.fillEllipse (dest.getX() + dest.getWidth() * px - r, dest.getY() + dest.getHeight() * py - r, r * 2, r * 2);
     }
+    };
+    if (danceMix <= 0.0f || &danceFig == &img) drawWith (img, 1.0f);
+    else if (danceMix < 0.5f) drawWith (img, 1.0f - 2.0f * danceMix);
+    else drawWith (danceFig, 2.0f * danceMix - 1.0f);
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -478,7 +507,8 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        drawFigure (g, fig, dest.translated (glitchDx, 0), t, headEnd);
+        const Image& gf = danceMix >= 0.5f ? danceFig : img;
+        drawFigure (g, gf, dest.translated (glitchDx, 0), t, headEnd, &gf == &img);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);

@@ -498,6 +498,43 @@ private:
                 if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
                 std::printf ("routing: ok\n");
             }
+            if (args.contains ("dancevid"))   /* a film of the window: still -> play without a beat -> a beat -> she dances -> stop */
+            {
+                auto& se = v.session;
+                auto& tr = se.edit->getTransport();
+                File dir ("/tmp/dv"); dir.deleteRecursively(); dir.createDirectory();
+                te::StepClip* sc = se.stepClip();
+                ValueTree saved = sc != nullptr ? sc->state.createCopy() : ValueTree();
+                const double bpm = se.edit->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+                bool beatOn = true;
+                for (int k = 0; k < 315; ++k)
+                {
+                    const double t = k / 30.0;
+                    const bool playing = t >= 1.5 && t < 9.0;
+                    const bool beat = t >= 4.0;
+                    if (sc != nullptr && beat != beatOn)
+                    {
+                        if (! beat) for (int p = 0; p < 8; ++p) sc->getPattern (p).clear();
+                        else sc->state.copyPropertiesAndChildrenFrom (saved, nullptr);
+                        beatOn = beat;
+                    }
+                    if (playing && ! tr.isPlaying()) tr.play (false);
+                    if (! playing && tr.isPlaying()) tr.stop (false, false);
+                    const double songT = jmax (0.0, jmin (t, 9.0) - 1.5);
+                    tr.setPosition (te::TimePosition::fromSeconds (songT));
+                    Hologram::clockOverride = 100.0 + t;
+                    Hologram::danceShotState = ! playing ? 0 : beat ? 2 : 1;
+                    Hologram::danceBeatOverride = songT * bpm / 60.0;
+                    MessageManager::getInstance()->runDispatchLoopUntil (5);
+                    auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                    JPEGImageFormat jpg; jpg.setQuality (0.9f);
+                    FileOutputStream os (dir.getChildFile (String (k).paddedLeft ('0', 4) + ".jpg"));
+                    if (os.openedOk()) jpg.writeImageToStream (img, os);
+                }
+                tr.stop (false, false);
+                Hologram::danceShotState = -1; Hologram::danceBeatOverride = -1.0;
+                std::printf ("dancevid: 315 frames\n");
+            }
             if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
             {
                 Hologram::setMale (true);
