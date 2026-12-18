@@ -26,6 +26,8 @@ struct MasterParams
     std::atomic<float> drive { 3.0f };       /* dB into the limiter, 0..12 */
     std::atomic<float> ceilingDb { -3.2f };  /* just under the ear protection at -3 dBFS */
     std::atomic<bool> on[6] { true, true, true, true, true, true };
+    std::atomic<bool> truePeak { true };     /* the limiter also catches the peaks between the samples (what a DAC or an MP3 makes) */
+    std::atomic<int> ditherBits { 0 };       /* TPDF dither for the file's bit depth (exports only) */
 };
 
 /* the assistant's ears: while it listens, the raw mix (before the chain) is measured in nine bands, plus loudness,
@@ -47,6 +49,9 @@ struct MasterMeters
     std::atomic<float> loudness { -70.0f };  /* short-term, roughly LUFS (K-weighted, 3 s) */
     std::atomic<float> peakDb { -70.0f };
     std::atomic<float> gainReductionDb { 0.0f };
+    std::atomic<float> truePeakDb { -70.0f };     /* the highest peak between the samples in this block (dBTP) */
+    std::atomic<float> integrated { -70.0f };     /* integrated loudness since play started (LUFS, gated like EBU R128) */
+    std::atomic<bool> resetIntegrated { false };  /* the page sets it when playback starts */
     /* for the modules' live pictures */
     std::atomic<float> bandGrDb[3] { 0.0f, 0.0f, 0.0f }, bandLvlDb[3] { -90.0f, -90.0f, -90.0f }, glueGrDb { 0.0f }, topLvlDb { -90.0f };
     static constexpr int scopeN = 256;
@@ -62,6 +67,8 @@ public:
         fs = sr;
         lookahead = (int) (0.005 * sr);
         for (auto& d : delay) d.assign ((size_t) lookahead + 1, 0.0f);
+        blocks.clear(); blocks.reserve (maxBlocks);
+        TruePeak::phase (0);   /* the interpolator's table, made here and not on the audio thread */
         delayPos = 0;
         reset();
     }
@@ -76,6 +83,8 @@ public:
         glueEnv = 0; limGain = 1; loudAcc = 0; loudN = 0; glueGr = 0; limHoldLvl = 0; limHold = 0;
         for (auto& g : bandGr) g = 0;
         for (auto& s : glueHp) s = {};
+        for (auto& h : tpIn) h = {};
+        for (auto& h : tpOut) h = {};
     }
 
     void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m, MasterListen* listen = nullptr)
@@ -84,7 +93,8 @@ public:
         updateFilters (p);
         if (listen != nullptr && listen->active) analyse (ch[0], ch[1], n, *listen);
         float* L = ch[0]; float* R = ch[1];
-        float peak = 0, grMax = 0;
+        float peak = 0, grMax = 0, tp = 0;
+        if (m.resetIntegrated.exchange (false)) { blocks.clear(); m.integrated = -70.0f; }
         /* every knob and on/off glides to its new value over ~10 ms, sample by sample: turning a knob fast
            during playback never steps the gain or the filters (that was the crackle) */
         const float tgt[NSM] = { p.lowEnd.load(), p.air.load(), p.dynamics.load(), p.glue.load(), p.exciter.load(), p.width.load(),
@@ -176,7 +186,9 @@ public:
             {
                 x[0] *= drive; x[1] *= drive;
                 delay[0][(size_t) delayPos] = x[0]; delay[1][(size_t) delayPos] = x[1];
-                const float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
+                float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
+                if (p.truePeak.load (std::memory_order_relaxed))
+                    lvl = std::max ({ lvl, tpIn[0].push (x[0]), tpIn[1].push (x[1]) });
                 if (lvl >= limHoldLvl) { limHoldLvl = lvl; limHold = lookahead; }
                 else if (limHold > 0) --limHold;
                 else limHoldLvl = lvl + (limHoldLvl - lvl) * limRelEnv;
@@ -199,6 +211,7 @@ public:
             }
             L[i] = x[0]; R[i] = x[1];
             peak = std::max ({ peak, std::abs (x[0]), std::abs (x[1]) });
+            tp = std::max ({ tp, tpOut[0].push (x[0]), tpOut[1].push (x[1]) });
 
             /* loudness: K-weighting (high shelf + high pass), mean square over ~3 s */
             for (int c = 0; c < 2; ++c)
@@ -211,10 +224,22 @@ public:
                 const double ms = loudAcc / loudN;
                 loudMs = loudMs * 0.85 + ms * 0.15;          /* ~3 s window, block by block */
                 m.loudness = (float) (-0.691 + 10.0 * std::log10 (std::max (1e-10, loudMs)));
+                /* integrated: every 400 ms block above -70 LUFS, then only those within 10 LU of the result */
+                if (-0.691 + 10.0 * std::log10 (std::max (1e-12, ms)) > -70.0 && blocks.size() < maxBlocks)
+                {
+                    blocks.push_back ((float) ms);
+                    double sum = 0; for (auto b : blocks) sum += b;
+                    const double rel = sum / (double) blocks.size() * 0.1;     /* -10 LU */
+                    double s2 = 0; int n2 = 0;
+                    for (auto b : blocks) if (b > rel) { s2 += b; ++n2; }
+                    if (n2 > 0) m.integrated = (float) (-0.691 + 10.0 * std::log10 (s2 / n2));
+                }
                 loudAcc = 0; loudN = 0;
             }
         }
+        dither (L, R, n, p.ditherBits.load (std::memory_order_relaxed));
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
+        m.truePeakDb = 20.0f * std::log10 (std::max (1e-6f, tp));
         m.gainReductionDb = grMax;
         for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = p.on[1] ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
         m.glueGrDb = p.on[2] ? std::max (0.0f, glueGr) : 0.0f;
@@ -252,6 +277,56 @@ public:
     }
 
 private:
+    /* true peak: the waveform between the samples at 1/4, 1/2 and 3/4, from a 16-tap windowed-sinc interpolator
+       (4x oversampling like a true-peak meter, a few dozen multiplies per sample; it lags 8 samples, the
+       limiter looks 5 ms ahead) */
+    struct TruePeak
+    {
+        static constexpr int taps = 16;
+        float h[taps] {};
+        int pos = 0;
+        static const float* phase (int k)
+        {
+            static float c[3][taps] = {};
+            static bool made = [] {
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double t = (k + 1) * 0.25;
+                    for (int j = 0; j < taps; ++j)
+                    {
+                        const double d = (j - (taps / 2 - 1)) - t, w = 0.5 + 0.5 * std::cos (3.14159265358979 * d / (taps / 2 + 0.5));
+                        c[k][j] = (float) ((std::abs (d) < 1e-9 ? 1.0 : std::sin (3.14159265358979 * d) / (3.14159265358979 * d)) * w);
+                    }
+                }
+                return true; } ();
+            (void) made;
+            return c[k];
+        }
+        float push (float v)
+        {
+            h[pos] = v; pos = (pos + 1) % taps;
+            float m = std::abs (h[(pos + taps / 2 - 1) % taps]);
+            for (int k = 0; k < 3; ++k)
+            {
+                const float* c = phase (k); float y = 0;
+                for (int j = 0; j < taps; ++j) y += c[j] * h[(pos + j) % taps];
+                m = std::max (m, std::abs (y));
+            }
+            return m;
+        }
+    };
+    TruePeak tpIn[2], tpOut[2];
+    static constexpr size_t maxBlocks = 27000;   /* three hours of 400 ms blocks */
+    std::vector<float> blocks;
+    unsigned rng = 0x1234567u;
+    float rnd() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float) (rng & 0xffffff) / 16777216.0f; }
+    void dither (float* L, float* R, int n, int bits)
+    {
+        if (bits <= 0 || bits > 24) return;
+        const float q = 1.0f / (float) (1 << (bits - 1));   /* one step of the file */
+        for (int i = 0; i < n; ++i) { L[i] += (rnd() - rnd()) * q; R[i] += (rnd() - rnd()) * q; }
+    }
+
     struct Coefs { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
     struct Biquad
     {

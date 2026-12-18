@@ -570,7 +570,9 @@ private:
     Rectangle<float> visArea (int module) const;
     void paintVisual (Graphics&, int module, Rectangle<float>);
     static Colour moduleColour (int m);
-    OwnedArray<CapButton> powers, presets, targets;
+    OwnedArray<CapButton> powers, presets, targets, placeBtns, serviceBtns;
+    Rectangle<int> checkArea() const;
+    bool wasPlaying = false;
     bool showSubTitle = true;
     CapButton bypassBtn { "BYPASS", 1709 };
     CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 }, assistant { "LISTEN AND MASTER", 1702 },

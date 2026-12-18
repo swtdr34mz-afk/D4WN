@@ -4,6 +4,7 @@
 #pragma once
 #include "Common.h"
 #include "MasterDsp.h"
+#include "MasterCheck.h"
 
 class MasterPlugin : public te::Plugin
 {
@@ -21,7 +22,7 @@ public:
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
     double getLatencySeconds() override { return 0.002; }
 
-    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); }
+    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
     void deinitialise() override {}
     void reset() override { dsp.reset(); }
     void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); load(); }
@@ -32,8 +33,21 @@ public:
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample), fc.destBuffer->getWritePointer (1, fc.bufferStartSample) };
         /* an export may go up to -1 dBFS; listening stays under the ear protection at -3 dBFS */
         params.ceilingDb = fc.isRendering ? -1.0f : -3.2f;
+        params.ditherBits = fc.isRendering ? 24 : 0;   /* the master export is a 24-bit file */
         dsp.process (ch, 2, fc.bufferNumSamples, params, meters, &listen);
+        if (fc.isRendering) return;
+        /* CHECK: hear it on a phone, in a car ... and the way a streaming service would play it - never in an export */
+        const float want = std::pow (10.0f, mastercheck::serviceGainDb (service.load(), meters.integrated.load()) / 20.0f);
+        if (std::abs (want - streamGain) > 1e-4f || std::abs (streamGain - 1.0f) > 1e-4f)
+            for (int i = 0; i < fc.bufferNumSamples; ++i)
+            {
+                streamGain += (want - streamGain) * 0.0005f;
+                ch[0][i] *= streamGain; ch[1][i] *= streamGain;
+            }
+        sim.process (ch[0], ch[1], fc.bufferNumSamples, place.load());
     }
+
+    std::atomic<int> place { 0 }, service { 0 };   /* CHECK: where you listen, which service's normalisation */
 
     /* the knobs: name -> value, kept in the song */
     enum Knob { lowEnd, air, dynamics, glue, exciter, width, drive, ceiling, numKnobs };
@@ -80,6 +94,8 @@ public:
 
 private:
     MasterDsp dsp;
+    mastercheck::ListenSim sim;
+    float streamGain = 1.0f;
     void load()
     {
         for (int k = 0; k < numKnobs; ++k)

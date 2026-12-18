@@ -1,5 +1,6 @@
 // D4WN MASTER: louder with drive, never above its ceiling, finite, bass in mono.
 #include "../src/MasterDsp.h"
+#include "../src/MasterCheck.h"
 #define D4WN_CONSOLE_DSP_ONLY
 #include "../src/Console.h"
 #include <cstdio>
@@ -169,6 +170,93 @@ int main()
         std::printf ("console comp: -6 dBFS sine comes out at %.1f dBFS; fast AMOUNT roughness %.4f\n", 20 * std::log10 (outPk), worst);
         CHECK (outPk < 0.3 && outPk > 0.05, "console comp compresses");
         CHECK (worst < 0.01, "console comp: turning AMOUNT fast does not click");
+    }
+    {   /* TRUE PEAK: a hot sine at fs/4, 45 degrees off the samples: the samples miss the real peak by 3 dB.
+           The output, measured with 16x windowed-sinc oversampling, stays under the ceiling */
+        auto truePeakOf = [] (const std::vector<float>& x) {
+            double m = 0;
+            for (size_t i = 16; i + 16 < x.size(); ++i)
+                for (int k = 0; k < 16; ++k)
+                {
+                    const double t = k / 16.0; double v = 0;
+                    for (int j = -15; j <= 16; ++j)
+                    {
+                        const double d = j - t, w = 0.5 + 0.5 * std::cos (3.14159265 * d / 16.0);
+                        v += x[i + (size_t) j] * (std::abs (d) < 1e-9 ? 1.0 : std::sin (3.14159265 * d) / (3.14159265 * d)) * w;
+                    }
+                    m = std::max (m, std::abs (v));
+                }
+            return 20 * std::log10 (m);
+        };
+        for (bool tpOn : { false, true })
+        {
+            MasterDsp d; d.prepare (48000);
+            MasterParams p; p.drive = 9.0f; p.truePeak = tpOn; for (auto& o : p.on) o = false; p.on[5] = true;
+            MasterMeters m;
+            std::vector<float> out;
+            std::vector<float> l (480), r (480);
+            for (int b = 0; b < 200; ++b)
+            {
+                for (int i = 0; i < 480; ++i) l[(size_t) i] = r[(size_t) i] = 0.7f * (float) std::sin (3.14159265 / 2 * (b * 480 + i) + 3.14159265 / 4);
+                float* ch[2] = { l.data(), r.data() };
+                d.process (ch, 2, 480, p, m);
+                if (b > 150) out.insert (out.end(), l.begin(), l.end());
+            }
+            const double tp = truePeakOf (out);
+            std::printf ("true peak %s: %.2f dBTP (ceiling %.1f), meter says %.2f\n", tpOn ? "on " : "off", tp, p.ceilingDb.load(), m.truePeakDb.load());
+            if (tpOn) { CHECK (tp < p.ceilingDb.load() + 0.3, "true peak: no inter-sample peak over the ceiling");
+                        CHECK (std::abs (m.truePeakDb.load() - tp) < 0.8, "true peak meter close to the real true peak"); }
+        }
+    }
+    {   /* INTEGRATED loudness: a 1 kHz sine at -20 dBFS on both channels is -20 LUFS (EBU test), chain off */
+        MasterDsp d; d.prepare (48000);
+        MasterParams p; for (auto& o : p.on) o = false; p.dynamics = 0; p.glue = 0; p.exciter = 0; p.width = 1; MasterMeters m;
+        std::vector<float> l (480), r (480);
+        for (int b = 0; b < 1000; ++b)
+        {
+            for (int i = 0; i < 480; ++i) l[(size_t) i] = r[(size_t) i] = 0.1f * (float) std::sin (2 * 3.14159265 * 1000 * (b * 480 + i) / 48000.0);
+            float* ch[2] = { l.data(), r.data() };
+            d.process (ch, 2, 480, p, m);
+        }
+        std::printf ("integrated: %.2f LUFS (expected -20)\n", m.integrated.load());
+        CHECK (std::abs (m.integrated.load() + 20.0f) < 0.7f, "integrated loudness of the EBU test tone");
+        m.resetIntegrated = true; std::fill (l.begin(), l.end(), 0.0f); std::fill (r.begin(), r.end(), 0.0f);
+        float* ch[2] = { l.data(), r.data() }; d.process (ch, 2, 480, p, m);
+        CHECK (m.integrated.load() < -60.0f, "integrated loudness resets");
+    }
+    {   /* DITHER: only when asked, about one step of a 24-bit file */
+        MasterDsp d; d.prepare (48000);
+        MasterParams p; MasterMeters m; std::vector<float> l (4800, 0.0f), r (4800, 0.0f);
+        float* ch[2] = { l.data(), r.data() };
+        d.process (ch, 2, 4800, p, m);
+        float mx = 0; for (auto v : l) mx = std::max (mx, std::abs (v));
+        CHECK (mx == 0.0f, "no dither unless asked");
+        p.ditherBits = 24; d.process (ch, 2, 4800, p, m);
+        mx = 0; for (auto v : l) mx = std::max (mx, std::abs (v));
+        std::printf ("dither 24 bit: peak %.1f dBFS\n", 20 * std::log10 (std::max (1e-12f, mx)));
+        CHECK (mx > 0.0f && mx < 3.0f / 8388608.0f, "24-bit dither is tiny and there");
+    }
+    {   /* LISTEN ON: every place stays finite and quiet enough; the phone loses the 55 Hz bass, the car keeps it */
+        for (int place = 1; place < mastercheck::numPlaces; ++place)
+        {
+            mastercheck::ListenSim sim; sim.prepare (48000);
+            std::vector<float> l (480), r (480);
+            double bassIn = 0, bassOut = 0; float pk = 0; bool fin = true;
+            for (int b = 0; b < 300; ++b)
+            {
+                for (int i = 0; i < 480; ++i) l[(size_t) i] = r[(size_t) i] = 0.5f * (float) std::sin (2 * 3.14159265 * 55 * (b * 480 + i) / 48000.0);
+                if (b > 100) for (auto v : l) bassIn += v * v;
+                sim.process (l.data(), r.data(), 480, place);
+                if (b > 100) for (auto v : l) { bassOut += v * v; pk = std::max (pk, std::abs (v)); fin &= std::isfinite (v); }
+            }
+            const double dB = 10 * std::log10 (bassOut / bassIn);
+            std::printf ("listen on %-8s 55 Hz: %+.1f dB\n", mastercheck::placeName (place), dB);
+            CHECK (fin && pk < 2.0f, "listen-on stays finite and sane");
+            if (place == mastercheck::phone) CHECK (dB < -20, "phone: the deep bass is gone");
+            if (place == mastercheck::car) CHECK (dB > 0, "car: the bass booms");
+        }
+        CHECK (mastercheck::serviceGainDb (mastercheck::spotify, -8.0f) < -5.9f, "Spotify turns a -8 LUFS master down 6 dB");
+        CHECK (mastercheck::serviceGainDb (mastercheck::apple, -20.0f) == 0.0f, "a quiet master is not turned up");
     }
     if (fails == 0) std::printf ("master: all good\n");
     return fails ? 1 : 0;

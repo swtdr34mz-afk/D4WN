@@ -127,6 +127,26 @@ MasterPage::MasterPage (Session& se) : s (se)
         b->isOn = [this, i] { return target == (i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f); };
         b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); };
     }
+    /* CHECK: listen on a phone, in a car ... / hear what a streaming service does to the loudness */
+    for (int i = 0; i < mastercheck::numPlaces; ++i)
+    {
+        auto* b = placeBtns.add (new CapButton (mastercheck::placeName (i), (uint32) (1650 + i)));
+        addAndMakeVisible (b);
+        b->textHeight = 10.5f;
+        b->isOn = [this, i] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->place.load() == i; };
+        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->place = i; for (auto* o : placeBtns) o->repaint(); repaint (checkArea()); } };
+        b->setTooltip (i == 0 ? String ("Your speakers as they are") : String (mastercheck::placeHint (i)) + "  (only while listening, never in an export)");
+    }
+    for (int i = 0; i < mastercheck::numServices; ++i)
+    {
+        auto* b = serviceBtns.add (new CapButton (mastercheck::serviceName (i), (uint32) (1660 + i)));
+        addAndMakeVisible (b);
+        b->textHeight = 10.5f;
+        b->isOn = [this, i] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->service.load() == i; };
+        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->service = i; for (auto* o : serviceBtns) o->repaint(); repaint (checkArea()); } };
+        b->setTooltip (i == 0 ? String ("Your master as it comes out") : "Hear it the way " + String (mastercheck::serviceName (i)) + " plays it: turned down to "
+                       + String ((int) mastercheck::serviceTarget (i)) + " LUFS if it is louder (only while listening)");
+    }
     startTimerHz (30);
     addMouseListener (this, true);   /* a click anywhere on the scan closes it, knobs underneath included */
 }
@@ -139,6 +159,8 @@ void MasterPage::timerCallback()
     {
         auto& me = mp->meters;
         const bool playing = s.edit->getTransport().isPlaying();
+        if (playing && ! wasPlaying) me.resetIntegrated = true;   /* integrated loudness: from this play on */
+        wasPlaying = playing;
         maxHist[histPos] = playing ? jlimit (0.0f, 1.0f, Decibels::decibelsToGain (me.peakDb.load())) : 0.0f;
         grHist[histPos] = playing ? me.gainReductionDb.load() : 0.0f;
         histPos = (histPos + 1) % 96;
@@ -181,6 +203,7 @@ void MasterPage::timerCallback()
         }
     }
     repaint (meterArea().expanded (4));
+    repaint (checkArea().expanded (2));
     for (auto* k : knobs) k->repaint();
     if (scanOpen)
     {
@@ -215,6 +238,15 @@ void MasterPage::scanUpdate (double secs, bool done, const MasterSuggestion* fin
         want.add (line ("LOUDNESS", String (sug.measuredLoud, 1) + " LUFS"));
     if (heard && (done || secs > step * 6))
         want.add (line ("TARGET (" + String (targetName) + ")", String (target, 1) + " LUFS"));
+    if (heard && (done || secs > step * 7))
+    {
+        /* translation: what survives a phone speaker (the bass only through its harmonics) and a car (cabin boom) */
+        const auto& b = mp->listen.bandMs;
+        auto dbOf = [] (double v) { return 10.0 * std::log10 (std::max (1e-12, v)); };
+        const double bass = dbOf (b[0] + b[1]), harm = dbOf (b[2] + b[3]), sub = dbOf (b[0]), mids = dbOf ((b[4] + b[5] + b[6]) / 3.0);
+        want.add (line ("ON A PHONE", bass - harm > 8.0 ? String ("BASS MOSTLY GONE") : String ("BASS STAYS AUDIBLE")));
+        want.add (line ("IN A CAR", sub - mids > 14.0 ? String ("BOOMY") : String ("TIGHT")));
+    }
     if (done)
     {
         const float need = target - sug.measuredLoud;
@@ -244,13 +276,19 @@ Rectangle<int> MasterPage::moduleArea (int m) const
 {
     auto r = getLocalBounds().reduced (16).withTrimmedTop (150);
     const int w = (r.getWidth() - 5 * 10) / 6;
-    return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, r.getHeight()) };
+    return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, jmax (170, r.getHeight() - 236)) };
 }
 
 Rectangle<int> MasterPage::meterArea() const
 {
     auto r = getLocalBounds().reduced (16);
-    return r.withTop (moduleArea (0).getBottom() + 16).withHeight (jmin (120, r.getBottom() - moduleArea (0).getBottom() - 16));
+    return r.withTop (moduleArea (0).getBottom() + 14).withHeight (jmin (100, r.getBottom() - moduleArea (0).getBottom() - 14));
+}
+
+Rectangle<int> MasterPage::checkArea() const
+{
+    auto r = getLocalBounds().reduced (16);
+    return r.withTop (meterArea().getBottom() + 12).withHeight (jmax (0, jmin (96, r.getBottom() - meterArea().getBottom() - 12)));
 }
 
 void MasterPage::resized()
@@ -282,6 +320,22 @@ void MasterPage::resized()
     row.removeFromLeft (110);
     const int pw = jmin (96, (row.getWidth() - 6 * jmax (0, presets.size() - 1)) / jmax (1, presets.size()));
     for (auto* b : presets) { b->setBounds (row.removeFromLeft (pw)); row.removeFromLeft (6); }
+
+    {
+        auto c = checkArea().reduced (14, 10);
+        const bool fits = c.getHeight() >= 60;
+        for (auto* b : placeBtns) b->setVisible (fits);
+        for (auto* b : serviceBtns) b->setVisible (fits);
+        if (fits)
+        {
+            c.removeFromLeft (96);
+            const int bw = jmin (84, (c.getWidth() / 2 - 5 * 5) / 6);
+            auto r1 = c.removeFromTop (c.getHeight() / 2).withSizeKeepingCentre (c.getWidth(), 26);
+            auto r2 = c.withSizeKeepingCentre (c.getWidth(), 26);
+            for (auto* b : placeBtns) { b->setBounds (r1.removeFromLeft (bw)); r1.removeFromLeft (5); }
+            for (auto* b : serviceBtns) { b->setBounds (r2.removeFromLeft (bw)); r2.removeFromLeft (5); }
+        }
+    }
 
     for (int m = 0; m < 6; ++m)
     {
@@ -342,8 +396,9 @@ void MasterPage::paint (Graphics& g)
     if (m.getHeight() < 40 || mp == nullptr) return;
     g.setColour (COAT);
     g.fillRoundedRectangle (m, 8);
-    const float loud = mp->meters.loudness.load(), peak = mp->meters.peakDb.load(), gr = mp->meters.gainReductionDb.load();
-    auto cols = m.reduced (20, 14);
+    const float loud = mp->meters.loudness.load(), gr = mp->meters.gainReductionDb.load();
+    const float integ = mp->meters.integrated.load(), tp = mp->meters.truePeakDb.load();
+    auto cols = m.reduced (20, 12);
     const float w = cols.getWidth() / 3;
     auto draw = [&] (int i, const String& name, const String& value, Colour c) {
         auto r = cols.withX (cols.getX() + i * w).withWidth (w);
@@ -351,8 +406,34 @@ void MasterPage::paint (Graphics& g)
         glowText (g, value, r.withHeight (40), Justification::centredLeft, 30.0f, c);
     };
     draw (0, "LOUDNESS (LUFS)  target " + String ((int) target), loud < -60 ? String ("--") : String (loud, 1), std::abs (loud - target) < 1.0f ? GLOW : WARN);
-    draw (1, "PEAK (dBFS)", peak < -60 ? String ("--") : String (peak, 1), peak > -3.1f ? WARN : GLOW);
+    draw (1, "TRUE PEAK (dBTP)", tp < -60 ? String ("--") : String (tp, 1), tp > -3.1f ? WARN : GLOW);
     draw (2, "LIMITER", gr < 0.05f ? String ("0.0") : "-" + String (gr, 1), gr > 6 ? WARN : GLOW);
+
+    /* CHECK */
+    auto c = checkArea().toFloat();
+    if (c.getHeight() >= 60)
+    {
+        g.setColour (COAT);
+        g.fillRoundedRectangle (c, 8);
+        auto in = c.reduced (14, 10);
+        auto lab = in.removeFromLeft (96);
+        print (g, "LISTEN ON", lab.removeFromTop (lab.getHeight() / 2), Justification::centredLeft, 10.5f, DIM);
+        print (g, "STREAMING", lab, Justification::centredLeft, 10.5f, DIM);
+        const int place = mp->place.load(), svc = mp->service.load();
+        auto txt = in.withTrimmedLeft ((float) (jmax (placeBtns.getLast()->getRight(), serviceBtns.getLast()->getRight()) - in.getX() + 16));
+        if (place > 0) print (g, mastercheck::placeHint (place), txt.removeFromTop (txt.getHeight() / 2), Justification::centredLeft, 10.5f, GLOW.withAlpha (0.9f), 2);
+        else txt.removeFromTop (txt.getHeight() / 2);
+        if (svc > 0)
+        {
+            const float down = -mastercheck::serviceGainDb (svc, integ);
+            static const char* proper[] = { "", "Spotify", "YouTube", "Apple Music", "Tidal" };
+            const String name = proper[jlimit (0, 4, svc)];
+            const String msg = integ < -60 ? name + " plays at " + String ((int) mastercheck::serviceTarget (svc)) + " LUFS - play the song to measure it"
+                             : down > 0.5f ? name + " turns this master down " + String (down, 1) + " dB. The loudness above " + String ((int) mastercheck::serviceTarget (svc)) + " LUFS buys nothing there - only less punch."
+                                           : name + " plays it as it is: at or under " + String ((int) mastercheck::serviceTarget (svc)) + " LUFS.";
+            print (g, msg, txt, Justification::centredLeft, 10.5f, down > 3.0f ? WARN : GLOW.withAlpha (0.9f), 2);
+        }
+    }
 
 }
 

@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)
+- Mastering: STREAMING - hear it the way Spotify, YouTube, Apple Music or Tidal play it after their loudness normalisation, with how many dB they take off
+- Mastering: true-peak limiter (catches the peaks between the samples) and a TRUE PEAK meter; the master export gets 24-bit dither
+- Mastering: LISTEN AND MASTER also says how the bass survives a phone and a car
 
 ## 2.6
 - Right-click a track: Change instrument ... swaps the synth and keeps clips, effects and mixer settings
