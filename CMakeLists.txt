@@ -8,7 +8,9 @@ project(SwtdDaw VERSION ${DAW_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-if(MSVC)
+# Windows: build the MSVC runtime into the plugin (no MSVCP140.dll needed). Must be set before project(),
+# and MSVC is not known yet there, so check WIN32. Otherwise hosts with an older runtime DLL fail to scan it.
+if(WIN32)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)

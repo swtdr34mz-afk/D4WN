@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: no longer needs the Visual C++ runtime installed – fixes the plugin not showing up in some DAWs (e.g. Ableton Live on Windows 10). <!-- no-announce -->
 
 ## 1.8
 - SETUP menu in groups with headings (AUDIO, PLUGINS, CONTROLLERS AND MIDI, LOOK, THE HOLOGRAM); all menus have a bigger font
