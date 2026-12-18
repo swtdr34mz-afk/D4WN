@@ -737,11 +737,14 @@ void Session::setInput (te::AudioTrack& t, const String& name)
 
 void Session::deleteTrack (te::AudioTrack* t)
 {
-    if (t == nullptr || (isRack (*t) && rackCount() < 2)) return;   /* the last rack stays */
-    if (t->itemID == selTrack) selTrack = {};
+    if (t == nullptr) return;   /* the last drum rack can go too: + CHANNEL in BEAT makes a new one */
+    const bool wasSelected = t->itemID == selTrack;
+    if (wasSelected) selTrack = {};
     if (t->itemID == rackSel) rackSel = {};
     edit->deleteTrack (t);
     dropEmptyGroups();
+    if (wasSelected)   /* the keyboard and the inspector move to the next track instead of pointing at nothing */
+        for (auto* o : tracks()) if (isInstrumentTrack (*o) || isRack (*o)) { selectTrack (o); break; }
     changed();
 }
 

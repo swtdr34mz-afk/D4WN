@@ -1075,9 +1075,15 @@ void Arrange::mouseDown (const MouseEvent& e)
                 for (auto& f : presets) tp.addItem ("New track: " + f.getFileNameWithoutExtension(), [this, f] { s.loadTrackPreset (f); });
                 m.addSubMenu ("Track preset", tp);
             }
+            if (s.isInstrumentTrack (*t) || s.isRack (*t))   /* another synth on this track: clips, effects and mixer stay */
+                m.addItem ("Change instrument ...", [this, id = t->itemID] {
+                    host.showInstrumentMenu ([this, id] (const PluginDescription* d) {
+                        if (auto* tr = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id))) s.setInstrument (*tr, d);
+                    });
+                });
             m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
-            m.addItem ("Delete track", ! s.isRack (*t) || s.rackCount() > 1, false, [this, t] { s.deleteTrack (t); });
+            m.addItem ("Delete track", [this, t] { s.deleteTrack (t); });
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
@@ -3626,7 +3632,7 @@ void TrackView::Tools::idea (bool again)
                 for (auto* tr : s.tracks()) for (auto* c : tr->getClips()) if (c->itemID == s.ideaClip) { auto* ct = c->getTrack(); c->removeFromParent(); s.silence (ct); break; }
             }
             else
-                for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { if (! s.isRack (*tr) || s.rackCount() > 1) s.deleteTrack (tr); break; }
+                for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { s.deleteTrack (tr); break; }
             ++ideaVariation;
         }
         else ideaVariation = 0;

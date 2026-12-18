@@ -343,6 +343,8 @@ private:
                 for (auto* c : v.getChildren())
                     if (auto* b = dynamic_cast<BugReportCard*> (c)) b->showSent();
             if (args[5] == "master") v.openMastering();
+            if (args.contains ("norack"))   /* the last drum rack deleted: every view still draws */
+                for (auto* t : v.session.tracks()) if (v.session.isRack (*t)) v.session.deleteTrack (t);
             if (args.contains ("eq"))
                 if (auto* eq = v.session.eqOf (v.session.tracks()[1]))
                 {

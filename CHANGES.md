@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Right-click a track: Change instrument ... swaps the synth and keeps clips, effects and mixer settings
+- The last drum track can be deleted now (+ BEAT makes a new one any time)
 
 ## 2.5
 - Bug report: after sending, OPEN MY REPORT takes you straight to your report's thread on Discord, and with your Discord name filled in you get a ping there when I answer
