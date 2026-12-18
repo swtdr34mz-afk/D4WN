@@ -71,7 +71,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 };
     Array<double> taps;
 public:
     void tap();
@@ -80,6 +80,7 @@ public:
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
 private:
+    void capture();   /* MIDI CAPTURE: the last thing played becomes a clip, the answer shows in the display */
     String toast;
     uint32 toastUntil = 0;
     bool compactLogo = false;

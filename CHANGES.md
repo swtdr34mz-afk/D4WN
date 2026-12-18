@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MIDI CAPTURE (top bar next to R3W1ND, or Ctrl+Shift+R): D4WN now hears every note you play on a keyboard, REC or not. Played something good without recording? Press CAPTURE and the last thing you played lands as a MIDI clip on the selected instrument track - where you played it if the song was running, otherwise from the bar the playhead stands in. In an empty song D4WN takes the tempo from your playing. The sustain pedal comes along, a pause of 4 seconds starts a new take
 
 ## 1.6
 - KEYS now really plays: the computer keyboard's input is routed to the selected track like any MIDI keyboard (1.5 left it out)
