@@ -308,7 +308,7 @@ static const Identifier beatID ("d4wnBeat"), focusID ("d4wnFocus");
 /* until the start card is answered: beats and a synth, so a song opened without a choice still makes sound */
 void Session::buildDefaultSong()
 {
-    setBpm (124.0);
+    setBpm (120.0);
     auto ts = tracks();
     for (auto* t : ts) edit->deleteTrack (t);
     addBeatTrack();

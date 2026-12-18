@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A new song starts at 120 BPM
 
 ## 1.8
 - SETUP menu in groups with headings (AUDIO, PLUGINS, CONTROLLERS AND MIDI, LOOK, THE HOLOGRAM); all menus have a bigger font
