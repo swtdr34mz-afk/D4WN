@@ -137,7 +137,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         /* a button that went on or off by itself (CLICK during PRE, REC after the count-in): repaint it whole, or the
            bottom strip repainted below keeps the new state and the rest the old one (half a light) */
         for (auto* c : CapButton::all())
-            if (const bool l = c->lit(); l != c->litBefore) { c->litBefore = l; c->repaint(); }
+            if (! c->isShowing()) continue;   /* a hidden button's light may ask about something already gone */
+            else if (const bool l = c->lit(); l != c->litBefore) { c->litBefore = l; c->repaint(); }
         if (std::abs (b - old) < 0.004f && theme::flickerSeed() == 0) return;
         for (auto* c : CapButton::all()) if (c->isShowing() && c->lit()) c->repaint();
         top.repaint (0, 0, 220, top.getHeight());

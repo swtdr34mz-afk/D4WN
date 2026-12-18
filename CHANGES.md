@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed a crash after deleting a track while the mixer showed its channel in detail (1.6)
 - FLOAT (next to the PLUGIN tab, was OWN WINDOW): a plugin in a window inside D4WN - drag it by its title, size it at its corner, DOCK (or a double-click on the title) puts it back. Works for 4AM, K1T and other plugins; right-click FLOAT still gives a window of its own for a second screen
 
 ## 1.6

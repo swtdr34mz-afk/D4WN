@@ -1096,25 +1096,25 @@ struct ChannelDetail : Component, private ChangeListener
     {
         for (auto* b : { &compOn, &compType, &addFx }) { addAndMakeVisible (b); b->textHeight = 10.5f; }
         for (auto* k : { &amount, &sendA, &sendB }) addAndMakeVisible (k);
-        compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };
-        compOn.onClick = [this] { if (auto* c = s.compOf (t)) c->setEnabled (! c->isEnabled()); };
+        compOn.isOn = [this] { auto* c = (gone() ? nullptr : s.compOf (t)); return c != nullptr && c->isEnabled(); };
+        compOn.onClick = [this] { if (auto* c = (gone() ? nullptr : s.compOf (t))) c->setEnabled (! c->isEnabled()); };
         compType.onClick = [this] {
             PopupMenu m;
             for (int i = 0; i < Session::numCompTypes; ++i)
-                m.addItem (Session::compTypeName (i), true, false, [this, i] { if (auto* c = s.compOf (t)) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
+                m.addItem (Session::compTypeName (i), true, false, [this, i] { if (auto* c = (gone() ? nullptr : s.compOf (t))) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
         };
         compType.setTooltip ("Compressor character: GLUE, DRUMS, SYNTH, VOX/GTR");
-        amount.get = [this] { auto* c = s.compOf (t); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
-        amount.set = [this] (float v) { if (auto* c = s.compOf (t)) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
+        amount.get = [this] { auto* c = (gone() ? nullptr : s.compOf (t)); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
+        amount.set = [this] (float v) { if (auto* c = (gone() ? nullptr : s.compOf (t))) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
         amount.text = [this] { return String (roundToInt (amount.get() * 100)) + "%"; };
         amount.resetTo = 0.3f;
         amount.setTooltip ("How much it compresses (make-up gain follows)");
         int b = 0;
         for (auto* k : { &sendA, &sendB })
         {
-            k->get = [this, b] { return t != nullptr ? s.sendLevel (*t, b) : 0.0f; };
-            k->set = [this, b] (float v) { if (t != nullptr) s.setSendLevel (*t, b, v); };
+            k->get = [this, b] { return t != nullptr && ! gone() ? s.sendLevel (*t, b) : 0.0f; };
+            k->set = [this, b] (float v) { if (t != nullptr && ! gone()) s.setSendLevel (*t, b, v); };
             k->text = [k] { return String (roundToInt (k->get() * 100)); };
             k->resetTo = 0.0f;
             k->light = b == 0 ? Colour (0xff8b5cff) : Colour (0xffffb020);
@@ -1154,7 +1154,7 @@ struct ChannelDetail : Component, private ChangeListener
             resized();
         }
         if (effects().size() != shownFx) { shownFx = effects().size(); resized(); }
-        compType.text = s.compOf (t) != nullptr ? String (Session::compTypeName (Session::compType (*s.compOf (t)))) : String ("-");
+        compType.text = (gone() ? nullptr : s.compOf (t)) != nullptr ? String (Session::compTypeName (Session::compType (*(gone() ? nullptr : s.compOf (t))))) : String ("-");
         repaint();
         for (auto* c : getChildren()) c->repaint();
     }
@@ -1243,6 +1243,8 @@ struct ChannelDetail : Component, private ChangeListener
 
     Session& s;
     Host& host;
+    /* the track was deleted and the panel not refreshed yet: touch nothing of it (a crash in 1.6) */
+    bool gone() const { return t != nullptr && ! s.tracks().contains (t); }
     te::AudioTrack* t = nullptr;
     std::unique_ptr<EqDisplay> eq;
     int shownFx = -1;
