@@ -137,6 +137,7 @@ static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has t
 void Session::retireSong()
 {
     if (edit == nullptr) return;
+    if (beforeSongGoes) beforeSongGoes();   /* windows that show its plugins close first */
     focusedEdit() = nullptr;
     edit->getTransport().stop (false, true);
     edit->getAutomationRecordManager().punchOut (false);

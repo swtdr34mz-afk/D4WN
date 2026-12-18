@@ -98,6 +98,7 @@ public:
     void toggleRecord();
     /* KEYS: the computer keyboard as a MIDI keyboard (no keyboard with you). It plays through a virtual MIDI input,
        so the selected track hears it and REC records it like any keyboard */
+    std::function<void()> beforeSongGoes;   /* MainView: the floating plugin windows close before the song is freed */
     bool computerKeys = false;
     std::shared_ptr<bool> aliveFlag = std::make_shared<bool> (true);   /* for delayed calls: gone with the session */
     int keysOctave = 4;                  /* the A key is C of this octave (C4 = 60) */

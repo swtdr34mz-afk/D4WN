@@ -84,6 +84,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
+    session.beforeSongGoes = [this] { floats.clear(); };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
@@ -768,6 +769,9 @@ void MainView::applyMode()
 
 MainView::~MainView()
 {
+    floatPluginHook() = nullptr;
+    session.beforeSongGoes = nullptr;
+    floats.clear();   /* the floating plugin windows go before the song they show */
     pluginDock() = nullptr;
     removePluginSpaceHook();
     session.edit->getTransport().stop (false, true);
