@@ -75,12 +75,12 @@ private:
     Array<double> taps;
 public:
     void tap();
+    void capture();   /* MIDI CAPTURE: the last thing played becomes a clip, the answer shows in the display */
     void typeBpm();
     std::function<void()> onSaveAs;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
 private:
-    void capture();   /* MIDI CAPTURE: the last thing played becomes a clip, the answer shows in the display */
     String toast;
     uint32 toastUntil = 0;
     bool compactLogo = false;
