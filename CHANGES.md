@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows installer: refreshes the icon cache, so a pinned D4WN shows the new icon after an update
 
 ## 2.0
 - New app icon: D4 in cyan neon, easy to spot in the taskbar

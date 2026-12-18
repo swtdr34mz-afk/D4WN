@@ -37,4 +37,6 @@ Name: "{group}\Uninstall D4WN"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\D4WN"; Filename: "{app}\D4WN.exe"; Tasks: desktopicon
 
 [Run]
+; Windows keeps old program icons in a cache: refresh it, so a pinned D4WN shows the new icon after an update
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait skipifdoesntexist
 Filename: "{app}\D4WN.exe"; Description: "Start D4WN"; Flags: nowait postinstall skipifsilent
