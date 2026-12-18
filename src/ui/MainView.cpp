@@ -861,8 +861,8 @@ void MainView::openPalette()
     add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
     add ("PLAY", "MIDI CAPTURE: the last thing played as a clip", "Ctrl+Shift+R", [this] { top.capture(); });
-    add ("EDIT", "Undo", "Ctrl+Z", [this] { session.edit->getUndoManager().undo(); });
-    add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.edit->getUndoManager().redo(); });
+    add ("EDIT", "Undo", "Ctrl+Z", [this] { undoRedo (false); });
+    add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { undoRedo (true); });
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
     add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
@@ -995,9 +995,9 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress ('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { saveSong (true); return true; }
     if (k == KeyPress ('r', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { top.capture(); return true; }
     if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
-    if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }
+    if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { undoRedo (false); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)
-        || k == KeyPress ('y', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().redo(); return true; }
+        || k == KeyPress ('y', ModifierKeys::commandModifier, 0)) { undoRedo (true); return true; }
     return false;
 }
 
@@ -1418,4 +1418,62 @@ void MainView::buildTour()
                     [this] { setView (1); } });
     st.push_back ({ "SETUP has audio and MIDI, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
+}
+
+/* undo / redo with a word in the status line, so a key press never seems to do nothing */
+void MainView::undoRedo (bool redo)
+{
+    auto& um = session.edit->getUndoManager();
+    const auto what = redo ? um.getRedoDescription() : um.getUndoDescription();
+    if (redo ? um.redo() : um.undo())
+        session.say (String (redo ? "REDO" : "UNDO") + (what.isNotEmpty() ? ": " + what : String()));
+    else
+        session.say (redo ? "Nothing to redo" : "Nothing to undo");
+    repaint();
+}
+
+/* a key from the menu: to the focused view first (a text field keeps its own undo, a clip view cuts its clips), then up
+   to D4WN itself - also when the focus is in a plugin window or nowhere */
+bool MainView::routeKey (const KeyPress& k)
+{
+    for (auto* c = Component::getCurrentlyFocusedComponent(); c != nullptr && c != this; c = c->getParentComponent())
+        if (c->keyPressed (k)) return true;
+    return keyPressed (k);
+}
+
+namespace { using S = StandardApplicationCommandIDs; }
+
+void MainView::getAllCommands (Array<CommandID>& ids)
+{
+    ids.addArray ({ S::undo, S::redo, S::cut, S::copy, S::paste, S::selectAll });
+}
+
+void MainView::getCommandInfo (CommandID id, ApplicationCommandInfo& r)
+{
+    const auto cmd = ModifierKeys::commandModifier;
+    switch (id)
+    {
+        case S::undo:      r.setInfo ("Undo", "Undo", "Edit", 0);       r.addDefaultKeypress ('z', cmd); break;
+        case S::redo:      r.setInfo ("Redo", "Redo", "Edit", 0);       r.addDefaultKeypress ('z', cmd | ModifierKeys::shiftModifier); break;
+        case S::cut:       r.setInfo ("Cut", "Cut", "Edit", 0);         r.addDefaultKeypress ('x', cmd); break;
+        case S::copy:      r.setInfo ("Copy", "Copy", "Edit", 0);       r.addDefaultKeypress ('c', cmd); break;
+        case S::paste:     r.setInfo ("Paste", "Paste", "Edit", 0);     r.addDefaultKeypress ('v', cmd); break;
+        case S::selectAll: r.setInfo ("Select All", "Select all", "Edit", 0); r.addDefaultKeypress ('a', cmd); break;
+        default: break;
+    }
+}
+
+bool MainView::perform (const InvocationInfo& info)
+{
+    const auto cmd = ModifierKeys::commandModifier;
+    switch (info.commandID)
+    {
+        case S::undo:      routeKey (KeyPress ('z', cmd, 0)); return true;
+        case S::redo:      routeKey (KeyPress ('z', cmd | ModifierKeys::shiftModifier, 0)); return true;
+        case S::cut:       routeKey (KeyPress ('x', cmd, 0)); return true;
+        case S::copy:      routeKey (KeyPress ('c', cmd, 0)); return true;
+        case S::paste:     routeKey (KeyPress ('v', cmd, 0)); return true;
+        case S::selectAll: routeKey (KeyPress ('a', cmd, 0)); return true;
+        default: return false;
+    }
 }

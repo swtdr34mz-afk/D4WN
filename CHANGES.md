@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Mac: an Edit menu in the menu bar - Cmd+Z, Shift+Cmd+Z, Cmd+X/C/V and Cmd+A now work wherever the focus is (also after clicking into a plugin window)
+- Undo and redo say in the status line what they undid, or that there is nothing to undo
 
 ## 2.2
 - audio files (WAV, AIFF, FLAC, MP3, OGG) dragged from the file explorer or SAMPLES onto a track land as a clip where they are let go; below the tracks or on an instrument track they get a new audio track, several files one track each

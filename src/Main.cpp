@@ -251,6 +251,16 @@ private:
             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
             MainView::bootOnOpen() = false;
+            /* an Edit menu: on the Mac Cmd+Z/X/C/V go through the menu bar, so they work wherever the focus is */
+            if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
+            {
+                commands.registerAllCommandsForTarget (mv);
+                commands.setFirstCommandTarget (mv);
+               #if JUCE_MAC
+                editMenu = std::make_unique<EditMenu> (commands);
+                MenuBarModel::setMacMainMenu (editMenu.get());
+               #endif
+            }
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
             /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
             glCrashCheck();
@@ -286,7 +296,35 @@ private:
                     mv->offerRestore();
                 }
         }
-        ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); if (useGl) gl.detach(); clearContentComponent(); }
+        ~Window() override
+        {
+           #if JUCE_MAC
+            MenuBarModel::setMacMainMenu (nullptr);
+           #endif
+            commands.setFirstCommandTarget (nullptr);
+            settings().setValue ("windowState", getWindowStateAsString()); if (useGl) gl.detach(); clearContentComponent();
+        }
+        struct EditMenu final : MenuBarModel
+        {
+            explicit EditMenu (ApplicationCommandManager& c) : cm (c) { setApplicationCommandManagerToWatch (&cm); }
+            StringArray getMenuBarNames() override { return { "Edit" }; }
+            PopupMenu getMenuForIndex (int, const String&) override
+            {
+                using S = StandardApplicationCommandIDs;
+                PopupMenu m;
+                m.addCommandItem (&cm, S::undo);
+                m.addCommandItem (&cm, S::redo);
+                m.addSeparator();
+                for (auto id : { S::cut, S::copy, S::paste }) m.addCommandItem (&cm, id);
+                m.addSeparator();
+                m.addCommandItem (&cm, S::selectAll);
+                return m;
+            }
+            void menuItemSelected (int, int) override {}
+            ApplicationCommandManager& cm;
+        };
+        ApplicationCommandManager commands;
+        std::unique_ptr<EditMenu> editMenu;
         OpenGLContext gl;
         bool useGl = true;
         /* the last crash happened inside a graphics driver's OpenGL (old Intel HD: ig4icd64 etc.)? Then D4WN draws without
@@ -850,6 +888,13 @@ private:
                     v.session.edit->getUndoManager().undo();
                     std::printf ("undo: tune %.2f (was 0.60)\n", k2->knob (37, kit::TUNE));
                     expect (std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "Ctrl+Z undoes a kit knob");
+                    /* the same through the Edit menu path (the Mac menu bar): redo, then undo again as a key routed to the focus */
+                    Thread::sleep (450);
+                    v.undoRedo (true);
+                    const float redone = k2->knob (37, kit::TUNE);
+                    v.routeKey (KeyPress ('z', ModifierKeys::commandModifier, 0));
+                    std::printf ("menu: redo %.2f, undo %.2f\n", redone, k2->knob (37, kit::TUNE));
+                    expect (std::abs (redone - 0.9f) < 0.01f && std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "Edit menu undo/redo reach the song");
                 }
             }
             if (args.contains ("trim"))

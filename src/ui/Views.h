@@ -1018,10 +1018,14 @@ public:
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
 
+    /* Edit menu commands (the Mac menu bar: Cmd+Z/X/C/V work wherever the focus is) - each goes to the focused view as
+       its key, so the clip, note, text field or the song gets it just as with the keyboard */
     ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
-    void getAllCommands (Array<CommandID>&) override {}
-    void getCommandInfo (CommandID, ApplicationCommandInfo&) override {}
-    bool perform (const InvocationInfo&) override { return false; }
+    void getAllCommands (Array<CommandID>&) override;
+    void getCommandInfo (CommandID, ApplicationCommandInfo&) override;
+    bool perform (const InvocationInfo&) override;
+    bool routeKey (const KeyPress&);
+    void undoRedo (bool redo);
 
     Session session;
     void showRack() { beat.setPluginMode (false); }
