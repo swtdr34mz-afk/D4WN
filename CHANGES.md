@@ -4,6 +4,9 @@
 - Fixed a crash after deleting a track while the mixer showed its channel in detail (1.6)
 - FLOAT (next to the PLUGIN tab, was OWN WINDOW): a plugin in a window inside D4WN - drag it by its title, size it at its corner, DOCK (or a double-click on the title) puts it back. Works for 4AM, K1T and other plugins; right-click FLOAT still gives a window of its own for a second screen
 
+## 1.7
+- MIDI CAPTURE (top bar next to R3W1ND, or Ctrl+Shift+R): D4WN now hears every note you play on a keyboard, REC or not. Played something good without recording? Press CAPTURE and the last thing you played lands as a MIDI clip on the selected instrument track - where you played it if the song was running, otherwise from the bar the playhead stands in. In an empty song D4WN takes the tempo from your playing. The sustain pedal comes along, a pause of 4 seconds starts a new take
+
 ## 1.6
 - KEYS now really plays: the computer keyboard's input is routed to the selected track like any MIDI keyboard (1.5 left it out)
 - A note could hang after loading a synth (e.g. 4AM) - a new instrument now starts silent, and a note heard in the key editor always gets its note-off

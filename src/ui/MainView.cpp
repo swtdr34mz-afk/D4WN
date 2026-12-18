@@ -851,6 +851,7 @@ void MainView::openPalette()
     add ("EDIT", "Forget the learned controller knobs", "", [this] { session.forgetLearnedKnobs(); });
     add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
+    add ("PLAY", "MIDI CAPTURE: the last thing played as a clip", "Ctrl+Shift+R", [this] { top.capture(); });
     add ("EDIT", "Undo", "Ctrl+Z", [this] { session.edit->getUndoManager().undo(); });
     add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.edit->getUndoManager().redo(); });
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
@@ -983,6 +984,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier, 0)) { saveSong (false); return true; }
     if (k == KeyPress ('s', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { saveSong (true); return true; }
+    if (k == KeyPress ('r', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { top.capture(); return true; }
     if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier, 0)) { session.edit->getUndoManager().undo(); return true; }
     if (k == KeyPress ('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)

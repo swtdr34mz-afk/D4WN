@@ -5,7 +5,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
 
     play.icon = CapButton::play; play.text = {};
@@ -16,6 +16,11 @@ TopBar::TopBar (Session& se) : s (se)
     rewind.light = theme::WARN;
     rewind.onClick = [this] { toast = s.catchLastMinutes(); toastUntil = Time::getMillisecondCounter() + 4000; };
     rewind.setTooltip ("R3W1ND: D4WN keeps the last 2 minutes of every input. Played something good without REC? Click to catch it as clips.");
+    /* MIDI CAPTURE next to R3W1ND: R3W1ND catches the armed inputs as they were, CAPTURE the last phrase you played */
+    capBtn.textHeight = 9.0f;
+    capBtn.light = theme::WARN;
+    capBtn.onClick = [this] { capture(); };
+    capBtn.setTooltip ("CAPTURE (Ctrl+Shift+R): played something good without REC? D4WN heard every note - this puts the last thing you played on the selected instrument track as a MIDI clip");
     /* the metronome: click on/off; right-click for the count-in and when it plays */
     click.textHeight = 10.0f;
     click.isOn = [this] { return s.edit->clickTrackEnabled.get(); };
@@ -237,10 +242,10 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &click, &autoW, &keysBtn })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromLeft (tw));
+        b->setBounds (r.removeFromLeft (b == &capBtn ? tw + 18 : tw));
         r.removeFromLeft (2);
     }
     r.removeFromLeft (10);
@@ -387,4 +392,11 @@ void TopBar::applyMode()
     live.setVisible (pro);
     resized();
     repaint();
+}
+
+void TopBar::capture()
+{
+    toast = s.captureMidi();
+    toastUntil = Time::getMillisecondCounter() + 5000;
+    s.say (toast);
 }

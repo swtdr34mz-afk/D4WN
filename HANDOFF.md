@@ -6,6 +6,10 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
+## Latest (18.12.2026 morning) - MIDI CAPTURE (merged, PR #7)
+- Discord wish (Batchme): src/MidiCapture.h keeps every live note + CC64 (hook in ChordModePlugin, also pad-mapped notes), Session::captureMidi puts the last phrase (4 s silence = new take) on the selected instrument track: song positions if it ran, else from the playhead's bar (no overlap), empty song guesses BPM (guessBpm). TopBar CAPTURE + Ctrl+Shift+R + palette. tests/capture_test.cpp.
+- Open: release 1.7 (workflow release, version 1.7), then homepage + Discord post. Not tested on real hardware.
+
 ## Later (17.12.2026 night) - D4WN 1.4 to 1.6
 - 1.4: start screen X / right-click to remove or delete recent songs. 1.5: KEYS (M) computer keyboard via virtual
   MIDI input "D4WN KEYS". 1.6: KEYS routed (Session::isKeyboard - 1.5 only routed physical inputs), Windows hook

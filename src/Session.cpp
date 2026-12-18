@@ -9,6 +9,7 @@
 #include "MasterPlugin.h"
 #include "Monitor.h"
 #include "KitPlugin.h"
+#include "MidiCapture.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -998,6 +999,94 @@ String Session::catchLastMinutes()
     auto r = edit->getTransport().applyRetrospectiveRecord (false);
     changed();
     return r.wasOk() ? String ("Caught what you just played: new clips on the tracks it went to.") : r.getErrorMessage();
+}
+
+String Session::captureMidi()
+{
+    auto& cap = midicap::Shared::get();
+    const auto take = midicap::lastTake (cap.snapshot(), Time::getMillisecondCounterHiRes(), cap.usedUntil.load());
+    if (take.notes.empty()) return "MIDI CAPTURE: nothing new played yet - play on your keyboard, then press CAPTURE.";
+    auto* t = selectedTrack();
+    if (t != nullptr && ! isInstrumentTrack (*t) && t != beatTrack()) t = nullptr;
+    if (t == nullptr)
+        for (auto* tr : tracks()) if (isInstrumentTrack (*tr) && tr != beatTrack()) { t = tr; break; }
+    if (t == nullptr) return "MIDI CAPTURE: add an instrument track first - the take waits.";
+
+    auto& ts = edit->tempoSequence;
+    String extra;
+    /* an empty song takes the tempo of what was played */
+    if (! take.played)
+    {
+        bool empty = true;
+        for (auto* tr : tracks())
+            for (auto* c : tr->getClips())
+            {
+                if (auto* mc = dynamic_cast<te::MidiClip*> (c)) { if (mc->getSequence().getNumNotes() > 0) empty = false; }
+                else if (dynamic_cast<te::StepClip*> (c) == nullptr) empty = false;
+            }
+        if (empty)
+        {
+            std::vector<double> on;
+            for (auto& n : take.notes) on.push_back ((n.on - take.notes.front().on) / 1000.0);
+            if (const double g = midicap::guessBpm (on); g > 0 && std::abs (g - bpm()) >= 1.0)
+            {
+                setBpm (g);
+                extra = " Tempo set to " + String ((int) g) + " BPM from your playing (UNDO if not).";
+            }
+        }
+    }
+    const double bpb = jmax (1, ts.getTimeSig (0) != nullptr ? ts.getTimeSig (0)->numerator.get() : 4);
+    const double perSec = bpm() / 60.0;
+    auto beatOf = [&] (double sec) { return ts.toBeats (te::TimePosition::fromSeconds (jmax (0.0, sec))).inBeats(); };
+
+    /* every note in song beats */
+    struct N { double on, off; int pitch, vel; };
+    std::vector<N> ns;
+    std::vector<std::pair<double, int>> ped;
+    const double t0 = take.notes.front().on;
+    double first = 1.0e12, last = 0;
+    for (auto& n : take.notes)
+    {
+        double a, b;
+        if (take.played) { a = beatOf (n.editOn); b = beatOf (n.editOff >= 0 ? n.editOff : n.editOn + (n.off - n.on) / 1000.0); }
+        else { a = (n.on - t0) / 1000.0 * perSec; b = (n.off - t0) / 1000.0 * perSec; }
+        ns.push_back ({ a, jmax (a + 1.0 / 64.0, b), n.pitch, n.vel });
+        first = jmin (first, a); last = jmax (last, ns.back().off);
+    }
+    for (auto& p : take.pedal)
+        ped.push_back ({ take.played ? beatOf (p.editSec) : (p.ms - t0) / 1000.0 * perSec, p.value });
+
+    double start = std::floor (first / bpb) * bpb, shift = 0;
+    double length = jmax (bpb, std::ceil ((last - start) / bpb - 1.0e-6) * bpb);
+    if (! take.played)
+    {
+        /* from the bar the playhead stands in; never on top of a clip already there */
+        shift = std::floor (beatsNow() / bpb + 1.0e-6) * bpb;
+        for (auto* c : t->getClips())
+        {
+            const double cs = beatOf (c->getPosition().getStart().inSeconds()), ce = beatOf (c->getPosition().getEnd().inSeconds());
+            if (cs < shift + length - 1.0e-6 && ce > shift + 1.0e-6) shift = jmax (shift, std::ceil (ce / bpb - 1.0e-6) * bpb);
+        }
+        start = 0;
+    }
+
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction ("MIDI capture");
+    auto* clip = addClip (*t, te::BeatPosition::fromBeats (start + shift), te::BeatDuration::fromBeats (length));
+    if (clip == nullptr) return "MIDI CAPTURE: the clip could not be made.";
+    clip->setName ("CAPTURE");
+    auto& seq = clip->getSequence();
+    for (auto& n : ns)
+        seq.addNote (n.pitch, te::BeatPosition::fromBeats (n.on - start), te::BeatDuration::fromBeats (n.off - n.on), n.vel, 0, &um);
+    for (auto& [b, v] : ped)
+        seq.addControllerEvent (te::BeatPosition::fromBeats (jlimit (0.0, length, b - start)), 64, v << 7, &um);
+    cap.usedUntil = take.endMs;
+    selectTrack (t);
+    selectClip (clip);
+    changed();
+    const int bars = roundToInt (length / bpb);
+    return "MIDI CAPTURE: " + String ((int) ns.size()) + " notes, " + String (bars) + (bars == 1 ? " bar" : " bars") + " on " + t->getName()
+         + (take.played ? String (" - where you played them.") : " - from bar " + String (roundToInt ((start + shift) / bpb) + 1) + ".") + extra;
 }
 
 void Session::setArmed (te::AudioTrack& t, bool arm)

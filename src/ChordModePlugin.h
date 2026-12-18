@@ -6,6 +6,7 @@
 #include "Common.h"
 #include "ChordMode.h"
 #include "Surface.h"
+#include "MidiCapture.h"
 
 class ChordModePlugin : public te::Plugin
 {
@@ -44,6 +45,12 @@ public:
             const int slot = std::abs (pe) - 1, key = 1000 + slot;   /* a key number no keyboard has */
             if (pe > 0) chordOn (midi, key, slot, 100, 0.0); else keyOff (midi, key, 0.0);
         }
+        /* MIDI CAPTURE: every live note is kept, REC or not (MidiCapture.h) */
+        const double nowMs = juce::Time::getMillisecondCounterHiRes();
+        const double songSec = fc.isPlaying ? fc.editTime.getStart().inSeconds() : -1.0;
+        auto keep = [&] (double t, uint8_t st, uint8_t d1, uint8_t d2) {
+            if (midicap::wanted (st, d1)) midicap::Shared::get().add (nowMs + t * 1000.0, songSec < 0 ? -1.0 : songSec + t, st, d1, d2);
+        };
         for (auto& m : in)
         {
             const double t = m.getTimeStamp();
@@ -57,6 +64,7 @@ public:
             if (m.isNoteOn() || m.isNoteOff())
                 if (const int to = surf.pad (m.mpeSourceID, m.getChannel(), m.getNoteNumber()); to >= 0 && to < 128)
                 {
+                    keep (t, m.isNoteOn() ? 0x90 : 0x80, (uint8_t) to, m.isNoteOn() ? m.getVelocity() : 0);
                     midi.addMidiMessage (m.isNoteOn() ? juce::MidiMessage::noteOn (1, to, m.getVelocity()) : juce::MidiMessage::noteOff (1, to), t, {});
                     continue;
                 }
@@ -73,6 +81,7 @@ public:
                     sh.padHeld[k] = m.isNoteOn() || (m.isController() && m.getControllerValue() > 63);
                 }
             if (mapped) continue;
+            if (m.getRawDataSize() == 3) keep (t, m.getRawData()[0], m.getRawData()[1], m.getRawData()[2]);
             if (! chordsOn || ! chordsHere) { midi.add (m); continue; }
             if (m.isNoteOn())
             {
