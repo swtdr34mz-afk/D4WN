@@ -159,16 +159,13 @@ TopBar::TopBar (Session& se) : s (se)
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (fileMenu));
     };
     setupMenu.onClick = [this] {
+        /* in groups with a heading each, so it reads at a glance */
         PopupMenu m;
         m.addItem ("Tour with D4WN - a walk through everything", [this] { if (onTour) onTour(); });
+
+        m.addSectionHeader ("AUDIO");
         m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
-        m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
-        PopupMenu os;
-        const char* stopNames[3] = { "Back to the start (or the loop's start)", "Back to where PLAY began", "Stay where it stopped" };
-        for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
-        m.addSubMenu ("When you stop", os);
-        m.addItem ("PANIC: every note off (Shift+Esc)", [this] { s.panic(); });
-        m.addItem ("Audio: safe settings (restart the interface, 256 samples)", [this] {
+        m.addItem ("Safe audio settings (restart the interface, 256 samples)", [this] {
             /* after a driver got confused (crackle that stays, whatever is picked): close, reopen, a safe buffer */
             auto& dm = s.engine.getDeviceManager().deviceManager;
             auto setup = dm.getAudioDeviceSetup();
@@ -185,17 +182,33 @@ TopBar::TopBar (Session& se) : s (se)
             if (err.isNotEmpty()) dm.restartLastAudioDevice();
             s.say (err.isNotEmpty() ? "Audio: " + err : "Audio restarted with " + String (best) + " samples");
         });
-        m.addItem ("LEARN: plugin knob to controller knob (L)", [this] { s.startKnobLearn(); });
+        m.addItem ("PANIC: every note off (Shift+Esc)", [this] { s.panic(); });
+        PopupMenu os;
+        const char* stopNames[3] = { "Back to the start (or the loop's start)", "Back to where PLAY began", "Stay where it stopped" };
+        for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
+        m.addSubMenu ("When you stop", os);
+
+        m.addSectionHeader ("PLUGINS");
+        m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
+        m.addItem ("Plugins open inside D4WN", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
+        m.addItem ("LEARN: a plugin knob to a controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
-        m.addItem ("Draw with the graphics card (smoother; off for old graphics drivers - after a restart)", true, gpuDrawing(),
-                   [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
-        m.addItem ("Plugins open inside D4WN (not in their own window)", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
-        m.addItem ("Look: GRAPHITE - lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "NIGHT" : "GRAPHITE") + " after a restart"); });
-        m.addItem ("D4WN talks (the hologram: compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
-        m.addItem ("D4WN as her", true, ! Hologram::male(), [] { Hologram::setMale (false); });
-        m.addItem ("D4WN as him", true, Hologram::male(), [] { Hologram::setMale (true); });
-        m.addItem ("Hologram in the inspector (needs a restart to switch)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
-        m.addSeparator();
+
+        m.addSectionHeader ("CONTROLLERS AND MIDI");
+        m.addItem (s.surfaceName.isNotEmpty() ? "Controller: " + s.surfaceName : String ("Controller: none found"), false, false, nullptr);
+        m.addItem ("Look for controllers again", [this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [this] { s.enableInputs(); s.refreshLiveInputs(); }); });
+        if (s.surfaceName.isNotEmpty())
+        {
+            m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
+            PopupMenu teach;
+            teach.addItem ("PLAY", [this] { s.teachTransport (1); });
+            teach.addItem ("STOP", [this] { s.teachTransport (2); });
+            teach.addItem ("REC", [this] { s.teachTransport (3); });
+            teach.addItem ("LOOP", [this] { s.teachTransport (4); });
+            m.addSubMenu ("Teach the controller's transport buttons", teach);
+        }
+        if (s.surfaceName.startsWith ("Launchkey")) m.addItem ("Launchkey: switch on its DAW mode again", [this] { s.launchkeyHandshake(); });
+        m.addItem ("MIDI monitor (in the help line)", true, s.midiMonitor, [this] { s.midiMonitor = ! s.midiMonitor; s.say (s.midiMonitor ? "MIDI monitor on: play something" : "MIDI monitor off"); });
         PopupMenu ins;
         for (auto& d : s.engine.getDeviceManager().getMidiInDevices())
             if (d != nullptr) ins.addItem (d->getName(), false, d->isEnabled(), nullptr);
@@ -206,20 +219,17 @@ TopBar::TopBar (Session& se) : s (se)
             if (auto* o = s.engine.getDeviceManager().getMidiOutDevice (oi)) outs.addItem (o->getName(), false, o->isEnabled(), nullptr);
         if (outs.getNumItems() == 0) outs.addItem ("No MIDI output found", false, false, nullptr);
         m.addSubMenu ("MIDI outputs D4WN sees", outs);
-        if (s.surfaceName.startsWith ("Launchkey")) m.addItem ("Launchkey: switch on its DAW mode again", [this] { s.launchkeyHandshake(); });
-        if (s.surfaceName.isNotEmpty())
-        {
-            PopupMenu teach;
-            teach.addItem ("PLAY", [this] { s.teachTransport (1); });
-            teach.addItem ("STOP", [this] { s.teachTransport (2); });
-            teach.addItem ("REC", [this] { s.teachTransport (3); });
-            teach.addItem ("LOOP", [this] { s.teachTransport (4); });
-            m.addSubMenu ("Teach the controller's transport buttons", teach);
-        }
-        m.addItem ("MIDI monitor (in the help line)", true, s.midiMonitor, [this] { s.midiMonitor = ! s.midiMonitor; s.say (s.midiMonitor ? "MIDI monitor on: play something" : "MIDI monitor off"); });
-        m.addItem ("Look for controllers again", [this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [this] { s.enableInputs(); s.refreshLiveInputs(); }); });
-        m.addItem (s.surfaceName.isNotEmpty() ? "Controller: " + s.surfaceName : String ("Controller: none found"), false, false, nullptr);
-        if (s.surfaceName.isNotEmpty()) m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
+
+        m.addSectionHeader ("LOOK");
+        m.addItem ("GRAPHITE: lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "GRAPHITE" : "NIGHT") + " after a restart"); });
+        m.addItem ("Draw with the graphics card (off for old drivers, after a restart)", true, gpuDrawing(),
+                   [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
+
+        m.addSectionHeader ("THE HOLOGRAM");
+        m.addItem ("Hologram in the inspector (after a restart)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
+        m.addItem ("D4WN talks (compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
+        m.addItem ("D4WN as her", true, ! Hologram::male(), [] { Hologram::setMale (false); });
+        m.addItem ("D4WN as him", true, Hologram::male(), [] { Hologram::setMale (true); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));
     };
 

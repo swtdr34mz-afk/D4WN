@@ -265,6 +265,16 @@ D4wnLook::D4wnLook()
     setDefaultSansSerifTypeface (font (14.0f, false).getTypefacePtr());
 }
 
+void D4wnLook::drawPopupMenuSectionHeader (Graphics& g, const Rectangle<int>& area, const String& name)
+{
+    auto r = area.reduced (14, 0);
+    g.setColour (theme::GLOW.withAlpha (0.9f));
+    g.setFont (theme::font (12.5f, true));
+    g.drawText (name, r.withTrimmedTop (6), Justification::centredLeft, true);
+    g.setColour (theme::GLOW.withAlpha (0.22f));
+    g.fillRect (r.getX(), r.getBottom() - 2, r.getWidth(), 1);
+}
+
 void D4wnLook::drawPopupMenuBackground (Graphics& g, int w, int h)
 {
     g.fillAll (theme::dark (0xff101215));

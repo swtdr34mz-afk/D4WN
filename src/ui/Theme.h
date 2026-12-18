@@ -63,7 +63,9 @@ class D4wnLook : public LookAndFeel_V4
 {
 public:
     D4wnLook();
-    Font getPopupMenuFont() override { return theme::font (15.0f, false); }
+    Font getPopupMenuFont() override { return theme::font (16.5f, false); }
+    /* a menu's group heading: small cyan capitals with a line under it */
+    void drawPopupMenuSectionHeader (Graphics&, const Rectangle<int>&, const String&) override;
     Font getTextButtonFont (TextButton&, int h) override { return theme::font (jmin (14.0f, h * 0.55f)); }
     void drawButtonBackground (Graphics&, Button&, const Colour&, bool over, bool down) override;
     void drawButtonText (Graphics&, TextButton&, bool over, bool down) override;
