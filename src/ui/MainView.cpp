@@ -836,6 +836,15 @@ void MainView::openPalette()
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
     add ("FILE", "New song", "", [this] { whenSaved ([this] { session.newSong(); askMode(); }); });
     add ("FILE", "Open a song", "", [this] { top.onOpen(); });
+    add ("FILE", "Import audio ...", "", [this] {   /* WAV, AIFF, FLAC, MP3, OGG: at the playhead, on the selected audio track or new ones */
+        auto fc = std::make_shared<FileChooser> ("Import audio", File::getSpecialLocation (File::userMusicDirectory), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems, [this, fc] (const FileChooser& f) {
+            if (f.getResults().isEmpty()) return;
+            auto& tr = session.edit->getTransport();
+            const double beat = session.edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
+            session.importAudio (f.getResults(), session.selectedTrack(), beat);
+        });
+    });
     add ("FILE", "Save", "Ctrl+S", [this] { saveSong (false); });
     add ("FILE", "Save as", "Ctrl+Shift+S", [this] { saveSong (true); });
     add ("FILE", "Export the song (WAV, mastered)", "Ctrl+E", [this] { exportDialog (false); });

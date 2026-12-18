@@ -207,11 +207,19 @@ private:
     float beatToX (double b) const { return (float) headerW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) headerW) / pxPerBeat; }
     int rowAt (int y) const;
-    bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
-    void filesDropped (const StringArray& files, int, int y) override
+    bool isInterestedInFileDrag (const StringArray& files) override
     {
-        Array<File> fs; for (auto& f : files) fs.add (File (f));
-        s.usePluginFiles (fs, s.tracks()[rowAt (y)]);
+        for (auto& f : files) if (Session::isPluginFile (File (f)) || Session::isAudioFile (File (f))) return true;
+        return false;
+    }
+    void filesDropped (const StringArray& files, int x, int y) override
+    {
+        Array<File> plugins, audio;
+        for (auto& f : files) (Session::isAudioFile (File (f)) ? audio : plugins).add (File (f));
+        const int row = rowAt (y);
+        auto* t = row >= 0 ? s.tracks()[row] : nullptr;
+        if (! audio.isEmpty()) s.importAudio (audio, t, x > headerW ? xToBeat ((float) x) : 0.0);   /* audio: a clip where it was let go */
+        if (! plugins.isEmpty()) s.usePluginFiles (plugins, t);
     }
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
     Rectangle<float> clipRect (te::Clip&, int row) const;
@@ -884,7 +892,11 @@ public:
     /* a sample dragged from SAMPLES over the DRUMS tab opens DRUMS, so it can go onto the docked machine */
     bool isInterestedInFileDrag (const StringArray& f) override { return f.size() > 0 && File (f[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
     void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && drumsTab.getBounds().contains (x, y)) setLower (drumsT); }
-    void filesDropped (const StringArray&, int, int) override {}
+    void filesDropped (const StringArray& f, int, int) override   /* dropped anywhere else: new audio tracks at the start */
+    {
+        Array<File> fs; for (auto& x : f) fs.add (File (x));
+        s_.importAudio (fs, nullptr, 0.0);
+    }
     TrackView (Session&, Host&);
     void paint (Graphics&) override;
     void resized() override;

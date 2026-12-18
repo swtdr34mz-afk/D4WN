@@ -640,6 +640,35 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
     changed();
 }
 
+int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double beat)
+{
+    if (edit == nullptr) return 0;
+    const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, std::floor (beat))));
+    te::AudioTrack* prev = onto;
+    int n = 0;
+    for (auto& f : files)
+    {
+        if (! isAudioFile (f) || ! f.existsAsFile()) continue;
+        const double len = te::AudioFile (engine, f).getLength();
+        if (len <= 0.0) { say (f.getFileName() + ": D4WN can't read this file"); continue; }
+        te::AudioTrack* t = prev;
+        if (t == nullptr || n > 0 || isInstrumentTrack (*t) || t == beatTrack())
+        {
+            auto nt = edit->insertNewAudioTrack (prev != nullptr ? Session::after (*prev) : endOfSong(), nullptr);
+            if (nt == nullptr) break;
+            nt->setName (f.getFileNameWithoutExtension().substring (0, 24));
+            nt->setColour (theme::trackColour (tracks().size()));
+            ensureChannelStrip (nt->pluginList);
+            t = nt.get();
+        }
+        t->insertWaveClip (f.getFileNameWithoutExtension(), f, { { at, te::TimeDuration::fromSeconds (len) }, te::TimeDuration() }, false);
+        prev = t;
+        ++n;
+    }
+    if (n > 0) { say (n == 1 ? files[0].getFileName() + " is in" : String (n) + " files are in"); changed(); }
+    return n;
+}
+
 te::AudioTrack* Session::addAudioTrack()
 {
     auto ts = tracks();

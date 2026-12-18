@@ -60,6 +60,10 @@ public:
     void pumpAllLike (te::AudioTrack& from);    /* same pump on every instrument track */
     void pumpAllOff();   /* PUMP: ducks in time, last before the fader */  /* swap the track's instrument (null: 4AM) */
     te::AudioTrack* addAudioTrack();
+    /* audio files (WAV, AIFF, FLAC, MP3, OGG) as clips: the first onto `onto` at `beat` (an instrument track, the BEAT
+       or none: a new audio track below), more files each on a new track below; returns how many landed */
+    int importAudio (const Array<File>&, te::AudioTrack* onto, double beat);
+    static bool isAudioFile (const File& f) { return f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */
     te::AudioTrack* addHardware (const var& device);                  /* an entry of res/devices.json */

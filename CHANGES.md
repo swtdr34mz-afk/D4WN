@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- audio files (WAV, AIFF, FLAC, MP3, OGG) dragged from the file explorer or SAMPLES onto a track land as a clip where they are let go; below the tracks or on an instrument track they get a new audio track, several files one track each
+- FILE > Import audio ...: at the playhead, on the selected audio track or new ones
+- dragging a sample over D4WN no longer shows a drop it then ignores
 
 ## 2.1
 - Automation: a knob with automation, turned by hand while AUTO is off or the song is stopped, now stays where you put it (its automation steps aside, as in other DAWs). Right-click AUTO: "Automation back on". With AUTO lit and the song playing, every knob you turn is written - also into automation you switched off before
