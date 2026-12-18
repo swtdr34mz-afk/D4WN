@@ -338,7 +338,10 @@ private:
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
             if (args[5] == "voice") { v.session.setupSong (Session::voice | Session::synths, Session::Mode::beginner); v.applyMode(); v.setView (args[2].getIntValue()); }
-            if (args[5] == "bug") v.reportBug();
+            if (args[5] == "bug" || args[5] == "bugsent") v.reportBug();
+            if (args[5] == "bugsent")
+                for (auto* c : v.getChildren())
+                    if (auto* b = dynamic_cast<BugReportCard*> (c)) b->showSent();
             if (args[5] == "master") v.openMastering();
             if (args.contains ("eq"))
                 if (auto* eq = v.session.eqOf (v.session.tracks()[1]))

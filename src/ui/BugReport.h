@@ -31,12 +31,15 @@ public:
         body.setMultiLine (true, true);
         body.setReturnKeyStartsNewLine (true);
         body.setTextToShowWhenEmpty ("What happened? What did you expect? Steps to make it happen again.", theme::DIM);
-        name.setTextToShowWhenEmpty ("Your Discord name - without it I can't ask you anything back", theme::DIM);
+        name.setTextToShowWhenEmpty ("Your Discord name - you get a ping on Discord when I answer", theme::DIM);
         name.setText (nameFile().loadFileAsString().trim(), false);   /* remembered from the last report */
         title.setInputRestrictions (80);
         body.setInputRestrictions (1500);
         name.setInputRestrictions (40);
-        for (auto* b : { &send, &cancel }) { addAndMakeVisible (b); b->textHeight = 14.0f; }
+        for (auto* b : { &send, &cancel, &open }) { addAndMakeVisible (b); b->textHeight = 14.0f; }
+        open.setVisible (false);
+        open.isOn = [] { return true; };
+        open.onClick = [this] { URL (link).launchInDefaultBrowser(); close(); };
         send.isOn = [] { return true; };
         send.onClick = [this] { submit(); };
         cancel.onClick = [this] { close(); };
@@ -47,6 +50,9 @@ public:
     static File nameFile() { return logFile().getSiblingFile ("discord-name.txt"); }
     /* after a crash: the card opens by itself with the crash already in it */
     void prefill (const String& t, const String& b) { title.setText (t, false); body.setText (b, false); }
+    /* shot mode: the card as it looks right after a report went through */
+    void showSent() { name.setText ("synthfan", false); link = "https://discord.com/channels/0/0"; status = "Sent. Thanks! You'll get a ping on Discord when I answer.";
+                      statusColour = theme::GLOW; send.setVisible (false); cancel.text = "CLOSE"; open.setVisible (true); repaint(); }
 
     void paint (Graphics& g) override
     {
@@ -63,7 +69,7 @@ public:
         g.setFont (mono (22.0f));
         g.drawText ("BUG REPORT", head, Justification::centredLeft);
         print (g, "goes straight to the D4WN thread list in the SWTD Discord", head, Justification::centredRight, 12.0f, DIM);
-        print (g, status, Rectangle<float> (c.getX() + 24, send.getY() - 2.0f, c.getWidth() * 0.55f, 40), Justification::centredLeft, 12.5f, statusColour, 2);
+        print (g, status, Rectangle<float> (c.getX() + 24, send.getY() - 2.0f, c.getWidth() * 0.45f, 40), Justification::centredLeft, 12.5f, statusColour, 2);
     }
 
     void resized() override
@@ -76,6 +82,7 @@ public:
         cancel.setBounds (bottom.removeFromRight (100));
         bottom.removeFromRight (8);
         send.setBounds (bottom.removeFromRight (120));
+        open.setBounds (send.getBounds().withLeft (send.getX() - 90));
         c.removeFromBottom (10);
         name.setBounds (c.removeFromBottom (34));
         c.removeFromBottom (8);
@@ -86,7 +93,8 @@ public:
 
 private:
     TextEditor title, body, name;
-    CapButton send { "SEND", 601 }, cancel { "CANCEL", 602 };
+    CapButton send { "SEND", 601 }, cancel { "CANCEL", 602 }, open { "OPEN MY REPORT", 603 };
+    String link;   /* the Discord thread of the report, sent back by the relay */
     String status = "Version, system and the last log lines are added automatically.", json;
     Colour statusColour = theme::DIM;
 
@@ -142,10 +150,26 @@ private:
                                                 .withConnectionTimeoutMs (10000)
                                                 .withStatusCode (&code));
         const bool ok = stream != nullptr && code == 200;
-        MessageManager::callAsync ([safe = Component::SafePointer<BugReportCard> (this), ok] {
+        const String answer = ok ? stream->readEntireStreamAsString().trim() : String();
+        MessageManager::callAsync ([safe = Component::SafePointer<BugReportCard> (this), ok, answer] {
             if (safe == nullptr) return;
-            if (ok) { safe->status = "Sent. Thanks! You'll find it in Discord under bug reports."; safe->statusColour = theme::GLOW; safe->repaint(); Timer::callAfterDelay (1800, [safe] { if (safe != nullptr) safe->close(); }); }
-            else safe->fallback();
+            if (! ok) { safe->fallback(); return; }
+            const bool pinged = safe->name.getText().trim().isNotEmpty();
+            safe->statusColour = theme::GLOW;
+            if (answer.startsWith ("https://discord.com/"))
+            {
+                /* the way back: the report's own thread on Discord, where the answers come */
+                safe->link = answer;
+                safe->status = pinged ? "Sent. Thanks! You'll get a ping on Discord when I answer."
+                                      : "Sent. Thanks! Answers come in your report's thread on Discord.";
+                safe->send.setVisible (false); safe->cancel.text = "CLOSE";
+                safe->open.setVisible (true);
+                safe->repaint();
+                return;
+            }
+            safe->status = "Sent. Thanks! You'll find it in Discord under bug reports.";
+            safe->repaint();
+            Timer::callAfterDelay (1800, [safe] { if (safe != nullptr) safe->close(); });
         });
     }
 

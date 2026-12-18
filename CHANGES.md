@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Bug report: after sending, OPEN MY REPORT takes you straight to your report's thread on Discord, and with your Discord name filled in you get a ping there when I answer
 
 ## 2.4
 - No more droning note when a song opens: D4WN sends all notes off to every track after loading, and a controller's DAW port (pad lights) no longer plays instruments

@@ -1,6 +1,7 @@
 // D4WN bug-report relay (Cloudflare Worker). D4WN posts {title, body, name, version, os, log} here; the worker
 // opens a new thread in the Discord bug-reports forum. The webhook stays secret (env.DISCORD_WEBHOOK), mentions are
 // switched off, sizes are capped, and each address may send a few reports per hour.
+const GUILD = "1575084208001523804";   // the SWTD Discord server (not secret)
 const seen = new Map();   // ip -> [timestamps] (per worker instance; enough to stop casual spam)
 
 const shared = new Map();  // ip -> [timestamps] for /share
@@ -89,6 +90,10 @@ export default {
         allowed_mentions: { parse: [] },
       }),
     });
-    return new Response(res.ok ? "ok" : "discord said " + res.status, { status: res.ok ? 200 : 502 });
+    if (!res.ok) return new Response("discord said " + res.status, { status: 502 });
+    // the answer is the link to the new thread: D4WN offers it as OPEN MY REPORT (older versions just see 200)
+    let url = "ok";
+    try { const m = await res.json(); if (m.channel_id) url = `https://discord.com/channels/${GUILD}/${m.channel_id}`; } catch {}
+    return new Response(url, { status: 200 });
   },
 };
