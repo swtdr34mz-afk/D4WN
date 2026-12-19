@@ -202,3 +202,4 @@ cmake --build build -j
 - Next: the user tests the Windows build; then merge PR #21 and release 2.8 (the short clips are left out for now)
 
 - 19.12.2026: Dawn live edit + tempo freeze fix released as 2.9 (PR #21). An early release run left an empty release v2.8 without files (this session may not delete releases): delete it by hand on GitHub if wanted. Dawn is seen down to just below the knees (danceArea fit 0.80); clips: tools/bake.py, 396x578, 15 fps, pack in four pieces res/hologram_clips_1..4.bin (one piece was too big to compile).
+- 19.12.2026: IDEA menu released as 3.0 (PR #22): src/Ideas.cpp (18 genres as data: drum rows, bass/chord styles, lead rhythm, kit style, mood, 4AM sound), Session::IdeaChoice, IdeaPanel in TrackView.cpp (choice saved in Documents/D4WN/idea.txt), self-test x ideas (+ ideamenu writes /tmp/ideamenu.png).
