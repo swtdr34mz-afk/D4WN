@@ -519,8 +519,13 @@ void Hologram::paint (Graphics& g)
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
     const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
-    auto dest = Rectangle<float> (x, y, w, h * breathe);
     const auto dance = danceArea (sway, hover);
+    /* the still is seen whole too, exactly where she stands in the clips (the still is the clip frame's
+       middle: x 78..642 of 720, y 40..1240 of 1280), so a cut between still and dance never jumps */
+    auto dest = Rectangle<float> (dance.getX() + dance.getWidth() * (78.0f / 720.0f), dance.getY() + dance.getHeight() * (40.0f / 1280.0f),
+                                  dance.getWidth() * (564.0f / 720.0f), dance.getHeight() * (1200.0f / 1280.0f));
+    dest = dest.withSizeKeepingCentre (dest.getWidth(), dest.getHeight() * breathe).withBottom (dest.getBottom());
+    juce::ignoreUnused (x, y);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
@@ -530,7 +535,7 @@ void Hologram::paint (Graphics& g)
     if (isStill && glow.isValid())
     {
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
-        g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
+        g.drawImage (glow, dest.expanded (dest.getWidth() * 0.06f, dest.getHeight() * 0.02f), RectanglePlacement::stretchToFit);
     }
     /* the projector is never steady: slow drift plus now and then a short dip, like a lamp that hiccups */
     alpha *= 0.9f + 0.1f * holoNoise (t * 0.7f, 11.0f) + 0.06f * holoNoise (t * 5.3f, 12.0f);
@@ -635,7 +640,7 @@ void Hologram::paint (Graphics& g)
     const Colour bgc = theme::dark (0xff0d0f12);
     g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
     g.fillRect (0, 0, getWidth(), 34);
-    const int fadeB = figStill ? 60 : 14;   /* dancing, her feet and the ring stay visible */
+    const int fadeB = 14;   /* her feet and the ring stay visible */
     g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) (getHeight() - fadeB), bgc, 0, (float) getHeight(), false));
     g.fillRect (0, getHeight() - fadeB, getWidth(), fadeB);
     /* scanlines that run down slowly, only over the figure */
