@@ -123,43 +123,6 @@ Rectangle<float> Hologram::clipArea() const
     return { p.x0, 0.0f, p.x1 - p.x0, p.y1 };
 }
 
-/* the still's own colours: for every brightness the colour it has there - so her clips are made of the same light */
-void Hologram::makeRamp()
-{
-    if (rampMade || ! img.isValid()) return;
-    double sum[256][3] {}; double cnt[256] {};
-    Image::BitmapData b (img, Image::BitmapData::readOnly);
-    for (int y = 0; y < img.getHeight(); y += 2)
-        for (int x = 0; x < img.getWidth(); x += 2)
-        {
-            const auto c = b.getPixelColour (x, y);
-            const float a = c.getFloatAlpha();
-            const double r = c.getRed() * a, g = c.getGreen() * a, bl = c.getBlue() * a;
-            const int l = jlimit (0, 255, (int) jmax (r, g, bl));
-            sum[l][0] += r; sum[l][1] += g; sum[l][2] += bl; cnt[l] += 1;
-        }
-    int prev = 0; double pr[3] = { 0, 0, 0 };
-    for (int l = 0; l < 256; ++l)
-    {
-        if (cnt[l] < 8 && l != 255) continue;
-        double cur[3]; for (int c = 0; c < 3; ++c) cur[c] = cnt[l] > 0 ? sum[l][c] / cnt[l] : pr[c];
-        for (int k = prev; k <= l; ++k)
-        {
-            const double f = l == prev ? 1.0 : (double) (k - prev) / (double) (l - prev);
-            for (int c = 0; c < 3; ++c) ramp[k][c] = (uint8) jlimit (0.0, 255.0, pr[c] + (cur[c] - pr[c]) * f);
-        }
-        prev = l; for (int c = 0; c < 3; ++c) pr[c] = cur[c];
-    }
-    /* the brightest light (hair, rims) runs out into a near-white cyan */
-    const uint8 top[3] = { 90, 210, 255 };
-    for (int k = 225; k < 256; ++k)
-    {
-        const double f = (k - 225) / 30.0;
-        for (int c = 0; c < 3; ++c) ramp[k][c] = (uint8) (ramp[225][c] + (top[c] - ramp[225][c]) * f);
-    }
-    rampMade = true;
-}
-
 const Hologram::Gray& Hologram::gray (int clip, int frame)
 {
     for (auto* g : { &grayA, &grayB }) if (g->clip == clip && g->frame == frame) return *g;
@@ -168,25 +131,29 @@ const Hologram::Gray& Hologram::gray (int clip, int frame)
     const auto& f = p.clips[(size_t) clip].frames[(size_t) frame];
     auto im = ImageFileFormat::loadFrom (f.first, (size_t) f.second);
     g.clip = clip; g.frame = frame;
-    g.lum.assign ((size_t) (p.w * p.h), 0);
+    g.rgb.assign ((size_t) (p.w * p.h * 3), 0);
     if (im.isValid() && im.getWidth() == p.w && im.getHeight() == p.h)
     {
         Image::BitmapData b (im, Image::BitmapData::readOnly);
         for (int y = 0; y < p.h; ++y)
-            for (int x = 0; x < p.w; ++x) g.lum[(size_t) (y * p.w + x)] = b.getPixelColour (x, y).getRed();
+            for (int x = 0; x < p.w; ++x)
+            {
+                const auto c = b.getPixelColour (x, y);
+                auto* o = &g.rgb[(size_t) ((y * p.w + x) * 3)];
+                o[0] = c.getRed(); o[1] = c.getGreen(); o[2] = c.getBlue();
+            }
     }
     return g;
 }
 
-/* one picture of her: the two frames around the playhead blended (smooth at any tempo), coloured like the still,
-   with its scanlines, and fading out at the edges of the area the clips cover */
+/* one picture of her: the two frames around the playhead blended (smooth at any tempo), in the clip's own
+   colours; black is the empty air around her, and she fades out at the edges of the area the clips cover */
 void Hologram::composeClip (int clip, double pos)
 {
     const auto& p = ClipPack::get();
     const int n = (int) p.clips[(size_t) clip].frames.size();
     if (n == 0) return;
     if (clip == clipImgClip && std::abs (pos - clipImgPos) < 1e-6) return;
-    makeRamp();
     const double fp = jlimit (0.0, (double) (n - 1), pos * (double) (n - 1));
     const int i0 = (int) fp, i1 = jmin (n - 1, i0 + 1);
     const float fr = (float) (fp - i0);
@@ -194,18 +161,16 @@ void Hologram::composeClip (int clip, double pos)
     const auto& b = gray (clip, i1);
     if (! clipImg.isValid() || clipImg.getWidth() != p.w) clipImg = Image (Image::ARGB, p.w, p.h, true);
     Image::BitmapData dst (clipImg, Image::BitmapData::writeOnly);
-    const float period = 6.5f * (float) p.h / (p.y1 * (float) img.getHeight());   /* the still's scanlines */
     for (int y = 0; y < p.h; ++y)
     {
-        const float scan = 1.0f - 0.12f * (0.5f + 0.5f * std::cos (MathConstants<float>::twoPi * (float) y / period));
         const float fy = (float) y / (float) p.h, edgeY = jlimit (0.0f, 1.0f, (1.0f - fy) / 0.12f);
         for (int x = 0; x < p.w; ++x)
         {
-            const float fx = (float) x / (float) p.w, edgeX = jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f);
-            const size_t k = (size_t) (y * p.w + x);
-            const int l = (int) ((float) a.lum[k] + ((float) b.lum[k] - (float) a.lum[k]) * fr);
-            const float m = scan * edgeX * edgeY;
-            const uint8 r = (uint8) (ramp[l][0] * m), g = (uint8) (ramp[l][1] * m), bl = (uint8) (ramp[l][2] * m);
+            const float fx = (float) x / (float) p.w, m = jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f) * edgeY;
+            const size_t k = (size_t) ((y * p.w + x) * 3);
+            float c[3];
+            for (int q = 0; q < 3; ++q) c[q] = ((float) a.rgb[k + (size_t) q] + ((float) b.rgb[k + (size_t) q] - (float) a.rgb[k + (size_t) q]) * fr) * m;
+            const uint8 r = (uint8) c[0], g = (uint8) c[1], bl = (uint8) c[2];
             const uint8 al = jmax (r, g, bl);
             auto* px = (PixelARGB*) dst.getPixelPointer (x, y);
             if (al < 6) px->setARGB (0, 0, 0, 0); else px->setARGB (al, r, g, bl);

@@ -58,15 +58,12 @@ public:
 private:
     Image clipImg;                       /* the current frame in hologram colours */
     int clipImgClip = -1; double clipImgPos = -1;
-    struct Gray { int clip = -1, frame = -1; std::vector<uint8> lum; };
+    struct Gray { int clip = -1, frame = -1; std::vector<uint8> rgb; };
     Gray grayA, grayB;
-    uint8 ramp[256][3] {};
-    bool rampMade = false;
     int energy = 0; double energyAt = 0;
     double transStart = -1e9;            /* a cut between two pictures: the glitch that hides it */
     Image prevFig; Rectangle<float> prevRel { 0, 0, 1, 1 }; bool prevStill = true;
     const Gray& gray (int clip, int frame);
-    void makeRamp();
     void composeClip (int clip, double pos);
     Rectangle<float> clipArea() const;   /* where a clip frame sits on the still picture (0..1) */
     void loadFigure();
