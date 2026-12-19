@@ -5,6 +5,7 @@
 #include "ui/Views.h"
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
+#include "ui/SampleBrowser.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
@@ -433,6 +434,27 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("samplevol"))   /* the sample preview can't get loud: a sine at +12 dBFS comes out at -1 dBFS at most */
+            {
+                ToneGeneratorAudioSource tone; tone.setAmplitude (4.0f); tone.setFrequency (440.0);
+                PreviewGuard pg; pg.in = &tone; pg.gain = 4.0f;
+                pg.prepareToPlay (512, 48000.0);
+                AudioBuffer<float> b (2, 512);
+                float mx = 0.0f; bool finite = true;
+                for (int k = 0; k < 400; ++k)
+                {
+                    AudioSourceChannelInfo info (&b, 0, 512);
+                    pg.getNextAudioBlock (info);
+                    for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) { const float v = b.getSample (c, i); finite &= std::isfinite (v); mx = jmax (mx, std::abs (v)); }
+                }
+                expect (finite && mx <= 0.8913f, "SAMPLE PREVIEW: never louder than -1 dBFS");
+                pg.gain = 0.0f;
+                float tail = 0.0f;
+                for (int k = 0; k < 200; ++k) { AudioSourceChannelInfo info (&b, 0, 512); pg.getNextAudioBlock (info); tail = b.getMagnitude (0, 512); }
+                expect (tail < 1.0e-3f, "SAMPLE PREVIEW: VOL off is silent");
+                std::printf ("samplevol: peak %.3f, off %.5f\n", mx, tail);
+                v.showSamples();
+            }
             if (args.contains ("showcase"))   /* the homepage picture: a few IDEA parts, one open in the key editor */
             {
                 auto& se = v.session;

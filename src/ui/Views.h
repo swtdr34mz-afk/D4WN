@@ -1032,6 +1032,7 @@ public:
     void showRack() { beat.setPluginMode (false); }
     void showChords() { chordBarShown = true; resized(); }
     void showMod() { track.setLower (2); }
+    void showSamples() { track.setLower (8); }
 private:
     te::Engine& engine;
     TopBar top;
