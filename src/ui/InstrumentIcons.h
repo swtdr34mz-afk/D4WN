@@ -18,7 +18,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
     const String n = nameIn.toUpperCase();
     struct E { const char* key; Kind k; uint32 body, accent; };
     static const E table[] = {
-        { "HERZRASEN", drums, 0xff1d1f24, 0xffff4d4d }, { "DRUMFRUIT", drums, 0xff2b2f35, 0xffff8a1f },
+        { "ENDEGEL", drums, 0xff2e3236, 0xffffcf5c }, { "HERZRASEN", drums, 0xff1d1f24, 0xffff4d4d }, { "DRUMFRUIT", drums, 0xff2b2f35, 0xffff8a1f },
         { "HEXENKESSEL", drums, 0xff1a1a1a, 0xffffd400 }, { "HD-0815", drums, 0xff15171a, 0xffe8e8e8 },
         { "PILSNER", patch, 0xff202326, 0xfff2c14e }, { "T000R", drums, 0xff2a2a2d, 0xffff6a00 },
         { "COLLAPSE", drums, 0xff101418, 0xff5de8e0 }, { "FRANZ", drums, 0xff2c3138, 0xff9ad04a },
@@ -52,6 +52,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
 inline String shortName (const String& n)
 {
     auto s = n.toUpperCase().upToFirstOccurrenceOf (" (", false, false);
+    if (s.contains ("ENDEGEL")) return String::fromUTF8 ("ENDE GEL\xc3\x84NDE");   /* two words: ENDE on top, GELÄNDE under it */
     return s.length() > 22 ? s.substring (0, 22) : s;   /* two lines of eleven */
 }
 
@@ -61,7 +62,7 @@ inline String code (const String& nameIn)
     const String n = nameIn.toUpperCase();
     static const std::pair<const char*, const char*> table[] = {
         { "FR4NKY", "FR4" }, { "F1VE", "F1" }, { "DROHNE", "DRO" }, { "DOPPELKOPF", "DPK" }, { "BA-55", "55" },
-        { "HERZRASEN", "HZR" }, { "DRUMFRUIT", "DF" }, { "HEXENKESSEL", "HXK" }, { "T000R", "T0" }, { "FRANZ", "FB" },
+        { "ENDEGEL", "END" }, { "HERZRASEN", "HZR" }, { "DRUMFRUIT", "DF" }, { "HEXENKESSEL", "HXK" }, { "T000R", "T0" }, { "FRANZ", "FB" },
         { "COLLAPSE", "CLP" }, { "PROBLEM 12", "P12" }, { "PROBLEM 6", "P6" }, { "TREEGONE", "TG" }, { "SUPERLOVA", "SL" },
         { "PIPAPO", "PIP" }, { "HERRIN", "HRN" }, { "SÜDPOL", "1A" }, { "SUEDPOL", "1A" }, { "HOLZWEG", "HW" },
         { "U-BOOT", "UB" }, { "SAUNA", "SAU" }, { "4AM", "4AM" }, { "JEIN", "JN" }, { "DR34MLESS", "DR3" },

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- ENDEGELÄNDE gets its own tile: gold on gunmetal, END, the name on two lines (ENDE / GELÄNDE); the dot type now knows Ä, Ö and Ü.
 
 ## 3.2
 - SAMPLES: a VOL control for the preview (drag, mouse wheel, double-click = -12 dB) and AUTO LEVEL, which plays every sample at about the same loudness; a limiter keeps the preview below -1 dBFS, so a hot sample can't blast your ears any more
