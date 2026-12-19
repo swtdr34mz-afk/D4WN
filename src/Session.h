@@ -43,9 +43,28 @@ public:
     void pushStepExtras();
     void pushKeys();                                   /* PUMP on KICK / BEAT learns the rack's hits */
     void duckTo (te::AudioTrack&, int source);         /* QUICK FX: PUMP on, keyed to TEMPO / KICK / BEAT */
-    /* IDEA (Ideas.cpp): "synthwave drums", "dnb bass", "house chords" -> a new rack or track with an editable part; returns its name */
-    String makeIdea (const String& text, int variation);
-    te::EditItemID ideaClip;   /* set when IDEA wrote onto the selected instrument track instead of a new one */                                     /* every lane its own named track, all in a group with the rack */
+    /* IDEA (Ideas.cpp): pick a genre and what you want (parts, section, mood, energy, length, key, tempo) and get
+       editable parts to start from - offline and free. Every MAKE IT is a new variation. */
+    struct IdeaChoice
+    {
+        int genre = 0;                 /* ideaNames (0) */
+        uint32 parts = 1u << 7;        /* bits of ideaNames (1): drums by default */
+        int section = -1;              /* ideaNames (2), -1 = none */
+        int mood = 0, energy = 1;      /* ideaNames (3) / (4) */
+        int bars = 4;                  /* 1, 2, 4, 8 */
+        int key = -1;                  /* -1 = auto (the chord lane, else the mood's key), else 0..11 = C..B */
+        bool tempo = false;            /* take the genre's tempo */
+        int variation = 0;
+        String toText() const;
+        static IdeaChoice fromText (const String&);
+    };
+    enum IdeaPart { ipChords, ipPad, ipBass, ipLead, ipHook, ipCounter, ipArp, ipDrums, ipPerc, ipFill, ipRiser, ipCount };
+    static const StringArray& ideaNames (int row);   /* 0 genres, 1 parts, 2 sections, 3 moods, 4 energy, 5 lengths, 6 keys */
+    static String ideaGenreTempo (int genre);        /* "120-128 BPM" */
+    String makeIdea (const IdeaChoice&);             /* returns what it made, for the status line */
+    String makeIdea (const String& text, int variation);   /* words ("dnb bass") -> a choice; returns the first track's name */
+    void undoIdea();                                 /* AGAIN: the last idea's tracks and clips go */
+    Array<te::EditItemID> ideaTracks, ideaClips;     /* what the last idea made: new tracks / clips on your own track */
     te::StepClip* stepClip() const;
     te::AudioTrack* selectedTrack() const;
     void selectTrack (te::AudioTrack*);

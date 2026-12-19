@@ -891,6 +891,7 @@ private:
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget
 {
 public:
+    static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the DRUMS tab opens DRUMS, so it can go onto the docked machine */
     bool isInterestedInFileDrag (const StringArray& f) override { return f.size() > 0 && File (f[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
     void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && drumsTab.getBounds().contains (x, y)) setLower (drumsT); }
@@ -928,8 +929,10 @@ private:
         void mouseMove (const MouseEvent&) override;
         Rectangle<float> toolRect (int t) const { return { 10.0f + (t - 1) * 38.0f, 4.0f, 34.0f, 26.0f }; }
         Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW, 5 IDEA */
-        void idea (bool again);
-        String ideaText; int ideaVariation = 0; te::EditItemID ideaTrack;
+        void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
+        void makeIdea (Session::IdeaChoice, bool again);
+        static Image ideaMenuPicture();
+        Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
     CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
