@@ -201,8 +201,12 @@ static FileSearchPath swtdFolders()
 {
     FileSearchPath p;
    #if JUCE_WINDOWS
-    p.add (File::getSpecialLocation (File::globalApplicationsDirectory).getChildFile ("Common Files/VST3/SWTDR34MZ"));
-    p.add (File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Programs/Common/VST3/SWTDR34MZ"));
+    /* P0RT4L's folder: SWTD PLUGINS since P0RT4L 2.1 (with SYNTHS, DRUMS, FX, TOOLS inside since 2.4), SWTDR34MZ before */
+    for (auto* name : { "SWTD PLUGINS", "SWTDR34MZ" })
+    {
+        p.add (File::getSpecialLocation (File::globalApplicationsDirectory).getChildFile ("Common Files/VST3").getChildFile (name));
+        p.add (File::getSpecialLocation (File::windowsLocalAppData).getChildFile ("Programs/Common/VST3").getChildFile (name));
+    }
    #elif JUCE_MAC
     p.add (File ("~/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
     p.add (File ("/Library/Audio/Plug-Ins/VST3/SWTDR34MZ"));
@@ -265,7 +269,18 @@ MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
             if (i >= 0 && i + 6 < p.length()) kl.removeType (d);   /* the file inside a bundle: the bundle itself is the plugin */
         }
     }
-    /* the loose ones first, file by file; the SWTDR34MZ folders after them */
+    /* a plugin that is no longer where it was found (P0RT4L moved it, or it was removed) out of the list - else
+       D4WN tried to open it at the old place and nothing opened */
+    {
+        auto& kl = engine.getPluginManager().knownPluginList;
+        for (auto& d : kl.getTypes())
+        {
+            const File f (d.fileOrIdentifier);
+            if (File::isAbsolutePath (d.fileOrIdentifier) && ! d.fileOrIdentifier.startsWith ("/fake/") && ! f.exists())
+                kl.removeType (d);
+        }
+    }
+    /* the loose ones first, file by file; P0RT4L's folders (all the way down) after them */
     StringArray known;
     for (auto& d : engine.getPluginManager().knownPluginList.getTypes()) known.add (d.fileOrIdentifier);
     for (auto& f : looseSwtdPlugins())

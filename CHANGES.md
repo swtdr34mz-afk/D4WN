@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SWTD plugins open again after P0RT4L sorted them into SYNTHS, DRUMS, FX and TOOLS: D4WN looks in those folders now and forgets plugins that are no longer where they were
 
 ## 3.3
 - FLOAT: a floating plugin window follows the mouse all the way while you drag it by its title - it no longer stops after a few centimetres when the plugin's own window slides under the mouse
