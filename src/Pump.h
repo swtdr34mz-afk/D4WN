@@ -55,11 +55,11 @@ public:
     void applyToBuffer (const te::PluginRenderContext& fc) override
     {
         if (fc.destBuffer == nullptr || fc.bufferNumSamples <= 0) return;
-        const double bpm = edit.tempoSequence.getTempos()[0]->getBpm();
+        const double bpm = songBpm().load();
         const double bpb = bpm / 60.0 / dsp.sr;
         double beat;
         if (fc.isPlaying)
-            beat = edit.tempoSequence.toBeats (fc.editTime.getStart()).inBeats();
+            beat = songBeatAt (fc.editTime.getStart().inSeconds());
         else
             beat = freeBeat;                       /* stopped: it keeps pumping for live playing */
         freeBeat = beat + bpb * fc.bufferNumSamples;

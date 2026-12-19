@@ -459,7 +459,7 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { sendChangeMessage(); }
+    void changed() { songBpm() = bpm(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */

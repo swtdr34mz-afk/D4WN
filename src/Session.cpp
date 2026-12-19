@@ -154,6 +154,7 @@ void Session::newSong()
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     focusedEdit() = edit.get();
+    songBpm() = bpm();
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
@@ -203,6 +204,7 @@ bool Session::load (const File& f)
     releaseSongPointers();
     edit = std::move (loaded);
     focusedEdit() = edit.get();
+    songBpm() = bpm();
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
@@ -1173,7 +1175,7 @@ bool Session::isArmed (te::AudioTrack& t) const
 }
 
 double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
-void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); }
+void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
 double Session::beatsNow() const { return edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats(); }
 
 te::BeatDuration Session::loopLength() const

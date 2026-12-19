@@ -25,7 +25,7 @@ public:
     void applyToBuffer (const te::PluginRenderContext& fc) override
     {
         if (fc.destBuffer == nullptr) return;
-        fx.bpm = (float) edit.tempoSequence.getTempos()[0]->getBpm();
+        fx.bpm = (float) songBpm().load();
         auto& sh = chordmode::Shared::get();
         for (int i = 0; i < PerformFx::numFx; ++i) fx.held[i] = uiHeld[i].load() || sh.padHeld[(size_t) i].load();   /* mouse or controller */
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample),

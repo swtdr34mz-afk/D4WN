@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: changing the tempo while a beat played could freeze D4WN (4AM, the kit and the FX read the tempo in a way that could lock up)
 - The hologram comes alive: she moves when you press play, grooves with a few drums, dances to a full beat, and every move ends on a bar line at any tempo; stop and she glitches back to standing; leave D4WN alone for a while and now and then she turns or fixes her hair (SETUP > THE HOLOGRAM to switch it off)
 
 ## 2.7

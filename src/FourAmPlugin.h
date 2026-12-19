@@ -63,9 +63,9 @@ public:
         te::clearChannels (*fc.destBuffer, 0, -1, fc.bufferStartSample, fc.bufferNumSamples);
         const ScopedLock sl (lock);
         for (int p = 0; p < fouram::NPAR; ++p) engine.par[p] = params[p]->getCurrentValue();
-        engine.bpm = (float) edit.tempoSequence.getTempos()[0]->getBpm();
+        engine.bpm = (float) songBpm().load();
         engine.chopPattern = chopPattern();
-        engine.songBeat = fc.isPlaying ? edit.tempoSequence.toBeats (fc.editTime.getStart()).inBeats() : -1.0;
+        engine.songBeat = fc.isPlaying ? songBeatAt (fc.editTime.getStart().inSeconds()) : -1.0;
         const int n = fc.bufferNumSamples;
         float* L = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
         float* R = fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample);

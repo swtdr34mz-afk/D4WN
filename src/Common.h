@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #pragma once
+#include <atomic>
 #include <tracktion_engine/tracktion_engine.h>
 #include <juce_opengl/juce_opengl.h>
 
@@ -23,4 +24,9 @@ inline juce::File d4wnHome()
 }
 
 /* the song that is open: the engine asks for it to send played keys to the armed track (live notes while REC runs) */
+/* the song's tempo for the audio thread: plugins read this instead of the edit's tempo sequence, which the message
+   thread rebuilds while the tempo is dragged (reading it from the audio thread then can lock D4WN up). D4WN songs
+   have one tempo, so a beat is simply seconds * bpm / 60. */
+inline std::atomic<double>& songBpm() { static std::atomic<double> b { 120.0 }; return b; }
+inline double songBeatAt (double seconds) { return seconds * songBpm().load (std::memory_order_relaxed) / 60.0; }
 inline tracktion::engine::Edit*& focusedEdit() { static tracktion::engine::Edit* e = nullptr; return e; }
