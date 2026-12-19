@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.3
 - FLOAT: a floating plugin window follows the mouse all the way while you drag it by its title - it no longer stops after a few centimetres when the plugin's own window slides under the mouse
 - FLOAT: the button that puts it back is called DOCK BACK now (double-clicking the title bar does the same)
 - Instrument tiles: long names break where the words do - SUPER / GEMEIN, SOLARIUM / 23A, GELENK / BUSFAHRER, DRECK / SCHLEUDER, OBERBÜRGER / MEISTER
