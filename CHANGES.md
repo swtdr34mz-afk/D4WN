@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SAMPLES: a VOL control for the preview (drag, mouse wheel, double-click = -12 dB) and AUTO LEVEL, which plays every sample at about the same loudness; a limiter keeps the preview below -1 dBFS, so a hot sample can't blast your ears any more
 
 ## 3.1
 - IDEA: the menu is split into coloured segments (genre, what, section, mood, energy, length, key, tempo)

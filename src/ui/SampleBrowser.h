@@ -8,6 +8,42 @@
 #include "../Session.h"
 #include "Theme.h"
 
+/* the preview's way to the speakers: your volume, the sample's own level evened out (AUTO), and a limiter that never
+   lets anything past -1 dBFS - a hot sample can't hurt your ears any more */
+struct PreviewGuard : AudioSource
+{
+    AudioSource* in = nullptr;
+    std::atomic<float> gain { 0.25f };   /* volume x auto level, set by the browser */
+    float smooth = 0.0f, env = 1.0f;
+    double sr = 44100.0;
+    void prepareToPlay (int n, double rate) override { sr = rate; if (in != nullptr) in->prepareToPlay (n, rate); }
+    void releaseResources() override { if (in != nullptr) in->releaseResources(); }
+    void getNextAudioBlock (const AudioSourceChannelInfo& info) override
+    {
+        if (in == nullptr) { info.clearActiveBufferRegion(); return; }
+        in->getNextAudioBlock (info);
+        const float target = gain.load();
+        const float ceiling = 0.89f;   /* -1 dBFS */
+        const float rel = (float) std::exp (-1.0 / (0.15 * sr));
+        auto& b = *info.buffer;
+        const int ch = b.getNumChannels();
+        for (int i = 0; i < info.numSamples; ++i)
+        {
+            smooth += (target - smooth) * 0.002f;
+            float peak = 0.0f;
+            for (int c = 0; c < ch; ++c) peak = jmax (peak, std::abs (b.getSample (c, info.startSample + i) * smooth));
+            const float need = peak > ceiling ? ceiling / peak : 1.0f;
+            env = need < env ? need : env + (1.0f - env) * (1.0f - rel);   /* instant down, slow back up */
+            for (int c = 0; c < ch; ++c)
+            {
+                float v = b.getSample (c, info.startSample + i) * smooth * env;
+                if (! std::isfinite (v)) v = 0.0f;
+                b.setSample (c, info.startSample + i, jlimit (-ceiling, ceiling, v));
+            }
+        }
+    }
+};
+
 class SampleBrowser : public Component, private Timer
 {
 public:
@@ -24,7 +60,9 @@ public:
         search.onReturnKey = [this] { grabKeyboardFocus(); };
         setWantsKeyboardFocus (true);
         loadLists();
-        player.setSource (&transport);
+        loadVolume();
+        guard.in = &transport;
+        player.setSource (&guard);
         s.engine.getDeviceManager().deviceManager.addAudioCallback (&player);
         rescan();
         startTimerHz (30);
@@ -126,6 +164,12 @@ public:
     {
         auto r = getLocalBounds();
         left = r.removeFromLeft (jlimit (150, 210, getWidth() / 6));
+        {   /* the preview's volume sits at the bottom of the folder column */
+            auto lb = left.reduced (8, 10);
+            volR = lb.removeFromBottom (26).toFloat();
+            lb.removeFromBottom (6);
+            autoR = lb.removeFromBottom (24).toFloat().withWidth (jmin (150.0f, (float) lb.getWidth()));
+        }
         auto top = r.reduced (10, 8).removeFromTop (24);
         search.setBounds (top.removeFromLeft (jlimit (160, 240, top.getWidth() / 4)));
         chipR.clear();
@@ -152,6 +196,7 @@ public:
         {
             auto rr = fr.removeFromTop (26).toFloat();
             fr.removeFromTop (4);
+            if (rr.getBottom() > autoR.getY() - 6.0f) return;   /* many folders: the list stops above the volume */
             folderR.add ({ id, rr });
             const bool sel = id == folder;
             if (sel) { g.setColour (GLOW.withAlpha (0.15f)); g.fillRoundedRectangle (rr, 4); g.setColour (GLOW); g.drawRoundedRectangle (rr.reduced (0.5f), 4, 1); }
@@ -176,6 +221,18 @@ public:
             g.setColour (on ? GLOW : Colour (0xff2c3038)); g.drawRoundedRectangle (chipR[i].reduced (0.5f), 11, 1);
             print (g, categories()[i], chipR[i], Justification::centred, 10.5f, on ? GLOW : DIM);
         }
+        /* preview volume: drag, wheel, double-click = -12 dB; AUTO evens out how loud the samples are */
+        {
+            g.setColour (autoLevel ? GLOW.withAlpha (0.16f) : Colour (0xff16181d)); g.fillRoundedRectangle (autoR, 11);
+            g.setColour (autoLevel ? GLOW : Colour (0xff2c3038)); g.drawRoundedRectangle (autoR.reduced (0.5f), 11, 1);
+            print (g, autoLevel ? "AUTO LEVEL: ON" : "AUTO LEVEL: OFF", autoR, Justification::centred, 10.0f, autoLevel ? GLOW : DIM);
+            g.setColour (Colour (0xff16181d)); g.fillRoundedRectangle (volR, 4);
+            const float k = jlimit (0.0f, 1.0f, (volDb + 48.0f) / 54.0f);
+            g.setColour (GLOW.withAlpha (0.28f)); g.fillRoundedRectangle (volR.withWidth (jmax (4.0f, volR.getWidth() * k)), 4);
+            g.setColour (Colour (0xff2c3038)); g.drawRoundedRectangle (volR.reduced (0.5f), 4, 1);
+            print (g, "VOL", volR.reduced (8, 0), Justification::centredLeft, 10.0f, TEXT);
+            print (g, volDb <= -47.5f ? String ("off") : (volDb > 0 ? "+" : "") + String (volDb, 1) + " dB", volR.reduced (8, 0), Justification::centredRight, 10.0f, TEXT);
+        }
         /* header */
         auto hdr = Rectangle<float> ((float) list.getX(), (float) list.getY() - 14.0f, (float) list.getWidth(), 12.0f);
         cols (list.getX());
@@ -199,6 +256,9 @@ public:
     {
         grabKeyboardFocus();
         dragged = false;
+        volDrag = false;
+        if (autoR.contains (e.position)) { autoLevel = ! autoLevel; applyGain(); saveVolume(); repaint(); return; }
+        if (volR.contains (e.position)) { volDrag = true; volFrom = volDb; return; }
         for (auto& [id, r] : folderR)
             if (r.contains (e.position))
             {
@@ -230,13 +290,17 @@ public:
     }
     void mouseDrag (const MouseEvent& e) override
     {
+        if (volDrag) { setVolume (volFrom + (float) e.getDistanceFromDragStartX() * 0.2f - (float) e.getDistanceFromDragStartY() * 0.2f); return; }
         if (dragged || e.getDistanceFromDragStart() < 6 || ! isPositiveAndBelow (sel, shown.size())) return;
         dragged = true;
         /* onto a track, a BEAT lane, the SAMPLER or the arrangement - they all take files */
         DragAndDropContainer::performExternalDragDropOfFiles ({ shown[sel]->file.getFullPathName() }, false, this);
     }
-    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+    void mouseUp (const MouseEvent&) override { if (volDrag) saveVolume(); volDrag = false; }
+    void mouseDoubleClick (const MouseEvent& e) override { if (volR.contains (e.position)) { setVolume (-12.0f); saveVolume(); } }
+    void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
+        if (volR.contains (e.position)) { setVolume (volDb + w.deltaY * 8.0f); saveVolume(); return; }
         scroll = jlimit (0, jmax (0, shown.size() * rowH - list.getHeight()), scroll - roundToInt (w.deltaY * 240.0f));
         repaint();
     }
@@ -263,6 +327,20 @@ private:
     AudioFormatManager fmt;
     AudioSourcePlayer player;
     AudioTransportSource transport;
+    PreviewGuard guard;
+    float volDb = -12.0f, volFrom = 0.0f, sampleGain = 1.0f;
+    bool autoLevel = true, volDrag = false;
+    Rectangle<float> volR, autoR;
+    void applyGain() { guard.gain = (volDb <= -47.5f ? 0.0f : Decibels::decibelsToGain (volDb)) * (autoLevel ? sampleGain : 1.0f); }
+    void setVolume (float db) { volDb = jlimit (-48.0f, 6.0f, db); applyGain(); repaint(); }
+    static File volFile() { return d4wnHome().getChildFile ("sample-preview.txt"); }
+    void loadVolume()
+    {
+        auto v = StringArray::fromTokens (volFile().loadFileAsString(), " ", "");
+        if (v.size() >= 2) { volDb = jlimit (-48.0f, 6.0f, v[0].getFloatValue()); autoLevel = v[1].getIntValue() != 0; }
+        applyGain();
+    }
+    void saveVolume() { d4wnHome().createDirectory(); volFile().replaceWithText (String (volDb, 1) + " " + String (autoLevel ? 1 : 0)); }
     std::unique_ptr<AudioFormatReaderSource> readerSource;
     OwnedArray<Entry> entries;
     Array<Entry*> shown;
@@ -433,7 +511,18 @@ private:
         {
             readerSource = std::make_unique<AudioFormatReaderSource> (reader, true);
             transport.setSource (readerSource.get(), 0, nullptr, reader->sampleRate, 2);
-            transport.setGain (0.8f);
+            /* AUTO: how loud is it? the loudest of the first 20 seconds sets it to about -12 dBFS (never more than +12 dB up) */
+            sampleGain = 1.0f;
+            if (autoLevel)
+            {
+                Range<float> lr[2];
+                const int chans = jmin (2, (int) reader->numChannels);
+                reader->readMaxLevels (0, jmin (reader->lengthInSamples, (int64) (reader->sampleRate * 20.0)), lr, chans);
+                float pk = 0.0f;
+                for (int c = 0; c < chans; ++c) pk = jmax (pk, std::abs (lr[c].getStart()), std::abs (lr[c].getEnd()));
+                sampleGain = pk > 1.0e-4f ? jlimit (0.05f, 4.0f, 0.25f / pk) : 1.0f;
+            }
+            applyGain();
             transport.setPosition (jlimit (0.0, transport.getLengthInSeconds(), (double) from * transport.getLengthInSeconds()));
             transport.start();
             playing = e;
