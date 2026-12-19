@@ -80,7 +80,7 @@ static File danceFile() { return d4wnHome().getChildFile ("holodance.txt"); }
 bool Hologram::dances() { return danceFile().loadFileAsString().trim() != "0"; }
 void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDirectory(); danceFile().replaceWithText (on ? "1" : "0"); }
 
-/* her clips: 'HOLO', count, fps, width, height, the area of the still they cover (x0, x1, y1), then per clip
+/* her clips: 'HOLO', count, fps, width, height, x0, x1, y1 (the clips keep the top y1 of their frame), then per clip
    id, pool, frame count and the frame sizes, then the JPEGs (grey: brightness only, the colours come from the still) */
 namespace
 {
@@ -122,7 +122,8 @@ Rectangle<float> Hologram::danceArea (float sway, float hover) const
     /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees
        (about 74 %): the knees end right above the panel's lower edge */
     const auto& p = ClipPack::get();
-    const float aspect = p.h > 0 ? (float) p.w / (float) p.h : 0.5625f;
+    const float frameH = p.h > 0 ? (float) p.h / jmax (0.1f, p.y1) : 1280.0f;   /* the clips keep only the top y1 of the frame */
+    const float aspect = p.w > 0 ? (float) p.w / frameH : 0.5625f;
     const float h = ((float) getHeight() - 14.0f - 4.0f) / 0.68f, w = h * aspect;
     return { (getWidth() - w) * 0.5f + sway, 14.0f - 0.06f * h + hover * 0.4f, w, h };
 }
@@ -530,7 +531,7 @@ void Hologram::paint (Graphics& g)
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
-    const auto fd = isStill ? dest : dance;
+    const auto fd = isStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
     /* the bloom: a soft halo that breathes with her (the still's; the clips carry their own glow) */
     if (isStill && glow.isValid())
     {
@@ -603,7 +604,7 @@ void Hologram::paint (Graphics& g)
     }
     };
     drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
-    const auto fdNow = figStill ? dest : dance;
+    const auto fdNow = figStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
