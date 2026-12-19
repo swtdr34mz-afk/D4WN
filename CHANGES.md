@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- IDEA: the menu is split into coloured segments (genre, what, section, mood, energy, length, key, tempo)
+- IDEA: more sections - verse (held back), pre-chorus (lifts), chorus (everything, with a hook), bridge (another place in the chords, half the groove) and main
 
 ## 3.0
 - IDEA has a menu now: pick the genre (18 of them, from Synthwave, House and Techno to Amapiano, Phonk, UK Garage and Hyperpop), then what you want - chords, pad, bass, lead, hook, counter-melody, arp, drums, percussion, a fill, a riser, as many as you like, each on its own track with a fitting 4AM sound and a K1T kit of the genre
