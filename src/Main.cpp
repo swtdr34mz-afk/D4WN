@@ -1111,7 +1111,8 @@ private:
             }
             if (args.contains ("ideas"))
             {
-                /* IDEA: a part from a few words - every genre, drums / bass / chords / melody */
+                /* IDEA: the words still work; every genre makes every part with notes (racks: hits); all parts with every
+                   section; AGAIN cleans up; the choice survives a restart */
                 auto& se = v.session;
                 int made = 0, empty = 0;
                 for (auto* g : { "house", "techno", "synthwave", "dnb", "hip hop", "trap", "trance", "edm" })
@@ -1124,10 +1125,49 @@ private:
                             if (t->getName() == name && ! se.isRack (*t))
                                 if (auto* mc = dynamic_cast<te::MidiClip*> (t->getClips()[0])) if (mc->getSequence().getNumNotes() == 0) ++empty;
                     }
-                expect (made == 32 && empty == 0, "IDEA: every genre makes drums, bass, chords and a melody with notes");
-                std::printf ("ideas: %d made, %d empty, %d tracks:", made, empty, se.tracks().size());
-                for (int i = 0; i < jmin (8, se.tracks().size()); ++i) std::printf (" [%s]", se.tracks()[i]->getName().toRawUTF8());
-                std::printf ("\n");
+                expect (made == 32 && empty == 0, "IDEA: words - every genre makes drums, bass, chords and a melody with notes");
+                const int G = Session::ideaNames (0).size();
+                int parts = 0; empty = 0;
+                auto check = [&] {
+                    for (auto id : se.ideaTracks)
+                        for (auto* t : se.tracks())
+                            if (t->itemID == id)
+                            {
+                                if (se.isRack (*t))
+                                {
+                                    bool any = false;
+                                    if (auto* sc = se.stepClip()) { auto p = sc->getPattern (0); for (int l = 0; l < sc->getChannels().size(); ++l) for (int k = 0; k < p.getNumNotes(); ++k) any |= p.getNote (l, k); }
+                                    if (! any) { ++empty; std::printf ("  empty rack %s\n", t->getName().toRawUTF8()); }
+                                }
+                                else if (auto* mc = dynamic_cast<te::MidiClip*> (t->getClips()[0]); mc == nullptr || mc->getSequence().getNumNotes() == 0)
+                                { ++empty; std::printf ("  empty %s\n", t->getName().toRawUTF8()); }
+                            }
+                };
+                for (int g = 0; g < G; ++g)
+                    for (int p = 0; p < Session::ipCount; ++p)
+                    {
+                        Session::IdeaChoice c; c.genre = g; c.parts = 1u << p; c.bars = 2; c.variation = g + p;
+                        se.makeIdea (c);
+                        parts += se.ideaTracks.size();
+                        check();
+                        se.undoIdea();
+                    }
+                const int before = se.tracks().size();
+                for (int sec = -1; sec < 5; ++sec)
+                {
+                    Session::IdeaChoice c; c.genre = (sec + 3) % G; c.parts = (1u << Session::ipCount) - 1; c.section = sec; c.bars = 8; c.energy = 2; c.mood = sec + 1; c.key = sec + 2;
+                    se.makeIdea (c);
+                    expect (se.ideaTracks.size() == 9, "IDEA: all parts make a rack and eight tracks");
+                    check();
+                    se.undoIdea();
+                }
+                expect (se.tracks().size() == before, "IDEA: AGAIN takes the last idea away");
+                expect (Session::IdeaChoice::fromText (Session::IdeaChoice().toText()).toText() == Session::IdeaChoice().toText(), "IDEA: the choice survives a restart");
+                expect (parts == G * Session::ipCount && empty == 0, "IDEA: every genre makes every part with notes");
+                std::printf ("ideas: %d words, %d genres x %d parts, %d empty\n", made, G, (int) Session::ipCount, empty);
+                auto im = TrackView::ideaMenuPicture();
+                expect (im.getWidth() > 500 && im.getHeight() > 300, "IDEA: the menu draws");
+                if (args.contains ("ideamenu")) { File ("/tmp/ideamenu.png").deleteFile(); FileOutputStream o (File ("/tmp/ideamenu.png")); PNGImageFormat().writeImageToStream (im, o); }
             }
             if (args.contains ("takes"))
             {

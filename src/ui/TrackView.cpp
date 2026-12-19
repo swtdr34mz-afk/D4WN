@@ -3608,41 +3608,191 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
         return;
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
-    if (item (5).contains (e.position)) { idea (false); return; }
+    if (item (5).contains (e.position)) { idea (e.mods.isPopupMenu()); return; }
 }
 
-/* IDEA: type what you want ("synthwave drums", "dnb bass", "house chords"), get an editable part; AGAIN: the next one */
+/* IDEA: a menu of tags - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
+   and the genre's tempo. It keeps your choice for next time; every MAKE IT is a new variation, AGAIN replaces the last one. */
+namespace
+{
+struct IdeaPanel : Component
+{
+    using Choice = Session::IdeaChoice;
+    Choice c; bool canAgain = false;
+    std::function<void (Choice, int)> done;   /* 1 MAKE IT, 2 AGAIN, 3 DICE */
+    struct Chip { Rectangle<float> r; int row, index; String text; };
+    std::vector<Chip> chips;
+    static constexpr int rows = 8;
+    static const char* rowName (int r) { static const char* n[] = { "GENRE", "WHAT", "SECTION", "MOOD", "ENERGY", "LENGTH", "KEY", "TEMPO" }; return n[r]; }
+
+    IdeaPanel (Choice ch, bool again) : c (ch), canAgain (again) { setWantsKeyboardFocus (true); layout (660); }
+
+    static int barsIndex (int bars) { return bars == 1 ? 0 : bars == 2 ? 1 : bars == 8 ? 3 : 2; }
+    bool on (int row, int i) const
+    {
+        switch (row)
+        {
+            case 0: return c.genre == i;
+            case 1: return (c.parts & (1u << i)) != 0;
+            case 2: return c.section == i;
+            case 3: return c.mood == i;
+            case 4: return c.energy == i;
+            case 5: return barsIndex (c.bars) == i;
+            case 6: return c.key + 1 == i;
+            case 7: return c.tempo;
+        }
+        return false;
+    }
+    void toggle (int row, int i)
+    {
+        switch (row)
+        {
+            case 0: c.genre = i; break;
+            case 1: c.parts ^= 1u << i; break;
+            case 2: c.section = c.section == i ? -1 : i; break;   /* click it again: no section */
+            case 3: c.mood = i; break;
+            case 4: c.energy = i; break;
+            case 5: { const int b[] = { 1, 2, 4, 8 }; c.bars = b[i]; break; }
+            case 6: c.key = i - 1; break;
+            case 7: c.tempo = ! c.tempo; break;
+        }
+        layout (getWidth());
+        repaint();
+    }
+    Rectangle<float> button (int k) const   /* 0 DICE, 1 MAKE IT, 2 AGAIN */
+    {
+        const float w = 120.0f, h = 30.0f, y = (float) getHeight() - h - 30.0f;
+        return { (float) getWidth() - 14.0f - (3 - k) * (w + 8.0f), y, w, h };
+    }
+    void layout (int width)
+    {
+        chips.clear();
+        const float x0 = 92.0f, right = (float) width - 14.0f, ch = 24.0f, gap = 6.0f;
+        float y = 14.0f;
+        Font f (FontOptions (12.0f, Font::bold));
+        for (int row = 0; row < rows; ++row)
+        {
+            StringArray items = row < 7 ? Session::ideaNames (row) : StringArray { "Take the genre's tempo (" + Session::ideaGenreTempo (c.genre) + ")" };
+            float x = x0;
+            for (int i = 0; i < items.size(); ++i)
+            {
+                const float w = GlyphArrangement::getStringWidth (f, items[i]) + 22.0f;
+                if (x + w > right) { x = x0; y += ch + gap; }
+                chips.push_back ({ { x, y, w, ch }, row, i, items[i] });
+                x += w + gap;
+            }
+            y += ch + 14.0f;
+        }
+        setSize (width, (int) y + 64);
+    }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (theme::COAT);
+        int lastRow = -1;
+        for (auto& k : chips)
+        {
+            if (k.row != lastRow) { theme::print (g, rowName (k.row), { 14.0f, k.r.getY(), 74.0f, k.r.getHeight() }, Justification::centredLeft, 10.5f, theme::DIM); lastRow = k.row; }
+            const bool sel = on (k.row, k.index);
+            g.setColour (sel ? theme::GLOW.withAlpha (0.16f) : theme::WELL);
+            g.fillRoundedRectangle (k.r, 12.0f);
+            g.setColour (sel ? theme::GLOW.withAlpha (0.9f) : theme::LINE_HI);
+            g.drawRoundedRectangle (k.r.reduced (0.5f), 12.0f, sel ? 1.4f : 1.0f);
+            theme::print (g, k.text, k.r, Justification::centred, 11.5f, sel ? theme::GLOW : theme::TEXT);
+        }
+        const char* names[] = { "DICE", "MAKE IT", "AGAIN" };
+        for (int k = 0; k < 3; ++k)
+        {
+            if (k == 2 && ! canAgain) continue;
+            const auto r = button (k);
+            g.setColour (k == 1 ? theme::GLOW.withAlpha (0.22f) : theme::WELL);
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (k == 1 ? theme::GLOW : theme::LINE_HI);
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.2f);
+            theme::print (g, names[k], r, Justification::centred, 12.0f, k == 1 ? theme::GLOW : theme::TEXT);
+        }
+        theme::print (g, "Pick as many under WHAT as you like - each gets its own track. Your choice stays for next time. Right-click IDEA: AGAIN at once.",
+                      { 14.0f, (float) getHeight() - 24.0f, (float) getWidth() - 28.0f, 16.0f }, Justification::centredLeft, 10.0f, theme::DIM);
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        for (auto& k : chips) if (k.r.contains (e.position)) { toggle (k.row, k.index); return; }
+        for (int k = 0; k < 3; ++k)
+            if (button (k).contains (e.position) && (k != 2 || canAgain)) { finish (k == 0 ? 3 : k == 1 ? 1 : 2); return; }
+    }
+    void mouseMove (const MouseEvent& e) override
+    {
+        bool over = false;
+        for (auto& k : chips) over |= k.r.contains (e.position);
+        for (int k = 0; k < 3; ++k) over |= button (k).contains (e.position);
+        setMouseCursor (over ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    }
+    bool keyPressed (const KeyPress& k) override
+    {
+        if (k == KeyPress::returnKey) { finish (1); return true; }
+        return false;
+    }
+    void finish (int action)
+    {
+        auto f = done; auto ch = c;
+        if (auto* box = findParentComponentOfClass<CallOutBox>()) box->dismiss();
+        if (f) MessageManager::callAsync ([f, ch, action] { f (ch, action); });
+    }
+};
+
+File ideaFile() { return d4wnHome().getChildFile ("idea.txt"); }
+}
+
 void TrackView::Tools::idea (bool again)
 {
-    auto* w = new AlertWindow ("IDEA", "What do you want? A genre and a part, like \"synthwave drums\", \"dnb bass\", \"house chords\", \"techno melody\".\n"
-                                       "Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.", MessageBoxIconType::NoIcon);
-    w->addTextEditor ("t", ideaText.isNotEmpty() ? ideaText : String ("synthwave drums"));
-    w->addButton ("MAKE IT", 1, KeyPress (KeyPress::returnKey));
-    if (ideaTrack.isValid()) w->addButton ("AGAIN (another one)", 2);
-    w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
-    ignoreUnused (again);
-    w->enterModalState (true, ModalCallbackFunction::create ([this, w] (int r) {
-        if (r == 0) return;
-        const String t = w->getTextEditorContents ("t");
-        if (r == 2 && ideaTrack.isValid())
+    if (! ideaLoaded)
+    {
+        ideaLoaded = true;
+        if (ideaFile().existsAsFile()) ideaChoice = Session::IdeaChoice::fromText (ideaFile().loadFileAsString());
+    }
+    const bool canAgain = ! s.ideaTracks.isEmpty() || ! s.ideaClips.isEmpty();
+    if (again && canAgain) { makeIdea (ideaChoice, true); return; }
+    auto panel = std::make_unique<IdeaPanel> (ideaChoice, canAgain);
+    Component::SafePointer<Tools> safe (this);
+    panel->done = [safe] (Session::IdeaChoice ch, int action) {
+        if (safe == nullptr) return;
+        if (action == 3)
         {
-            /* AGAIN: the last idea makes room for the next variation (on your own track only its clip goes) */
-            if (s.ideaClip.isValid())
-            {
-                for (auto* tr : s.tracks()) for (auto* c : tr->getClips()) if (c->itemID == s.ideaClip) { auto* ct = c->getTrack(); c->removeFromParent(); s.silence (ct); break; }
-            }
-            else
-                for (auto* tr : s.tracks()) if (tr->itemID == ideaTrack) { s.deleteTrack (tr); break; }
-            ++ideaVariation;
+            /* DICE: a genre and a few tags picked for you, made at once */
+            Random r;
+            ch.genre = r.nextInt (Session::ideaNames (0).size());
+            ch.parts = 0;
+            const int n = 1 + r.nextInt (3);
+            for (int k = 0; k < n; ++k) ch.parts |= 1u << r.nextInt (Session::ipCount);
+            ch.section = r.nextFloat() < 0.35f ? r.nextInt (5) : -1;
+            ch.mood = r.nextInt (6);
+            ch.energy = r.nextInt (3);
+            const int b[] = { 2, 4, 4, 8 }; ch.bars = b[r.nextInt (4)];
         }
-        else ideaVariation = 0;
-        ideaText = t;
-        const String made = s.makeIdea (t, ideaVariation);
-        ideaTrack = {};
-        for (auto* tr : s.tracks()) if (tr->getName() == made) ideaTrack = tr->itemID;
-        if (s.ideaClip.isValid()) ideaTrack = s.ideaClip;
-        arr.repaint();
-    }), true);
+        safe->makeIdea (ch, action == 2);
+    };
+    auto area = localAreaToGlobal (item (5).toNearestInt());
+    auto& box = CallOutBox::launchAsynchronously (std::move (panel), area, nullptr);
+    ignoreUnused (box);
+}
+
+Image TrackView::Tools::ideaMenuPicture()   /* self-test: the menu as a picture */
+{
+    Session::IdeaChoice c; c.parts = (1u << Session::ipDrums) | (1u << Session::ipBass); c.section = 2; c.tempo = true;
+    IdeaPanel p (c, true);
+    return p.createComponentSnapshot (p.getLocalBounds(), true, 1.0f);
+}
+
+Image TrackView::ideaMenuPicture() { return Tools::ideaMenuPicture(); }
+
+void TrackView::Tools::makeIdea (Session::IdeaChoice ch, bool again)
+{
+    if (again) s.undoIdea();
+    ch.variation = ideaChoice.variation + 1;   /* every time a new one */
+    ideaChoice = ch;
+    ideaFile().replaceWithText (ideaChoice.toText());
+    s.makeIdea (ideaChoice);
+    arr.repaint();
+    repaint();
 }
 
 void TrackView::Tools::mouseMove (const MouseEvent& e)
@@ -3654,7 +3804,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
     if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
-    if (item (5).contains (e.position)) t = "IDEA: type \"synthwave drums\" or \"dnb bass\" and get a part to start from - free, offline";
+    if (item (5).contains (e.position)) t = "IDEA: pick a genre and what you want - get parts to start from, free and offline (right-click: AGAIN)";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }

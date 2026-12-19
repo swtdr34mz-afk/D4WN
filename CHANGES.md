@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- IDEA has a menu now: pick the genre (18 of them, from Synthwave, House and Techno to Amapiano, Phonk, UK Garage and Hyperpop), then what you want - chords, pad, bass, lead, hook, counter-melody, arp, drums, percussion, a fill, a riser, as many as you like, each on its own track with a fitting 4AM sound and a K1T kit of the genre
+- IDEA: also a section (intro, build-up, drop, break, outro), a mood (dark, euphoric, melancholic, dreamy, aggressive), the energy, 1 to 8 bars, the key and the genre's tempo if you like; it keeps your choice, every MAKE IT is a new variation, DICE surprises you, AGAIN (or right-click IDEA) swaps the last one
 
 ## 2.9
 - Fixed: changing the tempo while a beat played could freeze D4WN (4AM, the kit and the FX read the tempo in a way that could lock up)
