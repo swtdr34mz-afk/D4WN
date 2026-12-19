@@ -53,6 +53,10 @@ inline String shortName (const String& n)
 {
     auto s = n.toUpperCase().upToFirstOccurrenceOf (" (", false, false);
     if (s.contains ("ENDEGEL")) return String::fromUTF8 ("ENDE GEL\xc3\x84NDE");   /* two words: ENDE on top, GELÄNDE under it */
+    /* long names made of words: where they break onto two lines */
+    if (s.contains ("GELENKBUSFAHRER")) return "GELENK BUSFAHRER";
+    if (s.contains ("DRECKSCHLEUDER")) return "DRECK SCHLEUDER";
+    if (s.contains ("OBERBUERGERMEISTER") || s.contains (String::fromUTF8 ("OBERB\xc3\x9cRGERMEISTER"))) return String::fromUTF8 ("OBERB\xc3\x9cRGER MEISTER");
     return s.length() > 22 ? s.substring (0, 22) : s;   /* two lines of eleven */
 }
 
@@ -122,12 +126,13 @@ inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDr
     if (fits (n)) lines.add (n);
     else
     {
-        int sp = -1;   /* the space nearest the middle whose first part fits */
-        for (int i = 0; i < n.length(); ++i)
-            if (n[i] == ' ' && fits (n.substring (0, i)) && (sp < 0 || std::abs (i - n.length() / 2) < std::abs (sp - n.length() / 2))) sp = i;
+        int sp = -1;   /* the space or hyphen nearest the middle whose two parts fit (the hyphen goes at the break) */
+        auto score = [&] (int i) { return (fits (n.substring (0, i)) ? 0 : 1000) + (fits (n.substring (i + 1).trim()) ? 0 : 500) + std::abs (i - n.length() / 2); };
+        for (int i = 1; i < n.length() - 1; ++i)
+            if ((n[i] == ' ' || n[i] == '-') && (sp < 0 || score (i) < score (sp))) sp = i;
         String a = sp > 0 ? n.substring (0, sp) : cut (n);
-        lines.add (a);
-        lines.add (cut (n.substring (a.length()).trim()));
+        lines.add (cut (a));
+        lines.add (cut (n.substring (sp > 0 ? sp + 1 : a.length()).trim()));
     }
     const float lh = np * 9.0f;
     auto area = r.withTop (r.getBottom() - 4.0f - lh * (float) lines.size()).withHeight (lh * (float) lines.size()).reduced (6, 0);

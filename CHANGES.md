@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Instrument tiles: long names break where the words do - SUPER / GEMEIN, SOLARIUM / 23A, GELENK / BUSFAHRER, DRECK / SCHLEUDER, OBERBÜRGER / MEISTER
 - ENDEGELÄNDE gets its own tile: gold on gunmetal, END, the name on two lines (ENDE / GELÄNDE); the dot type now knows Ä, Ö and Ü.
 
 ## 3.2
