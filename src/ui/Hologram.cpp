@@ -93,8 +93,15 @@ namespace
         {
             static ClipPack p = [] {
                 ClipPack k;
-                const auto* d = (const uint8*) BinaryData::hologram_clips_bin;
-                const int size = BinaryData::hologram_clips_binSize;
+                /* the pack comes in four pieces (one piece would be too big for a compiler to take in one go) */
+                static juce::MemoryBlock whole;
+                for (auto [ptr, n] : { std::pair<const char*, int> { BinaryData::hologram_clips_1_bin, BinaryData::hologram_clips_1_binSize },
+                                       { BinaryData::hologram_clips_2_bin, BinaryData::hologram_clips_2_binSize },
+                                       { BinaryData::hologram_clips_3_bin, BinaryData::hologram_clips_3_binSize },
+                                       { BinaryData::hologram_clips_4_bin, BinaryData::hologram_clips_4_binSize } })
+                    whole.append (ptr, (size_t) n);
+                const auto* d = (const uint8*) whole.getData();
+                const int size = (int) whole.getSize();
                 if (size < 24 || std::memcmp (d, "HOLO", 4) != 0) return k;
                 auto u16 = [d] (int at) { return (int) (d[at] | (d[at + 1] << 8)); };
                 auto u32 = [d] (int at) { return (int) ((uint32) d[at] | ((uint32) d[at + 1] << 8) | ((uint32) d[at + 2] << 16) | ((uint32) d[at + 3] << 24)); };
@@ -119,12 +126,12 @@ namespace
 
 Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {
-    /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees
-       (about 74 %): the knees end right above the panel's lower edge */
+    /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees */
     const auto& p = ClipPack::get();
     const float frameH = p.h > 0 ? (float) p.h / jmax (0.1f, p.y1) : 1280.0f;   /* the clips keep only the top y1 of the frame */
     const float aspect = p.w > 0 ? (float) p.w / frameH : 0.5625f;
-    const float h = ((float) getHeight() - 14.0f - 4.0f) / 0.68f, w = h * aspect;
+    const float fit = 0.80f;   /* the panel ends just below her knees (80 % down the clip frame) */
+    const float h = ((float) getHeight() - 14.0f - 4.0f) / (fit - 0.06f), w = h * aspect;
     return { (getWidth() - w) * 0.5f + sway, 14.0f - 0.06f * h + hover * 0.4f, w, h };
 }
 
@@ -442,6 +449,7 @@ static float holoNoise (float x, float seed)   /* smooth 0..1 */
 void Hologram::paint (Graphics& g)
 {
     if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);   /* she is drawn bigger than her frames: smooth, not blocky */
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
     /* the director: what she does right now (see HoloDirector.h) */

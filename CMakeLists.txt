@@ -58,7 +58,10 @@ juce_add_binary_data(D4wnData SOURCES
     res/hologram_glow.png
     res/hologram_m.png
     res/hologram_m_glow.png
-    res/hologram_clips.bin
+    res/hologram_clips_1.bin
+    res/hologram_clips_2.bin
+    res/hologram_clips_3.bin
+    res/hologram_clips_4.bin
     res/devices.json)
 
 target_sources(SwtdDaw PRIVATE
