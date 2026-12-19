@@ -2,6 +2,7 @@
 
 ## Unreleased
 - Computers without a real graphics card (Windows Sandbox, remote desktop, virtual machines) no longer show a black window: D4WN notices the card can't draw it and draws without it
+- The save question (and "bring your song back?" after a crash) can't be missed any more: D4WN goes dark behind it and it sits in a Blade Runner style panel - a muted red neon frame that flickers now and then like a tired tube; Enter = Save, Esc = Cancel
 
 ## 3.4
 - SWTD plugins open again after P0RT4L sorted them into SYNTHS, DRUMS, FX and TOOLS: D4WN looks in those folders now and forgets plugins that are no longer where they were

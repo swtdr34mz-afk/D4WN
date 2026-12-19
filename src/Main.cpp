@@ -6,6 +6,7 @@
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
 #include "ui/SampleBrowser.h"
+#include "ui/CyberAlert.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
@@ -470,6 +471,28 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("cyberalert"))   /* the save question: a picture to look at */
+            {
+                auto im = CyberAlert::picture (1200, 700);
+                File ("/tmp/cyberalert.png").deleteFile();
+                FileOutputStream o (File ("/tmp/cyberalert.png")); PNGImageFormat().writeImageToStream (im, o);
+                expect (im.getPixelAt (600, 350).getAlpha() > 0, "SAVE QUESTION: the panel draws");
+                if (args.contains ("cyberfilm"))   /* the flicker as frames, 30 a second */
+                {
+                    File ("/tmp/caf").createDirectory();
+                    Random r (7);
+                    int left = 0;
+                    for (int fr = 0; fr < 150; ++fr)
+                    {
+                        float nv = 0.93f + 0.07f * r.nextFloat();
+                        if (left > 0) { --left; nv = r.nextFloat() < 0.5f ? 0.15f + r.nextFloat() * 0.35f : 0.85f + r.nextFloat() * 0.15f; }
+                        else if (fr == 30 || fr == 95 || fr == 120) left = 3 + r.nextInt (4);
+                        auto f = CyberAlert::picture (1200, 700, nv);
+                        File out ("/tmp/caf/" + String (fr).paddedLeft ('0', 4) + ".png"); out.deleteFile();
+                        FileOutputStream os (out); PNGImageFormat().writeImageToStream (f, os);
+                    }
+                }
+            }
             if (args.contains ("samplevol"))   /* the sample preview can't get loud: a sine at +12 dBFS comes out at -1 dBFS at most */
             {
                 ToneGeneratorAudioSource tone; tone.setAmplitude (4.0f); tone.setFrequency (440.0);
