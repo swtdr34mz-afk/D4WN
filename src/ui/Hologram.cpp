@@ -80,59 +80,138 @@ static File danceFile() { return d4wnHome().getChildFile ("holodance.txt"); }
 bool Hologram::dances() { return danceFile().loadFileAsString().trim() != "0"; }
 void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDirectory(); danceFile().replaceWithText (on ? "1" : "0"); }
 
-/* while the song plays she dances: the loop's frames are laid over the bars (8 beats, 16 when the song is fast),
-   so every move lands on the same beat in every bar - at any tempo, and in step after a jump */
-bool Hologram::wantsDance()
+/* her clips: 'HOLO', count, fps, width, height, the area of the still they cover (x0, x1, y1), then per clip
+   id, pool, frame count and the frame sizes, then the JPEGs (grey: brightness only, the colours come from the still) */
+namespace
 {
-    if (guide || male() || ! dances()) return false;
-    if (danceShotState >= 0) return danceShotState == 2;
-    if (! s.edit->getTransport().isPlaying()) return false;
-    /* only once there is a beat to dance to (looked at once a second, not on every frame) */
-    if (clockMs() > beatCheckAt) { beatCheckAt = clockMs() + 1000.0; beatThere = s.hasBeat(); }
-    return beatThere;
+    struct ClipPack
+    {
+        int fps = 10, w = 0, h = 0; float x0 = 0, x1 = 1, y1 = 1;
+        struct Clip { int pool = 0; std::vector<std::pair<const uint8*, int>> frames; };
+        std::vector<Clip> clips;
+        static const ClipPack& get()
+        {
+            static ClipPack p = [] {
+                ClipPack k;
+                const auto* d = (const uint8*) BinaryData::hologram_clips_bin;
+                const int size = BinaryData::hologram_clips_binSize;
+                if (size < 24 || std::memcmp (d, "HOLO", 4) != 0) return k;
+                auto u16 = [d] (int at) { return (int) (d[at] | (d[at + 1] << 8)); };
+                auto u32 = [d] (int at) { return (int) ((uint32) d[at] | ((uint32) d[at + 1] << 8) | ((uint32) d[at + 2] << 16) | ((uint32) d[at + 3] << 24)); };
+                auto f32 = [&] (int at) { uint32 v = (uint32) u32 (at); float f; std::memcpy (&f, &v, 4); return f; };
+                const int n = u16 (4); k.fps = u16 (6); k.w = u16 (8); k.h = u16 (10);
+                k.x0 = f32 (12); k.x1 = f32 (16); k.y1 = f32 (20);
+                int at = 24;
+                std::vector<std::vector<int>> sizes;
+                for (int i = 0; i < n && at + 8 <= size; ++i)
+                {
+                    Clip c; c.pool = u16 (at + 2); const int fr = u32 (at + 4); at += 8;
+                    std::vector<int> sz; for (int f = 0; f < fr; ++f) { sz.push_back (u32 (at)); at += 4; }
+                    k.clips.push_back (c); sizes.push_back (sz);
+                }
+                for (size_t i = 0; i < k.clips.size(); ++i)
+                    for (int len : sizes[i]) { if (at + len > size) break; k.clips[i].frames.push_back ({ d + at, len }); at += len; }
+                return k; } ();
+            return p;
+        }
+    };
 }
 
-const Image& Hologram::figureNow()
+Rectangle<float> Hologram::clipArea() const
 {
-    auto& tr = s.edit->getTransport();
-    const bool shot = danceBeatOverride >= 0.0;
-    if (danceFrames.empty())
+    const auto& p = ClipPack::get();
+    return { p.x0, 0.0f, p.x1 - p.x0, p.y1 };
+}
+
+/* the still's own colours: for every brightness the colour it has there - so her clips are made of the same light */
+void Hologram::makeRamp()
+{
+    if (rampMade || ! img.isValid()) return;
+    double sum[256][3] {}; double cnt[256] {};
+    Image::BitmapData b (img, Image::BitmapData::readOnly);
+    for (int y = 0; y < img.getHeight(); y += 2)
+        for (int x = 0; x < img.getWidth(); x += 2)
+        {
+            const auto c = b.getPixelColour (x, y);
+            const float a = c.getFloatAlpha();
+            const double r = c.getRed() * a, g = c.getGreen() * a, bl = c.getBlue() * a;
+            const int l = jlimit (0, 255, (int) jmax (r, g, bl));
+            sum[l][0] += r; sum[l][1] += g; sum[l][2] += bl; cnt[l] += 1;
+        }
+    int prev = 0; double pr[3] = { 0, 0, 0 };
+    for (int l = 0; l < 256; ++l)
     {
-        const auto* d = BinaryData::hologram_dance_bin;
-        const int size = BinaryData::hologram_dance_binSize;
-        auto u32 = [d] (int at) { return (int) ((uint8) d[at] | ((uint8) d[at + 1] << 8) | ((uint8) d[at + 2] << 16) | ((uint32) (uint8) d[at + 3] << 24)); };
-        const int n = size >= 4 ? u32 (0) : 0;
-        int at = 4 + 4 * n;
-        for (int i = 0; i < n && at < size; ++i) { const int len = u32 (4 + 4 * i); danceFrames.push_back ({ d + at, len }); at += len; }
-        if (danceFrames.empty()) return img;
+        if (cnt[l] < 8 && l != 255) continue;
+        double cur[3]; for (int c = 0; c < 3; ++c) cur[c] = cnt[l] > 0 ? sum[l][c] / cnt[l] : pr[c];
+        for (int k = prev; k <= l; ++k)
+        {
+            const double f = l == prev ? 1.0 : (double) (k - prev) / (double) (l - prev);
+            for (int c = 0; c < 3; ++c) ramp[k][c] = (uint8) jlimit (0.0, 255.0, pr[c] + (cur[c] - pr[c]) * f);
+        }
+        prev = l; for (int c = 0; c < 3; ++c) pr[c] = cur[c];
     }
-    const auto pos = tr.getPosition();
-    const double beat = shot ? danceBeatOverride : s.edit->tempoSequence.toBeats (pos).inBeats();
-    const double bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm();
-    const double loopBeats = bpm > 135.0 ? 16.0 : 8.0;
-    const double ph = std::fmod (std::fmod (beat, loopBeats) + loopBeats, loopBeats) / loopBeats;
-    const int idx = jlimit (0, (int) danceFrames.size() - 1, (int) (ph * (double) danceFrames.size()));
-    if (idx != danceShown)
+    /* the brightest light (hair, rims) runs out into a near-white cyan */
+    const uint8 top[3] = { 90, 210, 255 };
+    for (int k = 225; k < 256; ++k)
     {
-        auto rgb = ImageFileFormat::loadFrom (danceFrames[(size_t) idx].first, (size_t) danceFrames[(size_t) idx].second);
-        if (! rgb.isValid()) return img;
-        /* black is the empty air around her: the brightest channel becomes the alpha (the colours are already
-           "premultiplied" by the black), the faint grain of the background goes */
-        if (! danceImg.isValid() || danceImg.getWidth() != rgb.getWidth()) danceImg = Image (Image::ARGB, rgb.getWidth(), rgb.getHeight(), true);
-        Image::BitmapData src (rgb, Image::BitmapData::readOnly), dst (danceImg, Image::BitmapData::writeOnly);
-        for (int y = 0; y < rgb.getHeight(); ++y)
-            for (int x = 0; x < rgb.getWidth(); ++x)
-            {
-                const auto c = src.getPixelColour (x, y);
-                const int r = c.getRed(), g = c.getGreen(), b = c.getBlue();
-                const int a = jmax (r, g, b);
-                auto* px = (PixelARGB*) dst.getPixelPointer (x, y);
-                if (a < 14) { px->setARGB (0, 0, 0, 0); continue; }
-                px->setARGB ((uint8) a, (uint8) r, (uint8) g, (uint8) b);
-            }
-        danceShown = idx;
+        const double f = (k - 225) / 30.0;
+        for (int c = 0; c < 3; ++c) ramp[k][c] = (uint8) (ramp[225][c] + (top[c] - ramp[225][c]) * f);
     }
-    return danceImg;
+    rampMade = true;
+}
+
+const Hologram::Gray& Hologram::gray (int clip, int frame)
+{
+    for (auto* g : { &grayA, &grayB }) if (g->clip == clip && g->frame == frame) return *g;
+    Gray& g = (grayA.clip == clip && grayA.frame == frame - 1) ? grayB : grayA;   /* keep the neighbour */
+    const auto& p = ClipPack::get();
+    const auto& f = p.clips[(size_t) clip].frames[(size_t) frame];
+    auto im = ImageFileFormat::loadFrom (f.first, (size_t) f.second);
+    g.clip = clip; g.frame = frame;
+    g.lum.assign ((size_t) (p.w * p.h), 0);
+    if (im.isValid() && im.getWidth() == p.w && im.getHeight() == p.h)
+    {
+        Image::BitmapData b (im, Image::BitmapData::readOnly);
+        for (int y = 0; y < p.h; ++y)
+            for (int x = 0; x < p.w; ++x) g.lum[(size_t) (y * p.w + x)] = b.getPixelColour (x, y).getRed();
+    }
+    return g;
+}
+
+/* one picture of her: the two frames around the playhead blended (smooth at any tempo), coloured like the still,
+   with its scanlines, and fading out at the edges of the area the clips cover */
+void Hologram::composeClip (int clip, double pos)
+{
+    const auto& p = ClipPack::get();
+    const int n = (int) p.clips[(size_t) clip].frames.size();
+    if (n == 0) return;
+    if (clip == clipImgClip && std::abs (pos - clipImgPos) < 1e-6) return;
+    makeRamp();
+    const double fp = jlimit (0.0, (double) (n - 1), pos * (double) (n - 1));
+    const int i0 = (int) fp, i1 = jmin (n - 1, i0 + 1);
+    const float fr = (float) (fp - i0);
+    const auto& a = gray (clip, i0);
+    const auto& b = gray (clip, i1);
+    if (! clipImg.isValid() || clipImg.getWidth() != p.w) clipImg = Image (Image::ARGB, p.w, p.h, true);
+    Image::BitmapData dst (clipImg, Image::BitmapData::writeOnly);
+    const float period = 6.5f * (float) p.h / (p.y1 * (float) img.getHeight());   /* the still's scanlines */
+    for (int y = 0; y < p.h; ++y)
+    {
+        const float scan = 1.0f - 0.12f * (0.5f + 0.5f * std::cos (MathConstants<float>::twoPi * (float) y / period));
+        const float fy = (float) y / (float) p.h, edgeY = jlimit (0.0f, 1.0f, (1.0f - fy) / 0.12f);
+        for (int x = 0; x < p.w; ++x)
+        {
+            const float fx = (float) x / (float) p.w, edgeX = jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f);
+            const size_t k = (size_t) (y * p.w + x);
+            const int l = (int) ((float) a.lum[k] + ((float) b.lum[k] - (float) a.lum[k]) * fr);
+            const float m = scan * edgeX * edgeY;
+            const uint8 r = (uint8) (ramp[l][0] * m), g = (uint8) (ramp[l][1] * m), bl = (uint8) (ramp[l][2] * m);
+            const uint8 al = jmax (r, g, bl);
+            auto* px = (PixelARGB*) dst.getPixelPointer (x, y);
+            if (al < 6) px->setARGB (0, 0, 0, 0); else px->setARGB (al, r, g, bl);
+        }
+    }
+    clipImgClip = clip; clipImgPos = pos;
 }
 
 static File novaFile() { return d4wnHome().getChildFile ("nova.txt"); }
@@ -395,20 +474,55 @@ void Hologram::paint (Graphics& g)
     if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
-    /* standing still <-> dancing: the projector re-projects her - the old picture fades out, a glitch, the new
-       one fades in (0.5 s), never two of her at once and never a jump */
+    /* the director: what she does right now (see HoloDirector.h) */
     {
-        const float dt = (float) jlimit (0.0, 0.2, (now - danceMixAt) / 1000.0);
-        danceMixAt = now;
-        const float before = danceMix;
-        danceMix = wantsDance() ? jmin (1.0f, danceMix + dt / 0.5f) : jmax (0.0f, danceMix - dt / 0.5f);
-        if ((before < 0.5f) != (danceMix < 0.5f) && glitchUntil < now)
+        auto& tr = s.edit->getTransport();
+        const bool canMove = ! guide && ! male() && dances() && ! ClipPack::get().clips.empty();
+        holo::DirectorIn in;
+        in.nowMs = now;
+        in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
+        const auto pos = tr.getPosition();
+        in.beat = s.edit->tempoSequence.toBeats (pos).inBeats();
+        in.bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm();
+        if (now > energyAt)   /* how busy the drums are, looked at once a second */
         {
-            glitchUntil = now + 160.0; glitchY = 0.15f + 0.5f * rnd.nextFloat(); glitchH = 0.05f + 0.06f * rnd.nextFloat();
-            glitchDx = (rnd.nextBool() ? 1.0f : -1.0f) * 6.0f;
+            energyAt = now + 1000.0;
+            const float d = s.drumsPerBar();
+            energy = d <= 0.0f ? 0 : d < 6.0f ? 1 : d < 14.0f ? 2 : 3;
         }
+        in.energy = shotEnergy >= 0 ? shotEnergy : energy;
+        in.msSinceInput = shotInputMs >= 0 ? shotInputMs
+                        : (double) (Time::getCurrentTime() - Desktop::getInstance().getMainMouseSource().getLastMouseDownTime()).inMilliseconds();
+        if (! canMove) in.msSinceInput = 0;   /* no idle scenes either */
+        if (! directorReady)
+        {
+            const auto& pk = ClipPack::get();
+            std::vector<holo::ClipInfo> ci;
+            for (auto& c : pk.clips) ci.push_back ({ c.pool, (double) c.frames.size() / (double) jmax (1, pk.fps) });
+            director.setClips (ci);
+            director.seed ((uint32) Time::currentTimeMillis());
+            directorReady = true;
+        }
+        if (idleSoonOnce) { director.idleSoon (now); idleSoonOnce = false; }
+        const auto before = shown;
+        shown = director.tick (in);
+        if (! canMove) shown.clip = -1;
+        if (shown.glitch)
+            {
+                prevStill = before.clip < 0;
+                prevFig = (! prevStill && clipImg.isValid()) ? clipImg.createCopy() : Image();
+                transStart = now;
+            }
+        if (shown.clip >= 0) composeClip (shown.clip, shown.pos);
     }
-    const Image& danceFig = danceMix > 0.0f ? figureNow() : img;
+    const bool still = shown.clip < 0 || ! clipImg.isValid();
+    /* a cut (stop, a jump, much more drums): for a quarter of a second the projection breaks up - first the old
+       picture, then the new one */
+    const float transP = (float) ((now - transStart) / 260.0);
+    const bool trans = transP >= 0.0f && transP < 1.0f;
+    const bool showPrev = trans && transP < 0.42f && (prevStill || prevFig.isValid());
+    const Image& fig = showPrev ? (prevStill ? img : prevFig) : (still ? img : clipImg);
+    const bool figStill = showPrev ? prevStill : still;
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
     const float sc = (float) getWidth() * (male() ? 1.45f : 1.55f) / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
@@ -421,9 +535,12 @@ void Hologram::paint (Graphics& g)
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
     auto dest = Rectangle<float> (x, y, w, h * breathe);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
-    auto drawWith = [&] (const Image& fig, float layerAlpha)
+    auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
+    const auto ca = clipArea();
+    const auto fd = isStill ? dest : Rectangle<float> (dest.getX() + dest.getWidth() * ca.getX(), dest.getY(),
+                                                       dest.getWidth() * ca.getWidth(), dest.getHeight() * ca.getHeight());
     /* the bloom: a soft halo that breathes with her */
     if (glow.isValid())
     {
@@ -440,12 +557,12 @@ void Hologram::paint (Graphics& g)
     {
         const float drift = 1.5f + 3.5f * std::pow (holoNoise (t * 0.4f, 14.0f), 3.0f);
         g.setOpacity (alpha * 0.2f);
-        g.drawImage (fig, dest.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
+        g.drawImage (fig, fd.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
         g.setOpacity (alpha * 0.1f);
-        g.drawImage (fig, dest.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
+        g.drawImage (fig, fd.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
     }
     g.setOpacity (alpha);
-    drawFigure (g, fig, dest, t, headEnd, &fig == &img);
+    drawFigure (g, fig, fd, t, headEnd, isStill);
     /* interference: soft bands of light wander through her at their own pace, up and down, wide and thin,
        brighter and fainter - never the same twice. Each band is three stacked clips, so its edges are soft. */
     auto band = [&] (float cy, float hgt, float bright)
@@ -456,7 +573,7 @@ void Hologram::paint (Graphics& g)
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (Rectangle<float> (dest.getX(), cy - hh * 0.5f, dest.getWidth(), hh).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * bright * 0.45f));
-            drawFigure (g, fig, dest, t, headEnd, &fig == &img);
+            drawFigure (g, fig, fd, t, headEnd, isStill);
         }
     };
     {
@@ -480,7 +597,7 @@ void Hologram::paint (Graphics& g)
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (Rectangle<float> (dest.getX(), ly, dest.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
         g.setOpacity (jmin (1.0f, alpha * 1.8f));
-        drawFigure (g, fig, dest.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd, &fig == &img);
+        drawFigure (g, fig, fd.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd, isStill);
     }
     /* dust in the beam: specks that drift up through the light and twinkle */
     for (int i = 0; i < 26; ++i)
@@ -495,9 +612,10 @@ void Hologram::paint (Graphics& g)
         g.fillEllipse (dest.getX() + dest.getWidth() * px - r, dest.getY() + dest.getHeight() * py - r, r * 2, r * 2);
     }
     };
-    if (danceMix <= 0.0f || &danceFig == &img) drawWith (img, 1.0f);
-    else if (danceMix < 0.5f) drawWith (img, 1.0f - 2.0f * danceMix);
-    else drawWith (danceFig, 2.0f * danceMix - 1.0f);
+    drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
+    const auto ca = clipArea();
+    const auto fdNow = figStill ? dest : Rectangle<float> (dest.getX() + dest.getWidth() * ca.getX(), dest.getY(),
+                                                           dest.getWidth() * ca.getWidth(), dest.getHeight() * ca.getHeight());
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -507,8 +625,27 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        const Image& gf = danceMix >= 0.5f ? danceFig : img;
-        drawFigure (g, gf, dest.translated (glitchDx, 0), t, headEnd, &gf == &img);
+        drawFigure (g, fig, fdNow.translated (glitchDx, 0), t, headEnd, figStill);
+    }
+    if (trans)
+    {
+        /* the cut: slices of her jump sideways, the colours split (magenta one way, cyan the other), dark gaps */
+        const Colour bgc = theme::dark (0xff0d0f12);
+        for (int k = 0; k < 6; ++k)
+        {
+            const float yy = dest.getY() + dest.getHeight() * rnd.nextFloat() * 0.85f, hh = dest.getHeight() * (0.01f + 0.06f * rnd.nextFloat());
+            Graphics::ScopedSaveState ss (g);
+            auto band = Rectangle<float> (dest.getX() - 20, yy, dest.getWidth() + 40, hh);
+            g.reduceClipRegion (band.toNearestInt());
+            g.setColour (bgc); g.fillRect (band);
+            g.setOpacity (jmin (1.0f, alpha * (0.8f + 0.8f * rnd.nextFloat())));
+            g.drawImage (fig, fdNow.translated ((rnd.nextFloat() - 0.5f) * 34.0f, 0), RectanglePlacement::stretchToFit);
+        }
+        const float split = 3.0f + 5.0f * (1.0f - std::abs (transP - 0.42f) * 2.0f);
+        g.setColour (Colour (0xffff3bd5).withAlpha (0.22f * alpha * 2.0f));
+        g.drawImage (fig, fdNow.translated (-split, 0), RectanglePlacement::stretchToFit, true);
+        g.setColour (Colour (0xff3bf5ff).withAlpha (0.22f * alpha * 2.0f));
+        g.drawImage (fig, fdNow.translated (split, 0), RectanglePlacement::stretchToFit, true);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);

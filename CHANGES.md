@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- The hologram dances to the beat while the song plays, in step with the bars at any tempo (SETUP > THE HOLOGRAM to switch it off)
+- The hologram comes alive: she moves when you press play, grooves with a few drums, dances to a full beat, and every move ends on a bar line at any tempo; stop and she glitches back to standing; leave D4WN alone for a while and now and then she turns or fixes her hair (SETUP > THE HOLOGRAM to switch it off)
 
 ## 2.7
 - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)

@@ -2087,25 +2087,39 @@ void Session::snapTake (double beat)
     changed();
 }
 
-bool Session::hasBeat()
+float Session::drumsPerBar()
 {
+    float total = 0;
     for (auto* t : tracks())
     {
         bool drums = isRack (*t);
         if (! drums)
             for (auto* p : t->pluginList) if (isLinkMachine (p->getName())) { drums = true; break; }
         if (! drums) continue;
+        float best = 0;   /* the busiest pattern or clip of this track */
         for (auto* c : t->getClips())
         {
             if (auto* sc = dynamic_cast<te::StepClip*> (c))
                 for (auto pat : sc->getPatterns())
                 {
-                    for (int ch = 0; ch < sc->getChannels().size(); ++ch) if (! pat.getChannel (ch).isZero()) return true;
+                    const int steps = jmax (1, pat.getNumNotes());
+                    int hits = 0;
+                    for (int ch = 0; ch < sc->getChannels().size(); ++ch)
+                    {
+                        auto bits = pat.getChannel (ch);
+                        for (int i = 0; i < steps; ++i) hits += bits[i] ? 1 : 0;
+                    }
+                    best = jmax (best, (float) hits / jmax (1.0f, (float) steps / 16.0f));
                 }
-            if (auto* mc = dynamic_cast<te::MidiClip*> (c)) if (mc->getSequence().getNumNotes() > 0) return true;
+            if (auto* mc = dynamic_cast<te::MidiClip*> (c))
+            {
+                const double bars = jmax (1.0, mc->getLengthInBeats().inBeats() / 4.0);
+                best = jmax (best, (float) (mc->getSequence().getNumNotes() / bars));
+            }
         }
+        total += best;
     }
-    return false;
+    return total;
 }
 
 bool Session::isLinkMachine (const String& n)

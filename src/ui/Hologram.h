@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #pragma once
+#include "HoloDirector.h"
 #include "../Common.h"
 #include "Theme.h"
 class Session;
@@ -17,7 +18,9 @@ public:
     static bool chosen();          /* asked on the first start already? */
     static void setMale (bool);    /* switches every D4WN on screen at once */
     static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
-    static inline int danceShotState = -1;            /* shots: 0 stopped, 1 playing without a beat, 2 playing with one */
+    static inline int shotPlaying = -1;               /* shots: 0 stopped, 1 playing */
+    static inline int shotEnergy = -1;                /* shots: the drums (0..3) */
+    static inline double shotInputMs = -1;            /* shots: time since the last click */
     static bool dances();          /* she dances to the beat while the song plays */
     static void setDances (bool);
     void paint (Graphics&) override;
@@ -46,15 +49,26 @@ private:
     Session& s;
     Image img, glow;
     float headEnd = 0.175f;
-    /* the dance: a loop of frames (JPEG, black background) kept packed; only the one on screen is unpacked */
-    std::vector<std::pair<const char*, int>> danceFrames;
-    Image danceImg;
-    int danceShown = -1;
-    const Image& figureNow();
-    float danceMix = 0.0f;          /* 0 = standing still, 1 = dancing: she fades from one into the other */
-    double danceMixAt = 0.0, beatCheckAt = 0.0;
-    bool beatThere = false;
-    bool wantsDance();
+    /* her clips (see HoloDirector.h): grey frames packed as JPEGs, only the two around the playhead unpacked */
+    holo::Director director;
+    holo::DirectorOut shown;
+    bool directorReady = false;
+public:
+    static inline bool idleSoonOnce = false;   /* shots: the next idle scene comes in two seconds */
+private:
+    Image clipImg;                       /* the current frame in hologram colours */
+    int clipImgClip = -1; double clipImgPos = -1;
+    struct Gray { int clip = -1, frame = -1; std::vector<uint8> lum; };
+    Gray grayA, grayB;
+    uint8 ramp[256][3] {};
+    bool rampMade = false;
+    int energy = 0; double energyAt = 0;
+    double transStart = -1e9;            /* a cut between two pictures: the glitch that hides it */
+    Image prevFig; Rectangle<float> prevRel { 0, 0, 1, 1 }; bool prevStill = true;
+    const Gray& gray (int clip, int frame);
+    void makeRamp();
+    void composeClip (int clip, double pos);
+    Rectangle<float> clipArea() const;   /* where a clip frame sits on the still picture (0..1) */
     void loadFigure();
     static Array<Hologram*>& all();
     double t0 = Time::getMillisecondCounterHiRes();
