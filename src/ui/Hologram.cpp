@@ -117,10 +117,14 @@ namespace
     };
 }
 
-Rectangle<float> Hologram::clipArea() const
+Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {
+    /* dancing, she is seen whole, head to the light ring at her feet: the frame fits the panel's height */
     const auto& p = ClipPack::get();
-    return { p.x0, 0.0f, p.x1 - p.x0, p.y1 };
+    const float aspect = p.h > 0 ? (float) p.w / (float) p.h : 0.5625f;
+    float h = (float) getHeight() - 16.0f - 10.0f, w = h * aspect;
+    if (w > getWidth() * 1.2f) { w = getWidth() * 1.2f; h = w / aspect; }
+    return { (getWidth() - w) * 0.5f + sway, (float) getHeight() - 10.0f - h + hover * 0.4f, w, h };
 }
 
 const Hologram::Gray& Hologram::gray (int clip, int frame)
@@ -516,15 +520,14 @@ void Hologram::paint (Graphics& g)
     const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
     auto dest = Rectangle<float> (x, y, w, h * breathe);
+    const auto dance = danceArea (sway, hover);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
-    const auto ca = clipArea();
-    const auto fd = isStill ? dest : Rectangle<float> (dest.getX() + dest.getWidth() * ca.getX(), dest.getY(),
-                                                       dest.getWidth() * ca.getWidth(), dest.getHeight() * ca.getHeight());
-    /* the bloom: a soft halo that breathes with her */
-    if (glow.isValid())
+    const auto fd = isStill ? dest : dance;
+    /* the bloom: a soft halo that breathes with her (the still's; the clips carry their own glow) */
+    if (isStill && glow.isValid())
     {
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
         g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
@@ -553,31 +556,31 @@ void Hologram::paint (Graphics& g)
         {
             const float hh = hgt * (1.0f - 0.3f * (float) k);
             Graphics::ScopedSaveState ss (g);
-            g.reduceClipRegion (Rectangle<float> (dest.getX(), cy - hh * 0.5f, dest.getWidth(), hh).toNearestInt());
+            g.reduceClipRegion (Rectangle<float> (fd.getX(), cy - hh * 0.5f, fd.getWidth(), hh).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * bright * 0.45f));
             drawFigure (g, fig, fd, t, headEnd, isStill);
         }
     };
     {
-        const float H = dest.getHeight();
+        const float H = fd.getHeight();
         /* a slow wide one, drifting down */
-        band (dest.getY() + H * std::fmod (t * 0.045f + 0.3f, 1.25f) - H * 0.1f, H * 0.16f, 0.6f + 0.6f * holoNoise (t * 0.5f, 21.0f));
+        band (fd.getY() + H * std::fmod (t * 0.045f + 0.3f, 1.25f) - H * 0.1f, H * 0.16f, 0.6f + 0.6f * holoNoise (t * 0.5f, 21.0f));
         /* a thin quick one, upward, only some of the time */
         const float u = holoNoise (t * 0.23f, 22.0f);
-        if (u > 0.45f) band (dest.getBottom() - H * std::fmod (t * 0.21f, 1.2f), H * 0.025f, (u - 0.45f) * 3.0f);
+        if (u > 0.45f) band (fd.getBottom() - H * std::fmod (t * 0.21f, 1.2f), H * 0.025f, (u - 0.45f) * 3.0f);
         /* now and then the whole projection rescans from the feet up, fast */
         const float cyc = 23.0f, ph = std::fmod (t + 9.0f, cyc);
         if (holoHash (std::floor ((t + 9.0f) / cyc), 23.0f) > 0.35f && ph < 1.1f)
-            band (dest.getBottom() - H * (ph / 1.1f), H * 0.07f, 1.6f);
+            band (fd.getBottom() - H * (ph / 1.1f), H * 0.07f, 1.6f);
     }
     /* thin tear lines: a single row of the picture flashes and shifts for a frame or two */
     for (int i = 0; i < 3; ++i)
     {
         const float slot = std::floor (t * 6.0f + (float) i * 0.37f);
         if (holoHash (slot, 31.0f + (float) i) < 0.88f) continue;
-        const float ly = dest.getY() + dest.getHeight() * holoHash (slot, 41.0f + (float) i);
+        const float ly = fd.getY() + fd.getHeight() * holoHash (slot, 41.0f + (float) i);
         Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (Rectangle<float> (dest.getX(), ly, dest.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
+        g.reduceClipRegion (Rectangle<float> (fd.getX(), ly, fd.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
         g.setOpacity (jmin (1.0f, alpha * 1.8f));
         drawFigure (g, fig, fd.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd, isStill);
     }
@@ -591,13 +594,11 @@ void Hologram::paint (Graphics& g)
         const float tw = std::pow (0.5f + 0.5f * std::sin (t * (1.0f + 2.0f * holoHash (fi, 75.0f)) + fi * 2.1f), 4.0f);
         const float r = 0.6f + 1.0f * holoHash (fi, 76.0f);
         g.setColour (theme::GLOW.withAlpha (jmin (1.0f, 0.55f * tw * alpha * 2.0f)));
-        g.fillEllipse (dest.getX() + dest.getWidth() * px - r, dest.getY() + dest.getHeight() * py - r, r * 2, r * 2);
+        g.fillEllipse (fd.getX() + fd.getWidth() * px - r, fd.getY() + fd.getHeight() * py - r, r * 2, r * 2);
     }
     };
     drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
-    const auto ca = clipArea();
-    const auto fdNow = figStill ? dest : Rectangle<float> (dest.getX() + dest.getWidth() * ca.getX(), dest.getY(),
-                                                           dest.getWidth() * ca.getWidth(), dest.getHeight() * ca.getHeight());
+    const auto fdNow = figStill ? dest : dance;
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -634,8 +635,9 @@ void Hologram::paint (Graphics& g)
     const Colour bgc = theme::dark (0xff0d0f12);
     g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
     g.fillRect (0, 0, getWidth(), 34);
-    g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) getHeight() - 60, bgc, 0, (float) getHeight(), false));
-    g.fillRect (0, getHeight() - 60, getWidth(), 60);
+    const int fadeB = figStill ? 60 : 14;   /* dancing, her feet and the ring stay visible */
+    g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) (getHeight() - fadeB), bgc, 0, (float) getHeight(), false));
+    g.fillRect (0, getHeight() - fadeB, getWidth(), fadeB);
     /* scanlines that run down slowly, only over the figure */
     g.setOpacity (1.0f);
     const float off = std::fmod (t * (9.0f + 6.0f * holoNoise (t * 0.3f, 81.0f)), 4.0f);

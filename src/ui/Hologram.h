@@ -66,7 +66,7 @@ private:
     Image prevFig; Rectangle<float> prevRel { 0, 0, 1, 1 }; bool prevStill = true;
     const Gray& gray (int clip, int frame);
     void composeClip (int clip, double pos);
-    Rectangle<float> clipArea() const;   /* where a clip frame sits on the still picture (0..1) */
+    Rectangle<float> danceArea (float sway, float hover) const;   /* where a clip frame sits: her whole body */
     void loadFigure();
     static Array<Hologram*>& all();
     double t0 = Time::getMillisecondCounterHiRes();
