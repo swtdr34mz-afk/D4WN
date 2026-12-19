@@ -119,12 +119,12 @@ namespace
 
 Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {
-    /* dancing, she is seen whole, head to the light ring at her feet: the frame fits the panel's height */
+    /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees
+       (about 74 %): the knees end right above the panel's lower edge */
     const auto& p = ClipPack::get();
     const float aspect = p.h > 0 ? (float) p.w / (float) p.h : 0.5625f;
-    float h = (float) getHeight() - 16.0f - 10.0f, w = h * aspect;
-    if (w > getWidth() * 1.2f) { w = getWidth() * 1.2f; h = w / aspect; }
-    return { (getWidth() - w) * 0.5f + sway, (float) getHeight() - 10.0f - h + hover * 0.4f, w, h };
+    const float h = ((float) getHeight() - 14.0f - 4.0f) / 0.68f, w = h * aspect;
+    return { (getWidth() - w) * 0.5f + sway, 14.0f - 0.06f * h + hover * 0.4f, w, h };
 }
 
 const Hologram::Gray& Hologram::gray (int clip, int frame)
@@ -640,7 +640,7 @@ void Hologram::paint (Graphics& g)
     const Colour bgc = theme::dark (0xff0d0f12);
     g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
     g.fillRect (0, 0, getWidth(), 34);
-    const int fadeB = 14;   /* her feet and the ring stay visible */
+    const int fadeB = 30;   /* below the knees she melts into the panel */
     g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) (getHeight() - fadeB), bgc, 0, (float) getHeight(), false));
     g.fillRect (0, getHeight() - fadeB, getWidth(), fadeB);
     /* scanlines that run down slowly, only over the figure */
