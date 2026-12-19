@@ -1,3 +1,4 @@
+#include <exception>
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
@@ -74,6 +75,18 @@ public:
             report << SystemStats::getStackBacktrace();
             if (auto* l = Logger::getCurrentLogger()) l->writeToLog (report);
             logFile().getSiblingFile ("crash.txt").replaceWithText (report);   /* the last crash, easy to find and send */
+        });
+        /* an exception nobody caught ends a program without a crash in Windows' eyes (abort, no report):
+           D4WN writes down what it was first */
+        std::set_terminate ([] {
+            String report = "CRASH " + String (DAW_VERSION) + " - uncaught exception: ";
+            try { if (auto e = std::current_exception()) std::rethrow_exception (e); report << "(none)"; }
+            catch (const std::exception& ex) { report << ex.what(); }
+            catch (...) { report << "(not a std::exception)"; }
+            report << "\n" << SystemStats::getStackBacktrace();
+            if (auto* l = Logger::getCurrentLogger()) l->writeToLog (report);
+            logFile().getSiblingFile ("crash.txt").replaceWithText (report);
+            std::abort();
         });
         /* D4WN_SMOKE=seconds: start normally, quit after that long (the Windows build checks the real start with it) */
         if (const int smoke = SystemStats::getEnvironmentVariable ("D4WN_SMOKE", {}).getIntValue(); smoke > 0)
@@ -220,12 +233,21 @@ public:
     void shutdown() override
     {
         if (scanWorker != nullptr) { scanWorker.reset(); return; }
+        if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("D4WN closed normally");   /* no such line: it did not end on its own */
         window.reset();
         engine.reset();
         theme::releaseCaches();
         LookAndFeel::setDefaultLookAndFeel (nullptr);
         Logger::setCurrentLogger (nullptr);
         logger.reset();
+    }
+
+    void unhandledException (const std::exception* e, const String& file, int line) override
+    {
+        const String report = "CRASH " + String (DAW_VERSION) + " - unhandled exception: " + (e != nullptr ? String (e->what()) : String ("?"))
+                            + " at " + file + ":" + String (line) + "\n" + SystemStats::getStackBacktrace();
+        if (auto* l = Logger::getCurrentLogger()) l->writeToLog (report);
+        logFile().getSiblingFile ("crash.txt").replaceWithText (report);
     }
 
     void systemRequestedQuit() override
@@ -496,6 +518,70 @@ private:
                 FileOutputStream os (File ("/tmp/routing.png"));
                 if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
                 std::printf ("routing: ok\n");
+            }
+            if (args.contains ("tempostress"))   /* the song plays, the tempo is dragged up and down, she keeps dancing */
+            {
+                auto& tr = v.session.edit->getTransport();
+                tr.play (false);
+                Hologram::shotPlaying = 1; Hologram::shotEnergy = 3; Hologram::shotInputMs = 0;
+                for (int k = 0; k < 3000; ++k)
+                {
+                    Hologram::clockOverride = 100000.0 + k / 30.0;
+                    v.session.setBpm (120.0 + 100.0 * std::sin (k * 0.05) + (k % 7 == 0 ? -80.0 : 0.0));
+                    tr.setPosition (te::TimePosition::fromSeconds (std::fmod (k / 30.0, 8.0)));
+                    MessageManager::getInstance()->runDispatchLoopUntil (1);
+                    v.createComponentSnapshot (v.getLocalBounds().withWidth (300), true, 1.0f);
+                }
+                std::printf ("tempostress: ok\n");
+            }
+            if (args.contains ("holofilm"))   /* a film of the window: her day in D4WN, see the timeline below */
+            {
+                auto& se = v.session;
+                auto& tr = se.edit->getTransport();
+                File dir ("/tmp/hf"); dir.deleteRecursively(); dir.createDirectory();
+                te::StepClip* sc = se.stepClip();
+                ValueTree saved = sc != nullptr ? sc->state.createCopy() : ValueTree();
+                const double bpm = se.edit->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+                /* seconds: what happens */
+                struct Cue { double at; int playing, energy; double input; bool beat; };
+                const Cue cues[] = { { 0, 0, 0, 2000, false },      /* she stands, someone is working */
+                                     { 6, 0, 0, 60000, false },     /* nobody clicks: an idle scene comes */
+                                     { 20, 1, 0, 0, false },        /* play, no drums: she moves */
+                                     { 36, 1, 1, 0, true },         /* a few drums: groove */
+                                     { 52, 1, 3, 0, true },         /* a busy beat: she dances */
+                                     { 76, 0, 3, 0, true },         /* stop: glitch, still */
+                                     { 82, 0, 0, 0, true } };
+                const double total = std::getenv ("HOLOFILM_SECS") ? atof (std::getenv ("HOLOFILM_SECS")) : 82.0;
+                Hologram::shotInputMs = 0;
+                double playFrom = 0; bool beatOn = true; int frames = 0;
+                for (int k = 0; k < (int) (total * 30.0); ++k)
+                {
+                    const double t = k / 30.0;
+                    const Cue* c = &cues[0];
+                    for (auto& q : cues) if (t >= q.at) c = &q;
+                    if (sc != nullptr && c->beat != beatOn)
+                    {
+                        if (! c->beat) for (int p = 0; p < 8; ++p) sc->getPattern (p).clear();
+                        else sc->state.copyPropertiesAndChildrenFrom (saved, nullptr);
+                        beatOn = c->beat;
+                    }
+                    if (c->playing && ! tr.isPlaying()) { tr.play (false); playFrom = t; }
+                    if (! c->playing && tr.isPlaying()) tr.stop (false, false);
+                    if (c->playing) tr.setPosition (te::TimePosition::fromSeconds (std::getenv ("HOLOFILM_LOOP") ? std::fmod (t - playFrom, 8.0) : t - playFrom));
+                    Hologram::clockOverride = 100000.0 + t;
+                    if (k == 6 * 30) Hologram::idleSoonOnce = true;
+                    Hologram::shotPlaying = c->playing;
+                    Hologram::shotEnergy = c->energy;
+                    Hologram::shotInputMs = c->input > 0 ? c->input + (t - c->at) * 1000.0 : 0;
+                    MessageManager::getInstance()->runDispatchLoopUntil (2);
+                    auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                    JPEGImageFormat jpg; jpg.setQuality (0.88f);
+                    FileOutputStream os (dir.getChildFile (String (k).paddedLeft ('0', 5) + ".jpg"));
+                    if (os.openedOk()) { jpg.writeImageToStream (img, os); ++frames; }
+                }
+                tr.stop (false, false);
+                Hologram::shotPlaying = -1; Hologram::shotEnergy = -1; Hologram::shotInputMs = -1;
+                std::printf ("holofilm: %d frames, %.0f BPM\n", frames, bpm);
             }
             if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
             {

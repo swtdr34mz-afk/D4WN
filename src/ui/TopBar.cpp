@@ -235,6 +235,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSectionHeader ("THE HOLOGRAM");
         m.addItem ("Hologram in the inspector (after a restart)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
         m.addItem ("D4WN talks (compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
+        m.addItem ("She dances to the beat while the song plays", ! Hologram::male(), Hologram::dances(), [] { Hologram::setDances (! Hologram::dances()); });
         m.addItem ("D4WN as her", true, ! Hologram::male(), [] { Hologram::setMale (false); });
         m.addItem ("D4WN as him", true, Hologram::male(), [] { Hologram::setMale (true); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));

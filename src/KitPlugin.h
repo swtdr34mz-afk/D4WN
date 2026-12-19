@@ -202,7 +202,7 @@ public:
         te::clearChannels (*fc.destBuffer, 0, -1, fc.bufferStartSample, fc.bufferNumSamples);
         const ScopedLock sl (lock);
         const int n = fc.bufferNumSamples;
-        const double bpm = edit.tempoSequence.getTempos()[0]->getBpm();
+        const double bpm = songBpm().load();
         float* L = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
         float* R = fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample);
         /* what happens in this block, at which sample: the MIDI, and notes held back by SWING */
@@ -228,7 +228,7 @@ public:
                     float tune = 0, panS = 0;
                     if (fc.isPlaying && stepLen > 0 && numSteps > 0)
                     {
-                        const double b = edit.tempoSequence.toBeats (fc.editTime.getStart() + te::TimeDuration::fromSeconds (m.getTimeStamp())).inBeats();
+                        const double b = songBeatAt (fc.editTime.getStart().inSeconds() + m.getTimeStamp());
                         const int st = ((int) std::floor ((b - gridStart) / stepLen + 0.25) % numSteps + numSteps) % numSteps;
                         const int note = m.getNoteNumber();
                         if (isPositiveAndBelow (note, 128) && st < 64) { tune = (stepPitch[note][st] - 0.5f) * 24.0f; panS = stepPan[note][st] - 0.5f; }
@@ -238,7 +238,7 @@ public:
                     if (sw > 0.001f && fc.isPlaying)
                     {
                         /* SWING: a hit on an off-beat 16th comes up to half a 16th later */
-                        const double b = edit.tempoSequence.toBeats (fc.editTime.getStart() + te::TimeDuration::fromSeconds (m.getTimeStamp())).inBeats() * 4.0;
+                        const double b = songBeatAt (fc.editTime.getStart().inSeconds() + m.getTimeStamp()) * 4.0;
                         const double r = std::round (b);
                         if (std::abs (b - r) < 0.03 && (((long long) r) & 1) != 0) delay = (int) (sw * 0.5 * 15.0 / bpm * sr);
                     }

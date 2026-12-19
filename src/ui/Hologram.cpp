@@ -45,8 +45,9 @@ double Hologram::clockOverride = -1.0;
 static double clockMs() { return Hologram::clockOverride >= 0.0 ? Hologram::clockOverride * 1000.0 : Time::getMillisecondCounterHiRes(); }
 
 /* her whole figure, with the slow life in it: the head bows a hair and rises again, the hair moves in a wind */
-static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t, float headEnd)
+static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t, float headEnd, bool still = true)
 {
+    if (! still) { g.drawImage (img, dest, RectanglePlacement::stretchToFit); return; }   /* dancing: her own moves, no wind trick (its seams would show) */
     const float iw = (float) img.getWidth(), ih = (float) img.getHeight();
     const float sx = dest.getWidth() / iw, sy = dest.getHeight() / ih;
     const float faceL = 0.40f, faceR = 0.60f;       /* the face itself stays still in the wind */
@@ -73,6 +74,121 @@ static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, fl
         part (faceL, faceR, 0.0f);
         part (faceR, 1.0f, wind * 0.9f);
     }
+}
+
+static File danceFile() { return d4wnHome().getChildFile ("holodance.txt"); }
+bool Hologram::dances() { return danceFile().loadFileAsString().trim() != "0"; }
+void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDirectory(); danceFile().replaceWithText (on ? "1" : "0"); }
+
+/* her clips: 'HOLO', count, fps, width, height, x0, x1, y1 (the clips keep the top y1 of their frame), then per clip
+   id, pool, frame count and the frame sizes, then the JPEGs (grey: brightness only, the colours come from the still) */
+namespace
+{
+    struct ClipPack
+    {
+        int fps = 10, w = 0, h = 0; float x0 = 0, x1 = 1, y1 = 1;
+        struct Clip { int pool = 0; std::vector<std::pair<const uint8*, int>> frames; };
+        std::vector<Clip> clips;
+        static const ClipPack& get()
+        {
+            static ClipPack p = [] {
+                ClipPack k;
+                /* the pack comes in four pieces (one piece would be too big for a compiler to take in one go) */
+                static juce::MemoryBlock whole;
+                for (auto [ptr, n] : { std::pair<const char*, int> { BinaryData::hologram_clips_1_bin, BinaryData::hologram_clips_1_binSize },
+                                       { BinaryData::hologram_clips_2_bin, BinaryData::hologram_clips_2_binSize },
+                                       { BinaryData::hologram_clips_3_bin, BinaryData::hologram_clips_3_binSize },
+                                       { BinaryData::hologram_clips_4_bin, BinaryData::hologram_clips_4_binSize } })
+                    whole.append (ptr, (size_t) n);
+                const auto* d = (const uint8*) whole.getData();
+                const int size = (int) whole.getSize();
+                if (size < 24 || std::memcmp (d, "HOLO", 4) != 0) return k;
+                auto u16 = [d] (int at) { return (int) (d[at] | (d[at + 1] << 8)); };
+                auto u32 = [d] (int at) { return (int) ((uint32) d[at] | ((uint32) d[at + 1] << 8) | ((uint32) d[at + 2] << 16) | ((uint32) d[at + 3] << 24)); };
+                auto f32 = [&] (int at) { uint32 v = (uint32) u32 (at); float f; std::memcpy (&f, &v, 4); return f; };
+                const int n = u16 (4); k.fps = u16 (6); k.w = u16 (8); k.h = u16 (10);
+                k.x0 = f32 (12); k.x1 = f32 (16); k.y1 = f32 (20);
+                int at = 24;
+                std::vector<std::vector<int>> sizes;
+                for (int i = 0; i < n && at + 8 <= size; ++i)
+                {
+                    Clip c; c.pool = u16 (at + 2); const int fr = u32 (at + 4); at += 8;
+                    std::vector<int> sz; for (int f = 0; f < fr; ++f) { sz.push_back (u32 (at)); at += 4; }
+                    k.clips.push_back (c); sizes.push_back (sz);
+                }
+                for (size_t i = 0; i < k.clips.size(); ++i)
+                    for (int len : sizes[i]) { if (at + len > size) break; k.clips[i].frames.push_back ({ d + at, len }); at += len; }
+                return k; } ();
+            return p;
+        }
+    };
+}
+
+Rectangle<float> Hologram::danceArea (float sway, float hover) const
+{
+    /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees */
+    const auto& p = ClipPack::get();
+    const float frameH = p.h > 0 ? (float) p.h / jmax (0.1f, p.y1) : 1280.0f;   /* the clips keep only the top y1 of the frame */
+    const float aspect = p.w > 0 ? (float) p.w / frameH : 0.5625f;
+    const float fit = 0.80f;   /* the panel ends just below her knees (80 % down the clip frame) */
+    const float h = ((float) getHeight() - 14.0f - 4.0f) / (fit - 0.06f), w = h * aspect;
+    return { (getWidth() - w) * 0.5f + sway, 14.0f - 0.06f * h + hover * 0.4f, w, h };
+}
+
+const Hologram::Gray& Hologram::gray (int clip, int frame)
+{
+    for (auto* g : { &grayA, &grayB }) if (g->clip == clip && g->frame == frame) return *g;
+    Gray& g = (grayA.clip == clip && grayA.frame == frame - 1) ? grayB : grayA;   /* keep the neighbour */
+    const auto& p = ClipPack::get();
+    const auto& f = p.clips[(size_t) clip].frames[(size_t) frame];
+    auto im = ImageFileFormat::loadFrom (f.first, (size_t) f.second);
+    g.clip = clip; g.frame = frame;
+    g.rgb.assign ((size_t) (p.w * p.h * 3), 0);
+    if (im.isValid() && im.getWidth() == p.w && im.getHeight() == p.h)
+    {
+        Image::BitmapData b (im, Image::BitmapData::readOnly);
+        for (int y = 0; y < p.h; ++y)
+            for (int x = 0; x < p.w; ++x)
+            {
+                const auto c = b.getPixelColour (x, y);
+                auto* o = &g.rgb[(size_t) ((y * p.w + x) * 3)];
+                o[0] = c.getRed(); o[1] = c.getGreen(); o[2] = c.getBlue();
+            }
+    }
+    return g;
+}
+
+/* one picture of her: the two frames around the playhead blended (smooth at any tempo), in the clip's own
+   colours; black is the empty air around her, and she fades out at the edges of the area the clips cover */
+void Hologram::composeClip (int clip, double pos)
+{
+    const auto& p = ClipPack::get();
+    const int n = (int) p.clips[(size_t) clip].frames.size();
+    if (n == 0) return;
+    if (clip == clipImgClip && std::abs (pos - clipImgPos) < 1e-6) return;
+    const double fp = jlimit (0.0, (double) (n - 1), pos * (double) (n - 1));
+    const int i0 = (int) fp, i1 = jmin (n - 1, i0 + 1);
+    const float fr = (float) (fp - i0);
+    const auto& a = gray (clip, i0);
+    const auto& b = gray (clip, i1);
+    if (! clipImg.isValid() || clipImg.getWidth() != p.w) clipImg = Image (Image::ARGB, p.w, p.h, true);
+    Image::BitmapData dst (clipImg, Image::BitmapData::writeOnly);
+    for (int y = 0; y < p.h; ++y)
+    {
+        const float fy = (float) y / (float) p.h, edgeY = jlimit (0.0f, 1.0f, (1.0f - fy) / 0.12f);
+        for (int x = 0; x < p.w; ++x)
+        {
+            const float fx = (float) x / (float) p.w, m = jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f) * edgeY;
+            const size_t k = (size_t) ((y * p.w + x) * 3);
+            float c[3];
+            for (int q = 0; q < 3; ++q) c[q] = ((float) a.rgb[k + (size_t) q] + ((float) b.rgb[k + (size_t) q] - (float) a.rgb[k + (size_t) q]) * fr) * m;
+            const uint8 r = (uint8) c[0], g = (uint8) c[1], bl = (uint8) c[2];
+            const uint8 al = jmax (r, g, bl);
+            auto* px = (PixelARGB*) dst.getPixelPointer (x, y);
+            if (al < 6) px->setARGB (0, 0, 0, 0); else px->setARGB (al, r, g, bl);
+        }
+    }
+    clipImgClip = clip; clipImgPos = pos;
 }
 
 static File novaFile() { return d4wnHome().getChildFile ("nova.txt"); }
@@ -333,8 +449,75 @@ static float holoNoise (float x, float seed)   /* smooth 0..1 */
 void Hologram::paint (Graphics& g)
 {
     if ((! guide && ! enabled()) || ! img.isValid() || getHeight() < 160) return;
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);   /* she is drawn bigger than her frames: smooth, not blocky */
     const double now = clockMs();
     const float t = (float) ((now - t0) / 1000.0);
+    /* the director: what she does right now (see HoloDirector.h) */
+    {
+        auto& tr = s.edit->getTransport();
+        const bool canMove = ! guide && ! male() && dances() && ! ClipPack::get().clips.empty();
+        holo::DirectorIn in;
+        in.nowMs = now;
+        in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
+        const auto pos = tr.getPosition();
+        const double songBeat = s.edit->tempoSequence.toBeats (pos).inBeats();
+        in.bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm();
+        /* her own beat counter: it runs on while the song plays, also when the song loops or jumps, and stays on
+           the song's beat and bar (a loop round must not restart her clip) */
+        if (in.playing)
+        {
+            if (! counting) { danceBeat = songBeat; counting = true; }
+            else
+            {
+                danceBeat += jlimit (0.0, 0.25, (now - danceBeatAt) / 60000.0 * in.bpm);
+                double d = std::fmod (songBeat - danceBeat, 4.0);   /* where the song's bar is against hers */
+                if (d > 2.0) d -= 4.0;
+                if (d < -2.0) d += 4.0;
+                danceBeat += std::abs (d) > 0.25 ? d : d * 0.2;      /* off by a lot (a jump): snap; a little: glide */
+            }
+        }
+        else counting = false;
+        danceBeatAt = now;
+        in.beat = danceBeat;
+        if (now > energyAt)   /* how busy the drums are, looked at once a second */
+        {
+            energyAt = now + 1000.0;
+            const float d = s.drumsPerBar();
+            energy = d <= 0.0f ? 0 : d < 6.0f ? 1 : d < 14.0f ? 2 : 3;
+        }
+        in.energy = shotEnergy >= 0 ? shotEnergy : energy;
+        in.msSinceInput = shotInputMs >= 0 ? shotInputMs
+                        : (double) (Time::getCurrentTime() - Desktop::getInstance().getMainMouseSource().getLastMouseDownTime()).inMilliseconds();
+        if (! canMove) in.msSinceInput = 0;   /* no idle scenes either */
+        if (! directorReady)
+        {
+            const auto& pk = ClipPack::get();
+            std::vector<holo::ClipInfo> ci;
+            for (auto& c : pk.clips) ci.push_back ({ c.pool, (double) c.frames.size() / (double) jmax (1, pk.fps) });
+            director.setClips (ci);
+            director.seed ((uint32) Time::currentTimeMillis());
+            directorReady = true;
+        }
+        if (idleSoonOnce) { director.idleSoon (now); idleSoonOnce = false; }
+        const auto before = shown;
+        shown = director.tick (in);
+        if (! canMove) shown.clip = -1;
+        if (shown.glitch)
+            {
+                prevStill = before.clip < 0;
+                prevFig = (! prevStill && clipImg.isValid()) ? clipImg.createCopy() : Image();
+                transStart = now;
+            }
+        if (shown.clip >= 0) composeClip (shown.clip, shown.pos);
+    }
+    const bool still = shown.clip < 0 || ! clipImg.isValid();
+    /* a cut (stop, a jump, much more drums): for a quarter of a second the projection breaks up - first the old
+       picture, then the new one */
+    const float transP = (float) ((now - transStart) / 260.0);
+    const bool trans = transP >= 0.0f && transP < 1.0f;
+    const bool showPrev = trans && transP < 0.42f && (prevStill || prevFig.isValid());
+    const Image& fig = showPrev ? (prevStill ? img : prevFig) : (still ? img : clipImg);
+    const bool figStill = showPrev ? prevStill : still;
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
     const float sc = (float) getWidth() * (male() ? 1.45f : 1.55f) / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
@@ -345,13 +528,23 @@ void Hologram::paint (Graphics& g)
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
     const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
-    auto dest = Rectangle<float> (x, y, w, h * breathe);
+    const auto dance = danceArea (sway, hover);
+    /* the still is seen whole too, exactly where she stands in the clips (the still is the clip frame's
+       middle: x 78..642 of 720, y 40..1240 of 1280), so a cut between still and dance never jumps */
+    auto dest = Rectangle<float> (dance.getX() + dance.getWidth() * (78.0f / 720.0f), dance.getY() + dance.getHeight() * (40.0f / 1280.0f),
+                                  dance.getWidth() * (564.0f / 720.0f), dance.getHeight() * (1200.0f / 1280.0f));
+    dest = dest.withSizeKeepingCentre (dest.getWidth(), dest.getHeight() * breathe).withBottom (dest.getBottom());
+    juce::ignoreUnused (x, y);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
-    /* the bloom: a soft halo that breathes with her */
-    if (glow.isValid())
+    auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
+    {
+    const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
+    const auto fd = isStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
+    /* the bloom: a soft halo that breathes with her (the still's; the clips carry their own glow) */
+    if (isStill && glow.isValid())
     {
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
-        g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
+        g.drawImage (glow, dest.expanded (dest.getWidth() * 0.06f, dest.getHeight() * 0.02f), RectanglePlacement::stretchToFit);
     }
     /* the projector is never steady: slow drift plus now and then a short dip, like a lamp that hiccups */
     alpha *= 0.9f + 0.1f * holoNoise (t * 0.7f, 11.0f) + 0.06f * holoNoise (t * 5.3f, 12.0f);
@@ -363,12 +556,12 @@ void Hologram::paint (Graphics& g)
     {
         const float drift = 1.5f + 3.5f * std::pow (holoNoise (t * 0.4f, 14.0f), 3.0f);
         g.setOpacity (alpha * 0.2f);
-        g.drawImage (img, dest.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
+        g.drawImage (fig, fd.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
         g.setOpacity (alpha * 0.1f);
-        g.drawImage (img, dest.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
+        g.drawImage (fig, fd.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
     }
     g.setOpacity (alpha);
-    drawFigure (g, img, dest, t, headEnd);
+    drawFigure (g, fig, fd, t, headEnd, isStill);
     /* interference: soft bands of light wander through her at their own pace, up and down, wide and thin,
        brighter and fainter - never the same twice. Each band is three stacked clips, so its edges are soft. */
     auto band = [&] (float cy, float hgt, float bright)
@@ -377,33 +570,33 @@ void Hologram::paint (Graphics& g)
         {
             const float hh = hgt * (1.0f - 0.3f * (float) k);
             Graphics::ScopedSaveState ss (g);
-            g.reduceClipRegion (Rectangle<float> (dest.getX(), cy - hh * 0.5f, dest.getWidth(), hh).toNearestInt());
+            g.reduceClipRegion (Rectangle<float> (fd.getX(), cy - hh * 0.5f, fd.getWidth(), hh).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * bright * 0.45f));
-            drawFigure (g, img, dest, t, headEnd);
+            drawFigure (g, fig, fd, t, headEnd, isStill);
         }
     };
     {
-        const float H = dest.getHeight();
+        const float H = fd.getHeight();
         /* a slow wide one, drifting down */
-        band (dest.getY() + H * std::fmod (t * 0.045f + 0.3f, 1.25f) - H * 0.1f, H * 0.16f, 0.6f + 0.6f * holoNoise (t * 0.5f, 21.0f));
+        band (fd.getY() + H * std::fmod (t * 0.045f + 0.3f, 1.25f) - H * 0.1f, H * 0.16f, 0.6f + 0.6f * holoNoise (t * 0.5f, 21.0f));
         /* a thin quick one, upward, only some of the time */
         const float u = holoNoise (t * 0.23f, 22.0f);
-        if (u > 0.45f) band (dest.getBottom() - H * std::fmod (t * 0.21f, 1.2f), H * 0.025f, (u - 0.45f) * 3.0f);
+        if (u > 0.45f) band (fd.getBottom() - H * std::fmod (t * 0.21f, 1.2f), H * 0.025f, (u - 0.45f) * 3.0f);
         /* now and then the whole projection rescans from the feet up, fast */
         const float cyc = 23.0f, ph = std::fmod (t + 9.0f, cyc);
         if (holoHash (std::floor ((t + 9.0f) / cyc), 23.0f) > 0.35f && ph < 1.1f)
-            band (dest.getBottom() - H * (ph / 1.1f), H * 0.07f, 1.6f);
+            band (fd.getBottom() - H * (ph / 1.1f), H * 0.07f, 1.6f);
     }
     /* thin tear lines: a single row of the picture flashes and shifts for a frame or two */
     for (int i = 0; i < 3; ++i)
     {
         const float slot = std::floor (t * 6.0f + (float) i * 0.37f);
         if (holoHash (slot, 31.0f + (float) i) < 0.88f) continue;
-        const float ly = dest.getY() + dest.getHeight() * holoHash (slot, 41.0f + (float) i);
+        const float ly = fd.getY() + fd.getHeight() * holoHash (slot, 41.0f + (float) i);
         Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (Rectangle<float> (dest.getX(), ly, dest.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
+        g.reduceClipRegion (Rectangle<float> (fd.getX(), ly, fd.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
         g.setOpacity (jmin (1.0f, alpha * 1.8f));
-        drawFigure (g, img, dest.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd);
+        drawFigure (g, fig, fd.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd, isStill);
     }
     /* dust in the beam: specks that drift up through the light and twinkle */
     for (int i = 0; i < 26; ++i)
@@ -415,8 +608,11 @@ void Hologram::paint (Graphics& g)
         const float tw = std::pow (0.5f + 0.5f * std::sin (t * (1.0f + 2.0f * holoHash (fi, 75.0f)) + fi * 2.1f), 4.0f);
         const float r = 0.6f + 1.0f * holoHash (fi, 76.0f);
         g.setColour (theme::GLOW.withAlpha (jmin (1.0f, 0.55f * tw * alpha * 2.0f)));
-        g.fillEllipse (dest.getX() + dest.getWidth() * px - r, dest.getY() + dest.getHeight() * py - r, r * 2, r * 2);
+        g.fillEllipse (fd.getX() + fd.getWidth() * px - r, fd.getY() + fd.getHeight() * py - r, r * 2, r * 2);
     }
+    };
+    drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
+    const auto fdNow = figStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -426,15 +622,36 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        drawFigure (g, img, dest.translated (glitchDx, 0), t, headEnd);
+        drawFigure (g, fig, fdNow.translated (glitchDx, 0), t, headEnd, figStill);
+    }
+    if (trans)
+    {
+        /* the cut: slices of her jump sideways, the colours split (magenta one way, cyan the other), dark gaps */
+        const Colour bgc = theme::dark (0xff0d0f12);
+        for (int k = 0; k < 6; ++k)
+        {
+            const float yy = dest.getY() + dest.getHeight() * rnd.nextFloat() * 0.85f, hh = dest.getHeight() * (0.01f + 0.06f * rnd.nextFloat());
+            Graphics::ScopedSaveState ss (g);
+            auto band = Rectangle<float> (dest.getX() - 20, yy, dest.getWidth() + 40, hh);
+            g.reduceClipRegion (band.toNearestInt());
+            g.setColour (bgc); g.fillRect (band);
+            g.setOpacity (jmin (1.0f, alpha * (0.8f + 0.8f * rnd.nextFloat())));
+            g.drawImage (fig, fdNow.translated ((rnd.nextFloat() - 0.5f) * 34.0f, 0), RectanglePlacement::stretchToFit);
+        }
+        const float split = 3.0f + 5.0f * (1.0f - std::abs (transP - 0.42f) * 2.0f);
+        g.setColour (Colour (0xffff3bd5).withAlpha (0.22f * alpha * 2.0f));
+        g.drawImage (fig, fdNow.translated (-split, 0), RectanglePlacement::stretchToFit, true);
+        g.setColour (Colour (0xff3bf5ff).withAlpha (0.22f * alpha * 2.0f));
+        g.drawImage (fig, fdNow.translated (split, 0), RectanglePlacement::stretchToFit, true);
     }
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);
     const Colour bgc = theme::dark (0xff0d0f12);
     g.setGradientFill (ColourGradient (bgc, 0, 0, bgc.withAlpha (0.0f), 0, 34, false));
     g.fillRect (0, 0, getWidth(), 34);
-    g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) getHeight() - 60, bgc, 0, (float) getHeight(), false));
-    g.fillRect (0, getHeight() - 60, getWidth(), 60);
+    const int fadeB = 30;   /* below the knees she melts into the panel */
+    g.setGradientFill (ColourGradient (bgc.withAlpha (0.0f), 0, (float) (getHeight() - fadeB), bgc, 0, (float) getHeight(), false));
+    g.fillRect (0, getHeight() - fadeB, getWidth(), fadeB);
     /* scanlines that run down slowly, only over the figure */
     g.setOpacity (1.0f);
     const float off = std::fmod (t * (9.0f + 6.0f * holoNoise (t * 0.3f, 81.0f)), 4.0f);

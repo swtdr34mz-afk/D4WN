@@ -58,6 +58,10 @@ juce_add_binary_data(D4wnData SOURCES
     res/hologram_glow.png
     res/hologram_m.png
     res/hologram_m_glow.png
+    res/hologram_clips_1.bin
+    res/hologram_clips_2.bin
+    res/hologram_clips_3.bin
+    res/hologram_clips_4.bin
     res/devices.json)
 
 target_sources(SwtdDaw PRIVATE
@@ -141,6 +145,9 @@ add_test(NAME safety COMMAND SafetyTest)
 add_executable(MasterTest tests/master_test.cpp)
 target_compile_features(MasterTest PRIVATE cxx_std_20)
 add_test(NAME master COMMAND MasterTest)
+add_executable(HoloTest tests/holo_test.cpp)
+target_compile_features(HoloTest PRIVATE cxx_std_20)
+add_test(NAME holo COMMAND HoloTest)
 add_executable(ChordTest tests/chord_test.cpp)
 target_compile_features(ChordTest PRIVATE cxx_std_20)
 add_test(NAME chordmode COMMAND ChordTest)

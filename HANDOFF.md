@@ -190,3 +190,13 @@ cmake --build build -j
 - SHARE for 4AM and K1T is built but switched off (no button): src/ui/ShareCard.h (share::open), worker route /share in
   tools/bug-relay/worker.js, one-click setup = homepage repo workflow "D4WN share setup" (needs secret CLOUDFLARE_API_TOKEN).
   To switch on: add the Share control back in FourAmView::build and the Btn id 20 in KitView::build.
+
+## Dawn's live edit (19.12.2026, branch d4wn/hologram-dance, draft PR #21)
+- res/hologram_clips.bin: the 18 long (15 s) clips, RGB JPEGs at 8 fps, 240x636, the visible middle of the still
+  (x 0.18..0.82, y 0..0.80); baked by a script from the uploaded clips (original colours, only the black grain removed)
+- src/ui/HoloDirector.h: the director (pure C++, tests/holo_test.cpp): takes enter mid-clip, cut on bar lines with a
+  glitch, moods flow/normal/frenzy picked from drums + tempo with surprises; idle scenes when stopped
+- Hologram.cpp: her own beat counter (song loops do not restart takes), frame blending, glitch cut effect
+- Also on this branch: the audio thread reads the tempo from songBpm() (Common.h) - dragging the BPM while a beat
+  played froze D4WN; uncaught exceptions write crash.txt; the log says "D4WN closed normally"
+- Next: the user tests the Windows build; then merge PR #21 and release 2.8 (the short clips are left out for now)

@@ -154,6 +154,7 @@ void Session::newSong()
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     focusedEdit() = edit.get();
+    songBpm() = bpm();
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
@@ -203,6 +204,7 @@ bool Session::load (const File& f)
     releaseSongPointers();
     edit = std::move (loaded);
     focusedEdit() = edit.get();
+    songBpm() = bpm();
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
@@ -1173,7 +1175,7 @@ bool Session::isArmed (te::AudioTrack& t) const
 }
 
 double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
-void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); }
+void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
 double Session::beatsNow() const { return edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats(); }
 
 te::BeatDuration Session::loopLength() const
@@ -2085,6 +2087,41 @@ void Session::snapTake (double beat)
                 mc->setStart (ts.toTime (te::BeatPosition::fromBeats (beat)), true, false);
             }
     changed();
+}
+
+float Session::drumsPerBar()
+{
+    float total = 0;
+    for (auto* t : tracks())
+    {
+        bool drums = isRack (*t);
+        if (! drums)
+            for (auto* p : t->pluginList) if (isLinkMachine (p->getName())) { drums = true; break; }
+        if (! drums) continue;
+        float best = 0;   /* the busiest pattern or clip of this track */
+        for (auto* c : t->getClips())
+        {
+            if (auto* sc = dynamic_cast<te::StepClip*> (c))
+                for (auto pat : sc->getPatterns())
+                {
+                    const int steps = jmax (1, pat.getNumNotes());
+                    int hits = 0;
+                    for (int ch = 0; ch < sc->getChannels().size(); ++ch)
+                    {
+                        auto bits = pat.getChannel (ch);
+                        for (int i = 0; i < steps; ++i) hits += bits[i] ? 1 : 0;
+                    }
+                    best = jmax (best, (float) hits / jmax (1.0f, (float) steps / 16.0f));
+                }
+            if (auto* mc = dynamic_cast<te::MidiClip*> (c))
+            {
+                const double bars = jmax (1.0, mc->getLengthInBeats().inBeats() / 4.0);
+                best = jmax (best, (float) (mc->getSequence().getNumNotes() / bars));
+            }
+        }
+        total += best;
+    }
+    return total;
 }
 
 bool Session::isLinkMachine (const String& n)

@@ -234,6 +234,7 @@ public:
     void setLaneMuted (int ch, bool);
     void soloLane (int ch);                                           /* again on the soloed lane: all back on */
     int laneNote (int ch) const;                                      /* the lane's own note, muted or not */                                        /* hear one lane of the rack (stopped only) */                                                  /* edits made in the machine's own window come over */
+    float drumsPerBar();   /* how busy the beat is: hits per bar in the racks and on SWTD drum machines (0 = no beat) */
     static bool isLinkMachine (const String& name);                   /* the SWTD drum machines that speak SWTD Link */
     bool rackPlays() const;                                           /* false: the machine's own sequencer plays (default) */
     void setRackPlays (bool);
@@ -458,7 +459,7 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { sendChangeMessage(); }
+    void changed() { songBpm() = bpm(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */
