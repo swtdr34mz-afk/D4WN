@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 2.8
+
+
 ## 2.7
 - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)
 - Mastering: STREAMING - hear it the way Spotify, YouTube, Apple Music or Tidal play it after their loudness normalisation, with how many dB they take off
