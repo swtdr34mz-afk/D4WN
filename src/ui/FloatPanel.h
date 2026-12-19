@@ -17,7 +17,7 @@ public:
         addAndMakeVisible (dockBtn);
         addAndMakeVisible (closeBtn);
         dockBtn.textHeight = closeBtn.textHeight = 10.0f;
-        dockBtn.setTooltip ("Back into the lower zone");
+        dockBtn.setTooltip ("Back into the lower zone (or double-click the title bar)");
         closeBtn.setTooltip ("Close this window (the plugin keeps playing)");
         dockBtn.onClick = [this] { if (onDock) onDock (plugin.get()); };
         closeBtn.onClick = [this] { if (onClose) onClose(); };
@@ -28,7 +28,7 @@ public:
         startTimer (400);
     }
 
-    ~FloatPanel() override { body.clear(); }
+    ~FloatPanel() override { mover.stopTimer(); body.clear(); }
 
     /* after the bounds are set: the plugin comes in at the size the window has */
     void open()
@@ -67,7 +67,7 @@ public:
         g.setColour (front ? Colours::white.withAlpha (0.88f) : Colours::white.withAlpha (0.5f));
         g.setFont (FontOptions (12.0f, Font::bold));
         const String name = plugin != nullptr ? plugin->getName().toUpperCase() : String();
-        g.drawText (name, t.reduced (12.0f, 0.0f).withTrimmedRight (130.0f), Justification::centredLeft, true);
+        g.drawText (name, t.reduced (12.0f, 0.0f).withTrimmedRight (152.0f), Justification::centredLeft, true);
     }
 
     void resized() override
@@ -76,18 +76,27 @@ public:
         auto t = r.removeFromTop (titleH).reduced (6, 4);
         closeBtn.setBounds (t.removeFromRight (30));
         t.removeFromRight (4);
-        dockBtn.setBounds (t.removeFromRight (64));
+        dockBtn.setBounds (t.removeFromRight (86));
         body.setBounds (r.reduced (edge, 0).withTrimmedBottom (edge));
         corner->setBounds (getWidth() - 16, getHeight() - 16, 16, 16);
         corner->toFront (false);
     }
 
+    /* moving by the title: the window follows the mouse itself while the button is held. A plugin's own window
+       (a VST editor) slides under the mouse while you drag and takes the mouse away - before, the window stopped
+       after a few centimetres; now it keeps following until you let go */
     void mouseDown (const MouseEvent& e) override
     {
         toFront (true);
-        if (e.y < titleH) { limits.setMinimumOnscreenAmounts (titleH, 60, 40, 60); dragger.startDraggingComponent (this, e); }
+        if (e.y < titleH)
+        {
+            limits.setMinimumOnscreenAmounts (titleH, 60, 40, 60);
+            grab = Desktop::getMousePosition() - getScreenPosition();
+            mover.startTimerHz (90);
+        }
     }
-    void mouseDrag (const MouseEvent& e) override { if (e.mouseDownPosition.y < titleH) dragger.dragComponent (this, e, &limits); }
+    void mouseDrag (const MouseEvent& e) override { if (e.mouseDownPosition.y < titleH) follow(); }
+    void mouseUp (const MouseEvent&) override { mover.stopTimer(); }
     void mouseDoubleClick (const MouseEvent& e) override { if (e.y < titleH && onDock) onDock (plugin.get()); }
 
     void setFront (bool f) { if (f != front) { front = f; repaint(); } }
@@ -96,8 +105,26 @@ private:
     Session& session;
     te::Plugin::Ptr plugin;
     DockedPlugin body;
-    CapButton dockBtn { "DOCK", 91 }, closeBtn { "X", 92 };
-    ComponentDragger dragger;
+    CapButton dockBtn { "DOCK BACK", 91 }, closeBtn { "X", 92 };
+    Point<int> grab;
+    struct Mover : Timer
+    {
+        FloatPanel& p;
+        explicit Mover (FloatPanel& x) : p (x) {}
+        void timerCallback() override
+        {
+            if (! ModifierKeys::getCurrentModifiersRealtime().isLeftButtonDown()) { stopTimer(); return; }
+            p.follow();
+        }
+    } mover { *this };
+    void follow()
+    {
+        auto* parent = getParentComponent();
+        if (parent == nullptr) return;
+        const auto topLeft = parent->getLocalPoint (nullptr, Desktop::getMousePosition() - grab);
+        if (topLeft == getPosition()) return;
+        limits.setBoundsForComponent (this, getBounds().withPosition (topLeft), false, false, false, false);
+    }
     ComponentBoundsConstrainer limits;
     std::unique_ptr<ResizableCornerComponent> corner;
     bool front = true;

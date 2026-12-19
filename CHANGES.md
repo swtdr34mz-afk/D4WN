@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- FLOAT: a floating plugin window follows the mouse all the way while you drag it by its title - it no longer stops after a few centimetres when the plugin's own window slides under the mouse
+- FLOAT: the button that puts it back is called DOCK BACK now (double-clicking the title bar does the same)
 
 ## 3.2
 - SAMPLES: a VOL control for the preview (drag, mouse wheel, double-click = -12 dB) and AUTO LEVEL, which plays every sample at about the same loudness; a limiter keeps the preview below -1 dBFS, so a hot sample can't blast your ears any more
