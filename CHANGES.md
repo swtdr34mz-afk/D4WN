@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.4
 - SWTD plugins open again after P0RT4L sorted them into SYNTHS, DRUMS, FX and TOOLS: D4WN looks in those folders now and forgets plugins that are no longer where they were
 
 ## 3.3
