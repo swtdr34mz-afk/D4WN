@@ -49,7 +49,7 @@ public:
     {
         int genre = 0;                 /* ideaNames (0) */
         uint32 parts = 1u << 7;        /* bits of ideaNames (1): drums by default */
-        int section = -1;              /* ideaNames (2), -1 = none */
+        int section = -1;              /* ideaNames (2): intro, verse, pre-chorus, chorus, bridge, main, build-up, drop, break, outro; -1 = none */
         int mood = 0, energy = 1;      /* ideaNames (3) / (4) */
         int bars = 4;                  /* 1, 2, 4, 8 */
         int key = -1;                  /* -1 = auto (the chord lane, else the mood's key), else 0..11 = C..B */

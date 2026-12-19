@@ -13,7 +13,7 @@ namespace
 enum Bass { bOffbeat, bRoll16, bEights, bLong, bHipHop, b808, bWobble, bLog, bUkg, bSub, bSparse, bSync };
 enum Chords { cPad, cStabsOff, cStabDub, cPluck8, cPianoSync, cGlitch };
 enum Mood { mAuto, mDark, mEuphoric, mMelancholic, mDreamy, mAggressive };
-enum Section { sIntro, sBuild, sDrop, sBreak, sOutro };
+enum Section { sIntro, sVerse, sPre, sChorus, sBridge, sMain, sBuild, sDrop, sBreak, sOutro, sCount };
 
 /* drum rows, 16 steps a bar: X accent, x hit, o softer, g ghost, ? now and then (more with more energy), . rest
    lanes of the K1T rack: 0 kick, 1 snare, 2 clap, 3 closed hat, 4 open hat, 5 tom / conga, 6 perc / rim / cowbell */
@@ -88,7 +88,7 @@ const Genre genres[] = {
 constexpr int numGenres = (int) std::size (genres);
 
 const char* partNames[] = { "Chords", "Pad", "Bass", "Lead", "Hook", "Counter-melody", "Arp", "Drums", "Percussion", "Fill", "Riser" };
-const char* sectionNames[] = { "Intro", "Build-up", "Drop", "Break", "Outro" };
+const char* sectionNames[] = { "Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Main", "Build-up", "Drop", "Break", "Outro" };
 const char* moodNames[] = { "Auto", "Dark", "Euphoric", "Melancholic", "Dreamy", "Aggressive" };
 const char* energyNames[] = { "Calm", "Medium", "Full" };
 const char* lengthNames[] = { "1 bar", "2 bars", "4 bars", "8 bars" };
@@ -153,7 +153,7 @@ Session::IdeaChoice Session::IdeaChoice::fromText (const String& t)
     if (v.size() < 9) return c;
     c.genre = jlimit (0, numGenres - 1, v[0].getIntValue());
     c.parts = (uint32) v[1].getLargeIntValue() & ((1u << ipCount) - 1);
-    c.section = jlimit (-1, 4, v[2].getIntValue());
+    c.section = jlimit (-1, (int) sCount - 1, v[2].getIntValue());
     c.mood = jlimit (0, 5, v[3].getIntValue());
     c.energy = jlimit (0, 2, v[4].getIntValue());
     c.bars = v[5].getIntValue() == 1 || v[5].getIntValue() == 2 || v[5].getIntValue() == 8 ? v[5].getIntValue() : 4;
@@ -215,15 +215,16 @@ String Session::makeIdea (const IdeaChoice& ch)
     const int gi = jlimit (0, numGenres - 1, ch.genre);
     const auto& G = genres[gi];
     const Section sec = (Section) ch.section;
-    const bool hasSec = ch.section >= 0 && ch.section <= 4;
+    const bool hasSec = ch.section >= 0 && ch.section < (int) sCount;
     const int bars = jlimit (1, 8, ch.bars);
     const double len = bars * 4.0;
     Random rnd ((int64) (gi * 977 + (int64) ch.parts * 131 + (ch.section + 1) * 53 + ch.mood * 29 + ch.energy * 17 + bars * 7 + (ch.key + 1) * 3 + ch.variation * 7919 + 1));
 
     /* energy: the choice, pushed by the section */
     int energy = jlimit (0, 2, ch.energy);
-    if (hasSec && sec == sDrop) energy = 2;
-    if (hasSec && (sec == sIntro || sec == sOutro || sec == sBreak)) energy = jmax (0, energy - 1);
+    if (hasSec && (sec == sDrop || sec == sChorus)) energy = 2;
+    if (hasSec && (sec == sIntro || sec == sOutro || sec == sBreak || sec == sBridge)) energy = jmax (0, energy - 1);
+    if (hasSec && sec == sVerse) energy = jmin (1, energy);
     const float chance = energy == 0 ? 0.2f : energy == 1 ? 0.5f : 0.8f;   /* how often a "?" plays */
     const float density = energy == 0 ? 0.65f : energy == 1 ? 1.0f : 1.3f;
 
@@ -235,6 +236,11 @@ String Session::makeIdea (const IdeaChoice& ch)
         else if (sec == sBuild) parts = (1u << ipDrums) | (1u << ipRiser);
         else if (sec == sDrop) parts = (1u << ipDrums) | (1u << ipBass) | (1u << ipChords);
         else if (sec == sBreak) parts = (1u << ipPad) | (1u << ipLead);
+        else if (sec == sVerse) parts = (1u << ipDrums) | (1u << ipBass) | (1u << ipChords);
+        else if (sec == sPre) parts = (1u << ipDrums) | (1u << ipBass) | (1u << ipPad);
+        else if (sec == sChorus) parts = (1u << ipDrums) | (1u << ipBass) | (1u << ipChords) | (1u << ipHook);
+        else if (sec == sBridge) parts = (1u << ipPad) | (1u << ipBass) | (1u << ipLead);
+        else if (sec == sMain) parts = (1u << ipDrums) | (1u << ipBass) | (1u << ipChords) | (1u << ipLead);
         else parts = (1u << ipDrums) | (1u << ipPad);
     }
     auto want = [parts] (int p) { return (parts & (1u << p)) != 0; };
@@ -271,7 +277,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             return bc;
         }
         /* 8 bars: the second half answers the first (the last chord changes) */
-        const int i = bar % 4;
+        const int i = (bar + (hasSec && sec == sBridge ? 2 : 0)) % 4;   /* the bridge starts somewhere else */
         Step st = prog[i];
         if (bar >= 4 && i == 3) st = prog[(i + 2) % 4];
         bc.root = (keyRoot + st.off) % 12;
@@ -389,6 +395,24 @@ String Session::makeIdea (const IdeaChoice& ch)
                             case sDrop:   /* the one: a crash-like open hat and a hard kick on the first beat */
                                 if (bar == 0 && s == 0) { put (0, at, 127); put (4, at, 110); }
                                 break;
+                            case sVerse:   /* the groove, held back: no open hats, half the percussion */
+                                vel[4][(size_t) at] = 0;
+                                if (rnd.nextFloat() < 0.5f) { vel[5][(size_t) at] = 0; vel[6][(size_t) at] = 0; }
+                                break;
+                            case sPre:     /* lifts towards the chorus: open hats only in the second half, the snare runs at the end */
+                                if (pos < 0.5f && bars > 1) vel[4][(size_t) at] = 0;
+                                if (drums && bar == bars - 1 && s >= 8 && s % 2 == 0) put (1, at, 70 + (s - 8) * 6);
+                                break;
+                            case sChorus:  /* everything: a hit on the one, the clap doubles the snare */
+                                if (bar % 4 == 0 && s == 0) { put (0, at, 127); put (4, at, 105); }
+                                if (vel[1][(size_t) at] > 0) put (2, at, vel[1][(size_t) at] - 10);
+                                break;
+                            case sBridge:  /* half the groove: kick on 1 and 3, sparse hats */
+                                if (s != 0 && s != 8) vel[0][(size_t) at] = 0;
+                                if (s % 4 != 0) vel[3][(size_t) at] = 0;
+                                break;
+                            case sMain: case sCount:
+                                break;
                         }
                     }
                 }
@@ -476,7 +500,7 @@ String Session::makeIdea (const IdeaChoice& ch)
         };
     };
     auto clipStart = [this] (te::MidiClip* c) { return edit->tempoSequence.toBeats (c->getPosition().getStart()).inBeats(); };
-    const bool calmSec = hasSec && (sec == sIntro || sec == sOutro || sec == sBreak);
+    const bool calmSec = hasSec && (sec == sIntro || sec == sOutro || sec == sBreak || sec == sBridge);
 
     /* ----- chords ----- */
     if (want (ipChords))

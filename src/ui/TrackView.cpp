@@ -3624,6 +3624,13 @@ struct IdeaPanel : Component
     std::vector<Chip> chips;
     static constexpr int rows = 8;
     static const char* rowName (int r) { static const char* n[] = { "GENRE", "WHAT", "SECTION", "MOOD", "ENERGY", "LENGTH", "KEY", "TEMPO" }; return n[r]; }
+    /* every segment its own colour */
+    static Colour rowColour (int r)
+    {
+        static const uint32 c[] = { 0xff00d4ff, 0xffffb020, 0xffff4fd8, 0xffa07bff, 0xffff5a5a, 0xff3ddc84, 0xffffe14d, 0xff4d9bff };
+        return Colour (c[jlimit (0, 7, r)]);
+    }
+    std::vector<Rectangle<float>> bands;   /* the segment behind every row */
 
     IdeaPanel (Choice ch, bool again) : c (ch), canAgain (again) { setWantsKeyboardFocus (true); layout (660); }
 
@@ -3666,9 +3673,9 @@ struct IdeaPanel : Component
     }
     void layout (int width)
     {
-        chips.clear();
-        const float x0 = 92.0f, right = (float) width - 14.0f, ch = 24.0f, gap = 6.0f;
-        float y = 14.0f;
+        chips.clear(); bands.clear();
+        const float x0 = 100.0f, right = (float) width - 18.0f, ch = 24.0f, gap = 6.0f;
+        float y = 16.0f;
         Font f (FontOptions (12.0f, Font::bold));
         for (int row = 0; row < rows; ++row)
         {
@@ -3681,23 +3688,37 @@ struct IdeaPanel : Component
                 chips.push_back ({ { x, y, w, ch }, row, i, items[i] });
                 x += w + gap;
             }
-            y += ch + 14.0f;
+            const float top = chips.empty() ? y : [&] { float t = y; for (auto& k : chips) if (k.row == row) t = jmin (t, k.r.getY()); return t; }();
+            bands.push_back ({ 8.0f, top - 7.0f, (float) width - 16.0f, y + ch - top + 14.0f });
+            y += ch + 20.0f;
         }
         setSize (width, (int) y + 64);
     }
     void paint (Graphics& g) override
     {
         g.fillAll (theme::COAT);
-        int lastRow = -1;
+        /* the segments: a tinted band, a stripe of the colour on the left, the name in the colour */
+        for (int r = 0; r < (int) bands.size(); ++r)
+        {
+            const auto b = bands[(size_t) r];
+            const auto col = rowColour (r);
+            g.setColour (col.withAlpha (0.07f));
+            g.fillRoundedRectangle (b, 6.0f);
+            g.setColour (col.withAlpha (0.22f));
+            g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.0f);
+            g.setColour (col.withAlpha (0.85f));
+            g.fillRoundedRectangle (b.withWidth (3.0f).reduced (0.0f, 6.0f), 1.5f);
+            theme::print (g, rowName (r), { b.getX() + 12.0f, b.getY() + 7.0f, 76.0f, 24.0f }, Justification::centredLeft, 10.5f, col);
+        }
         for (auto& k : chips)
         {
-            if (k.row != lastRow) { theme::print (g, rowName (k.row), { 14.0f, k.r.getY(), 74.0f, k.r.getHeight() }, Justification::centredLeft, 10.5f, theme::DIM); lastRow = k.row; }
             const bool sel = on (k.row, k.index);
-            g.setColour (sel ? theme::GLOW.withAlpha (0.16f) : theme::WELL);
+            const auto col = rowColour (k.row);
+            g.setColour (sel ? col.withAlpha (0.2f) : theme::WELL);
             g.fillRoundedRectangle (k.r, 12.0f);
-            g.setColour (sel ? theme::GLOW.withAlpha (0.9f) : theme::LINE_HI);
-            g.drawRoundedRectangle (k.r.reduced (0.5f), 12.0f, sel ? 1.4f : 1.0f);
-            theme::print (g, k.text, k.r, Justification::centred, 11.5f, sel ? theme::GLOW : theme::TEXT);
+            g.setColour (sel ? col.withAlpha (0.95f) : col.withAlpha (0.18f).overlaidWith (theme::LINE_HI.withAlpha (0.6f)));
+            g.drawRoundedRectangle (k.r.reduced (0.5f), 12.0f, sel ? 1.5f : 1.0f);
+            theme::print (g, k.text, k.r, Justification::centred, 11.5f, sel ? col : theme::TEXT);
         }
         const char* names[] = { "DICE", "MAKE IT", "AGAIN" };
         for (int k = 0; k < 3; ++k)

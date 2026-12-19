@@ -1153,9 +1153,9 @@ private:
                         se.undoIdea();
                     }
                 const int before = se.tracks().size();
-                for (int sec = -1; sec < 5; ++sec)
+                for (int sec = -1; sec < Session::ideaNames (2).size(); ++sec)
                 {
-                    Session::IdeaChoice c; c.genre = (sec + 3) % G; c.parts = (1u << Session::ipCount) - 1; c.section = sec; c.bars = 8; c.energy = 2; c.mood = sec + 1; c.key = sec + 2;
+                    Session::IdeaChoice c; c.genre = (sec + 3) % G; c.parts = (1u << Session::ipCount) - 1; c.section = sec; c.bars = 8; c.energy = 2; c.mood = (sec + 1) % 6; c.key = (sec + 2) % 12;
                     se.makeIdea (c);
                     expect (se.ideaTracks.size() == 9, "IDEA: all parts make a rack and eight tracks");
                     check();
