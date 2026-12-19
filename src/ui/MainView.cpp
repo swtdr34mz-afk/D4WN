@@ -5,6 +5,7 @@
 #include "FloatPanel.h"
 #include "CommandPalette.h"
 #include "BugReport.h"
+#include "CyberAlert.h"
 
 /* the start: a few terminal lines on black, then the room fades in while its neon strikes - under two seconds,
    a click skips it. No sound. */
@@ -736,12 +737,10 @@ void MainView::exportDialog (bool stems)
 void MainView::whenSaved (std::function<void()> then)
 {
     if (! session.unsaved()) { then(); return; }
-    auto opts = MessageBoxOptions::makeOptionsYesNoCancel (MessageBoxIconType::QuestionIcon, "Save the song?",
-                                                           "\"" + session.file.getFileNameWithoutExtension() + "\" has changes that are not saved.",
-                                                           "Save", "Don't save", "Cancel", this);
-    AlertWindow::showAsync (opts, [this, then] (int r) {
-        if (r == 1) saveSong (false, then);
-        else if (r == 2) { session.clearAutosave(); then(); }
+    CyberAlert::show (*this, "Save the song?", "\"" + session.file.getFileNameWithoutExtension() + "\" has changes that are not saved.",
+                      { "Save", "Don't save", "Cancel" }, [this, then] (int i) {
+        if (i == 0) saveSong (false, then);
+        else if (i == 1) { session.clearAutosave(); then(); }
     });
 }
 
@@ -752,13 +751,12 @@ void MainView::offerRestore()
     if (found.isEmpty()) return;
     std::sort (found.begin(), found.end(), [] (const File& a, const File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
     const auto f = found[0];
-    auto opts = MessageBoxOptions::makeOptionsOkCancel (MessageBoxIconType::InfoIcon, "Bring your song back?",
-                                                        "D4WN did not close properly last time. There is an autosaved copy of \""
-                                                        + f.getFileNameWithoutExtension() + "\" from " + f.getLastModificationTime().toString (true, true, false) + ".",
-                                                        "Restore", "Throw away", this);
-    AlertWindow::showAsync (opts, [this, f] (int r)
+    CyberAlert::show (*this, "Bring your song back?",
+                      "D4WN did not close properly last time. There is an autosaved copy of \""
+                      + f.getFileNameWithoutExtension() + "\" from " + f.getLastModificationTime().toString (true, true, false) + ".",
+                      { "Restore", "Throw away" }, [this, f] (int i)
     {
-        if (r != 1) { f.deleteFile(); return; }
+        if (i != 0) { f.deleteFile(); return; }
         if (! session.restoreAutosave (f)) return;
         /* the song is back: straight into it, no start card over it */
         if (startCard != nullptr) { startCard->setVisible (false); MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->startCard.reset(); }); }
