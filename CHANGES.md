@@ -2,7 +2,7 @@
 
 ## Unreleased
 - Fixed: changing the tempo while a beat played could freeze D4WN (4AM, the kit and the FX read the tempo in a way that could lock up)
-- The hologram comes alive: she moves when you press play, grooves with a few drums, dances to a full beat, and every move ends on a bar line at any tempo; stop and she glitches back to standing; leave D4WN alone for a while and now and then she turns or fixes her hair (SETUP > THE HOLOGRAM to switch it off)
+- Dawn, the hologram, comes alive: while the song plays she is cut together live like a music video - takes from her dance clips, entered somewhere in the middle, a glitch cut on a bar line every 1 to 8 bars; how busy the drums are and the tempo set the mood, but with surprises (a long take in a busy beat, a quick cut in a calm one); ambient tracks flow; stop and she glitches back to standing; leave D4WN alone for a while and now and then she turns or waves (SETUP > THE HOLOGRAM to switch it off)
 
 ## 2.7
 - Mastering: LISTEN ON - hear your master on a phone speaker, earbuds, a laptop, in a car or a club (only while listening, never in the export)
