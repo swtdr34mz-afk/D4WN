@@ -167,6 +167,7 @@ public:
         {
             StringArray names { "HERZRASEN", "DRUMFRUIT INSECT", "HEXENKESSEL", "T000R!", "MF FRANZBAER", "COLLAPSE", "PROBLEM 6", "PROBLEM 12", "F1VE", "TREEGONE",
                                 "SUPERLOVA", "PIPAPO", "HERRIN", "BA-55", "SUEDPOL 1A", "HOLZWEG", "U-BOOT", "SAUNA", "DROHNE", "4AM" };
+            if (args.size() > 2) names = StringArray::fromTokens (args[2], ",", "");   /* --icons out.png "A,B,C": just these */
             Image img (Image::RGB, 5 * 150 + 10, 4 * 128 + 10, true);
             Graphics g (img);
             g.fillAll (theme::dark (0xff0c0d10));

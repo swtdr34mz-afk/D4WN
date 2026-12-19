@@ -11,6 +11,9 @@ inline const char* glyph (juce_wchar c)
     switch (c)
     {
         case 'A': return " ### #   ##   #######   ##   ##   #";
+        case 0xC4: return " # #       ### #   #######   ##   #";   /* Ä */
+        case 0xD6: return " # #       ### #   ##   ##   # ### ";   /* Ö */
+        case 0xDC: return " # #      #   ##   ##   ##   # ### ";   /* Ü */
         case 'B': return "#### #   ##   ##### #   ##   ##### ";
         case 'C': return " ### #   ##    #    #    #   # ### ";
         case 'D': return "#### #   ##   ##   ##   ##   ##### ";
