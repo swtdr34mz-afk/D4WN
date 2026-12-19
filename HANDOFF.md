@@ -200,3 +200,5 @@ cmake --build build -j
 - Also on this branch: the audio thread reads the tempo from songBpm() (Common.h) - dragging the BPM while a beat
   played froze D4WN; uncaught exceptions write crash.txt; the log says "D4WN closed normally"
 - Next: the user tests the Windows build; then merge PR #21 and release 2.8 (the short clips are left out for now)
+
+- 19.12.2026: Dawn live edit + tempo freeze fix released as 2.9 (PR #21). An early release run left an empty release v2.8 without files (this session may not delete releases): delete it by hand on GitHub if wanted. Dawn is seen down to just below the knees (danceArea fit 0.80); clips: tools/bake.py, 396x578, 15 fps, pack in four pieces res/hologram_clips_1..4.bin (one piece was too big to compile).
