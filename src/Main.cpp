@@ -284,6 +284,7 @@ private:
             {
                 gl.setComponentPaintingEnabled (true);
                 gl.attachTo (*getContentComponent());
+                glCheck();
             }
             setResizable (true, false);
             setResizeLimits (1100, 680, 10000, 10000);
@@ -335,6 +336,40 @@ private:
                     "Last time D4WN crashed inside the graphics card's driver.\n\n"
                     "So it draws without the graphics card now - a little less smooth, but safe. Your songs are fine.\n\n"
                     "Updated your graphics driver? Switch it back on in SETUP > \"Draw with the graphics card\".");
+            });
+        }
+        /* a computer without a real graphics card (Windows Sandbox, remote desktop, a virtual machine: "GDI Generic" /
+           "Microsoft Basic Render", OpenGL 1.1, no shaders) shows only a black window with OpenGL - no crash, nothing.
+           So D4WN looks at the card once it is up; if it can't draw D4WN, or never comes up at all, D4WN draws without
+           it from then on (SETUP can switch it back). */
+        std::atomic<int> glVerdict { 0 };   /* 0 not yet, 1 fine, 2 can't draw */
+        void glCheck()
+        {
+            gl.executeOnGLThread ([this] (OpenGLContext& c) {
+                const String renderer ((const char*) juce::gl::glGetString (juce::gl::GL_RENDERER)), version ((const char*) juce::gl::glGetString (juce::gl::GL_VERSION));
+                const bool weak = ! c.areShadersAvailable() || renderer.containsIgnoreCase ("GDI Generic") || renderer.containsIgnoreCase ("Basic Render")
+                                  || version.getFloatValue() < 2.0f;
+                Logger::writeToLog ("Graphics card: " + renderer + ", OpenGL " + version + (weak ? " - too weak to draw D4WN" : ""));
+                glVerdict = weak ? 2 : 1;
+            }, false);
+            Timer::callAfterDelay (8000, [sp = Component::SafePointer<Window> (this)] {
+                if (sp == nullptr || ! sp->useGl) return;
+                if (sp->glVerdict == 1) return;
+                Logger::writeToLog (sp->glVerdict == 2 ? "OpenGL can't draw D4WN here: drawing without the graphics card"
+                                                       : "OpenGL never came up: drawing without the graphics card");
+                const bool weak = sp->glVerdict == 2;
+                sp->gl.detach();
+                sp->useGl = false;
+                if (weak) setGpuDrawing (false);   /* never came up: only this time - next start tries again */
+                if (auto* c = sp->getContentComponent()) c->repaint();
+            });
+            Timer::callAfterDelay (1500, [sp = Component::SafePointer<Window> (this)] {   /* a weak card: switch at once, not after 4 s */
+                if (sp != nullptr && sp->useGl && sp->glVerdict == 2)
+                {
+                    Logger::writeToLog ("OpenGL can't draw D4WN here: drawing without the graphics card");
+                    sp->gl.detach(); sp->useGl = false; setGpuDrawing (false);
+                    if (auto* c = sp->getContentComponent()) c->repaint();
+                }
             });
         }
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
