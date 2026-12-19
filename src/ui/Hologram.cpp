@@ -447,8 +447,25 @@ void Hologram::paint (Graphics& g)
         in.nowMs = now;
         in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
         const auto pos = tr.getPosition();
-        in.beat = s.edit->tempoSequence.toBeats (pos).inBeats();
+        const double songBeat = s.edit->tempoSequence.toBeats (pos).inBeats();
         in.bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm();
+        /* her own beat counter: it runs on while the song plays, also when the song loops or jumps, and stays on
+           the song's beat and bar (a loop round must not restart her clip) */
+        if (in.playing)
+        {
+            if (! counting) { danceBeat = songBeat; counting = true; }
+            else
+            {
+                danceBeat += jlimit (0.0, 0.25, (now - danceBeatAt) / 60000.0 * in.bpm);
+                double d = std::fmod (songBeat - danceBeat, 4.0);   /* where the song's bar is against hers */
+                if (d > 2.0) d -= 4.0;
+                if (d < -2.0) d += 4.0;
+                danceBeat += std::abs (d) > 0.25 ? d : d * 0.2;      /* off by a lot (a jump): snap; a little: glide */
+            }
+        }
+        else counting = false;
+        danceBeatAt = now;
+        in.beat = danceBeat;
         if (now > energyAt)   /* how busy the drums are, looked at once a second */
         {
             energyAt = now + 1000.0;

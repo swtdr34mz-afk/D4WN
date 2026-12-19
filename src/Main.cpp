@@ -530,7 +530,7 @@ private:
                     }
                     if (c->playing && ! tr.isPlaying()) { tr.play (false); playFrom = t; }
                     if (! c->playing && tr.isPlaying()) tr.stop (false, false);
-                    if (c->playing) tr.setPosition (te::TimePosition::fromSeconds (t - playFrom));
+                    if (c->playing) tr.setPosition (te::TimePosition::fromSeconds (std::getenv ("HOLOFILM_LOOP") ? std::fmod (t - playFrom, 8.0) : t - playFrom));
                     Hologram::clockOverride = 100000.0 + t;
                     if (k == 6 * 30) Hologram::idleSoonOnce = true;
                     Hologram::shotPlaying = c->playing;

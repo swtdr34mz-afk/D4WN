@@ -53,6 +53,7 @@ private:
     holo::Director director;
     holo::DirectorOut shown;
     bool directorReady = false;
+    double danceBeat = 0, danceBeatAt = 0; bool counting = false;
 public:
     static inline bool idleSoonOnce = false;   /* shots: the next idle scene comes in two seconds */
 private:
