@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The save question (and "bring your song back?" after a crash) can't be missed any more: D4WN goes dark behind it and it sits in a Blade Runner style panel - a muted red neon frame that flickers now and then like a tired tube; Enter = Save, Esc = Cancel
 
 ## 3.4
 - SWTD plugins open again after P0RT4L sorted them into SYNTHS, DRUMS, FX and TOOLS: D4WN looks in those folders now and forgets plugins that are no longer where they were
