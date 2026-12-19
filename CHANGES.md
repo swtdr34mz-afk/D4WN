@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.1
 - IDEA: the menu is split into coloured segments (genre, what, section, mood, energy, length, key, tempo)
 - IDEA: more sections - verse (held back), pre-chorus (lifts), chorus (everything, with a hook), bridge (another place in the chords, half the groove) and main
 
