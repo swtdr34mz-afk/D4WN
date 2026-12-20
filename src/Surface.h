@@ -107,6 +107,16 @@ struct Shared
     std::atomic<uint32_t> monSrc { 0 };
     std::atomic<int> monMsg { 0 }, monCount { 0 };
     void monitor (uint32_t src, int status, int d1, int d2) { monSrc = src; monMsg = (status << 16) | (d1 << 8) | d2; monCount.fetch_add (1); }
+    /* every live note on/off, in order (the monitor above keeps only the last one, a chord's notes come together):
+       slot = (sequence << 32) | (status << 16 | note << 8 | velocity), read by STEP input in the key editor */
+    std::array<std::atomic<int64_t>, 256> notes {};
+    std::atomic<int> noteHead { 0 };
+    void note (int status, int d1, int d2)
+    {
+        const int i = noteHead.fetch_add (1);
+        notes[(size_t) (i & 255)].store (((int64_t) (i + 1) << 32) | (int64_t) ((status << 16) | (d1 << 8) | d2));
+    }
+    bool dawPort (uint32_t s) const { return s != 0 && s == source[1].load(); }
     bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */

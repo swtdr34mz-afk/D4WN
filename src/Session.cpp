@@ -467,6 +467,11 @@ static bool isDawPort (const String& n)
     return n.containsWholeWordIgnoreCase ("DAW") || n.startsWithIgnoreCase ("MIDIIN2 (Launchkey");
 }
 
+static bool isDawInput (const te::InputDevice& d)
+{
+    return d.getDeviceType() == te::InputDevice::physicalMidiDevice && isDawPort (d.getName());
+}
+
 bool Session::isKeyboard (const te::InputDevice& d)
 {
     return (d.getDeviceType() == te::InputDevice::physicalMidiDevice && ! isDawPort (d.getName()))
@@ -476,6 +481,7 @@ bool Session::isKeyboard (const te::InputDevice& d)
 void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
+    refreshLiveInputs();
     engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, rewindSeconds);
     for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (rewindSeconds);
     for (auto& m : dm.getMidiInDevices())
@@ -607,7 +613,8 @@ void Session::selectTrack (te::AudioTrack* t)
     if (isRack (*t) && rackSel != t->itemID) { rackSel = t->itemID; beatLane = 0; }
     /* the keyboard always plays the selected track (like FL Studio and Cubase) */
     for (auto* in : edit->getAllInputDevices())
-        if (isKeyboard (in->getInputDevice()))
+        if (isKeyboard (in->getInputDevice()) || isDawInput (in->getInputDevice()))   /* the DAW port too: its PLAY / REC buttons and
+                                                                                         knobs reach CHORD MODE there; it plays no notes */
             [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
     placeChordMode();   /* CHORD MODE and mapped PERFORM pads follow the selected track */
     changed();
@@ -3596,6 +3603,10 @@ void Session::refreshLiveInputs()
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
         if (d != nullptr && k < sh.liveIds.size()) sh.liveIds[k++] = d->getMPESourceID();
     while (k < sh.liveIds.size()) sh.liveIds[k++] = 0;
+    size_t j = 0;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr && isDawPort (d->getName()) && j < sh.dawIds.size()) sh.dawIds[j++] = d->getMPESourceID();
+    while (j < sh.dawIds.size()) sh.dawIds[j++] = 0;
     surfaceScan();
     placeChordMode();
     changed();
