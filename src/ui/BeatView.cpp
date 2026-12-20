@@ -814,6 +814,7 @@ void ChannelRack::mouseDown (const MouseEvent& e)
     if (c == nullptr) return;
     auto p = c->getPattern (0);
     paintValue = -1;
+    paintLast = e.position;
     dragBarCh = -1;
     for (int ch = 0; ch < c->getChannels().size(); ++ch)
     {
@@ -904,13 +905,20 @@ void ChannelRack::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
-    for (int ch = 0; ch < c->getChannels().size(); ++ch)
-        for (int st = 0; st < p.getNumNotes(); ++st)
-            if (padRect (ch, st, p.getNumNotes()).contains (e.position) && p.getNote (ch, st) != (paintValue == 1))
-            {
-                p.setNote (ch, st, paintValue == 1);
-                repaint();
-            }
+    const auto from = paintLast;
+    const int n = jmax (1, (int) (from.getDistanceFrom (e.position) / 6.0f));
+    for (int k = 0; k <= n; ++k)
+    {
+        const auto q = from + (e.position - from) * ((float) k / (float) n);
+        for (int ch = 0; ch < c->getChannels().size(); ++ch)
+            for (int st = 0; st < p.getNumNotes(); ++st)
+                if (padRect (ch, st, p.getNumNotes()).contains (q) && p.getNote (ch, st) != (paintValue == 1))
+                {
+                    p.setNote (ch, st, paintValue == 1);
+                    repaint();
+                }
+    }
+    paintLast = e.position;
 }
 
 float ChannelRack::laneValue (int ch, int st, int which) const

@@ -540,6 +540,7 @@ public:
     std::function<bool()> playlistShown;
 private:
     int lastStep = -1, paintValue = -1;
+    Point<float> paintLast;   /* where the last drag event was: a fast swipe skips no step */
     Rectangle<float> padRect (int ch, int step, int numSteps) const;
     Rectangle<float> nameRect (int ch) const;
     void rebuild();

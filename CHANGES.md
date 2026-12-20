@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Step sequencer: a fast swipe over the steps no longer skips any (left drag paints on, right drag clears).
 
 ## 3.9
 - MIDI files can be dropped into the arrangement: a pattern dragged out of a drum machine (the MIDI button) becomes a MIDI clip where you let go.
