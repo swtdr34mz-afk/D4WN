@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.7
 - A new song you never save leaves no trace: closed untouched (or with DON'T SAVE), its file and folder go again and it stays off the start screen; old empty "Song 2026-..." entries no longer fill the list
 
 ## 3.6
