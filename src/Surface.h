@@ -116,6 +116,7 @@ struct Shared
         const int i = noteHead.fetch_add (1);
         notes[(size_t) (i & 255)].store (((int64_t) (i + 1) << 32) | (int64_t) ((status << 16) | (d1 << 8) | d2));
     }
+    bool dawPort (uint32_t s) const { return s != 0 && s == source[1].load(); }
     bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */

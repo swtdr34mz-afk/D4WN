@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Launchkey: PLAY, STOP and REC start D4WN again (its DAW port reaches the selected track for its buttons, its notes still play nothing)
+- Key editor: ghost notes of the other tracks are off by default (right-click menu turns them on)
 - Key editor: STEP writes chords from your keyboard while the song stands still - hold a chord, it lands on the marker, let go and the marker moves on; step length 1/1 to 1/16 (1/4 by default), VEL on/off, space for a rest, backspace takes the last chord out
 - Key editor: ctrl + mouse wheel zooms around the mouse, not from the start
 

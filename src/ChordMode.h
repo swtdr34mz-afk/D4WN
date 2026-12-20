@@ -207,6 +207,9 @@ struct Shared
     /* the live keyboards' source ids: only their notes are changed, a clip's notes play as written */
     std::array<std::atomic<uint32_t>, 16> liveIds {};
     bool isLive (uint32_t id) const { for (auto& l : liveIds) if (l.load() != 0 && l.load() == id) return true; return false; }
+    /* controller DAW ports (Launchkey and co.): routed to the selected track for their buttons, but they play no notes */
+    std::array<std::atomic<uint32_t>, 4> dawIds {};
+    bool isDaw (uint32_t id) const { for (auto& l : dawIds) if (l.load() != 0 && l.load() == id) return true; return false; }
     /* PERFORM pads from a controller (Launchkey pads etc.): which note/CC holds which pad; learned in LIVE.
        code: 0 none, 0x100 | note, 0x200 | cc. The audio side sets the pad's flag in 'performHeld'. */
     std::array<std::atomic<int>, 12> padMap {};

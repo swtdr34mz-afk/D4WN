@@ -2058,7 +2058,7 @@ void PianoRoll::paint (Graphics& g)
         g.fillRect (Rectangle<float> (beatToX (len), (float) a.getY(), (float) getWidth(), (float) a.getHeight()));
 
         /* ghost notes: what the other MIDI clips play at the same time, faint, so parts fit together */
-        if ((bool) s.edit->state.getProperty ("d4wnGhosts", true))
+        if ((bool) s.edit->state.getProperty ("d4wnGhosts", false))
         {
             const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = cs + c->getLengthInBeats().inBeats();
             for (auto* t : s.tracks())
@@ -2514,8 +2514,8 @@ void PianoRoll::noteMenu()
                              { "Half speed", 10 }, { "Legato (each note to the next)", 11 }, { "Random velocity", 12 }, { "Octave up on every 2nd note", 13 } })
         tools.addItem (name, [this, id = id] { tool (id); });
     m.addSubMenu ("Tools", tools);
-    m.addItem ("Ghost notes of the other tracks", true, (bool) s.edit->state.getProperty ("d4wnGhosts", true),
-               [this] { s.edit->state.setProperty ("d4wnGhosts", ! (bool) s.edit->state.getProperty ("d4wnGhosts", true), nullptr); repaint(); });
+    m.addItem ("Ghost notes of the other tracks", true, (bool) s.edit->state.getProperty ("d4wnGhosts", false),
+               [this] { s.edit->state.setProperty ("d4wnGhosts", ! (bool) s.edit->state.getProperty ("d4wnGhosts", false), nullptr); repaint(); });
     m.showMenuAsync ({});
 }
 
