@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.3
 - FULL next to UNDO / REDO (or Shift+F): the arrangement jumps back to the whole song, start to end, from the first track
 
 ## 4.2
