@@ -997,7 +997,13 @@ void Arrange::mouseDown (const MouseEvent& e)
         rulerDown = xToBeat ((float) e.x);
         if (e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown()) draggingRuler = true;
         else { rulerZoom = true; zoomAnchor = rulerDown; zoomPx = pxPerBeat; }
-        s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, rulerDown))));
+        {
+            /* SNAP on: the playhead lands on the nearest grid line (a click just before bar 9 starts on 9, so
+               pattern plugins start their bar in time) */
+            double at = rulerDown;
+            if (s.snapOn()) { const double g = jmax (0.0625, s.gridBeats()); at = std::round (at / g) * g; }
+            s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, at))));
+        }
         return;
     }
     if (auto* gr = groupAt (e.y))
