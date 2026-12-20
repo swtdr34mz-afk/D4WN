@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.2
 - Windows: pinned to the taskbar, the D4WN icon keeps its full size (the program icon now carries every size from 16 to 256 px)
 
 ## 4.1
