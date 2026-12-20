@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A new song you never save leaves no trace: closed untouched (or with DON'T SAVE), its file and folder go again and it stays off the start screen; old empty "Song 2026-..." entries no longer fill the list
 
 ## 3.6
 - A new instrument opens at once: pick one from the list on the right (or drop it, or add it with + / the command palette) and its panel shows up straight away, like in other DAWs - SETUP > "Open an instrument when I add it" switches it off

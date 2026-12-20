@@ -522,6 +522,7 @@ private:
         auto dir = songDir().getChildFile (name);
         dir.createDirectory();
         main.session.saveTo (dir.getChildFile (name + ".d4wn"));
+        main.session.markFresh();   /* gone again if you never save it */
     }
     std::unique_ptr<FileChooser> chooser;
     Array<File> recent;
@@ -736,11 +737,11 @@ void MainView::exportDialog (bool stems)
 
 void MainView::whenSaved (std::function<void()> then)
 {
-    if (! session.unsaved()) { then(); return; }
+    if (! session.unsaved()) { session.dropFresh(); then(); return; }   /* a new song left untouched leaves no trace */
     CyberAlert::show (*this, "Save the song?", "\"" + session.file.getFileNameWithoutExtension() + "\" has changes that are not saved.",
                       { "Save", "Don't save", "Cancel" }, [this, then] (int i) {
         if (i == 0) saveSong (false, then);
-        else if (i == 1) { session.clearAutosave(); then(); }
+        else if (i == 1) { session.clearAutosave(); session.dropFresh(); then(); }
     });
 }
 
