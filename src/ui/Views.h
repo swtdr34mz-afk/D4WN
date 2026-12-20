@@ -78,7 +78,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
     Array<double> taps;
 public:
     void tap();
@@ -128,6 +128,8 @@ public:
     static void toolIcon (Graphics&, int tool, Rectangle<float>, Colour);
     static String toolName (int tool);
     void zoomAt (float x, float factor);
+    void fitSong();                       /* FULL: the whole song from its start to its end, back at the top */
+    static void fitShown();               /* FULL in the top bar: every arrangement on screen */
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;

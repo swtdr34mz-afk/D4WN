@@ -41,7 +41,9 @@ TopBar::TopBar (Session& se) : s (se)
     };
     click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
     /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
-    for (auto* b : { &undoBtn, &redoBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
+    for (auto* b : { &undoBtn, &redoBtn, &fullBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
+    fullBtn.onClick = [] { Arrange::fitShown(); };
+    fullBtn.setTooltip ("FULL (Shift+F): the whole song from start to end, back to the first track");
     undoBtn.onClick = [this] {
         auto& um = s.edit->getUndoManager();
         if (s.edit->getTransport().isRecording()) s.edit->getTransport().stopRecording (false);
@@ -285,7 +287,8 @@ void TopBar::resized()
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     r.removeFromLeft (8);
     undoBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2);
-    redoBtn.setBounds (r.removeFromLeft (tw + 8));
+    redoBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2);
+    fullBtn.setBounds (r.removeFromLeft (tw + 8));
     r.removeFromLeft (12);
 
     for (auto* b : { &setupMenu, &fileMenu, &mode, &chordsBtn, &bug })
