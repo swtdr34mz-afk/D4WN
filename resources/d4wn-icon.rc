@@ -1,0 +1,3 @@
+// Windows program icon with every size the taskbar, start menu and explorer ask for (16 to 256 px).
+// Pinned to the taskbar Windows reads this icon from D4WN.exe; with a size missing it shrank the logo.
+1 ICON "d4wn.ico"

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: pinned to the taskbar, the D4WN icon keeps its full size (the program icon now carries every size from 16 to 256 px)
 
 ## 4.1
 - Step sequencer: a fast swipe over the steps no longer skips any (left drag paints on, right drag clears).

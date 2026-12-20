@@ -35,6 +35,14 @@ endif()
 add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
 add_subdirectory(${DAW_TE_DIR}/modules tracktion)
 
+if(WIN32)
+    set(D4WN_ICONS "")
+else()
+    set(D4WN_ICONS
+        ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png"
+        ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png")
+endif()
+
 juce_add_gui_app(SwtdDaw
     PRODUCT_NAME "${DAW_APP_NAME}"
     COMPANY_NAME "swtdr34mz"
@@ -45,8 +53,12 @@ juce_add_gui_app(SwtdDaw
     NEEDS_CURL FALSE
     NEEDS_WEB_BROWSER FALSE
     PLUGINHOST_AU TRUE
-    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png"
-    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/d4wn-icon.png")
+    ${D4WN_ICONS})
+
+# Windows: our own icon file with all sizes (resources/d4wn-icon.rc), so a pinned D4WN keeps its full-size logo
+if(WIN32)
+    target_sources(SwtdDaw PRIVATE resources/d4wn-icon.rc)
+endif()
 
 juce_add_binary_data(D4wnData SOURCES
     fonts/ChakraPetch-SemiBold.ttf
