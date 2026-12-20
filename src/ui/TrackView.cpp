@@ -1792,6 +1792,7 @@ bool Arrange::keyPressed (const KeyPress& k)
 PianoRoll::PianoRoll (Session& se) : s (se)
 {
     setWantsKeyboardFocus (true);
+    loadStepPrefs();
     s.noteSelection = &sel;
     s.addChangeListener (this);
     startTimerHz (30);
@@ -1803,7 +1804,7 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; if (folded) refold(); fitToClip(); }
+    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); fitToClip(); }
     else if (folded) refold();
     repaint();
 }
@@ -1821,22 +1822,105 @@ void PianoRoll::refold()
 void PianoRoll::stepTick()
 {
     auto& sf = surface::Shared::get();
-    const int count = sf.monCount.load();
-    if (count == seenMon) return;
-    seenMon = count;
-    const int msg = sf.monMsg.load();
-    const int status = (msg >> 16) & 0xf0, note = (msg >> 8) & 0x7f, vel = msg & 0x7f;
-    auto* c = s.selectedClip();
-    if (c == nullptr || status != 0x90 || vel == 0 || s.edit->getTransport().isPlaying()) return;
-    const double grid = jmax (0.0625, s.gridBeats());
-    const auto now = Time::getMillisecondCounter();
-    if (lastStepAt != 0 && now - lastStepAt > 60) stepPos += grid;   /* a new note moves on; notes within 60 ms are a chord */
-    lastStepAt = now;
-    const double len = c->getLengthInBeats().inBeats();
-    if (stepPos >= len) stepPos = 0;
-    c->getSequence().addNote (note, te::BeatPosition::fromBeats (stepPos), te::BeatDuration::fromBeats (grid * 0.95), vel, 0, &s.edit->getUndoManager());
-    if (folded) refold();
+    const int head = sf.noteHead.load();
+    while (seenNote < head)
+    {
+        const int64_t v = sf.notes[(size_t) (seenNote & 255)].load();
+        if ((int) (v >> 32) != seenNote + 1)
+        {
+            if (head - seenNote > 256) { seenNote = head; break; }   /* fell behind a whole ring: start fresh */
+            break;                                                    /* not written yet: next tick */
+        }
+        ++seenNote;
+        const int msg = (int) (v & 0xffffff), status = (msg >> 16) & 0xf0, note = (msg >> 8) & 0x7f, vel = msg & 0x7f;
+        auto* c = s.selectedClip();
+        if (c == nullptr || s.edit->getTransport().isPlaying()) { stepHeld.clear(); stepChord.clear(); continue; }
+        if (status == 0x90 && vel > 0)
+        {
+            if (std::find (stepHeld.begin(), stepHeld.end(), note) != stepHeld.end()) continue;   /* the same key twice (two tracks) */
+            stepHeld.push_back (note);
+            if (std::find (stepChord.begin(), stepChord.end(), note) != stepChord.end()) continue;
+            /* past the clip's end: it grows by whole bars */
+            const double need = stepPos + stepLen, len = c->getLengthInBeats().inBeats();
+            if (need > len + 1.0e-6)
+            {
+                const double grown = std::ceil (need / 4.0 - 1.0e-6) * 4.0;
+                c->setEnd (s.edit->tempoSequence.toTime (c->getStartBeat() + te::BeatDuration::fromBeats (grown)), true);
+            }
+            c->getSequence().addNote (note, te::BeatPosition::fromBeats (stepPos), te::BeatDuration::fromBeats (stepLen * 0.95),
+                                      stepVel ? vel : 100, 0, &s.edit->getUndoManager());
+            stepChord.push_back (note);
+            if (folded) refold();
+        }
+        else if (status == 0x80 || (status == 0x90 && vel == 0))
+        {
+            stepHeld.erase (std::remove (stepHeld.begin(), stepHeld.end(), note), stepHeld.end());
+            if (stepHeld.empty() && ! stepChord.empty())   /* every key up: the chord is done, the marker moves on */
+            {
+                stepDone.push_back ({ stepPos, stepChord });
+                stepChord.clear();
+                stepPos += stepLen;
+                /* keep the marker in view */
+                const float x = beatToX (stepPos + stepLen);
+                if (x > (float) getWidth() - 20.0f) scrollBeats = (float) jmax (0.0, stepPos + stepLen - (getWidth() - keyW - 40) / pxPerBeat);
+            }
+        }
+        repaint();
+    }
+}
+
+void PianoRoll::stepRest()
+{
+    stepHeld.clear(); stepChord.clear();
+    stepDone.push_back ({ stepPos, {} });
+    stepPos += stepLen;
     repaint();
+}
+
+/* BACKSPACE in STEP: the last chord (or rest) comes out again and the marker goes back */
+void PianoRoll::stepUndo()
+{
+    if (stepDone.empty()) return;
+    const auto last = stepDone.back();
+    stepDone.pop_back();
+    if (auto* c = s.selectedClip())
+    {
+        Array<te::MidiNote*> gone;
+        for (auto* n : c->getSequence().getNotes())
+            if (std::abs (n->getStartBeat().inBeats() - last.first) < 1.0e-4
+                && std::find (last.second.begin(), last.second.end(), n->getNoteNumber()) != last.second.end())
+                gone.add (n);
+        sel.removeIf ([&gone] (te::MidiNote* n) { return gone.contains (n); });
+        for (auto* n : gone) c->getSequence().removeNote (*n, &s.edit->getUndoManager());
+        if (folded) refold();
+    }
+    stepPos = last.first;
+    stepChord.clear();
+    repaint();
+}
+
+void PianoRoll::loadStepPrefs()
+{
+    const auto t = StringArray::fromTokens (d4wnHome().getChildFile ("step-input.txt").loadFileAsString(), " ", "");
+    if (t.size() >= 2) { stepLen = jlimit (0.25, 4.0, t[0].getDoubleValue()); stepVel = t[1].getIntValue() != 0; }
+}
+
+void PianoRoll::saveStepPrefs() const
+{
+    d4wnHome().getChildFile ("step-input.txt").replaceWithText (String (stepLen) + " " + String (stepVel ? 1 : 0));
+}
+
+void PianoRoll::stepLengthMenu()
+{
+    PopupMenu m;
+    m.addSectionHeader ("STEP LENGTH");
+    const std::pair<const char*, double> lens[] = { { "1/1", 4.0 }, { "1/2", 2.0 }, { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 } };
+    for (auto& l : lens)
+    {
+        const double b = l.second;
+        m.addItem (l.first, true, std::abs (stepLen - b) < 1.0e-6, [this, b] { stepLen = b; saveStepPrefs(); repaint(); });
+    }
+    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (lenBtn)));
 }
 
 /* undo can take notes away: keep only those still in the clip */
@@ -1914,8 +1998,30 @@ void PianoRoll::paint (Graphics& g)
         return;
     }
     print (g, "KEY EDITOR  -  " + c->getTrack()->getName() + "  /  " + c->getName(), getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredLeft, 13.0f);
-    print (g, "click: note   ctrl+drag: select   ctrl+A: all   drag: move   edge: length   right-click: menu   ctrl+wheel: zoom",
-           getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredRight, 11.0f, DIM);
+    {
+        /* STEP  [1/4]  [x] VEL  at the right of the header; the hints to their left */
+        auto h = getLocalBounds().withHeight (headH).reduced (8, 4);
+        velBtn = h.removeFromRight (62);
+        h.removeFromRight (6);
+        lenBtn = h.removeFromRight (46);
+        h.removeFromRight (6);
+        stepBtn = h.removeFromRight (58);
+        cap (g, stepBtn.toFloat(), stepInput ? 1.0f : 0.0f, 0x5e7, WARN);
+        print (g, "STEP", stepBtn.toFloat(), Justification::centred, 11.0f, stepInput ? Colours::black.withAlpha (0.85f) : TEXT);
+        well (g, lenBtn.toFloat());
+        const double lens[] = { 4.0, 2.0, 1.0, 0.5, 0.25 };
+        const char* names[] = { "1/1", "1/2", "1/4", "1/8", "1/16" };
+        String ln = "1/4";
+        for (int k = 0; k < 5; ++k) if (std::abs (stepLen - lens[k]) < 1.0e-6) ln = names[k];
+        print (g, ln, lenBtn.toFloat(), Justification::centred, 11.0f, stepInput ? TEXT : DIM);
+        auto box = velBtn.toFloat().withWidth (14.0f).withSizeKeepingCentre (14.0f, 14.0f).withX ((float) velBtn.getX() + 2);
+        well (g, box, 2.0f);
+        if (stepVel) { g.setColour (WARN); g.fillRoundedRectangle (box.reduced (3.5f), 1.5f); }
+        print (g, "VEL", velBtn.toFloat().withTrimmedLeft (20), Justification::centredLeft, 11.0f, stepVel ? TEXT : DIM);
+        const auto hints = stepInput ? String ("STEP: play a chord, let go - next step   space: rest   backspace: take the last one out")
+                                     : String ("click: note   ctrl+drag: select   ctrl+A: all   drag: move   edge: length   right-click: menu   ctrl+wheel: zoom");
+        print (g, hints, h.toFloat().withTrimmedRight (10), Justification::centredRight, 11.0f, stepInput ? WARN : DIM);
+    }
 
     {
         Graphics::ScopedSaveState ss (g);
@@ -2069,6 +2175,17 @@ void PianoRoll::mouseDown (const MouseEvent& e)
 {
     followGrid();
     auto* c = s.selectedClip();
+    if (c != nullptr && e.y < headH)
+    {
+        if (stepBtn.contains (e.getPosition()))
+        {
+            if (! stepInput) { stepPos = jmax (0.0, std::floor (playheadInClip() / stepLen + 1.0e-6) * stepLen); stepDone.clear(); }
+            toggleStepInput();
+        }
+        else if (lenBtn.contains (e.getPosition())) stepLengthMenu();
+        else if (velBtn.contains (e.getPosition())) { stepVel = ! stepVel; saveStepPrefs(); s.say (stepVel ? "STEP: velocity as you play it" : "STEP: every note at velocity 100"); repaint(); }
+        return;
+    }
     if (c != nullptr && velLane().contains (e.getPosition()) && ! e.mods.isPopupMenu())
     {
         painting = true;
@@ -2260,10 +2377,11 @@ void PianoRoll::paintOverChildren (Graphics& g)
         /* the step position: where the next played note goes */
         if (auto* c = s.selectedClip())
         {
-            const float x = beatToX (stepPos + (lastStepAt != 0 ? jmax (0.0625, s.gridBeats()) : 0.0)); ignoreUnused (c);
-            g.setColour (theme::WARN.withAlpha (0.25f)); g.fillRect (x, (float) headH, (float) jmax (0.0625, s.gridBeats()) * pxPerBeat, (float) getHeight() - headH);
+            ignoreUnused (c);
+            const float x = beatToX (stepPos);
+            g.setColour (theme::WARN.withAlpha (0.18f)); g.fillRect (x, (float) headH, (float) stepLen * pxPerBeat, (float) getHeight() - headH - velH);
             g.setColour (theme::WARN); g.fillRect (x - 1.0f, (float) headH, 2.0f, (float) getHeight() - headH);
-            theme::print (g, "STEP INPUT", Rectangle<float> (x + 4, (float) headH + 2, 90, 14), Justification::centredLeft, 10.5f, theme::WARN);
+            theme::print (g, "STEP", Rectangle<float> (x + 4, (float) headH + 2, 60, 14), Justification::centredLeft, 10.5f, theme::WARN);
         }
     }
     if (! banding) return;
@@ -2363,7 +2481,7 @@ void PianoRoll::noteMenu()
     m.addSeparator();
     m.addItem ("Quantize to grid\tQ", any, false, [this] { quantizeSelected(); });
     m.addItem ("Fold: only the notes it uses\tF", true, folded, [this] { toggleFold(); });
-    m.addItem ("Step input: play notes in, one grid step each\tI", true, stepInput, [this] { toggleStepInput(); });
+    m.addItem ("STEP: play chords in, one step each\tI", true, stepInput, [this] { toggleStepInput(); });
     PopupMenu tr;
     for (int st : { 12, 7, 5, 1, -1, -5, -7, -12 }) tr.addItem ((st > 0 ? "+" : "") + String (st), [this, st] { transposeSelected (st); });
     m.addSubMenu ("Transpose", tr, any);
@@ -2548,7 +2666,9 @@ bool PianoRoll::keyPressed (const KeyPress& k)
     if (k == KeyPress ('a', cmd, 0)) { selectAll(); return true; }
     if (k == KeyPress ('f', 0, 0)) { toggleFold(); return true; }
     if (k == KeyPress ('i', 0, 0)) { toggleStepInput(); return true; }
-    if (stepInput && k == KeyPress::rightKey && ! k.getModifiers().isAnyModifierKeyDown()) { stepPos += jmax (0.0625, s.gridBeats()); lastStepAt = 0; repaint(); return true; }   /* a rest */
+    if (stepInput && (k == KeyPress::rightKey || k == KeyPress::spaceKey) && ! k.getModifiers().isAnyModifierKeyDown()) { stepRest(); return true; }
+    if (stepInput && k == KeyPress::leftKey && ! k.getModifiers().isAnyModifierKeyDown()) { stepPos = jmax (0.0, stepPos - stepLen); stepDone.clear(); repaint(); return true; }
+    if (stepInput && k == KeyPress::backspaceKey && ! stepDone.empty()) { stepUndo(); return true; }
     if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { deleteSelected(); return true; }
     if (k == KeyPress ('c', cmd, 0)) { copySelected(); return true; }
     if (k == KeyPress ('x', cmd, 0)) { copySelected(); deleteSelected(); return true; }
@@ -2581,7 +2701,13 @@ void PianoRoll::mouseMove (const MouseEvent& e)
 void PianoRoll::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+    {
+        /* zoom around the mouse (Cubase): the beat under the pointer stays where it is */
+        const float mx = jmax ((float) keyW, (float) e.x);
+        const double anchor = xToBeat (mx);
         pxPerBeat = jlimit (12.0f, 400.0f, pxPerBeat * (w.deltaY > 0 ? 1.15f : 1 / 1.15f));
+        scrollBeats = jmax (0.0f, (float) (anchor - (mx - (float) keyW) / pxPerBeat));
+    }
     else if (e.mods.isShiftDown())
         scrollBeats = jmax (0.0f, scrollBeats - w.deltaY * 100 / pxPerBeat);
     else

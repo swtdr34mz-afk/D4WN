@@ -363,15 +363,26 @@ public:
     void mouseMove (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     void fitToScale();
-    /* for the self-test: fold, then play two notes in by step input */
+    /* for the self-test: fold, then two chords by step input (C-E-G, then F-A-C), velocity off */
     int selfTest()
     {
         if (! folded) toggleFold();
         if (! stepInput) toggleStepInput();
+        stepVel = false; stepLen = 1.0; stepPos = 0;
         auto& sf = surface::Shared::get();
-        for (int nn : { 60, 64 }) { sf.monitor (1, 0x90, nn, 100); lastStepAt = lastStepAt == 0 ? 0 : 1; stepTick(); }
+        for (auto chord : { std::array<int, 3> { 60, 64, 67 }, std::array<int, 3> { 65, 69, 72 } })
+        {
+            for (int nn : chord) sf.note (0x90, nn, 40);
+            stepTick();
+            for (int nn : chord) sf.note (0x80, nn, 0);
+            stepTick();
+        }
+        sf.note (0x90, 62, 90); stepTick();   /* a third chord, then BACKSPACE takes it out again */
+        sf.note (0x80, 62, 0); stepTick();
+        stepUndo();
         return (int) rows.size();
     }
+    double stepAt() const { return stepPos; }
     void humanize();
     void tool (int id);
 private:
@@ -401,14 +412,31 @@ private:
         if (! folded || rows.empty()) return v;
         return rows[(size_t) jlimit (0, (int) rows.size() - 1, v)];
     }
-    /* STEP INPUT (Cubase): played notes go in at the step position, which moves on by the grid; a chord stays together */
+    /* STEP (Cubase step input): with PLAY off, a held chord goes in at the step position; letting go of every key moves
+       the step on by the step length. Velocity as played, or all at 100 (VEL off) */
     bool stepInput = false;
-    double stepPos = 0;
-    int seenMon = 0;
-    uint32 lastStepAt = 0;
+    double stepPos = 0, stepLen = 1.0;   /* beats: 1.0 = 1/4 */
+    bool stepVel = true;
+    int seenNote = 0;
+    std::vector<int> stepHeld, stepChord;           /* keys down now / pitches of the chord being played */
+    std::vector<std::pair<double, std::vector<int>>> stepDone;   /* written chords, for BACKSPACE */
+    Rectangle<int> stepBtn, lenBtn, velBtn;         /* in the header */
     void stepTick();
+    void stepUndo();
+    void stepRest();
+    void loadStepPrefs();
+    void saveStepPrefs() const;
+    void stepLengthMenu();
     void toggleFold() { folded = ! folded; if (folded) { refold(); topNote = (float) rows.size() - 0.5f; } else fitToClip(); repaint(); }
-    void toggleStepInput() { stepInput = ! stepInput; lastStepAt = 0; seenMon = surface::Shared::get().monCount.load(); s.say (stepInput ? "STEP INPUT: play notes - each one goes in and the step moves on (right arrow: a rest, I: off)" : "Step input off"); repaint(); }
+    void toggleStepInput()
+    {
+        stepInput = ! stepInput;
+        stepHeld.clear(); stepChord.clear();
+        seenNote = surface::Shared::get().noteHead.load();
+        s.say (stepInput ? "STEP: play a chord - it goes in at the marker; let go and the marker moves on (space: rest, backspace: take the last one out)"
+                         : "STEP off");
+        repaint();
+    }
     te::MidiNote* noteAt (Point<float>) const;
     double snap (double b) const { return std::floor (b / grid) * grid; }
 

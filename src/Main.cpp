@@ -1214,7 +1214,16 @@ private:
                     const int before = mc->getSequence().getNumNotes();
                     const int rowsShown = v.editorSelfTest();
                     expect (rowsShown > 0 && rowsShown < 40, "FOLD: only the pitches the clip uses");
-                    expect (mc->getSequence().getNumNotes() == before + 2, "STEP INPUT: two played notes went in");
+                    expect (mc->getSequence().getNumNotes() == before + 6, "STEP: two chords of three went in, BACKSPACE took the third out");
+                    int at0 = 0, at1 = 0, loud = 0;
+                    for (auto* n : mc->getSequence().getNotes())
+                    {
+                        const double b = n->getStartBeat().inBeats();
+                        if (std::abs (b) < 1.0e-4 && (n->getNoteNumber() == 60 || n->getNoteNumber() == 64 || n->getNoteNumber() == 67)) ++at0;
+                        if (std::abs (b - 1.0) < 1.0e-4 && (n->getNoteNumber() == 65 || n->getNoteNumber() == 69 || n->getNoteNumber() == 72)) { ++at1; if (n->getVelocity() == 100) ++loud; }
+                    }
+                    expect (at0 >= 3 && at1 == 3, "STEP: the first chord on 1, the second on 2");
+                    expect (loud == 3, "STEP: VEL off writes velocity 100");
                     std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
                 }
             }
