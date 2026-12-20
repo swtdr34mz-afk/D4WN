@@ -170,12 +170,33 @@ void Session::newSong()
 
 static File recentFile() { return d4wnHome().getChildFile ("recent.txt"); }
 
+/* an auto-named song with nothing in it (from before D4WN cleaned those up): not worth a line on the start screen */
+static bool emptyAutoSong (const File& f)
+{
+    if (! f.getFileNameWithoutExtension().matchesWildcard ("Song ????-??-?? ??-??", true)) return false;
+    if (f.getSize() > 2 * 1024 * 1024) return false;
+    const auto t = f.loadFileAsString();
+    return ! t.contains ("CLIP ") && ! t.contains ("<MIDICLIP") && ! t.contains ("<AUDIOCLIP") && ! t.contains ("<STEPCLIP");
+}
+
 Array<File> Session::recentSongs()
 {
     Array<File> out;
     for (auto& line : StringArray::fromLines (recentFile().loadFileAsString()))
-        if (File f (line.trim()); line.isNotEmpty() && f.existsAsFile() && ! out.contains (f)) out.add (f);
+        if (File f (line.trim()); line.isNotEmpty() && f.existsAsFile() && ! out.contains (f) && ! emptyAutoSong (f)) out.add (f);
     return out;
+}
+
+void Session::dropFresh()
+{
+    if (fresh == File() || file != fresh) { fresh = File(); return; }
+    const auto f = fresh;
+    fresh = File();
+    forgetRecent (f);
+    f.deleteFile();
+    f.getSiblingFile (f.getFileName() + ".autosave").deleteFile();
+    const auto dir = f.getParentDirectory();
+    if (dir != songsFolder() && dir.findChildFiles (File::findFilesAndDirectories, false, "*").isEmpty()) dir.deleteFile();
 }
 
 void Session::forgetRecent (const File& f)
@@ -259,6 +280,7 @@ void Session::save()
     edit->resetChangedStatus();
     clearAutosave();
     noteRecent (file);
+    fresh = File();   /* saved: it stays */
 }
 
 void Session::saveTo (const File& f)

@@ -157,6 +157,11 @@ public:
     void saveTo (const File&);                    /* save as: the song lives there from now on */
     bool isUntitled() const { return file.getFileNameWithoutExtension() == "Untitled"; }
     bool unsaved() const { return edit != nullptr && edit->hasChangedSinceSaved(); }
+    /* a new song is written to disk the moment it starts. Never saved by you after that (left untouched, or closed
+       with DON'T SAVE)? Then it goes again - file, its folder if nothing else is in it, its line on the start screen */
+    File fresh;
+    void markFresh() { fresh = file; }
+    void dropFresh();
     /* crash safety: a copy every two minutes in Songs/Autosave, gone again after a clean quit */
     static File autosaveFolder() { return songsFolder().getChildFile ("Autosave"); }
     void autosave();

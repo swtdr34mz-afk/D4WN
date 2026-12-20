@@ -471,6 +471,24 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("freshsong"))   /* a new song never saved leaves no trace; a saved one stays */
+            {
+                auto& se = v.session;
+                const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-fresh-test");
+                dir.deleteRecursively(); dir.createDirectory();
+                const auto f = dir.getChildFile ("Song 2026-12-20 13-54.d4wn");
+                se.saveTo (f); se.markFresh();
+                expect (f.existsAsFile(), "FRESH: the new song is on disk");
+                se.dropFresh();
+                expect (! f.existsAsFile() && ! dir.exists(), "FRESH: untouched and closed - file and folder are gone");
+                dir.createDirectory();
+                se.saveTo (f); se.markFresh(); se.save();
+                se.dropFresh();
+                expect (f.existsAsFile(), "FRESH: saved once by you - it stays");
+                Session::forgetRecent (f);
+                dir.deleteRecursively();
+                std::printf ("freshsong: ok\n");
+            }
             if (args.contains ("cyberalert"))   /* the save question: a picture to look at */
             {
                 auto im = CyberAlert::picture (1200, 700);
