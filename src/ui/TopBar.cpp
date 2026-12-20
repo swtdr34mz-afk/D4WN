@@ -198,6 +198,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSectionHeader ("PLUGINS");
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
         m.addItem ("Plugins open inside D4WN", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
+        m.addItem ("Open an instrument when I add it", true, openNewInstrument(), [] { setOpenNewInstrument (! openNewInstrument()); });
         m.addItem ("LEARN: a plugin knob to a controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
 

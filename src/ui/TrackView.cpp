@@ -35,6 +35,21 @@ te::Plugin* instrumentOf (te::AudioTrack& t)
     return nullptr;
 }
 
+/* an instrument just added from the list or dropped in: its panel opens at once, so you see and hear what you picked */
+void openNew (te::AudioTrack* t)
+{
+    if (t == nullptr || ! openNewInstrument()) return;
+    te::Track::Ptr keep (t);
+    MessageManager::callAsync ([keep] {   /* after the plugin is up */
+        auto* at = dynamic_cast<te::AudioTrack*> (keep.get());
+        if (at == nullptr) return;
+        te::Plugin* p = nullptr;
+        for (auto* q : at->pluginList) if (dynamic_cast<KitPlugin*> (q) != nullptr) { p = q; break; }
+        if (p == nullptr) p = instrumentOf (*at);
+        if (p != nullptr) openPluginWindow (*p);
+    });
+}
+
 static double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
 
 /* =============================================================================== Arrange === */
@@ -996,7 +1011,7 @@ void Arrange::mouseDown (const MouseEvent& e)
     }
     if (e.x < headerW)
     {
-        if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { s.addTrack (d); }); return; }
+        if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); }); return; }
         auto* t = ts[row];
         if (t == nullptr) return;
         for (int b = 0; b < headerButtons (row); ++b)
@@ -3262,7 +3277,7 @@ void InstrumentZone::mouseUp (const MouseEvent& e)
         if (auto* t = s.selectedTrack(); t != nullptr && it.desc) s.addEffect (*t, *it.desc);
         return;
     }
-    s.addTrack (it.desc.has_value() ? &*it.desc : nullptr);
+    openNew (s.addTrack (it.desc.has_value() ? &*it.desc : nullptr));
     s.changed();
 }
 
@@ -3301,7 +3316,7 @@ void Arrange::itemDropped (const SourceDetails& d)
         return;
     }
     if (t != nullptr && (s.isInstrumentTrack (*t) || t == s.beatTrack())) s.setInstrument (*t, desc);
-    else s.addTrack (desc);
+    else openNew (s.addTrack (desc));
     repaint();
 }
 
