@@ -719,6 +719,55 @@ int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double
     return n;
 }
 
+int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double beat)
+{
+    if (edit == nullptr) return 0;
+    double at = jmax (0.0, std::floor (beat));
+    te::AudioTrack* t = onto;
+    if (t == nullptr || ! isInstrumentTrack (*t))
+    {
+        auto* sel = selectedTrack();
+        t = (sel != nullptr && isInstrumentTrack (*sel)) ? sel : addTrack (nullptr);
+    }
+    if (t == nullptr) return 0;
+    int n = 0;
+    for (auto& f : files)
+    {
+        if (! isMidiFile (f) || ! f.existsAsFile()) continue;
+        MidiFile mf;
+        FileInputStream in (f);
+        if (! in.openedOk() || ! mf.readFrom (in)) { say (f.getFileName() + ": D4WN can't read this file"); continue; }
+        const int tpq = mf.getTimeFormat() > 0 ? mf.getTimeFormat() : 96;
+        struct N { int note, vel; double start, len; };
+        std::vector<N> notes;
+        double end = 0.0;
+        for (int ti = 0; ti < mf.getNumTracks(); ++ti)
+        {
+            MidiMessageSequence seq (*mf.getTrack (ti));
+            seq.updateMatchedPairs();
+            for (auto* e : seq)
+                if (e->message.isNoteOn())
+                {
+                    const double a = e->message.getTimeStamp() / tpq;
+                    const double b = e->noteOffObject != nullptr ? e->noteOffObject->message.getTimeStamp() / tpq : a + 0.25;
+                    notes.push_back ({ e->message.getNoteNumber(), e->message.getVelocity(), a, jmax (0.02, b - a) });
+                    end = jmax (end, b);
+                }
+        }
+        if (notes.empty()) { say (f.getFileName() + ": no notes in it"); continue; }
+        const double len = jmax (4.0, std::ceil (end / 4.0 - 1.0e-6) * 4.0);
+        auto* clip = addClip (*t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len));
+        if (clip == nullptr) break;
+        clip->setName (f.getFileNameWithoutExtension().substring (0, 32));
+        for (auto& x : notes)
+            clip->getSequence().addNote (x.note, te::BeatPosition::fromBeats (x.start), te::BeatDuration::fromBeats (x.len), x.vel, 0, nullptr);
+        at += len;   /* several files: one after the other */
+        ++n;
+    }
+    if (n > 0) { say (n == 1 ? files[0].getFileName() + " is in" : String (n) + " MIDI files are in"); changed(); }
+    return n;
+}
+
 te::AudioTrack* Session::addAudioTrack()
 {
     auto ts = tracks();

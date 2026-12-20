@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- MIDI files can be dropped into the arrangement: a pattern dragged out of a drum machine (the MIDI button) becomes a MIDI clip where you let go.
+- Instrument tiles: long names break where the words do - SUPER / GEMEIN, SOLARIUM / 23A, GELENK / BUSFAHRER, DRECK / SCHLEUDER, OBERBÜRGER / MEISTER
+- ENDEGELÄNDE gets its own tile: gold on gunmetal, END, the name on two lines (ENDE / GELÄNDE); the dot type now knows Ä, Ö and Ü.
 
 ## 3.8
 - SETUP > Songs folder: choose where new songs go by default (Documents/D4WN until you change it); the start screen shows the folder
