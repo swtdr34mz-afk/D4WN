@@ -53,14 +53,38 @@ void openNew (te::AudioTrack* t)
 static double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
 
 /* =============================================================================== Arrange === */
+static Array<Arrange*>& allArranges() { static Array<Arrange*> a; return a; }
+
+void Arrange::fitShown()
+{
+    for (auto* a : allArranges()) if (a->isShowing()) a->fitSong();
+}
+
+void Arrange::fitSong()
+{
+    double end = 0;
+    for (auto* t : s.tracks())
+        for (auto* c : t->getClips())
+            end = jmax (end, beatOf (*s.edit, c->getPosition().getEnd()));
+    if (end <= 0) end = 64.0;                     /* an empty song: 16 bars */
+    end = std::ceil (end / 4.0) * 4.0;            /* to the end of its last bar */
+    const float w = (float) jmax (100, getWidth() - headerW - 24);
+    pxPerBeat = jlimit (3.0f, 160.0f, w / (float) end);
+    scrollBeats = 0;
+    scrollY = 0;
+    s.say ("FULL: the whole song");
+    repaint();
+}
+
 Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
 {
+    allArranges().add (this);
     setWantsKeyboardFocus (true);
     s.addChangeListener (this);
     startTimerHz (30);
 }
 
-Arrange::~Arrange() { s.removeChangeListener (this); }
+Arrange::~Arrange() { allArranges().removeFirstMatchingValue (this); s.removeChangeListener (this); }
 
 int Arrange::rowAt (int y) const
 {
@@ -1744,6 +1768,7 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 bool Arrange::keyPressed (const KeyPress& k)
 {
     const auto cmd = ModifierKeys::commandModifier;
+    if (k.getModifiers().isShiftDown() && ! k.getModifiers().isCommandDown() && (k.getKeyCode() == 'F' || k.getKeyCode() == 'f')) { fitSong(); return true; }
     if (! compact && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { setTool (k.getKeyCode() - '0'); return true; }
     if (hasRange())
     {
