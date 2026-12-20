@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.8
 - SETUP > Songs folder: choose where new songs go by default (Documents/D4WN until you change it); the start screen shows the folder
 - Closing D4WN while a synth's window is open works again: the save question now sits on top of everything, plugin windows included (before it hid behind the synth and every click on X only darkened the screen more)
 
