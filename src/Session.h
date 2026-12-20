@@ -83,6 +83,9 @@ public:
        or none: a new audio track below), more files each on a new track below; returns how many landed */
     int importAudio (const Array<File>&, te::AudioTrack* onto, double beat);
     static bool isAudioFile (const File& f) { return f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
+    /* a MIDI file (e.g. a pattern dragged out of a plugin) becomes a MIDI clip where it was let go */
+    int importMidi (const Array<File>&, te::AudioTrack* onto, double beat);
+    static bool isMidiFile (const File& f) { return f.hasFileExtension ("mid;midi"); }
     /* DAWless: a hardware instrument is a track whose notes go out to a MIDI port and whose sound comes back in
        through an interface input (one insert does both, latency compensated) */
     te::AudioTrack* addHardware (const var& device);                  /* an entry of res/devices.json */

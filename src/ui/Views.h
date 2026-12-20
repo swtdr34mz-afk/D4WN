@@ -209,16 +209,17 @@ private:
     int rowAt (int y) const;
     bool isInterestedInFileDrag (const StringArray& files) override
     {
-        for (auto& f : files) if (Session::isPluginFile (File (f)) || Session::isAudioFile (File (f))) return true;
+        for (auto& f : files) if (Session::isPluginFile (File (f)) || Session::isAudioFile (File (f)) || Session::isMidiFile (File (f))) return true;
         return false;
     }
     void filesDropped (const StringArray& files, int x, int y) override
     {
-        Array<File> plugins, audio;
-        for (auto& f : files) (Session::isAudioFile (File (f)) ? audio : plugins).add (File (f));
+        Array<File> plugins, audio, midi;
+        for (auto& f : files) (Session::isMidiFile (File (f)) ? midi : Session::isAudioFile (File (f)) ? audio : plugins).add (File (f));
         const int row = rowAt (y);
         auto* t = row >= 0 ? s.tracks()[row] : nullptr;
         if (! audio.isEmpty()) s.importAudio (audio, t, x > headerW ? xToBeat ((float) x) : 0.0);   /* audio: a clip where it was let go */
+        if (! midi.isEmpty()) s.importMidi (midi, t, x > headerW ? xToBeat ((float) x) : 0.0);   /* MIDI: a clip where it was let go */
         if (! plugins.isEmpty()) s.usePluginFiles (plugins, t);
     }
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
