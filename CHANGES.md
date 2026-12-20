@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.0
 - SNAP on: a click in the ruler puts the playhead on the nearest grid line, so a click just before a bar starts right on it (drum machines with their own patterns start in time)
 - Launchkey: PLAY, STOP and REC start D4WN again (its DAW port reaches the selected track for its buttons, its notes still play nothing)
 - Key editor: ghost notes of the other tracks are off by default (right-click menu turns them on)
