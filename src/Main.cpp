@@ -487,6 +487,16 @@ private:
                 expect (f.existsAsFile(), "FRESH: saved once by you - it stays");
                 Session::forgetRecent (f);
                 dir.deleteRecursively();
+                /* SETUP > Songs folder: new songs go there; back to the default when cleared */
+                const auto mine = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-my-songs");
+                mine.createDirectory();
+                const auto before = Session::songsFolderSetting().loadFileAsString();
+                Session::setSongsFolder (mine);
+                expect (Session::songsFolder() == mine, "SONGS FOLDER: the chosen folder is the default");
+                Session::setSongsFolder ({});
+                expect (Session::songsFolder() == d4wnHome(), "SONGS FOLDER: cleared - Documents/D4WN again");
+                if (before.isNotEmpty()) Session::songsFolderSetting().replaceWithText (before);
+                mine.deleteRecursively();
                 std::printf ("freshsong: ok\n");
             }
             if (args.contains ("cyberalert"))   /* the save question: a picture to look at */

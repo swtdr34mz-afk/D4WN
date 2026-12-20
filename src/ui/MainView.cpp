@@ -338,6 +338,7 @@ public:
         locDefault.isOn = [this] { return useDefault; };
         locOther.isOn = [this] { return ! useDefault; };
         locDefault.onClick = [this] { useDefault = true; repaint(); };
+        locDefault.setTooltip (Session::songsFolder().getFullPathName() + " - change it in SETUP > Songs folder");
         locOther.onClick = [this] {
             chooser = std::make_unique<FileChooser> ("Where should the song go?", otherDir.isDirectory() ? otherDir : Session::songsFolder());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& f) {

@@ -10,14 +10,28 @@ class CyberAlert : public Component, private Timer
 {
 public:
     /* done (index of the button clicked: 0 = the first) */
+    /* its own window on top of everything: a plugin's editor is a real window of its own and would cover a
+       panel drawn inside D4WN (the question was there, but behind the synth). One question at a time: asked again
+       while it is open (X clicked twice), the open one just comes to the front. */
     static void show (Component& over, const String& title, const String& message, const StringArray& buttons, std::function<void (int)> done)
     {
+        if (auto* open = current())
+        {
+            open->toFront (true);
+            open->grabKeyboardFocus();
+            return;
+        }
         auto* a = new CyberAlert (title, message, buttons, std::move (done));
-        over.addAndMakeVisible (a);
-        a->setBounds (over.getLocalBounds());
+        current() = a;
+        a->setOpaque (false);
+        a->setBounds (over.getScreenBounds());
+        a->addToDesktop (ComponentPeer::windowIsTemporary, nullptr);
+        a->setAlwaysOnTop (true);
+        a->setVisible (true);
         a->toFront (true);
         a->grabKeyboardFocus();
     }
+    static CyberAlert*& current() { static CyberAlert* c = nullptr; return c; }
 
     static constexpr uint32 red = 0xffc4473c, cyan = 0xff35b5c6;   /* old neon red, a quieter cyan */
 
@@ -235,6 +249,9 @@ private:
     {
         auto d = done;
         Component::SafePointer<Component> self (this);
+        if (current() == this) current() = nullptr;
+        setVisible (false);
+        if (isOnDesktop()) removeFromDesktop();
         if (auto* p = getParentComponent()) p->removeChildComponent (this);
         MessageManager::callAsync ([self, d, i] { if (d) d (i); delete self.getComponent(); });
     }
