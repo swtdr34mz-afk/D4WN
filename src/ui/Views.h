@@ -25,6 +25,11 @@ void openPluginWindow (te::Plugin&);
 te::Plugin* instrumentOf (te::AudioTrack&);
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
+/* a new instrument from the list opens at once (like Cubase); off when open-new.txt says 0 */
+inline File openNewFile() { return d4wnHome().getChildFile ("open-new.txt"); }
+inline bool& openNewInstrument() { static bool on = openNewFile().loadFileAsString().trim() != "0"; return on; }
+inline void setOpenNewInstrument (bool on) { openNewInstrument() = on; openNewFile().getParentDirectory().createDirectory(); openNewFile().replaceWithText (on ? "1" : "0"); }
+void openNew (te::AudioTrack*);   /* TrackView.cpp: a new instrument's panel opens at once */
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
 /* drawing on the graphics card (OpenGL): off when the file no-gpu.txt exists - set by hand in SETUP or by itself
