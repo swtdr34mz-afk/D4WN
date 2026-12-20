@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 3.9
 - MIDI files can be dropped into the arrangement: a pattern dragged out of a drum machine (the MIDI button) becomes a MIDI clip where you let go.
 - Instrument tiles: long names break where the words do - SUPER / GEMEIN, SOLARIUM / 23A, GELENK / BUSFAHRER, DRECK / SCHLEUDER, OBERBÜRGER / MEISTER
 - ENDEGELÄNDE gets its own tile: gold on gunmetal, END, the name on two lines (ENDE / GELÄNDE); the dot type now knows Ä, Ö and Ü.
