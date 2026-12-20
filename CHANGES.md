@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- SETUP > Songs folder: choose where new songs go by default (Documents/D4WN until you change it); the start screen shows the folder
+- Closing D4WN while a synth's window is open works again: the save question now sits on top of everything, plugin windows included (before it hid behind the synth and every click on X only darkened the screen more)
 
 ## 3.7
 - A new song you never save leaves no trace: closed untouched (or with DON'T SAVE), its file and folder go again and it stays off the start screen; old empty "Song 2026-..." entries no longer fill the list

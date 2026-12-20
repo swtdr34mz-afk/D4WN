@@ -199,6 +199,18 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
         m.addItem ("Plugins open inside D4WN", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
         m.addItem ("Open an instrument when I add it", true, openNewInstrument(), [] { setOpenNewInstrument (! openNewInstrument()); });
+        m.addSectionHeader ("SONGS");
+        m.addItem ("Songs folder: " + Session::songsFolder().getFullPathName() + " ...", [this] {
+            static std::unique_ptr<FileChooser> fc;
+            fc = std::make_unique<FileChooser> ("Where should new songs go?", Session::songsFolder());
+            fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& f) {
+                if (! f.getResult().isDirectory()) return;
+                Session::setSongsFolder (f.getResult());
+                s.say ("New songs go to " + Session::songsFolder().getFullPathName() + " now");
+            });
+        });
+        if (Session::songsFolderSetting().existsAsFile())
+            m.addItem ("Songs folder back to Documents/D4WN", [this] { Session::setSongsFolder ({}); s.say ("New songs go to " + Session::songsFolder().getFullPathName() + " again"); });
         m.addItem ("LEARN: a plugin knob to a controller knob (L)", [this] { s.startKnobLearn(); });
         m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
 

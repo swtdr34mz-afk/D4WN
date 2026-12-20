@@ -108,11 +108,21 @@ Array<File> Session::drumKit()
 }
 
 /* --------------------------------------------------------------------------------- session --- */
+/* where new songs go: Documents/D4WN, or the folder set in SETUP > Songs folder (songs-folder.txt holds its path) */
+File Session::songsFolderSetting() { return d4wnHome().getChildFile ("songs-folder.txt"); }
 File Session::songsFolder()
 {
+    const File chosen (songsFolderSetting().loadFileAsString().trim());
+    if (chosen.getFullPathName().isNotEmpty() && File::isAbsolutePath (chosen.getFullPathName()) && chosen.isDirectory()) return chosen;
     auto d = d4wnHome();
     d.createDirectory();
     return d;
+}
+void Session::setSongsFolder (const File& dir)
+{
+    d4wnHome().createDirectory();
+    if (dir == File() || dir == d4wnHome()) songsFolderSetting().deleteFile();
+    else songsFolderSetting().replaceWithText (dir.getFullPathName());
 }
 
 Session::Session (te::Engine& e) : engine (e)
