@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: pinned to the taskbar, the D4WN icon keeps its full size (the program icon now carries every size from 16 to 256 px)
 
 ## 3.9
 - MIDI files can be dropped into the arrangement: a pattern dragged out of a drum machine (the MIDI button) becomes a MIDI clip where you let go.
