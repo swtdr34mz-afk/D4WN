@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.1
 - Step sequencer: a fast swipe over the steps no longer skips any (left drag paints on, right drag clears).
 
 ## 4.0
