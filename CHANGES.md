@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Step sequencer: a fast swipe over the steps no longer skips any (left drag paints on, right drag clears).
 
 ## 4.0
 - SNAP on: a click in the ruler puts the playhead on the nearest grid line, so a click just before a bar starts right on it (drum machines with their own patterns start in time)
