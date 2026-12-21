@@ -328,6 +328,7 @@ public:
     void startPerformance();
     void finishPerformance (int numScenes);                     /* writes the arrangement, arranger sections included */
     bool recordingPerformance() const { return perfOn; }
+    int clipsToSlots();                                         /* the selected arrangement clips, each into its track's first free live slot */
     te::Clip* mutateClip (te::Clip&, int intoScene);           /* a variation in another slot of the same track */
     void setSceneFlow (int scene, SceneFlow);
 

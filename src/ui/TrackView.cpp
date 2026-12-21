@@ -1247,6 +1247,7 @@ void Arrange::clipMenu()
     m.addItem ("Glue together\tCtrl+J", midi && s.selectedClips().size() > 1, false, [this] { s.glueClips(); });
     m.addItem ("Mute / unmute\tShift+M", any, false, [this] { s.muteClips(); });
     m.addItem ("Delete\tDel", any, false, [this] { s.deleteClips(); });
+    m.addItem ("Into the live slots", any, false, [this] { s.clipsToSlots(); });   /* each into its track's first free slot */
     if (midi)
     {
         m.addSeparator();

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Arrangement clips into the live slots: right click a clip (or several), Into the live slots - each lands in the first free slot of its track.
 
 ## 4.3
 - FULL next to UNDO / REDO (or Shift+F): the arrangement jumps back to the whole song, start to end, from the first track
