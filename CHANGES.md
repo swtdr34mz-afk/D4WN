@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- PO16 (Intech Studio): plugged in, it gets its own PO16 tab - its 16 pots as on the device; right-click a pot to put it on the selected track's instrument, volume or pan, a plugin on one track, or the master; "wrong pot" re-learns which pot is which
 
 ## 5.0
 - Launchkey 49 / 61: the faders drive the mixer - faders 1-8 the first eight tracks' volume, fader 9 the master

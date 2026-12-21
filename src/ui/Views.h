@@ -941,7 +941,7 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     /* the lower zone (Cubase's MixConsole / Editor / Drum Machine ... tabs): everything under the arrangement */
-    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT, samplesT };
+    enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT, samplesT, po16T };
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
@@ -977,10 +977,10 @@ private:
     PianoRoll keys;
     Component* drumsC = nullptr;
     MixView* mixC = nullptr;
-    std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC;
+    std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
     CapButton mixTab { "MIX", 82 }, editorTab { "EDIT", 81 }, drumsTab { "DRUMS", 88 }, samplerTab { "SAMPLER", 89 },
-              chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
+              chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, po16Tab { "PO16", 97 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
     Component* lowerComp (int which) const;
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
@@ -1071,6 +1071,7 @@ public:
     void showRack() { beat.setPluginMode (false); }
     void showChords() { chordBarShown = true; resized(); }
     void showMod() { track.setLower (2); }
+    void showLowerTab (int t) { setView (1); track.setLower (t); }
     void showSamples() { track.setLower (8); }
 private:
     te::Engine& engine;

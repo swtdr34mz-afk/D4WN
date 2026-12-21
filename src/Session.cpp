@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "Po16.h"
 #include "ErrorKits.h"
 #include "lxrKit.h"
 #include "lxrParams.h"
@@ -129,10 +130,13 @@ Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
     newSong();
+    po16 = std::make_unique<Po16> (*this);
+    po16->scan();
 }
 
 Session::~Session()
 {
+    po16.reset();
     linkPoll.reset();
     countTimer.reset();
     recWatch.reset();
@@ -475,7 +479,7 @@ static bool isDawInput (const te::InputDevice& d)
 
 bool Session::isKeyboard (const te::InputDevice& d)
 {
-    return (d.getDeviceType() == te::InputDevice::physicalMidiDevice && ! isDawPort (d.getName()))
+    return (d.getDeviceType() == te::InputDevice::physicalMidiDevice && ! isDawPort (d.getName()) && ! Po16::isPo16 (d.getName()))
         || (d.getDeviceType() == te::InputDevice::virtualMidiDevice && d.getName() == keysDeviceName);
 }
 
@@ -484,6 +488,7 @@ void Session::enableInputs()
     auto& dm = engine.getDeviceManager();
     refreshLiveInputs();
     applyMidiTiming();
+    if (po16 != nullptr) po16->scan();
     engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, rewindSeconds);
     for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (rewindSeconds);
     for (auto& m : dm.getMidiInDevices())

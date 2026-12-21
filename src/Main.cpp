@@ -10,6 +10,7 @@
 #include "Safety.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
+#include "Po16.h"
 #include "KitPlugin.h"
 #include "Surface.h"
 #include "BinaryData.h"
@@ -471,6 +472,25 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("po16"))   /* PO16: a pot drives what it is put on; "the wrong pot" re-learns its CC */
+            {
+                auto& po = *v.session.po16;
+                const auto keep = po.target;
+                po.setTarget (0, "sel:vol");
+                po.set (0, 0.5f);
+                expect (std::abs (po.current (0) - 0.5f) < 0.02f, "PO16: pot 1 on the selected track's volume");
+                po.handleIncomingMidiMessage (MidiMessage::controllerEvent (1, 33, 100));
+                expect (po.value[1].load() == 100, "PO16: CC 33 is pot 2");
+                po.whichPot (5);
+                po.handleIncomingMidiMessage (MidiMessage::controllerEvent (2, 70, 64));
+                expect (po.value[5].load() == 64, "PO16: the re-learned pot");
+                po.handleIncomingMidiMessage (MidiMessage::controllerEvent (2, 70, 10));
+                expect (po.value[5].load() == 10, "PO16: it stays learned");
+                expect (! po.label (0).isEmpty(), "PO16: a label for the pot");
+                for (int i = 0; i < 16; ++i) po.setTarget (i, keep[(size_t) i]);
+                std::printf ("po16: ok\n");
+                if (args.contains ("po16tab")) v.showLowerTab (TrackView::po16T);
+            }
             if (args.contains ("freshsong"))   /* a new song never saved leaves no trace; a saved one stays */
             {
                 auto& se = v.session;

@@ -20,6 +20,7 @@
 class MasterPlugin;
 class KitPlugin;
 
+struct Po16;
 class Session : public ChangeBroadcaster
 {
 public:
@@ -27,6 +28,7 @@ public:
     ~Session() override;
 
     te::Engine& engine;
+    std::unique_ptr<Po16> po16;   /* the Intech Studio PO16 and its 16 pots (Po16.h) */
     std::unique_ptr<te::Edit> edit;
     File file;
 
