@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.5
 - A Launchkey's knobs reach the plugin again (KNOBS: to the plugin), so the plugin's MIDI Learn works with them
 
 ## 5.4
