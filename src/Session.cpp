@@ -291,6 +291,7 @@ void Session::save()
     clearAutosave();
     noteRecent (file);
     fresh = File();   /* saved: it stays */
+    say ("Saved: " + file.getFileNameWithoutExtension());
 }
 
 void Session::saveTo (const File& f)
@@ -3371,6 +3372,7 @@ void Session::surfaceScan()
     auto* table = surface::profiles (np);
     const surface::Profile* prof = nullptr;
     te::MidiInputDevice *main = nullptr, *daw = nullptr;
+    Array<te::MidiInputDevice*> knownMain, knownDaw;   /* every port of a known controller: two Launchkeys both work */
     for (auto& d : dm.getMidiInDevices())
     {
         if (d == nullptr) continue;
@@ -3383,13 +3385,27 @@ void Session::surfaceScan()
             {
                 known = true;
                 if (prof == nullptr) { prof = &table[i]; main = nullptr; daw = nullptr; }   /* a known controller wins over a guessed one */
-                if (isDaw) daw = d.get(); else if (main == nullptr) main = d.get();
+                if (isDaw) { if (daw == nullptr) daw = d.get(); knownDaw.addIfNotAlreadyThere (d.get()); }
+                else { if (main == nullptr) main = d.get(); knownMain.addIfNotAlreadyThere (d.get()); }
             }
         if (! known && prof == nullptr && main == nullptr && surface::looksLikeController (lower.toRawUTF8()) && ! isDaw && ! lower.contains ("osmose"))
             main = d.get();
     }
     if (main == nullptr && daw == nullptr) { if (sf.active.load()) { sf.active = false; surfaceName = {}; placeChordMode(); changed(); } return; }
 
+    {
+        /* the extra controllers' ports, kept up to date even when the first one is already set up */
+        size_t im = 0, id = 0;
+        for (auto* d : knownMain) if (d != main && im < sf.moreMain.size()) sf.moreMain[im++] = (uint32_t) d->getMPESourceID();
+        for (auto* d : knownDaw) if (d != daw && id < sf.moreDaw.size()) sf.moreDaw[id++] = (uint32_t) d->getMPESourceID();
+        while (im < sf.moreMain.size()) sf.moreMain[im++] = 0;
+        while (id < sf.moreDaw.size()) sf.moreDaw[id++] = 0;
+        static int lastCount = 0;
+        const int count = knownMain.size() + knownDaw.size();
+        if (count != lastCount && sf.active.load() && prof != nullptr && prof->handshake == 1)
+            Timer::callAfterDelay (700, [this] { launchkeyHandshake(); });   /* a second Launchkey came: DAW mode for it too */
+        lastCount = count;
+    }
     const String devName = (main != nullptr ? main : daw)->getName();
     if (sf.active.load() && surfaceName.isNotEmpty() && surfaceName.startsWith (prof != nullptr ? String (prof->name) : devName)) return;
     sf.source[0] = main != nullptr ? (uint32_t) main->getMPESourceID() : 0u;

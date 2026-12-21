@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Ctrl+S saves even while a plugin window has the keyboard, and says so ("Saved: ...")
+- Two Launchkeys at once (e.g. a Mini and a 61): the transport and workflow buttons work on both
 
 ## 4.8
 - AUTO Q in the top bar: what you record lands on the grid by itself (right-click: the editor's grid or 1/4 to 1/32) - only the new notes move

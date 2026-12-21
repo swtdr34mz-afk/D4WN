@@ -116,8 +116,11 @@ struct Shared
         const int i = noteHead.fetch_add (1);
         notes[(size_t) (i & 255)].store (((int64_t) (i + 1) << 32) | (int64_t) ((status << 16) | (d1 << 8) | d2));
     }
-    bool dawPort (uint32_t s) const { return s != 0 && s == source[1].load(); }
-    bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load()); }
+    /* a second (third ...) controller of a known kind, e.g. a Launchkey 61 next to a Launchkey Mini: its ports count too */
+    std::array<std::atomic<uint32_t>, 6> moreMain {}, moreDaw {};
+    static bool inList (const std::array<std::atomic<uint32_t>, 6>& l, uint32_t s) { for (auto& x : l) if (x.load() == s) return true; return false; }
+    bool dawPort (uint32_t s) const { return s != 0 && (s == source[1].load() || inList (moreDaw, s)); }
+    bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load() || inList (moreMain, s) || inList (moreDaw, s)); }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */
     std::array<std::atomic<int>, 8> knobCC2 {};         /* the same knobs' other CCs, -1 = none */
