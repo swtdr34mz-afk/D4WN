@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.3
 - New REC mode ONE TAKE (right-click REC): with LOOP on, one round is recorded, then recording stops and the take keeps playing in the loop
 - The key editor shows a clip's notes right away, however high or low they were played - no scrolling to find them, also right after a take
 - Multitrack MIDI files: every MIDI track now gets its own track with its name, all clips start at the same spot (a single-track file is split by its MIDI channels)
