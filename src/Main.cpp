@@ -1224,6 +1224,15 @@ private:
                     }
                     expect (at0 >= 3 && at1 == 3, "STEP: the first chord on 1, the second on 2");
                     expect (loud == 3, "STEP: VEL off writes velocity 100");
+                    /* CLIP FX on a MIDI clip: it moves onto a copy of its track, alone */
+                    {
+                        auto* from = mc->getTrack();
+                        const int nTracks = se.tracks().size(), before = (int) dynamic_cast<te::ClipTrack*> (from)->getClips().size();
+                        auto* nt = se.clipOnOwnTrack (*mc);
+                        expect (nt != nullptr && se.tracks().size() == nTracks + 1, "CLIP FX: a new track for the clip");
+                        expect (nt != nullptr && nt->getClips().size() == 1 && nt->getClips()[0] == mc, "CLIP FX: only that clip on it");
+                        expect ((int) dynamic_cast<te::ClipTrack*> (from)->getClips().size() == before - 1, "CLIP FX: gone from its old track");
+                    }
                     std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
                 }
             }

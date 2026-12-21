@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- CLIP FX: effects on one clip only - right-click an audio clip or sample, CLIP FX, add an effect (an FX tag shows on the clip); a MIDI clip gets its own track with the same instrument, so its inserts work on that clip alone
 
 ## 4.4
 - Arrangement clips into the live slots: right click a clip (or several), Into the live slots - each lands in the first free slot of its track.
