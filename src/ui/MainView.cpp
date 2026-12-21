@@ -66,7 +66,9 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
     addAndMakeVisible (devices);
-    inspector.view = [this] { return top.view == 1 && track.lowerTab() == TrackView::drumsT ? 0 : top.view; };   /* BEAT is the DRUMS tab: the inspector edits the lane */
+    inspector.view = [this] { 
+        auto* sel = session.selectedTrack();
+        return top.view == 1 && (track.lowerTab() == TrackView::drumsT || (track.beatShown() && sel != nullptr && session.isRack (*sel))) ? 0 : top.view; };   /* a drum in the hand: the inspector edits its lane */
     inspector.setView = [this] (int v) { setView (v); };
     inspector.openSlicer = [this] (const File& f) { SliceDialog::open (session, f); };
     auto addFx = [this] {
@@ -97,13 +99,15 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     pluginDock() = [this] (te::Plugin& p) {
         if (top.view == 2) return false;   /* in the MIX room a plugin opens in its own window: the room stays */
         if (! track.showPlugin (p)) return false;
-        setView (1);
+        if (top.view != 1) setView (1);   /* in BEAT it opens under the steps */
         return true;
     };
     devices.track = [this] { return track.lowerTab() == TrackView::drumsT && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
     addChildComponent (track);
     beat.embed();
     track.adopt (beat, mix);
+    track.beatGrid().onEditNotes = [this] { track.setLower (TrackView::editT); };
+    track.beatGrid().onOpenDrums = [this] { track.setLower (TrackView::drumsT); };
     addChildComponent (mixRoom);
     addChildComponent (rig);
     addChildComponent (live);
@@ -160,9 +164,9 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         addAndMakeVisible (*boot);
     }
     top.lit = [this] (int v) {
-        if (v == 0) return top.view == 1 && track.lowerTab() == TrackView::drumsT;
+        if (v == 0) return top.view == 1 && track.beatShown();
         if (v == 2) return top.view == 2;
-        if (v == 1) return top.view == 1 && track.lowerTab() != TrackView::drumsT;
+        if (v == 1) return top.view == 1 && ! track.beatShown();
         return top.view == v; };
     top.onPlugins = [this] { scanPlugins(); };
     top.onOpenPlugin = [this] { openPluginFile(); };
@@ -801,12 +805,12 @@ MainView::~MainView()
 
 void MainView::setView (int v)
 {
-    /* one main view: BEAT is a tab under the arrangement (DRUMS); MIX at the top is a room of its own */
-    const bool beatTab = v == 0;
-    if (beatTab) { track.openBig (TrackView::drumsT); v = 1; }
+    /* one main view: BEAT is the big step view in the arrangement's place; MIX at the top is a room of its own */
+    const bool beatView = v == 0;
+    if (beatView) v = 1;
     if (v == 2 && top.view != 2) mixRoom.hold (mix);                       /* the mixer moves into the MIX room ... */
     if (v != 2 && mix.getParentComponent() == &mixRoom) track.adopt (beat, mix);   /* ... and back down */
-    else if (v == 1 && ! beatTab && top.view == 1 && track.lowerTab() == TrackView::drumsT) track.showTab (TrackView::mixT, false);   /* back from BEAT: the mixer at the bottom */
+    if (v == 1) track.setBeat (beatView);
     top.view = v;
     track.setVisible (v == 1);
     mixRoom.setVisible (v == 2);
@@ -1462,9 +1466,9 @@ void MainView::buildTour()
     st.push_back ({ "And this is where I live: the inspector. It shows whatever you clicked last - and NEXT STEP down there always does the obvious thing in one click.", {},
                     [this] { return areaOf (*this, &inspector); } });
     st.push_back ({ "Drums? Click BEAT.", "Welcome to the beat room.", cap ("BEAT"), lit ("BEAT") });
-    st.push_back ({ "Every row is a sound, every square a step. Click a few squares and build a beat.", "That's a groove already.",
-                    [this] { return areaOf (*this, findShowing<ChannelRack> (track)); }, {}, true,
-                    [this] { if (findShowing<ChannelRack> (track) == nullptr) setView (0); } });
+    st.push_back ({ "Every row is a sound, every window a step. Click a few and the lights go on. Drag one up or down for how hard it hits, right-click it for chance and length.", "That's a groove already.",
+                    [this] { return areaOf (*this, findShowing<BeatGrid> (track)); }, {}, true,
+                    [this] { if (findShowing<BeatGrid> (track) == nullptr) setView (0); } });
     st.push_back ({ "Click MIX - the mixer gets a room of its own.", {}, cap ("MIX"), lit ("MIX") });
     st.push_back ({ "Faders, pan, EQ, sends. Grab a fader and you'll hear it right away.", "Sounds better already.",
                     [this] { return areaOf (*this, &mix); }, {}, true,

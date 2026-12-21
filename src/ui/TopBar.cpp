@@ -60,7 +60,7 @@ TopBar::TopBar (Session& se) : s (se)
     click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
     /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
     for (auto* b : { &undoBtn, &redoBtn, &fullBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
-    fullBtn.onClick = [] { Arrange::fitShown(); };
+    fullBtn.onClick = [] { Arrange::fitShown(); BeatGrid::fitShown(); };
     fullBtn.setTooltip ("FULL (Shift+F): the whole song from start to end, back to the first track");
     undoBtn.onClick = [this] {
         auto& um = s.edit->getUndoManager();

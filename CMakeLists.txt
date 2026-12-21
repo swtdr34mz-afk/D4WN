@@ -87,6 +87,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/Tour.cpp
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp
+    src/ui/BeatGrid.cpp
     src/ui/TrackView.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
@@ -200,7 +201,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_racks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x racks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_fold COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x fold WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit beatgrid WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip male routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()

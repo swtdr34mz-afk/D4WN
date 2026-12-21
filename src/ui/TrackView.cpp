@@ -3104,6 +3104,7 @@ static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_un
 TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
+    addChildComponent (grid);
     addAndMakeVisible (tools);
     arrange.onTool = [this] { tools.repaint(); };
     addAndMakeVisible (zone);
@@ -3279,11 +3280,24 @@ void TrackView::paint (Graphics& g)
     theme::coat (g, getLocalBounds().removeFromBottom (30), getTopLevelComponent()->getLocalBounds(), 83);
 }
 
+void TrackView::setBeat (bool on)
+{
+    if (on == beatOn) return;
+    beatOn = on;
+    grid.setVisible (on);
+    arrange.setVisible (! on);
+    tools.setVisible (! on);
+    if (on) { lowerBefore = lower; setLower (-1); }                  /* the whole height for the steps; a tab opens what you need under them */
+    else setLower (lower >= 0 ? lower : lowerBefore);
+    resized();
+}
+
 void TrackView::resized()
 {
     if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
-    tools.setBounds (r.removeFromTop (34));
+    if (! beatOn) tools.setBounds (r.removeFromTop (34));
+    Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
     {
@@ -3302,10 +3316,10 @@ void TrackView::resized()
     }
     zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
-    if (lower < 0) { arrange.setBounds (r); return; }
+    if (lower < 0) { upper.setBounds (r); return; }
     auto* lc = lowerComp (lower);
-    if (lc == nullptr) { arrange.setBounds (r); return; }
-    Component* comps[] = { &arrange, &bar, lc };
+    if (lc == nullptr) { upper.setBounds (r); return; }
+    Component* comps[] = { &upper, &bar, lc };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }
 

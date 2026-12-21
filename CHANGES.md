@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- BEAT is a view of its own now: your whole song on one timeline, drums as big steps, synths as notes, audio as waves, automation under its track. Every step is a window at night and its light tells you what it does - the blind is the velocity (drag up / down), a flickering lamp is chance, light reaching into the next window is length
+- BEAT: mute a drum and its lights go out, solo a track and everyone else sits in the dark; what plays flares up and glows for as long as the drum rings
+- BEAT: ctrl + wheel zooms from two steps to the whole song, FOLLOW turns the page, FLICKER can be switched off; the old step rack is still there as DRUMS
 - DRUMS: big steps - they fill the whole width now. The voices' knobs are behind SOUND; right-click a step and its own knobs show
 - On a laptop-sized window TRACK, BEAT, LIVE and MIX were missing in the top bar - they always fit now
 - On a low window the lower zone no longer covers its own tabs (MIX, EDIT, DRUMS ...)

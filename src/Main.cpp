@@ -481,6 +481,51 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("beatgrid"))   /* BEAT: the hand on the windows, power cuts, dead windows, MIDI drums */
+            {
+                v.setView (0);
+                const auto fail = v.beatGrid().selfTest();
+                expect (fail.isEmpty(), ("BEAT view: " + fail).toRawUTF8());
+                std::printf ("beatgrid: %s\n", fail.isEmpty() ? "ok" : fail.toRawUTF8());
+                v.setView (args[2].getIntValue());
+            }
+            if (args.contains ("beatdemo"))   /* a picture with everything in it: a second rack, automation, chance, length, a power cut */
+            {
+                auto& se = v.session;
+                auto* bt = se.beatTrack();
+                auto p = se.stepClip()->getPattern (0);
+                for (int st = 0; st < p.getNumNotes(); ++st)
+                    for (int ch = 0; ch < 5; ++ch) if (p.getNote (ch, st)) p.setVelocity (ch, st, 40 + (st * 37 + ch * 53) % 88);
+                p.setNote (0, 11, true); p.setProbability (0, 11, 0.5f); p.setNote (4, 14, true); p.setGate (4, 14, 1.9);
+                p.setNote (2, 12, true); p.setGate (2, 12, 0.4);
+                if (auto* a = bt->getVolumePlugin()) { auto& cv = a->volParam->getCurve(); auto& ts = se.edit->tempoSequence;
+                    for (auto [b, val] : { std::pair { 0.0, 0.5f }, { 3.0, 0.5f }, { 5.0, 0.8f }, { 8.0, 0.6f } }) cv.addPoint (ts.toTime (te::BeatPosition::fromBeats (b)), val, 0.0f, nullptr); }
+                se.selectTrack (bt);
+                se.setLaneMuted (5, true);
+                v.setView (0);
+                if (args.contains ("beatfar"))
+                {
+                    if (auto* c = se.stepClip()) c->setEnd (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (128)), true);
+                    v.beatGrid().fitSong();
+                }
+                if (args.contains ("beatplay"))
+                {
+                    se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (5.58)));   /* two hats just hit */
+                    se.edit->getTransport().play (false);
+                    MessageManager::getInstance()->runDispatchLoopUntil (500);
+                    const int l0 = v.beatGrid().layersDrawn;
+                    const auto t0 = Time::getMillisecondCounterHiRes();
+                    double spent = 0; int frames = 0;
+                    while (Time::getMillisecondCounterHiRes() - t0 < 2300)
+                    {
+                        MessageManager::getInstance()->runDispatchLoopUntil (20);
+                        const auto a = Time::getMillisecondCounterHiRes();
+                        auto im = v.beatGrid().createComponentSnapshot (v.beatGrid().getLocalBounds(), true, 1.0f);
+                        spent += Time::getMillisecondCounterHiRes() - a; ++frames;
+                    }
+                    std::printf ("beatplay: %.1f ms a frame, still picture made %d times in %d frames\n", spent / frames, v.beatGrid().layersDrawn - l0, frames);
+                }
+            }
             if (args.contains ("keyfit"))   /* the key editor shows a clip's notes at once, also very high or very low ones */
             {
                 bool ok = false;
