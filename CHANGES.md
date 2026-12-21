@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.9
 - Ctrl+S saves even while a plugin window has the keyboard, and says so ("Saved: ...")
 - Two Launchkeys at once (e.g. a Mini and a 61): the transport and workflow buttons work on both
 
