@@ -68,8 +68,14 @@ public:
                     midi.addMidiMessage (m.isNoteOn() ? juce::MidiMessage::noteOn (1, to, m.getVelocity()) : juce::MidiMessage::noteOff (1, to), t, {});
                     continue;
                 }
-            /* the controller's DAW port: its buttons and knobs are done above, its notes (pad lights, buttons) play nothing */
-            if (sh.isDaw (m.mpeSourceID) || surf.dawPort (m.mpeSourceID)) continue;
+            /* the controller's DAW port: its buttons are done above, its notes (pad lights, buttons) play nothing -
+               but its knobs, passed on (KNOBS: to the plugin), reach the plugin as CCs on channel 1 (its MIDI learn) */
+            if (sh.isDaw (m.mpeSourceID) || surf.dawPort (m.mpeSourceID))
+            {
+                if (m.isController() && surf.passKnobs.load() && surf.isKnob (m.getControllerNumber()))
+                    midi.addMidiMessage (juce::MidiMessage::controllerEvent (1, m.getControllerNumber(), m.getControllerValue()), t, {});
+                continue;
+            }
             if (m.isNoteOn() || m.isNoteOff()) surf.note (m.isNoteOn() ? 0x90 : 0x80, m.getNoteNumber(), m.isNoteOn() ? m.getVelocity() : 0);
             /* a key or knob mapped to a PERFORM pad: it holds the pad, the instrument never hears it */
             int code = 0;

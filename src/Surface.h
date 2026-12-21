@@ -175,6 +175,14 @@ struct Shared
         return false;
     }
 
+    /* audio thread: one of the controller's 8 knobs (passed on to the plugin, not taught to D4WN)? */
+    bool isKnob (int cc) const
+    {
+        for (size_t i = 0; i < knobCC.size(); ++i)
+            if (knobCC[i].load() == cc || knobCC2[i].load() == cc) return true;
+        return false;
+    }
+
     /* audio thread: a pad? returns the note to play instead, or -1 (not a pad) */
     int pad (uint32_t src, int ch, int note) const
     {
