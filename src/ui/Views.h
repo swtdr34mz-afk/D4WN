@@ -1054,6 +1054,8 @@ public:
     bool keysHeld[18] {}, keysOctaveDown[4] {};
     int keysPlaying[18] {};
     void pollKeys();
+    bool saveKeyWas = false;   /* Ctrl+S read straight from the keyboard: it saves even while a plugin window has the focus */
+    uint32 saveKeyAt = 0;
     void releaseKeys();
     void setView (int);
     void toggleChords() { if (top.view == 1 && track.lowerTab() == TrackView::chordsT) track.setLower (-1); else { setView (1); track.setLower (TrackView::chordsT); } top.repaint(); }

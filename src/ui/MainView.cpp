@@ -959,6 +959,17 @@ void MainView::releaseKeys()
 
 void MainView::pollKeys()
 {
+    {
+        /* Ctrl+S: a plugin's own window (or a docked plugin) keeps the keys to itself - read the keyboard directly */
+        const auto mods = ModifierKeys::getCurrentModifiersRealtime();
+        const bool down = mods.isCommandDown() && KeyPress::isKeyCurrentlyDown ('S') && Process::isForegroundProcess();
+        if (down && ! saveKeyWas && Time::getMillisecondCounter() - saveKeyAt > 400 && ! session.edit->getTransport().isRecording())
+        {
+            saveKeyAt = Time::getMillisecondCounter();
+            saveSong (mods.isShiftDown());
+        }
+        saveKeyWas = down;
+    }
     keysToD4wnOnly (session.computerKeys);
     auto* focus = Component::getCurrentlyFocusedComponent();
     const bool typing = dynamic_cast<TextEditor*> (focus) != nullptr;
@@ -1012,8 +1023,11 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
-    if (cmdKey (k, 's')) { saveSong (false); return true; }
-    if (cmdKey (k, 's', true)) { saveSong (true); return true; }
+    if (cmdKey (k, 's') || cmdKey (k, 's', true))
+    {
+        if (Time::getMillisecondCounter() - saveKeyAt > 400) { saveKeyAt = Time::getMillisecondCounter(); saveSong (cmdKey (k, 's', true)); }
+        return true;
+    }
     if (k == KeyPress ('r', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { top.capture(); return true; }
     if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
     if (cmdKey (k, 'z')) { session.edit->getUndoManager().undo(); return true; }
