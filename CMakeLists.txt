@@ -78,6 +78,7 @@ juce_add_binary_data(D4wnData SOURCES
 
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
+    src/WinGpu.cpp
     src/Session.cpp
     src/Ideas.cpp
     src/WinKeys.cpp

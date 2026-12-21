@@ -1,4 +1,5 @@
 #include <exception>
+bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
@@ -302,6 +303,14 @@ private:
                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
             }
             setVisible (true);
+            /* no real graphics card (only Windows' software stand-in): draw in software - Direct2D crashed there */
+            if (d4wnOnlySoftwareGpu())
+                if (auto* peer = getPeer())
+                {
+                    const auto engines = peer->getAvailableRenderingEngines();
+                    for (int i = 0; i < engines.size(); ++i)
+                        if (engines[i].containsIgnoreCase ("software")) { peer->setCurrentRenderingEngine (i); break; }
+                }
             /* in front of the folder it was started from (Windows keeps a new window behind it otherwise) */
             Process::makeForegroundProcess();
             toFront (true);
