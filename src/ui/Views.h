@@ -634,6 +634,7 @@ private:
     StringArray scanLog;
     double scanStart = 0, scanTypedAt = 0, scanCloseAt = 0;
     bool scanOpen = false;
+    MasterPlugin* masterOn();   /* switched on if it was off */
     void scanUpdate (double secs, bool done, const struct MasterSuggestion* final);
     Rectangle<int> scanArea() const;
     void mouseDown (const MouseEvent&) override;

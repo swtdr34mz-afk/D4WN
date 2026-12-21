@@ -31,7 +31,7 @@ MasterPage::MasterPage (Session& se) : s (se)
             auto* k = knobs.add (new ArtKnob (64.0f, (uint32) (1300 + d.knob)));
             addAndMakeVisible (k);
             k->get = [this, d] { auto* mp = s.masterPlugin(); return mp != nullptr ? (mp->knob (d.knob).load() - d.lo) / (d.hi - d.lo) : 0.0f; };
-            k->set = [this, d] (float v) { if (auto* mp = s.masterPlugin()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
+            k->set = [this, d] (float v) { if (auto* mp = masterOn()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
             k->resetTo = (d.reset - d.lo) / (d.hi - d.lo);
             k->bipolar = d.lo < 0;
             k->text = [this, d] {
@@ -47,8 +47,15 @@ MasterPage::MasterPage (Session& se) : s (se)
     {
         auto* b = powers.add (new CapButton ("", (uint32) (1400 + m)));
         addAndMakeVisible (b);
-        b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isOn (m); };
-        b->onClick = [this, m] { if (auto* mp = s.masterPlugin()) { mp->setOn (m, ! mp->isOn (m)); repaint(); } };
+        b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isEnabled() && mp->isOn (m); };
+        b->onClick = [this, m] {
+            auto* mp = s.masterPlugin();
+            if (mp == nullptr) return;
+            const bool was = mp->isEnabled() && mp->isOn (m);   /* (the whole master off: a module's button switches it on) */
+            masterOn();
+            mp->setOn (m, ! was);
+            repaint();
+        };
         b->setTooltip (String ("Switch ") + moduleNames[m] + " on or off");
         b->light = moduleColour (m);
     }
@@ -58,13 +65,13 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 12.0f;
         b->isOn = [this, i] { return lastPreset == i; };
-        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->preset (i); lastPreset = i; repaint(); } };
+        b->onClick = [this, i] { if (auto* mp = masterOn()) { mp->preset (i); lastPreset = i; repaint(); } };
         b->setTooltip ("A starting point for this kind of music: then adjust to taste");
     }
     addAndMakeVisible (autoBtn);
     autoBtn.textHeight = 12.0f;
     autoBtn.isOn = [this] { return autoLoud; };
-    autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
+    autoBtn.onClick = [this] { autoLoud = ! autoLoud; if (autoLoud) masterOn(); };
     autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
     /* BYPASS: before / after - the whole D4WN MASTER off and on, lit while you hear the mix without it */
     addAndMakeVisible (bypassBtn);
@@ -75,11 +82,11 @@ MasterPage::MasterPage (Session& se) : s (se)
         if (auto* mp = s.masterPlugin())
         {
             mp->setEnabled (! mp->isEnabled());
-            s.say (mp->isEnabled() ? "AFTER: the master is on" : "BEFORE: the mix without the master (BYPASS)");
+            s.say (mp->isEnabled() ? "The master is on" : "The master is off: the mix as it is");
         }
         repaint();
     };
-    bypassBtn.setTooltip ("BYPASS: hear the mix before and after the mastering - click again to go back");
+    bypassBtn.setTooltip ("The whole D4WN MASTER on or off: hear the mix before and after. Off in a new song - a character, a knob or the assistant switches it on");
     addAndMakeVisible (assistant);
     assistant.textHeight = 14.0f;
     assistant.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isListening(); };
@@ -87,6 +94,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         auto* mp = s.masterPlugin();
         if (mp == nullptr) return;
         if (mp->isListening()) { mp->listen.active = false; assistantText = "Stopped."; return; }
+        masterOn();
         mp->startListening();
         scanLog.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
         scanLog.add ("SUBJECT ............... " + s.edit->getName().toUpperCase().substring (0, 22));
@@ -134,7 +142,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 10.5f;
         b->isOn = [this, i] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->place.load() == i; };
-        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->place = i; for (auto* o : placeBtns) o->repaint(); repaint (checkArea()); } };
+        b->onClick = [this, i] { if (auto* mp = i > 0 ? masterOn() : s.masterPlugin()) { mp->place = i; for (auto* o : placeBtns) o->repaint(); repaint (checkArea()); } };
         b->setTooltip (i == 0 ? String ("Your speakers as they are") : String (mastercheck::placeHint (i)) + "  (only while listening, never in an export)");
     }
     for (int i = 0; i < mastercheck::numServices; ++i)
@@ -143,7 +151,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 10.5f;
         b->isOn = [this, i] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->service.load() == i; };
-        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->service = i; for (auto* o : serviceBtns) o->repaint(); repaint (checkArea()); } };
+        b->onClick = [this, i] { if (auto* mp = i > 0 ? masterOn() : s.masterPlugin()) { mp->service = i; for (auto* o : serviceBtns) o->repaint(); repaint (checkArea()); } };
         b->setTooltip (i == 0 ? String ("Your master as it comes out") : "Hear it the way " + String (mastercheck::serviceName (i)) + " plays it: turned down to "
                        + String ((int) mastercheck::serviceTarget (i)) + " LUFS if it is louder (only while listening)");
     }
@@ -151,10 +159,20 @@ MasterPage::MasterPage (Session& se) : s (se)
     addMouseListener (this, true);   /* a click anywhere on the scan closes it, knobs underneath included */
 }
 
+/* the master for a hand that turns something here: switched on if it was off */
+MasterPlugin* MasterPage::masterOn()
+{
+    auto* mp = s.masterPlugin();
+    if (mp != nullptr && ! mp->isEnabled()) { mp->setEnabled (true); s.say ("The master is on"); repaint(); }
+    return mp;
+}
+
 void MasterPage::timerCallback()
 {
     if (! isShowing()) return;
     auto* mp = s.masterPlugin();
+    const String offText = mp != nullptr && ! mp->isEnabled() ? "MASTER OFF" : "BYPASS";
+    if (bypassBtn.text != offText) { bypassBtn.text = offText; repaint(); }
     if (mp != nullptr)
     {
         auto& me = mp->meters;
@@ -192,7 +210,7 @@ void MasterPage::timerCallback()
         if (secs < listenSeconds) assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
         repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
     }
-    if (mp != nullptr && autoLoud && ! mp->isListening() && s.edit->getTransport().isPlaying())
+    if (mp != nullptr && mp->isEnabled() && autoLoud && ! mp->isListening() && s.edit->getTransport().isPlaying())
     {
         /* creep DRIVE towards the target loudness, a little at a time */
         const float loud = mp->meters.loudness.load();
@@ -370,7 +388,7 @@ void MasterPage::paint (Graphics& g)
     for (int m = 0; m < 6; ++m)
     {
         auto a = moduleArea (m).toFloat();
-        const bool on = mp != nullptr && mp->isOn (m);
+        const bool on = mp != nullptr && mp->isEnabled() && mp->isOn (m);
         const Colour mc = moduleColour (m);
         g.setColour (COAT);
         g.fillRoundedRectangle (a, 8);

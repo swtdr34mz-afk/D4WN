@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A new song starts with the MASTER off: every synth sounds exactly as it is while you try it out. It switches on as soon as you pick a character, turn a knob or start the assistant on the MASTERING page; MASTER OFF / BYPASS there switches it by hand. Songs you already have stay as they are
 
 ## 5.6
 - DRUMS: big steps - they fill the whole width now. The voices' knobs are behind SOUND; right-click a step and its own knobs show

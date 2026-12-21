@@ -1378,7 +1378,9 @@ void Session::ensureMastering()
             int at = 0;
             for (int i = 0; i < list.size(); ++i) if (isStripPlugin (*list[i])) at = i + 1;
             list.insertPlugin (p, at, nullptr);
-            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) m->preset (4);
+            /* off to begin with: a synth being tried out must sound as it is (the bands and the glue thin a single low note
+               by 4 dB and more) - the MASTERING page switches it on as soon as it is used */
+            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) { m->preset (4); m->setEnabled (false); }
         }
     bool has = false;
     for (auto* p : list) has |= isStreamPlugin (*p);
