@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.2
 - A plugin window keeps its size: close it and open it again, and it comes back as big as you left it (also in the song and for new copies of the same plugin)
 
 ## 5.1
