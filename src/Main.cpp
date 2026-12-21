@@ -472,6 +472,29 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("winsize"))   /* a plugin window keeps its size after it is closed and opened again */
+            {
+                te::Plugin* pl = nullptr;
+                for (auto* t : te::getAudioTracks (*v.session.edit))
+                    for (auto* p : t->pluginList) if (pl == nullptr && dynamic_cast<FourAmPlugin*> (p) != nullptr) pl = p;
+                bool ok = pl == nullptr;
+                if (pl != nullptr)
+                {
+                    struct Ed : te::Plugin::EditorComponent { Ed() { setSize (400, 300); } bool allowWindowResizing() override { return true; }
+                                                              ComponentBoundsConstrainer* getBoundsConstrainer() override { return nullptr; } };
+                    pl->state.setProperty ("d4wnWinW", 777, nullptr);
+                    pl->state.setProperty ("d4wnWinH", 555, nullptr);
+                    PluginWindow w (*pl);
+                    w.setEditor (std::make_unique<Ed>());
+                    w.restoreSizeForTest();                                              /* opening comes back at the stored size */
+                    auto* c = w.getContentComponent();
+                    ok = c != nullptr && c->getWidth() == 777 && c->getHeight() == 555;
+                    if (c != nullptr) { c->setSize (640, 480); w.storeSizeForTest(); }  /* a resize is written back */
+                    ok = ok && (int) pl->state["d4wnWinW"] == 640 && (int) pl->state["d4wnWinH"] == 480;
+                    pl->state.removeProperty ("d4wnWinW", nullptr); pl->state.removeProperty ("d4wnWinH", nullptr);
+                }
+                std::printf ("winsize: %s\n", ok ? "ok" : "FAIL");
+            }
             if (args.contains ("po16"))   /* PO16: a pot drives what it is put on; "the wrong pot" re-learns its CC */
             {
                 auto& po = *v.session.po16;

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A plugin window keeps its size: close it and open it again, and it comes back as big as you left it (also in the song and for new copies of the same plugin)
 
 ## 5.1
 - PO16 (Intech Studio): plugged in, it gets its own PO16 tab - its 16 pots as on the device; right-click a pot to put it on the selected track's instrument, volume or pan, a plugin on one track, or the master; "wrong pot" re-learns which pot is which

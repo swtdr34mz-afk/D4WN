@@ -57,6 +57,18 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 
     bool allowWindowResizing() override { return false; }
 
+    /* D4WN brings back the size the plugin had when its window was closed (only plugins that can be resized) */
+    bool restoreEditorSize (int w, int h)
+    {
+        if (editor == nullptr || ! editor->isResizable()) return false;
+        Rectangle<int> r (editor->getX(), editor->getY(), w, h);
+        if (auto* c = editor->getConstrainer())
+            c->checkBounds (r, editor->getBounds(), {}, false, false, true, true);
+        editor->setSize (r.getWidth(), r.getHeight());
+        resizeToFitEditor (true);
+        return true;
+    }
+
     ComponentBoundsConstrainer* getBoundsConstrainer() override
     {
         if (editor == nullptr || allowWindowResizing())
@@ -117,7 +129,55 @@ public:
     void recreateEditor();
     void recreateEditorAsync();
 
+    /* the size the window had when it was last closed: per plugin in the song, and per plugin name for new ones */
+    static PropertiesFile& sizes()
+    {
+        static PropertiesFile f (d4wnHome().getChildFile ("plugin-window-sizes.txt"), {});
+        return f;
+    }
+    static String sizeKey (te::Plugin& p)    { return p.getName().removeCharacters (" =\t\n"); }
+    Point<int> storedSize() const
+    {
+        int w = plugin.state.getProperty ("d4wnWinW", 0), h = plugin.state.getProperty ("d4wnWinH", 0);
+        if (w <= 0 || h <= 0)
+        {
+            auto v = StringArray::fromTokens (sizes().getValue (sizeKey (plugin)), "x", {});
+            if (v.size() == 2) { w = v[0].getIntValue(); h = v[1].getIntValue(); }
+        }
+        return { w, h };
+    }
+    void storeSize()
+    {
+        auto c = getContentComponent();
+        if (c == nullptr || c->getWidth() < 50 || c->getHeight() < 50) return;
+        plugin.state.setProperty ("d4wnWinW", c->getWidth(), nullptr);
+        plugin.state.setProperty ("d4wnWinH", c->getHeight(), nullptr);
+        sizes().setValue (sizeKey (plugin), String (c->getWidth()) + "x" + String (c->getHeight()));
+    }
+    void restoreSize()
+    {
+        if (editor == nullptr) return;
+        auto sz = storedSize();
+        if (sz.x < 50 || sz.y < 50) return;
+        auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay() != nullptr
+                      ? Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea : Rectangle<int> (0, 0, 1920, 1080);
+        float k = jmin (1.0f, (area.getWidth() - 40) / (float) sz.x, (area.getHeight() - 80) / (float) sz.y);   /* never bigger than the screen */
+        const int w = roundToInt (sz.x * k), h = roundToInt (sz.y * k);
+        if (auto* ext = dynamic_cast<AudioProcessorEditorContentComp*> (editor.get()))
+            ext->restoreEditorSize (w, h);
+        else if (editor->allowWindowResizing())
+            editor->setSize (w, h);
+    }
+public:
+    void restoreSizeForTest()  { restoreSize(); }
+    void storeSizeForTest()    { storeSize(); }
+
 private:
+    void resized() override
+    {
+        DocumentWindow::resized();
+        if (updateStoredBounds) storeSize();
+    }
     void moved() override;
     void userTriedToCloseWindow() override          { plugin.windowState->closeWindowExplicitly(); }
     void closeButtonPressed() override              { userTriedToCloseWindow(); }
@@ -172,6 +232,10 @@ void PluginWindow::show()
 
 void PluginWindow::setEditor (std::unique_ptr<te::Plugin::EditorComponent> newEditor)
 {
+    const bool keep = updateStoredBounds;
+    updateStoredBounds = false;   /* a new editor starts at its own size: that is not the size to remember */
+    const ScopeGuard back { [this, keep] { updateStoredBounds = keep; } };
+
     JUCE_AUTORELEASEPOOL
     {
         setConstrainer (nullptr);
@@ -229,6 +293,10 @@ void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
     setEditor (plugin.createEditor());
+    const bool keep = updateStoredBounds;
+    updateStoredBounds = false;
+    restoreSize();
+    updateStoredBounds = keep;
 }
 
 void PluginWindow::recreateEditorAsync()
