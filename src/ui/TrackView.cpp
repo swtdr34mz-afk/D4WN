@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "FourAmView.h"
 #include "Views.h"
+#include "../Po16.h"
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
 #include "SampleBrowser.h"
@@ -2931,8 +2932,147 @@ struct RemoteTab : Component, private Timer
 };
 }
 
+/* PO16 (Intech Studio): its 16 pots as on the device, 4 x 4. Right-click a pot: what it should drive */
+struct Po16Tab : Component, private Timer
+{
+    explicit Po16Tab (Session& se) : s (se) { startTimerHz (20); }
+    void timerCallback() override { if (isShowing()) repaint(); }
+    Rectangle<float> potArea (int i) const
+    {
+        auto r = getLocalBounds().reduced (14, 10).toFloat();
+        r.removeFromTop (34);
+        const float cell = jmin ((r.getWidth() * 0.62f) / 4.0f, r.getHeight() / 4.0f);
+        return { r.getX() + (float) (i % 4) * cell, r.getY() + (float) (i / 4) * cell, cell, cell };
+    }
+    int potAt (Point<float> p) const { for (int i = 0; i < 16; ++i) if (potArea (i).contains (p)) return i; return -1; }
+    void paint (Graphics& g) override
+    {
+        using namespace theme;
+        g.fillAll (BG);
+        auto& po = *s.po16;
+        auto head = getLocalBounds().reduced (14, 10).removeFromTop (28).toFloat();
+        print (g, po.connected() ? "PO16  -  " + po.deviceName : String ("PO16 - not connected"), head, Justification::centredLeft, 15.0f, po.connected() ? GLOW : DIM);
+        print (g, "right-click a pot: what it drives   |   drag a pot: turn it here", head, Justification::centredRight, 11.0f, DIM);
+        const int last = po.lastTouched.load();
+        for (int i = 0; i < 16; ++i)
+        {
+            auto c = potArea (i).reduced (6);
+            const auto lbl = po.label (i);
+            auto kr = c.withHeight (c.getHeight() - 18).withSizeKeepingCentre (jmin (c.getWidth(), c.getHeight() - 18), jmin (c.getWidth(), c.getHeight() - 18)).reduced (4);
+            const float v = po.current (i);
+            const float a0 = MathConstants<float>::pi * 1.25f, a1 = MathConstants<float>::pi * 2.75f;
+            Path track; track.addCentredArc (kr.getCentreX(), kr.getCentreY(), kr.getWidth() * 0.5f, kr.getWidth() * 0.5f, 0, a0, a1, true);
+            g.setColour (dark (0xff2a2e35)); g.strokePath (track, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+            if (lbl.isNotEmpty())
+            {
+                Path on; on.addCentredArc (kr.getCentreX(), kr.getCentreY(), kr.getWidth() * 0.5f, kr.getWidth() * 0.5f, 0, a0, a0 + (a1 - a0) * v, true);
+                g.setColour (i == last ? WARN : GLOW); g.strokePath (on, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+            }
+            g.setColour (dark (0xff16181c)); g.fillEllipse (kr.reduced (kr.getWidth() * 0.16f));
+            const float ang = a0 + (a1 - a0) * v - MathConstants<float>::halfPi;
+            g.setColour (TEXT);
+            g.drawLine (kr.getCentreX(), kr.getCentreY(), kr.getCentreX() + std::cos (ang) * kr.getWidth() * 0.3f, kr.getCentreY() + std::sin (ang) * kr.getWidth() * 0.3f, 2.0f);
+            print (g, String (i + 1) + "  " + (lbl.isNotEmpty() ? lbl : String ("free")), c.removeFromBottom (16), Justification::centred, 9.5f, lbl.isNotEmpty() ? TEXT : DIM);
+        }
+        /* the right side: which pot moved last, and what it does */
+        auto info = getLocalBounds().reduced (14, 10).toFloat();
+        info.removeFromTop (40);
+        info.removeFromLeft (potArea (3).getRight() - info.getX() + 24);
+        if (last >= 0)
+            print (g, "POT " + String (last + 1) + ": " + (po.label (last).isNotEmpty() ? po.label (last) : String ("free - right-click it")), info.removeFromTop (22), Justification::centredLeft, 13.0f, WARN);
+        print (g, "SEL = it follows the selected track. A pot on one track says that track's name.", info.removeFromTop (20), Justification::centredLeft, 10.5f, DIM);
+    }
+    void mouseDown (const MouseEvent& e) override
+    {
+        const int i = potAt (e.position);
+        if (i < 0) return;
+        if (e.mods.isPopupMenu()) { menu (i); return; }
+        dragPot = i; dragStart = s.po16->current (i);
+    }
+    void mouseDrag (const MouseEvent& e) override
+    {
+        if (dragPot >= 0) s.po16->set (dragPot, dragStart - (float) e.getDistanceFromDragStartY() / 200.0f);
+    }
+    void mouseUp (const MouseEvent&) override { dragPot = -1; }
+
+    void menu (int i)
+    {
+        auto& po = *s.po16;
+        PopupMenu m;
+        m.addSectionHeader ("POT " + String (i + 1) + (po.label (i).isNotEmpty() ? ": " + po.label (i) : String()));
+        auto* t = s.selectedTrack();
+        /* the selected track's instrument: the knobs people reach for first, then all */
+        te::Plugin* inst = nullptr;
+        if (t != nullptr) for (auto* p : t->pluginList) if (p->isSynth()) { inst = p; break; }
+        auto paramMenus = [&] (te::Plugin* p, const String& prefix, PopupMenu& into)
+        {
+            const char* best[] = { "cutoff", "reso", "attack", "decay", "sustain", "release", "drive", "env", "lfo", "mix", "detune", "glide", "volume" };
+            int added = 0;
+            for (auto* ap : p->getAutomatableParameters())
+            {
+                const auto n = ap->getParameterName().toLowerCase();
+                bool good = false;
+                for (auto* b : best) good = good || n.contains (b);
+                if (! good || added >= 16) continue;
+                const String key = prefix + ap->paramID;
+                into.addItem (ap->getParameterName(), true, po.target[(size_t) i] == key, [this, i, key] { s.po16->setTarget (i, key); });
+                ++added;
+            }
+            PopupMenu all;
+            int k = 0;
+            for (auto* ap : p->getAutomatableParameters())
+            {
+                if (++k > 200) break;
+                const String key = prefix + ap->paramID;
+                all.addItem (ap->getParameterName(), true, po.target[(size_t) i] == key, [this, i, key] { s.po16->setTarget (i, key); });
+            }
+            into.addSubMenu ("All knobs of " + p->getName(), all);
+        };
+        if (t != nullptr)
+        {
+            PopupMenu sel;
+            sel.addItem ("Volume", true, po.target[(size_t) i] == "sel:vol", [this, i] { s.po16->setTarget (i, "sel:vol"); });
+            sel.addItem ("Pan", true, po.target[(size_t) i] == "sel:pan", [this, i] { s.po16->setTarget (i, "sel:pan"); });
+            if (inst != nullptr) { sel.addSeparator(); sel.addSectionHeader ("THE INSTRUMENT (whatever it is)"); paramMenus (inst, "sel:inst:", sel); }
+            m.addSubMenu ("Follow the selected track", sel);
+
+            PopupMenu fixed;
+            const String id = t->itemID.toString();
+            fixed.addItem ("Volume", true, po.target[(size_t) i] == "trk:" + id + ":vol", [this, i, id] { s.po16->setTarget (i, "trk:" + id + ":vol"); });
+            fixed.addItem ("Pan", true, po.target[(size_t) i] == "trk:" + id + ":pan", [this, i, id] { s.po16->setTarget (i, "trk:" + id + ":pan"); });
+            for (auto* p : t->pluginList)
+            {
+                if (dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr) continue;
+                if (p->getAutomatableParameters().isEmpty()) continue;
+                PopupMenu pm;
+                paramMenus (p, "trk:" + id + ":p:" + p->itemID.toString() + ":", pm);
+                fixed.addSubMenu (p->getName(), pm);
+            }
+            m.addSubMenu ("Only " + t->getName(), fixed);
+        }
+        PopupMenu master;
+        master.addItem ("Master volume", true, po.target[(size_t) i] == "master:vol", [this, i] { s.po16->setTarget (i, "master:vol"); });
+        for (auto* p : s.edit->getMasterPluginList())
+        {
+            if (p->getAutomatableParameters().isEmpty()) continue;
+            PopupMenu pm;
+            paramMenus (p, "master:p:" + p->itemID.toString() + ":", pm);
+            master.addSubMenu (p->getName(), pm);
+        }
+        m.addSubMenu ("Master", master);
+        m.addSeparator();
+        m.addItem ("Free this pot", po.target[(size_t) i].isNotEmpty(), false, [this, i] { s.po16->setTarget (i, {}); });
+        m.addItem ("This is the wrong pot - turn the right one now", po.connected(), false, [this, i] { s.po16->whichPot (i); });
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (potArea (i).toNearestInt())));
+    }
+    Session& s;
+    int dragPot = -1;
+    float dragStart = 0;
+};
+
 static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make_unique<SamplerTab> (s); }
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
+static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
 TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mods (s), zone (s)
 {
@@ -2951,6 +3091,16 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     samplerC = makeSamplerTab (s);
     chordsC = std::make_unique<ChordBar> (s);
     remoteC = makeRemoteTab (s);
+    po16C = makePo16Tab (s);
+    addChildComponent (po16C.get());
+    addChildComponent (po16Tab);
+    po16Tab.textHeight = 11.0f;
+    po16Tab.isOn = [this] { return lower == po16T; };
+    po16Tab.onClick = [this] { tabClick (po16T); };
+    po16Tab.setTooltip ("PO16: the 16 pots of your Intech Studio PO16 - right-click one to put it on something");
+    po16Tab.setVisible (s.po16 != nullptr && s.po16->connected());
+    if (s.po16 != nullptr)
+        s.po16->onFound = [safe = Component::SafePointer<TrackView> (this)] { if (auto* tv = safe.getComponent()) { tv->po16Tab.setVisible (true); tv->resized(); tv->setLower (po16T); } };
     samplesC = std::make_unique<SampleBrowser> (s);
     for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get(), samplesC.get() }) addChildComponent (c);
     const std::pair<CapButton*, int> tabs[] = { { &mixTab, mixT }, { &editorTab, editT }, { &drumsTab, drumsT }, { &samplerTab, samplerT },
@@ -3019,6 +3169,7 @@ Component* TrackView::lowerComp (int which) const
         case chordsT:  return chordsC.get();
         case remoteT:  return remoteC.get();
         case samplesT: return samplesC.get();
+        case po16T:    return po16C.get();
         default:       return nullptr;
     }
 }
@@ -3067,7 +3218,7 @@ void TrackView::sizeMenu()
 void TrackView::setLower (int which)
 {
     lower = which;
-    for (int w = editT; w <= samplesT; ++w)
+    for (int w = editT; w <= po16T; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
@@ -3089,8 +3240,8 @@ void TrackView::setLower (int which)
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
     /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
     const double maxH = -1.0;
-    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : 120, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab }) b->repaint();
+    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : which == po16T ? 380 : 120, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
+    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab, &po16Tab }) b->repaint();
     resized();
 }
 
@@ -3110,6 +3261,7 @@ void TrackView::resized()
         b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? 88 : 74));
         tabs.removeFromLeft (4);
     }
+    if (po16Tab.isVisible()) { po16Tab.setBounds (tabs.removeFromLeft (64)); tabs.removeFromLeft (4); }
     tabs.removeFromLeft (8);
     plugTab.setBounds (tabs.removeFromLeft (jmin (200, 30 + (int) plugTab.text.length() * 8)));
     tabs.removeFromLeft (6);
