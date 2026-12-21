@@ -1,12 +1,14 @@
 name: release
-# By hand only (Actions > release > Run workflow): the notes under "## Unreleased" in CHANGES.md become the version,
+# By hand (Actions > release > Run workflow) or by 'automerge' after a merge (then without a version: the next one,
+# 4.4 -> 4.5, x.9 -> (x+1).0, [major] in the notes -> (x+1).0; nothing under "## Unreleased" -> no release).
+# The notes under "## Unreleased" in CHANGES.md become the version,
 # VERSION goes up, a GitHub release is made; build.yml then builds Windows, Mac and Linux and attaches them.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The new version, two numbers from now on, e.g. 1.1, 1.2 (never 0.0.0)"
-        required: true
+        description: "The new version, two numbers, e.g. 4.5 (empty: the next one)"
+        required: false
 
 permissions:
   contents: write
@@ -22,6 +24,16 @@ jobs:
         shell: bash
         run: |
           V="${{ github.event.inputs.version }}"
+          NOTES=$(python3 -c "s=open('CHANGES.md').read(); print(s.split('## Unreleased',1)[1].split('\n## ',1)[0].strip())")
+          if [ -z "$V" ]; then
+            [ -n "$NOTES" ] || { echo "nothing under Unreleased: no release"; echo "version=" >> "$GITHUB_OUTPUT"; exit 0; }
+            V=$(python3 - "$(cat VERSION)" "$NOTES" <<'PY'
+          import sys
+          a, b = (int(x) for x in sys.argv[1].strip().split('.')[:2])
+          print(f"{a+1}.0" if '[major]' in sys.argv[2] or b >= 9 else f"{a}.{b+1}")
+          PY
+            )
+          fi
           if [ "$V" = "0.0.0" ] || ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then echo "bad version $V"; exit 1; fi
           echo "$V" > VERSION
           python3 - "$V" <<'PY'
@@ -31,12 +43,14 @@ jobs:
           head, rest = s.split("## Unreleased", 1)
           body, _, tail = rest.partition("\n## ")
           notes = body.strip()
+          notes = notes.replace("[major]", "").replace("[minor]", "").strip()
           open("NOTES.md", "w").write(notes + "\n")
           s = head + "## Unreleased\n\n## " + v + "\n" + notes + "\n" + ("\n## " + tail if tail else "")
           open("CHANGES.md", "w").write(s)
           PY
           echo "version=$V" >> "$GITHUB_OUTPUT"
       - name: Commit and release
+        if: steps.v.outputs.version != ''
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
