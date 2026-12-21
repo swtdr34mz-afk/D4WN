@@ -31,7 +31,7 @@ MasterPage::MasterPage (Session& se) : s (se)
             auto* k = knobs.add (new ArtKnob (64.0f, (uint32) (1300 + d.knob)));
             addAndMakeVisible (k);
             k->get = [this, d] { auto* mp = s.masterPlugin(); return mp != nullptr ? (mp->knob (d.knob).load() - d.lo) / (d.hi - d.lo) : 0.0f; };
-            k->set = [this, d] (float v) { if (auto* mp = s.masterPlugin()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
+            k->set = [this, d] (float v) { if (auto* mp = masterOn()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
             k->resetTo = (d.reset - d.lo) / (d.hi - d.lo);
             k->bipolar = d.lo < 0;
             k->text = [this, d] {
@@ -47,8 +47,15 @@ MasterPage::MasterPage (Session& se) : s (se)
     {
         auto* b = powers.add (new CapButton ("", (uint32) (1400 + m)));
         addAndMakeVisible (b);
-        b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isOn (m); };
-        b->onClick = [this, m] { if (auto* mp = s.masterPlugin()) { mp->setOn (m, ! mp->isOn (m)); repaint(); } };
+        b->isOn = [this, m] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isActive() && mp->isOn (m); };
+        b->onClick = [this, m] {
+            auto* mp = s.masterPlugin();
+            if (mp == nullptr) return;
+            const bool was = mp->isActive() && mp->isOn (m);   /* (the whole master off: a module's button switches it on) */
+            masterOn();
+            mp->setOn (m, ! was);
+            repaint();
+        };
         b->setTooltip (String ("Switch ") + moduleNames[m] + " on or off");
         b->light = moduleColour (m);
     }
@@ -151,6 +158,14 @@ MasterPage::MasterPage (Session& se) : s (se)
     }
     startTimerHz (30);
     addMouseListener (this, true);   /* a click anywhere on the scan closes it, knobs underneath included */
+}
+
+/* the master for a hand that turns something here: switched on if it was off */
+MasterPlugin* MasterPage::masterOn()
+{
+    auto* mp = s.masterPlugin();
+    if (mp != nullptr && ! mp->isActive()) { mp->setActive (true); s.say ("MASTER ON: the mastering is in your mix and in the export"); repaint(); }
+    return mp;
 }
 
 void MasterPage::timerCallback()

@@ -1380,6 +1380,8 @@ void Session::ensureMastering()
             list.insertPlugin (p, at, nullptr);
             if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) { m->preset (4); m->setActive (false); }   /* there, set gently, and off: you switch the mastering on */
         }
+    /* off used to mean the whole plugin was off, its meters and CHECK too: same sound, but it goes on measuring */
+    if (auto* m = masterPlugin(); m != nullptr && ! m->isEnabled()) { m->setActive (false); m->setEnabled (true); }
     bool has = false;
     for (auto* p : list) has |= isStreamPlugin (*p);
     if (! has)

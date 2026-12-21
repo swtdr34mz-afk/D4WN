@@ -111,3 +111,7 @@ private:
             if (state.hasProperty ("on" + String (m))) params.on[m] = (bool) state["on" + String (m)];
     }
 };
+
+/* the lists of inserts ask here: "on" for the D4WN MASTER is its own switch, so it keeps measuring while it is off */
+inline bool insertIsOn (te::Plugin& p) { if (auto* m = dynamic_cast<MasterPlugin*> (&p)) return m->isActive(); return p.isEnabled(); }
+inline void insertSetOn (te::Plugin& p, bool on) { if (auto* m = dynamic_cast<MasterPlugin*> (&p)) m->setActive (on); else p.setEnabled (on); }
