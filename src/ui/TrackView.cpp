@@ -844,6 +844,12 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     g.setColour (selected ? Colours::white.withAlpha (0.9f) : col.withAlpha (0.75f));
     g.strokePath (shape, PathStrokeType (selected ? 1.5f : 1.0f));
     print (g, c.getName(), r.withHeight (14).reduced (5, 0), Justification::centredLeft, 10.5f, theme::dark (0xff050607));
+    if (auto* fl = c.getPluginList(); fl != nullptr && fl->size() > 0)   /* CLIP FX: a small tag in the clip's corner */
+    {
+        auto tag = r.withHeight (14).removeFromRight (30).reduced (3, 2);
+        g.setColour (theme::dark (0xff050607).withAlpha (0.55f)); g.fillRoundedRectangle (tag, 2.0f);
+        print (g, "FX", tag, Justification::centred, 9.5f, WARN);
+    }
     if (r.getWidth() > 30) dust (g, r.withTrimmedTop (15).reduced (2), seed, 0.6f);
 
     auto body = r.withTrimmedTop (15).reduced (3, 2);
@@ -1268,7 +1274,28 @@ void Arrange::clipMenu()
     }
     if (any)
     {
+        /* CLIP FX: an audio clip / sample carries its own chain; a MIDI clip moves onto a copy of its track */
         m.addSeparator();
+        auto* c0 = s.selectedClips().getFirst();
+        if (auto* list = c0->getPluginList())
+        {
+            PopupMenu fx;
+            fx.addItem ("+ Add an effect to this clip ...", [this, c0] {
+                host.showEffectMenu ([this, c0] (const PluginDescription& d) { if (auto* p = s.addClipEffect (*c0, d)) openPluginWindow (*p); repaint(); });
+            });
+            for (auto* p : *list)
+            {
+                te::Plugin::Ptr keep (p);
+                PopupMenu one;
+                one.addItem ("Open", [keep] { openPluginWindow (*keep); });
+                one.addItem (keep->isEnabled() ? "Bypass" : "Turn on", [this, keep] { keep->setEnabled (! keep->isEnabled()); s.changed(); repaint(); });
+                one.addItem ("Remove", [this, keep] { keep->deleteFromParent(); s.changed(); repaint(); });
+                fx.addSubMenu (p->getName() + (p->isEnabled() ? "" : "  (bypassed)"), one);
+            }
+            m.addSubMenu ("CLIP FX" + (list->size() > 0 ? "  (" + String (list->size()) + ")" : String()), fx);
+        }
+        else if (dynamic_cast<te::MidiClip*> (c0) != nullptr)
+            m.addItem ("CLIP FX: own track for this clip", [this, c0] { s.clipOnOwnTrack (*c0); repaint(); });
         auto* c = s.selectedClips().getFirst();
         m.addItem ("Rename ...", [this, c] {
             auto* w = new AlertWindow ("Rename clip", {}, MessageBoxIconType::NoIcon);

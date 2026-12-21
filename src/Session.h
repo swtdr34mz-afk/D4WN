@@ -111,6 +111,10 @@ public:
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
     void addEffect (te::Track&, const PluginDescription&);
+    /* CLIP FX: effects on one clip only. An audio clip / sample carries them itself; a MIDI clip sounds through its
+       track's instrument, so it moves onto a copy of its track (same instrument, same inserts) - its own chain */
+    te::Plugin* addClipEffect (te::Clip&, const PluginDescription&);
+    te::AudioTrack* clipOnOwnTrack (te::Clip&);
     /* plugin files dropped in or opened one by one: only these files are scanned (no folder scan), remembered for next time */
     static bool isPluginFile (const File&);
     Array<PluginDescription> scanPluginFiles (const Array<File>&);

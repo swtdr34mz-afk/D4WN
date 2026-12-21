@@ -916,6 +916,36 @@ void Session::addEffect (te::Track& t, const PluginDescription& d)
     changed();
 }
 
+te::Plugin* Session::addClipEffect (te::Clip& c, const PluginDescription& d)
+{
+    auto* list = c.getPluginList();
+    if (list == nullptr || d.isInstrument) { say ("CLIP FX: only on audio clips and samples - a MIDI clip gets its own track"); return nullptr; }
+    if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+    {
+        list->insertPlugin (p, -1, nullptr);
+        say ("CLIP FX: " + d.name + " on " + c.getName() + " only");
+        changed();
+        return p.get();
+    }
+    return nullptr;
+}
+
+te::AudioTrack* Session::clipOnOwnTrack (te::Clip& c)
+{
+    auto* from = dynamic_cast<te::AudioTrack*> (c.getTrack());
+    if (from == nullptr) return nullptr;
+    auto copy = edit->copyTrack (from, after (*from));
+    auto* nt = dynamic_cast<te::AudioTrack*> (copy.get());
+    if (nt == nullptr) return nullptr;
+    for (auto* x : nt->getClips()) x->removeFromParent();   /* the copy brings the whole track's clips: only this one stays */
+    c.moveTo (*nt);
+    nt->setName (from->getName() + " " + c.getName() + " FX");
+    selectTrack (nt);
+    say ("CLIP FX: " + c.getName() + " has its own track now (same instrument) - its inserts are for this clip only");
+    changed();
+    return nt;
+}
+
 /* ------------------------------------------------------------------------------- transport --- */
 /* what STOP does with the playhead (SETUP): back to the start (or the loop's start), back to where PLAY began, or stay */
 static PropertiesFile& playSettings()
