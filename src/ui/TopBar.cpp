@@ -118,6 +118,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("MERGE - play over what is there (LOOP: every round heard at once)", true, cur == Session::recMerge, [this] { s.setRecMode (Session::recMerge); });
         m.addItem ("REPLACE - overwrite what is there (LOOP: the last round stays)", true, cur == Session::recReplace, [this] { s.setRecMode (Session::recReplace); });
         m.addItem ("STACKED - every take in its own lane, the newest plays (LOOP: one take per round)", true, cur == Session::recStacked, [this] { s.setRecMode (Session::recStacked); });
+        m.addItem ("ONE TAKE - with LOOP: record one round, then it stops recording and just plays it", true, cur == Session::recOnce, [this] { s.setRecMode (Session::recOnce); });
         m.addSeparator();
         m.addItem ("LOOP on: REC records between the loop markers, round after round", false, false, [] {});
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (rec));

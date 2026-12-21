@@ -478,9 +478,16 @@ private:
     int grabNote = 0, startNote = 0;
     te::EditItemID shownClip;
     double shownBeat = -1;
-    void timerCallback() override { if (stepInput) stepTick(); auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void timerCallback() override { if (stepInput) stepTick(); autoFit(); auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
     void changeListenerCallback (ChangeBroadcaster*) override;
     void fitToClip();
+    /* the notes of the clip are on screen at once, however high or low they were played: a new clip is fitted as soon as
+       the editor can be seen, and a clip whose notes all lie off screen (a fresh take) is brought back into view */
+    bool needFit = true;
+    int fitNotes = -1;
+public:
+    void autoFit();
+    bool notesInView() const;
 };
 
 /* --------------------------------------------------------------------------- channel rack --- */

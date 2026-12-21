@@ -472,6 +472,60 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("keyfit"))   /* the key editor shows a clip's notes at once, also very high or very low ones */
+            {
+                bool ok = false;
+                if (auto* t = v.session.addTrack (nullptr))
+                {
+                    PianoRoll pr (v.session);
+                    pr.setSize (900, 420);
+                    pr.addToDesktop (0);
+                    pr.setVisible (true);
+                    auto* hi = v.session.addClip (*t, te::BeatPosition::fromBeats (64), te::BeatDuration::fromBeats (4));
+                    for (int k = 0; k < 3; ++k) hi->getSequence().addNote (118 + k, te::BeatPosition::fromBeats (k), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                    auto* lo = v.session.addClip (*t, te::BeatPosition::fromBeats (72), te::BeatDuration::fromBeats (4));
+                    v.session.selectClip (hi); pr.autoFit();
+                    ok = pr.notesInView();
+                    v.session.selectClip (lo); pr.autoFit();                                   /* empty clip, then a take lands far below */
+                    for (int k = 0; k < 3; ++k) lo->getSequence().addNote (8 + k, te::BeatPosition::fromBeats (k), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                    pr.autoFit();
+                    ok = ok && pr.notesInView();
+                    pr.removeFromDesktop();
+                    v.session.deleteTrack (t);
+                }
+                std::printf ("keyfit: %s\n", ok ? "ok" : "FAIL");
+            }
+            if (args.contains ("midimulti"))   /* a multitrack MIDI file: every MIDI track on its own D4WN track, named */
+            {
+                MidiFile mf; mf.setTicksPerQuarterNote (96);
+                const char* names[] = { "Bass", "Lead", "Pads" };
+                for (int i = 0; i < 3; ++i)
+                {
+                    MidiMessageSequence q;
+                    q.addEvent (MidiMessage::textMetaEvent (3, names[i]), 0);
+                    for (int k = 0; k <= i; ++k)
+                    {
+                        q.addEvent (MidiMessage::noteOn (1 + i, 40 + 12 * i + k, (uint8) 100), 96.0 * k);
+                        q.addEvent (MidiMessage::noteOff (1 + i, 40 + 12 * i + k), 96.0 * k + 48);
+                    }
+                    mf.addTrack (q);
+                }
+                auto tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-multi.mid");
+                { tmp.deleteFile(); FileOutputStream o (tmp); mf.writeTo (o); }
+                const int before = v.session.tracks().size();
+                v.session.importMidi ({ tmp }, nullptr, 0.0);
+                auto ts = v.session.tracks();
+                bool ok = ts.size() == before + 2;   /* the first part lands on the selected track, two new ones */
+                int found = 0;
+                for (auto* t : ts)
+                    for (auto* c : t->getClips())
+                        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                            for (int i = 0; i < 3; ++i)
+                                if (m->getName() == names[i] && m->getSequence().getNotes().size() == i + 1 && m->getPosition().getStart() == te::TimePosition()) ++found;
+                ok = ok && found == 3;
+                std::printf ("midimulti: %s (%d tracks, %d parts)\n", ok ? "ok" : "FAIL", ts.size() - before, found);
+                tmp.deleteFile();
+            }
             if (args.contains ("winsize"))   /* a plugin window keeps its size after it is closed and opened again */
             {
                 te::Plugin* pl = nullptr;

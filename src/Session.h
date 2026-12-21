@@ -140,10 +140,10 @@ public:
     static bool isKeyboard (const te::InputDevice&);
     /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
        REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
-    enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2 };
+    enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2, recOnce = 3 };   /* ONE TAKE: one round of the LOOP is recorded, then it just plays */
     int recMode() const;
     void setRecMode (int);
-    static String recModeName (int m) { return m == recReplace ? "REPLACE" : m == recStacked ? "STACKED" : "MERGE"; }
+    static String recModeName (int m) { return m == recReplace ? "REPLACE" : m == recStacked ? "STACKED" : m == recOnce ? "ONE TAKE" : "MERGE"; }
     te::AudioTrack* armForRecord();
     static bool starterContent;   /* tests only: new songs get a groove and chords; for users a new song is empty */
     int uiSetting (const String& key, int fallback) const;   /* small UI things kept between starts (zone height ...) */
