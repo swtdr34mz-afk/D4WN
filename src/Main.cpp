@@ -719,7 +719,7 @@ private:
             if (args.contains ("tour"))   /* the tour, step by step: every spot found, a picture of each in /tmp/tour */
             {
                 File ("/tmp/tour").createDirectory();
-                v.startTour (0);
+                v.startTour (SystemStats::getEnvironmentVariable ("D4WN_TOUR_FROM", "0").getIntValue());   /* one step on its own */
                 auto* t = v.tourComp();
                 int spots = 0, steps = 0;
                 for (int guard = 0; t->running() && guard < 40; ++guard)

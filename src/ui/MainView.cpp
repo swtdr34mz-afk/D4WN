@@ -1430,6 +1430,19 @@ void MainView::buildTour()
                     [this] { return session.edit->getTransport().isPlaying(); } });
     st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::stop)); },
                     [this] { return ! session.edit->getTransport().isPlaying(); } });
+    st.push_back ({ "Zoomed in somewhere and lost? FULL shows the whole song again, start to end - Shift+F does the same. Click it.", "Everything in view.",
+                    cap ("FULL"), {}, true });
+    st.push_back ({ "Right-click any clip: copy, split, quantize, colour - and CLIP FX. That puts effects on this one clip only. Click a spot in the ruler and the playhead jumps there; with SNAP on it lands right on the beat.", {},
+                    [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
+    st.push_back ({ "Double-click a clip and its notes open down here in the KEY EDITOR. Draw, drag, stretch. Ctrl + mouse wheel zooms right where your mouse is. And STEP up top: with the song stopped, every chord you play on your keyboard lands on the next beat - VEL decides if it keeps how hard you hit.", {},
+                    [this] { return areaOf (*this, findShowing<PianoRoll> (track)); }, {}, false,
+                    [this] {
+                        setView (1);
+                        for (auto* t : session.tracks())
+                            for (auto* c : t->getClips())
+                                if (auto* mc = dynamic_cast<te::MidiClip*> (c)) { session.selectClip (mc); track.setLower (TrackView::editT); return; }
+                        track.setLower (TrackView::editT);
+                    } });
     st.push_back ({ "Down here are the devices of the selected track: the instrument and its effects, with their knobs right there.", {},
                     [this] { return areaOf (*this, &devices); } });
     st.push_back ({ "And this is where I live: the inspector. It shows whatever you clicked last - and NEXT STEP down there always does the obvious thing in one click.", {},
@@ -1444,6 +1457,6 @@ void MainView::buildTour()
                     [this] { if (! mixRoom.isVisible()) setView (2); } });
     st.push_back ({ "When you want to record: pick a track and hit REC. Nothing armed? I arm the selected track for you.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
                     [this] { setView (1); } });
-    st.push_back ({ "SETUP has audio and MIDI, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
+    st.push_back ({ "SETUP has audio and MIDI, the folder your songs go to, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }
