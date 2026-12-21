@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.0
 - Launchkey 49 / 61: the faders drive the mixer - faders 1-8 the first eight tracks' volume, fader 9 the master
 
 ## 4.9
