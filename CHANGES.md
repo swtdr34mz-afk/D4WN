@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Multitrack MIDI files: every MIDI track now gets its own track with its name, all clips start at the same spot (a single-track file is split by its MIDI channels)
 
 ## 5.2
 - A plugin window keeps its size: close it and open it again, and it comes back as big as you left it (also in the song and for new copies of the same plugin)

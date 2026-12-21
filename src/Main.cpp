@@ -472,6 +472,37 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("midimulti"))   /* a multitrack MIDI file: every MIDI track on its own D4WN track, named */
+            {
+                MidiFile mf; mf.setTicksPerQuarterNote (96);
+                const char* names[] = { "Bass", "Lead", "Pads" };
+                for (int i = 0; i < 3; ++i)
+                {
+                    MidiMessageSequence q;
+                    q.addEvent (MidiMessage::textMetaEvent (3, names[i]), 0);
+                    for (int k = 0; k <= i; ++k)
+                    {
+                        q.addEvent (MidiMessage::noteOn (1 + i, 40 + 12 * i + k, (uint8) 100), 96.0 * k);
+                        q.addEvent (MidiMessage::noteOff (1 + i, 40 + 12 * i + k), 96.0 * k + 48);
+                    }
+                    mf.addTrack (q);
+                }
+                auto tmp = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-multi.mid");
+                { tmp.deleteFile(); FileOutputStream o (tmp); mf.writeTo (o); }
+                const int before = v.session.tracks().size();
+                v.session.importMidi ({ tmp }, nullptr, 0.0);
+                auto ts = v.session.tracks();
+                bool ok = ts.size() == before + 2;   /* the first part lands on the selected track, two new ones */
+                int found = 0;
+                for (auto* t : ts)
+                    for (auto* c : t->getClips())
+                        if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                            for (int i = 0; i < 3; ++i)
+                                if (m->getName() == names[i] && m->getSequence().getNotes().size() == i + 1 && m->getPosition().getStart() == te::TimePosition()) ++found;
+                ok = ok && found == 3;
+                std::printf ("midimulti: %s (%d tracks, %d parts)\n", ok ? "ok" : "FAIL", ts.size() - before, found);
+                tmp.deleteFile();
+            }
             if (args.contains ("winsize"))   /* a plugin window keeps its size after it is closed and opened again */
             {
                 te::Plugin* pl = nullptr;

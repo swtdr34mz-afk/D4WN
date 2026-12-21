@@ -753,28 +753,50 @@ int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double 
         if (! in.openedOk() || ! mf.readFrom (in)) { say (f.getFileName() + ": D4WN can't read this file"); continue; }
         const int tpq = mf.getTimeFormat() > 0 ? mf.getTimeFormat() : 96;
         struct N { int note, vel; double start, len; };
-        std::vector<N> notes;
+        struct Part { String name; std::vector<N> notes; };
+        /* one part per MIDI track; a single-track file (type 0) is split by its channels instead */
+        std::map<int, Part> parts;
         double end = 0.0;
+        const bool byChannel = mf.getNumTracks() == 1;
         for (int ti = 0; ti < mf.getNumTracks(); ++ti)
         {
             MidiMessageSequence seq (*mf.getTrack (ti));
             seq.updateMatchedPairs();
+            String trackName;
+            for (auto* e : seq)
+                if (e->message.isTrackNameEvent() && trackName.isEmpty()) trackName = e->message.getTextFromTextMetaEvent().trim();
             for (auto* e : seq)
                 if (e->message.isNoteOn())
                 {
+                    const int key = byChannel ? e->message.getChannel() : ti;
+                    auto& p = parts[key];
+                    if (p.name.isEmpty())
+                        p.name = (! byChannel && trackName.isNotEmpty()) ? trackName
+                               : (e->message.getChannel() == 10 ? String ("Drums") : "Ch " + String (e->message.getChannel()));
                     const double a = e->message.getTimeStamp() / tpq;
                     const double b = e->noteOffObject != nullptr ? e->noteOffObject->message.getTimeStamp() / tpq : a + 0.25;
-                    notes.push_back ({ e->message.getNoteNumber(), e->message.getVelocity(), a, jmax (0.02, b - a) });
+                    p.notes.push_back ({ e->message.getNoteNumber(), e->message.getVelocity(), a, jmax (0.02, b - a) });
                     end = jmax (end, b);
                 }
         }
-        if (notes.empty()) { say (f.getFileName() + ": no notes in it"); continue; }
+        if (parts.empty()) { say (f.getFileName() + ": no notes in it"); continue; }
         const double len = jmax (4.0, std::ceil (end / 4.0 - 1.0e-6) * 4.0);
-        auto* clip = addClip (*t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len));
-        if (clip == nullptr) break;
-        clip->setName (f.getFileNameWithoutExtension().substring (0, 32));
-        for (auto& x : notes)
-            clip->getSequence().addNote (x.note, te::BeatPosition::fromBeats (x.start), te::BeatDuration::fromBeats (x.len), x.vel, 0, nullptr);
+        const bool multi = parts.size() > 1;
+        bool first = true;
+        for (auto& [key, part] : parts)
+        {
+            /* the first part goes where it was dropped, every further part gets its own track, all from the same beat */
+            te::AudioTrack* dest = first ? t : addTrack (nullptr);
+            if (dest == nullptr) break;
+            if (multi && ! first) dest->setName (part.name.substring (0, 24));
+            auto* clip = addClip (*dest, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len));
+            if (clip == nullptr) break;
+            clip->setName ((multi ? part.name : f.getFileNameWithoutExtension()).substring (0, 32));
+            for (auto& x : part.notes)
+                clip->getSequence().addNote (x.note, te::BeatPosition::fromBeats (x.start), te::BeatDuration::fromBeats (x.len), x.vel, 0, nullptr);
+            first = false;
+        }
+        if (multi) selectTrack (t);
         at += len;   /* several files: one after the other */
         ++n;
     }
