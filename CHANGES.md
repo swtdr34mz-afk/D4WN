@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.4
 - Windows without a working graphics driver (only Microsoft's Basic Render Driver): D4WN draws in software there instead of crashing
 
 ## 5.3
