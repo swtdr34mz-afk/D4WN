@@ -302,10 +302,12 @@ TopBar::TopBar (Session& se) : s (se)
 void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (10, 9);
-    compactLogo = getWidth() < 1350;
+    /* a laptop's width: the logo alone, a smaller display and narrower keys - so BEAT, TRACK, LIVE and MIX always fit */
+    const bool tight = getWidth() < 1800;
+    compactLogo = getWidth() < 1700;
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
-    const int tw = getWidth() < 1300 ? 42 : 50;
+    const int tw = getWidth() < 1500 ? 36 : tight ? 45 : 50;
     for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &click, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
@@ -313,12 +315,12 @@ void TopBar::resized()
         r.removeFromLeft (2);
     }
     r.removeFromLeft (10);
-    display = r.removeFromLeft (getWidth() < 1300 ? 200 : 250).toFloat();
+    display = r.removeFromLeft (getWidth() < 1500 ? 180 : tight ? 230 : 250).toFloat();
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     r.removeFromLeft (8);
-    undoBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2);
-    redoBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2);
+    const bool undoFits = getWidth() >= 1340;   /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
+    for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2); } }
     fullBtn.setBounds (r.removeFromLeft (tw + 8));
     r.removeFromLeft (12);
 
