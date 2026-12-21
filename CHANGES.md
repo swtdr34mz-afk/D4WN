@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.4
 - Arrangement clips into the live slots: right click a clip (or several), Into the live slots - each lands in the first free slot of its track.
 
 ## 4.3
