@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.6
 - Plugins listed only by the file inside their bundle (Steinberg and others) stay in the list: they no longer need a new scan at every start
 
 ## 4.5
