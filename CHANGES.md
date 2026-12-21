@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.1
 - PO16 (Intech Studio): plugged in, it gets its own PO16 tab - its 16 pots as on the device; right-click a pot to put it on the selected track's instrument, volume or pan, a plugin on one track, or the master; "wrong pot" re-learns which pot is which
 
 ## 5.0
