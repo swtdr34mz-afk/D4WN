@@ -3847,6 +3847,34 @@ void Session::finishPerformance (int numScenes)
 
 /* MUTATE: a little different, still the same idea - a few notes move by a step, some jump an octave, velocities
    breathe, now and then one drops out; on a beat a few steps flip */
+int Session::clipsToSlots()
+{
+    int n = 0, firstScene = -1;
+    for (auto* src : selectedClips())
+    {
+        auto* t = dynamic_cast<te::AudioTrack*> (src->getTrack());
+        if (t == nullptr || src->getClipSlot() != nullptr) continue;   /* only arrangement clips */
+        auto& list = t->getClipSlotList();
+        int scene = 0;
+        while (scene < list.getClipSlots().size() && list.getClipSlots()[scene] != nullptr && list.getClipSlots()[scene]->getClip() != nullptr) ++scene;
+        list.ensureNumberOfSlots (scene + 1);
+        auto* sl = list.getClipSlots()[scene];
+        if (sl == nullptr) continue;
+        src->flushStateToValueTree();
+        auto state = src->state.createCopy();
+        if (te::insertClipWithState (*sl, state, src->getName(), src->type,
+                                     { te::TimeRange (te::TimePosition(), src->getPosition().getLength()), te::TimeDuration() },
+                                     te::DeleteExistingClips::no, false) != nullptr)
+        {
+            ++n;
+            if (firstScene < 0) firstScene = scene;
+        }
+    }
+    if (n > 0) { say (n == 1 ? "IN THE LIVE SLOTS: scene " + String (firstScene + 1) : String (n) + " clips are in the live slots"); changed(); }
+    else say ("LIVE SLOTS: select clips in the arrangement first");
+    return n;
+}
+
 te::Clip* Session::mutateClip (te::Clip& src, int intoScene)
 {
     auto* t = dynamic_cast<te::AudioTrack*> (src.getTrack());
