@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 4.7
 - The tour (SETUP > Tour) is new: it shows FULL, right-click and CLIP FX, the playhead on the grid, the KEY EDITOR with STEP and zoom at the mouse, and the songs folder
 
 ## 4.6
