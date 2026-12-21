@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows without a working graphics driver (only Microsoft's Basic Render Driver): D4WN draws in software there instead of crashing
 
 ## 5.3
 - New REC mode ONE TAKE (right-click REC): with LOOP on, one round is recorded, then recording stops and the take keeps playing in the loop
