@@ -482,6 +482,7 @@ void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
     refreshLiveInputs();
+    applyMidiTiming();
     engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, rewindSeconds);
     for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (rewindSeconds);
     for (auto& m : dm.getMidiInDevices())
@@ -1033,6 +1034,10 @@ void Session::recTick()
     {
         recBefore.clear();
         for (auto* t : tracks()) for (auto* c : t->getClips()) recBefore.add (c->itemID.toString());
+        recNotesBefore.clear();
+        for (auto* t : tracks()) for (auto* c : t->getClips())
+            if (auto* m = dynamic_cast<te::MidiClip*> (c)) for (auto* n : m->getSequence().getNotes()) recNotesBefore.push_back (n);
+        std::sort (recNotesBefore.begin(), recNotesBefore.end());
         recLastBeat = b;
     }
     else if (rec && tr.looping.get() && recMode() == recMerge && b < recLastBeat - 0.5)
@@ -1047,7 +1052,7 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this] { afterTake(); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this] { afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
@@ -2818,6 +2823,59 @@ void Session::quantizeClips (double grid)
     changed();
 }
 
+bool Session::autoQuantize() const { return playSettings().getBoolValue ("autoQ", false); }
+void Session::setAutoQuantize (bool on) { playSettings().setValue ("autoQ", on); changed(); }
+double Session::autoQuantizeGridSetting() const { return playSettings().getDoubleValue ("autoQGrid", 0.0); }
+double Session::autoQuantizeGrid() const { const double g = autoQuantizeGridSetting(); return g > 0 ? g : jmax (0.0625, gridBeats()); }
+void Session::setAutoQuantizeGrid (double g) { playSettings().setValue ("autoQGrid", g); say ("AUTO Q: " + gridName (autoQuantizeGrid())); }
+
+String Session::gridName (double b)
+{
+    if (b >= 4.0 - 1e-6) return "1 bar";
+    const double n = 4.0 / b;
+    const int ni = (int) std::round (n);
+    if (std::abs (n - ni) < 1e-6 && ni > 0 && (ni & (ni - 1)) == 0) return "1/" + String (ni);   /* 1/4, 1/8, 1/16 ... */
+    return "1/" + String ((int) std::round (n * 2.0 / 3.0)) + "T";
+}
+
+/* the notes the last recording added (any clip: a new one, or notes merged into an old one) onto the grid */
+void Session::quantizeLastTake (double grid)
+{
+    if (edit == nullptr || grid <= 0) return;
+    auto* um = &edit->getUndoManager();
+    int moved = 0;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                for (auto* n : m->getSequence().getNotes())
+                {
+                    if (std::binary_search (recNotesBefore.begin(), recNotesBefore.end(), (const void*) n)) continue;
+                    const double b = std::round (n->getStartBeat().inBeats() / grid) * grid;
+                    n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, b)), n->getLengthBeats(), um);
+                    ++moved;
+                }
+    if (moved > 0) { say ("AUTO Q: " + String (moved) + " notes onto " + gridName (grid)); changed(); }
+}
+
+/* MIDI timing (see Session.h) */
+static PropertiesFile& timingSettings()
+{
+    static PropertiesFile f (d4wnHome().getChildFile ("midi-timing.txt"), {});
+    return f;
+}
+int Session::midiTimingExtraMs() const { return timingSettings().getIntValue ("extraMs", 0); }
+void Session::setMidiTimingExtraMs (int ms) { timingSettings().setValue ("extraMs", jlimit (-200, 200, ms)); applyMidiTiming(); }
+double Session::midiTimingMs() const
+{
+    return 1000.0 * engine.getDeviceManager().getOutputLatencySeconds() + (double) midiTimingExtraMs();
+}
+void Session::applyMidiTiming()
+{
+    const double ms = midiTimingMs();
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+        if (d != nullptr) d->setManualAdjustmentMs (-ms);
+}
+
 void Session::transposeClips (int semis)
 {
     auto* um = &edit->getUndoManager();
@@ -3486,6 +3544,14 @@ void Session::surfaceTick()
         else if (tcmd == 2) { if (tr.isPlaying()) stopPlay(); else tr.setPosition (te::TimePosition()); }
         else if (tcmd == 3) toggleRecord();
         else if (tcmd == 4) tr.looping = ! tr.looping.get();
+        else if (tcmd == 5) say (captureMidi());                                   /* Launchkey CAPTURE MIDI */
+        else if (tcmd == 6)                                                       /* QUANTISE: the selection, else the last take */
+        {
+            if (! selectedClips().isEmpty()) { quantizeClips (autoQuantizeGrid()); say ("Quantized to " + gridName (autoQuantizeGrid())); }
+            else quantizeLastTake (autoQuantizeGrid());
+        }
+        else if (tcmd == 7) { edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); say (edit->clickTrackEnabled.get() ? "CLICK on" : "CLICK off"); }
+        else if (tcmd == 8) { auto& um = edit->getUndoManager(); if (um.canUndo()) { um.undo(); say ("UNDO"); } }
         changed();
     }
     if (midiMonitor)

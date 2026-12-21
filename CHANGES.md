@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- AUTO Q in the top bar: what you record lands on the grid by itself (right-click: the editor's grid or 1/4 to 1/32) - only the new notes move
+- MIDI recordings land where you heard them: the sound card's delay is taken off by itself (you play to a click you hear late); SETUP > MIDI recording timing for an extra few ms
+- Launchkey: METRONOME switches the click, QUANTISE quantizes the selection or the last take, CAPTURE MIDI and UNDO work too
 
 ## 4.7
 - The tour (SETUP > Tour) is new: it shows FULL, right-click and CLIP FX, the playhead on the grid, the KEY EDITOR with STEP and zoom at the mouse, and the songs folder

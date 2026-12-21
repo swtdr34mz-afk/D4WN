@@ -1233,6 +1233,23 @@ private:
                         expect (nt != nullptr && nt->getClips().size() == 1 && nt->getClips()[0] == mc, "CLIP FX: only that clip on it");
                         expect ((int) dynamic_cast<te::ClipTrack*> (from)->getClips().size() == before - 1, "CLIP FX: gone from its old track");
                     }
+                    /* AUTO Q: only the notes of the last take move onto the grid */
+                    {
+                        se.recNotesBefore.clear();
+                        for (auto* n : mc->getSequence().getNotes()) se.recNotesBefore.push_back (n);
+                        std::sort (se.recNotesBefore.begin(), se.recNotesBefore.end());
+                        const double oldStart = mc->getSequence().getNotes()[0]->getStartBeat().inBeats();
+                        mc->getSequence().addNote (50, te::BeatPosition::fromBeats (1.11), te::BeatDuration::fromBeats (0.2), 90, 0, nullptr);
+                        se.quantizeLastTake (0.25);
+                        bool onGrid = false;
+                        for (auto* n : mc->getSequence().getNotes()) if (n->getNoteNumber() == 50) onGrid = std::abs (n->getStartBeat().inBeats() - 1.0) < 1e-6;
+                        expect (onGrid, "AUTO Q: the new note moved onto the grid");
+                        expect (std::abs (mc->getSequence().getNotes()[0]->getStartBeat().inBeats() - oldStart) < 1e-9, "AUTO Q: older notes stay");
+                        se.setMidiTimingExtraMs (20);
+                        expect (se.midiTimingMs() >= 20.0, "MIDI timing: the extra counts");
+                        se.setMidiTimingExtraMs (0);
+                        expect (Session::gridName (0.25) == "1/16" && Session::gridName (1.0 / 3.0) == "1/8T" , "grid names");
+                    }
                     std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
                 }
             }
