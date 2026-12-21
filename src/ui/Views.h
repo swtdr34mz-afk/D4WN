@@ -78,7 +78,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
     Array<double> taps;
 public:
     void tap();

@@ -20,6 +20,24 @@ TopBar::TopBar (Session& se) : s (se)
     capBtn.textHeight = 9.0f;
     capBtn.light = theme::WARN;
     capBtn.onClick = [this] { capture(); };
+    /* AUTO Q: what you record lands on the grid by itself (Cubase's Auto Q). Right-click: which grid */
+    addAndMakeVisible (autoQ);
+    autoQ.textHeight = 9.0f;
+    autoQ.onClick = [this] {
+        s.setAutoQuantize (! s.autoQuantize());
+        s.say (s.autoQuantize() ? "AUTO Q: every recording lands on " + Session::gridName (s.autoQuantizeGrid()) + " by itself" : "AUTO Q off: recordings stay as played");
+        repaint();
+    };
+    autoQ.isOn = [this] { return s.autoQuantize(); };
+    autoQ.onRightClick = [this] {
+        PopupMenu m;
+        m.addSectionHeader ("AUTO Q: QUANTIZE TO");
+        m.addItem ("The editor's grid (" + Session::gridName (s.gridBeats()) + ")", true, s.autoQuantizeGridSetting() <= 0, [this] { s.setAutoQuantizeGrid (0); });
+        for (double g : { 1.0, 0.5, 0.25, 0.125 })
+            m.addItem (Session::gridName (g), true, std::abs (s.autoQuantizeGridSetting() - g) < 1e-6, [this, g] { s.setAutoQuantizeGrid (g); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (autoQ));
+    };
+    autoQ.setTooltip ("AUTO Q: recorded notes land on the grid by itself. Right-click: which grid (the editor's grid, 1/4 ... 1/32)");
     capBtn.setTooltip ("CAPTURE (Ctrl+Shift+R): played something good without REC? D4WN heard every note - this puts the last thing you played on the selected instrument track as a MIDI clip");
     /* the metronome: click on/off; right-click for the count-in and when it plays */
     click.textHeight = 10.0f;
@@ -200,6 +218,18 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSectionHeader ("PLUGINS");
         m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
         m.addItem ("Plugins open inside D4WN", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
+        {
+            /* MIDI timing: recordings are moved back by the sound card's delay (you play to a click you hear late) */
+            PopupMenu tm;
+            const int outMs = (int) std::round (1000.0 * s.engine.getDeviceManager().getOutputLatencySeconds());
+            tm.addItem ("The sound card's delay is taken off by itself: " + String (outMs) + " ms", false, true, nullptr);
+            tm.addSeparator();
+            tm.addSectionHeader ("STILL TOO LATE OR EARLY? EXTRA:");
+            for (int ms : { -40, -30, -20, -10, 0, 10, 20, 30, 40, 60, 80 })
+                tm.addItem ((ms > 0 ? "+" : "") + String (ms) + " ms" + (ms == 0 ? "  (none)" : ms > 0 ? "  (notes landed late)" : "  (notes landed early)"),
+                            true, s.midiTimingExtraMs() == ms, [this, ms] { s.setMidiTimingExtraMs (ms); s.say ("MIDI recordings are moved back " + String ((int) std::round (s.midiTimingMs())) + " ms now"); });
+            m.addSubMenu ("MIDI recording timing (" + String ((int) std::round (s.midiTimingMs())) + " ms)", tm);
+        }
         m.addItem ("Open an instrument when I add it", true, openNewInstrument(), [] { setOpenNewInstrument (! openNewInstrument()); });
         m.addSectionHeader ("SONGS");
         m.addItem ("Songs folder: " + Session::songsFolder().getFullPathName() + " ...", [this] {
@@ -275,10 +305,10 @@ void TopBar::resized()
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
     const int tw = getWidth() < 1300 ? 42 : 50;
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &click, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromLeft (b == &capBtn ? tw + 18 : tw));
+        b->setBounds (r.removeFromLeft (b == &capBtn || b == &autoQ ? tw + 18 : tw));
         r.removeFromLeft (2);
     }
     r.removeFromLeft (10);

@@ -489,6 +489,21 @@ public:
     /* SWING for MIDI clips: the off-beat notes of the grid come later (0 = straight, 1 = full triplet feel) */
     void swingClips (double grid, double amount);
     void quantizeClips (double grid);
+    /* AUTO Q: recordings land on the grid by themselves. Grid 0 = the editor's grid */
+    bool autoQuantize() const;
+    void setAutoQuantize (bool);
+    double autoQuantizeGridSetting() const;
+    double autoQuantizeGrid() const;
+    void setAutoQuantizeGrid (double);
+    void quantizeLastTake (double grid);                 /* the notes of the last recording only */
+    static String gridName (double beats);
+    /* MIDI timing: you hear the click late by the sound card's delay and play to it - a recording is moved back by that
+       much (plus an extra you set in SETUP), so it lands where you heard it */
+    void applyMidiTiming();
+    int midiTimingExtraMs() const;
+    void setMidiTimingExtraMs (int);
+    double midiTimingMs() const;                          /* what is taken off now, in ms */
+    std::vector<const void*> recNotesBefore;
     void transposeClips (int semitones);
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }

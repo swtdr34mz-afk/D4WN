@@ -154,6 +154,8 @@ struct Shared
         for (size_t i = 0; i < transportMap.size(); ++i)
             if (transportMap[i].load() == ((ch << 8) | cc)) { if (value > 0) transport = (int) i + 1; return true; }
         if (transportCCs.load() && cc >= 115 && cc <= 118) { if (value > 0) transport = cc - 114; return true; }
+        /* Launchkey workflow buttons on its DAW port: 74 CAPTURE MIDI, 75 QUANTISE, 76 METRONOME, 77 UNDO */
+        if (transportCCs.load() && dawPort (src) && cc >= 74 && cc <= 77) { if (value > 0) transport = cc - 74 + 5; return true; }
         const int kc = knobCh.load();
         if (kc != 0 && ch != kc) return false;
         for (size_t i = 0; i < knobCC.size(); ++i)
