@@ -258,6 +258,26 @@ int main()
         CHECK (mastercheck::serviceGainDb (mastercheck::spotify, -8.0f) < -5.9f, "Spotify turns a -8 LUFS master down 6 dB");
         CHECK (mastercheck::serviceGainDb (mastercheck::apple, -20.0f) == 0.0f, "a quiet master is not turned up");
     }
+    {   /* MASTER OFF: not one sample changes, the meters still read; on again it works; the switch does not click */
+        MasterDsp d; d.prepare (48000);
+        MasterParams p; MasterMeters m;
+        p.lowEnd = 3; p.drive = 9; p.dynamics = 0.8f; p.active = false;
+        std::vector<float> l (4800), r (4800);
+        auto fill = [&] (int from) { for (int i = 0; i < 4800; ++i) { l[(size_t) i] = 0.6f * (float) std::sin (2 * 3.14159265 * 110 * (from + i) / 48000.0); r[(size_t) i] = 0.5f * (float) std::sin (2 * 3.14159265 * 220 * (from + i) / 48000.0); } };
+        float* ch[2] = { l.data(), r.data() };
+        bool same = true; float jump = 0, last = 0;
+        for (int b = 0; b < 10; ++b) { fill (b * 4800); auto l0 = l, r0 = r; d.process (ch, 2, 4800, p, m); same &= l0 == l && r0 == r; last = l.back(); }
+        CHECK (same, "off: the mix goes through untouched");
+        CHECK (m.loudness.load() > -30.0f && m.gainReductionDb.load() == 0.0f, "off: still measured, nothing held back");
+        p.active = true; bool changed = false;
+        for (int b = 10; b < 20; ++b) { fill (b * 4800); auto l0 = l; d.process (ch, 2, 4800, p, m); changed |= l0 != l; for (auto v : l) { jump = std::max (jump, std::abs (v - last)); last = v; } }
+        p.active = false;
+        for (int b = 20; b < 30; ++b) { fill (b * 4800); auto l0 = l; d.process (ch, 2, 4800, p, m); for (auto v : l) { jump = std::max (jump, std::abs (v - last)); last = v; } same = l0 == l; }
+        std::printf ("master switch: biggest step %.4f\n", jump);
+        CHECK (changed, "on: it works");
+        CHECK (same, "off again: untouched again");
+        CHECK (jump < 0.06f, "the switch does not click");
+    }
     if (fails == 0) std::printf ("master: all good\n");
     return fails ? 1 : 0;
 }

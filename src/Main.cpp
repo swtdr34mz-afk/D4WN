@@ -526,6 +526,62 @@ private:
                     std::printf ("beatplay: %.1f ms a frame, still picture made %d times in %d frames\n", spent / frames, v.beatGrid().layersDrawn - l0, frames);
                 }
             }
+            if (args.contains ("panelgone"))   /* an instrument deleted or swapped: its panel must not stay behind */
+            {
+                auto& se = v.session;
+                auto wait = [] { MessageManager::getInstance()->runDispatchLoopUntil (500); };
+                std::function<void (Component*, Array<FourAmView*>&)> collect = [&collect] (Component* c, Array<FourAmView*>& out) {
+                    if (auto* f = dynamic_cast<FourAmView*> (c)) out.add (f);
+                    for (auto* ch : c->getChildren()) collect (ch, out);
+                };
+                auto panels = [&] { Array<FourAmView*> a; collect (&v, a); return a.size(); };
+                const int before = panels();
+                for (bool floating : { false, true })
+                {
+                    const String how = floating ? " (floating)" : " (docked)";
+                    auto open = [&] (te::AudioTrack& t) { if (auto* p = instrumentOf (t)) { if (floating) floatPluginHook() (p); else openPluginWindow (*p); } };
+                    auto* t = se.addTrack (nullptr);
+                    open (*t);
+                    expect (panels() == before + 1, (String ("the panel opens") + how).toRawUTF8());
+                    /* swapped */
+                    te::Plugin::Ptr old = instrumentOf (*t);
+                    se.setInstrument (*t, nullptr);
+                    wait();
+                    expect (instrumentOf (*t) != old.get() && panels() == before + 1, (String ("swapped: one panel") + how).toRawUTF8());
+                    /* deleted alone */
+                    instrumentOf (*t)->deleteFromParent();
+                    wait();
+                    expect (panels() == before, (String ("instrument deleted: its panel is gone") + how).toRawUTF8());
+                    /* deleted with its track */
+                    auto* t2 = se.addTrack (nullptr);
+                    open (*t2);
+                    expect (panels() == before + 1, (String ("the panel opens again") + how).toRawUTF8());
+                    se.deleteTrack (t2);
+                    wait();
+                    expect (panels() == before, (String ("track deleted: the panel is gone") + how).toRawUTF8());
+                    se.deleteTrack (t);
+                }
+                std::printf ("panelgone: done\n");
+            }
+            if (args.contains ("masteroff"))   /* the mastering waits to be switched on; a song from before the switch keeps it */
+            {
+                auto* mp = v.session.masterPlugin();
+                expect (mp != nullptr && ! mp->isActive(), "a new song: MASTER is there and off");
+                if (mp != nullptr)
+                {
+                    auto old = mp->state.createCopy();
+                    old.removeProperty ("active", nullptr);
+                    mp->restorePluginStateFromValueTree (old);
+                    mp->state.removeProperty ("active", nullptr);
+                    mp->restorePluginStateFromValueTree (old);
+                    expect (mp->isActive(), "a song from before the switch keeps its mastering");
+                    mp->setActive (false);
+                    mp->startListening(); mp->finishListening (4, -14.0f);
+                    expect (mp->isActive(), "LISTEN AND MASTER switches it on");
+                    mp->setActive (false);
+                }
+                std::printf ("masteroff: done\n");
+            }
             if (args.contains ("keyfit"))   /* the key editor shows a clip's notes at once, also very high or very low ones */
             {
                 bool ok = false;

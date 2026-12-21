@@ -622,7 +622,7 @@ private:
     Rectangle<int> checkArea() const;
     bool wasPlaying = false;
     bool showSubTitle = true;
-    CapButton bypassBtn { "BYPASS", 1709 };
+    CapButton activeBtn { "MASTER OFF", 1709 };
     CapButton autoBtn { "AUTO LOUDNESS", 1700 }, back { "MIXER", 1701 }, assistant { "LISTEN AND MASTER", 1702 },
               refLoad { "REFERENCE ...", 1703 }, refAB { "A: MIX", 1704 }, phone { "PHONE", 1705 };
     std::unique_ptr<FileChooser> refChooser;
@@ -635,6 +635,7 @@ private:
     StringArray scanLog;
     double scanStart = 0, scanTypedAt = 0, scanCloseAt = 0;
     bool scanOpen = false;
+    MasterPlugin* masterOn();   /* switched on if it was off */
     void scanUpdate (double secs, bool done, const struct MasterSuggestion* final);
     Rectangle<int> scanArea() const;
     void mouseDown (const MouseEvent&) override;
@@ -798,7 +799,7 @@ class DockedPlugin : public Component, public FileDragAndDropTarget, private Tim
 public:
     DockedPlugin()
     {
-        startTimer (500);
+        startTimer (150);
         addChildComponent (popBtn);
         popBtn.onClick = [this] {
             te::Plugin::Ptr p = plugin;
@@ -811,6 +812,7 @@ public:
     }
     ~DockedPlugin() override { clear(); }
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
+    std::function<void (te::Plugin&)> onSwapped;   /* the track got another instrument: this one */
     Session* session = nullptr;          /* for the K1T's own panel */
     static KeyListener& hostKeyListener();   /* SPACE on a docked panel: the transport */
     void checkFit();
@@ -833,6 +835,10 @@ public:
 private:
     bool dropHover = false;
     te::Plugin::Ptr plugin;
+    te::EditItemID home;                 /* the track it plays on, if it is that track's instrument */
+    /* (not getOwnerList(): the engine answers with the master's list for a plugin that is nowhere any more) */
+    static bool stillInSong (te::Plugin& p) { return p.state.getRoot() == p.edit.state; }
+    void leave();
     std::unique_ptr<AudioProcessorEditor> editor;
     std::unique_ptr<Component> own;      /* our own instruments' panels (4AM) */
     Viewport ownView;                    /* holds the panel at a fixed size */
@@ -843,7 +849,7 @@ private:
     CapButton popBtn { "OWN WINDOW", 88 };
     void timerCallback() override
     {
-        if (plugin != nullptr && plugin->getOwnerTrack() == nullptr && plugin->getOwnerList() == nullptr) { clear(); repaint(); if (onGone) onGone(); return; }
+        if (plugin != nullptr && ! stillInSong (*plugin)) { leave(); return; }
         checkFit();   /* some plugins change their size later */
     }
 };

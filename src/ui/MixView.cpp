@@ -4,6 +4,7 @@
  * a compressor with four characters on one knob), inserts with our plugins first, pan, mute/solo, a long-throw fader
  * beside the meter, level and peak readouts, the name in the track colour. The master carries the MASTERING chain
  * (EQ, GLUE, STR34M1X). Compact strips for the lower zone of the TRACK view. */
+#include "../MasterPlugin.h"
 #include "Views.h"
 
 using namespace theme;
@@ -465,9 +466,9 @@ public:
                 {
                     auto* p = plugins[i];
                     const bool inst = p->isSynth() || dynamic_cast<te::SamplerPlugin*> (p) != nullptr;
-                    g.setColour ((inst ? col : p->isEnabled() ? GLOW : DIM).withAlpha (0.9f));
+                    g.setColour ((inst ? col : insertIsOn (*p) ? GLOW : DIM).withAlpha (0.9f));
                     g.fillRect (r.withWidth (2.0f));
-                    g.setColour (p->isEnabled() ? TEXT : DIM);
+                    g.setColour (insertIsOn (*p) ? TEXT : DIM);
                     g.drawFittedText (p->getName(), r.reduced (6, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f);
                 }
                 else if (! hasMastering && i == plugins.size())
@@ -635,7 +636,7 @@ public:
                 if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
                 PopupMenu m;
                 m.addItem ("Open", [p] { openPluginWindow (*p); });
-                m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addItem ("Bypass", true, ! insertIsOn (*p), [this, p] { insertSetOn (*p, ! insertIsOn (*p)); repaint(); });
                 m.showMenuAsync ({});
             }
             return;
@@ -651,7 +652,7 @@ public:
                 {
                     PopupMenu m;
                     m.addItem ("Open", [p] { openPluginWindow (*p); });
-                    m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                    m.addItem ("Bypass", true, ! insertIsOn (*p), [this, p] { insertSetOn (*p, ! insertIsOn (*p)); repaint(); });
                     m.addSeparator();
                     m.addItem ("Remove", ! Session::isMasteringPlugin (*p), false, [this, p] { p->deleteFromParent(); s.changed(); });
                     m.showMenuAsync ({});
@@ -870,7 +871,7 @@ public:
                 if (! e.mods.isPopupMenu()) { openPluginWindow (*p); return; }
                 PopupMenu m;
                 m.addItem ("Open", [p] { openPluginWindow (*p); });
-                m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                m.addItem ("Bypass", true, ! insertIsOn (*p), [this, p] { insertSetOn (*p, ! insertIsOn (*p)); repaint(); });
                 m.addSeparator();
                 m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); repaint(); });
                 m.showMenuAsync ({});
