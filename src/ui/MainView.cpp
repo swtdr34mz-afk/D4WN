@@ -263,11 +263,17 @@ MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
 {
     {
         auto& kl = engine.getPluginManager().knownPluginList;
+        StringArray bundles;                 /* (the bundles the list already has, by their path) */
+        for (auto& d : kl.getTypes())
+            bundles.add (d.fileOrIdentifier.replaceCharacter ('\\', '/').toLowerCase());
         for (auto& d : kl.getTypes())
         {
             const auto p = d.fileOrIdentifier.replaceCharacter ('\\', '/').toLowerCase();
             const int i = p.indexOf (".vst3/");
-            if (i >= 0 && i + 6 < p.length()) kl.removeType (d);   /* the file inside a bundle: the bundle itself is the plugin */
+            /* the file inside a bundle: the bundle itself is the plugin - but only dropped when the list has the bundle
+               too. Some makers (Steinberg) are only ever listed by the inner file; dropping those meant a new scan at
+               every start */
+            if (i >= 0 && i + 6 < p.length() && bundles.contains (p.substring (0, i + 5))) kl.removeType (d);
         }
     }
     /* a plugin that is no longer where it was found (P0RT4L moved it, or it was removed) out of the list - else

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Plugins listed only by the file inside their bundle (Steinberg and others) stay in the list: they no longer need a new scan at every start
 
 ## 4.5
 - CLIP FX: effects on one clip only - right-click an audio clip or sample, CLIP FX, add an effect (an FX tag shows on the clip); a MIDI clip gets its own track with the same instrument, so its inserts work on that clip alone
