@@ -1864,7 +1864,7 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); fitToClip(); }
+    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); needFit = true; autoFit(); }
     else if (folded) refold();
     repaint();
 }
@@ -2006,6 +2006,33 @@ void PianoRoll::fitToClip()
     const float rows = (float) (getHeight() - headH - velH) / noteH;
     topNote = hi > 0 ? (float) ((hi + lo) / 2) + rows * 0.5f : 84.0f;
     if (folded) { refold(); topNote = (float) this->rows.size() - 0.5f; }
+}
+
+bool PianoRoll::notesInView() const
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr || c->getSequence().getNotes().isEmpty()) return true;
+    const float top = (float) headH, bottom = (float) (getHeight() - velH);
+    for (auto* n : c->getSequence().getNotes())
+    {
+        const float y = noteToY (n->getNoteNumber());
+        if (y >= top - 1.0f && y + noteH <= bottom + 1.0f) return true;
+    }
+    return false;
+}
+
+void PianoRoll::autoFit()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr || getWidth() <= keyW || getHeight() <= headH + velH || ! isShowing()) return;
+    const int count = c->getSequence().getNotes().size();
+    if (needFit || (count != fitNotes && ! notesInView()))
+    {
+        fitToClip();
+        needFit = false;
+        repaint();
+    }
+    fitNotes = count;
 }
 
 te::MidiNote* PianoRoll::noteAt (Point<float> p) const

@@ -472,6 +472,29 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("keyfit"))   /* the key editor shows a clip's notes at once, also very high or very low ones */
+            {
+                bool ok = false;
+                if (auto* t = v.session.addTrack (nullptr))
+                {
+                    PianoRoll pr (v.session);
+                    pr.setSize (900, 420);
+                    pr.addToDesktop (0);
+                    pr.setVisible (true);
+                    auto* hi = v.session.addClip (*t, te::BeatPosition::fromBeats (64), te::BeatDuration::fromBeats (4));
+                    for (int k = 0; k < 3; ++k) hi->getSequence().addNote (118 + k, te::BeatPosition::fromBeats (k), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                    auto* lo = v.session.addClip (*t, te::BeatPosition::fromBeats (72), te::BeatDuration::fromBeats (4));
+                    v.session.selectClip (hi); pr.autoFit();
+                    ok = pr.notesInView();
+                    v.session.selectClip (lo); pr.autoFit();                                   /* empty clip, then a take lands far below */
+                    for (int k = 0; k < 3; ++k) lo->getSequence().addNote (8 + k, te::BeatPosition::fromBeats (k), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                    pr.autoFit();
+                    ok = ok && pr.notesInView();
+                    pr.removeFromDesktop();
+                    v.session.deleteTrack (t);
+                }
+                std::printf ("keyfit: %s\n", ok ? "ok" : "FAIL");
+            }
             if (args.contains ("midimulti"))   /* a multitrack MIDI file: every MIDI track on its own D4WN track, named */
             {
                 MidiFile mf; mf.setTicksPerQuarterNote (96);

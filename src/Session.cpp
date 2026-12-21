@@ -1031,15 +1031,16 @@ te::AudioTrack* Session::armForRecord()
     return isArmed (*t) ? t : nullptr;
 }
 
-int Session::recMode() const { return jlimit (0, 2, playSettings().getIntValue ("recMode", recMerge)); }
+int Session::recMode() const { return jlimit (0, 3, playSettings().getIntValue ("recMode", recMerge)); }
 
 void Session::setRecMode (int m)
 {
-    playSettings().setValue ("recMode", jlimit (0, 2, m));
+    playSettings().setValue ("recMode", jlimit (0, 3, m));
     playSettings().saveIfNeeded();
     applyRecMode();
     say ("REC mode: " + recModeName (recMode()) + (m == recMerge ? " - plays over what is there; with LOOP every round is heard right away"
                                                   : m == recReplace ? " - overwrites what is there; with LOOP the last round stays"
+                                                  : m == recOnce ? " - with LOOP: one round is recorded, then recording stops and it keeps playing in the loop"
                                                                     : " - every take in its own lane under the track, the newest plays; with LOOP one take per round"));
     changed();
 }
@@ -1049,7 +1050,7 @@ void Session::applyRecMode()
 {
     const int m = recMode();
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
-        if (d != nullptr) { d->mergeRecordings = m == recMerge; d->replaceExistingClips = m == recReplace; }
+        if (d != nullptr) { d->mergeRecordings = m == recMerge; d->replaceExistingClips = m == recReplace || m == recOnce; }
 }
 
 void Session::recTick()
@@ -1067,6 +1068,13 @@ void Session::recTick()
             if (auto* m = dynamic_cast<te::MidiClip*> (c)) for (auto* n : m->getSequence().getNotes()) recNotesBefore.push_back (n);
         std::sort (recNotesBefore.begin(), recNotesBefore.end());
         recLastBeat = b;
+    }
+    else if (rec && tr.looping.get() && recMode() == recOnce && b < recLastBeat - 0.5)
+    {
+        /* ONE TAKE: the loop came round once - recording stops, the transport keeps going and the take plays right away */
+        tr.stopRecording (false);
+        recLastBeat = b;
+        say ("ONE TAKE: recorded - it plays in the loop now");
     }
     else if (rec && tr.looping.get() && recMode() == recMerge && b < recLastBeat - 0.5)
     {
