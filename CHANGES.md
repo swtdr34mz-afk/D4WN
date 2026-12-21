@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- MASTERING is off until you switch it on: it used to work in every song all by itself. New songs go out exactly as you mixed them (only the ear protection stays). MASTER ON / OFF on the MASTERING page, a character, LISTEN AND MASTER or AUTO LOUDNESS switch it on. Songs you already saved keep their sound
+- AUTO LOUDNESS no longer switches itself on after LISTEN AND MASTER
 
 ## 5.6
 - DRUMS: big steps - they fill the whole width now. The voices' knobs are behind SOUND; right-click a step and its own knobs show

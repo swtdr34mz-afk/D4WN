@@ -25,6 +25,7 @@ struct MasterParams
     std::atomic<float> width { 1.1f };       /* 0..2 */
     std::atomic<float> drive { 3.0f };       /* dB into the limiter, 0..12 */
     std::atomic<float> ceilingDb { -3.2f };  /* just under the ear protection at -3 dBFS */
+    std::atomic<bool> active { true };       /* the whole chain: off, the mix goes through untouched and is only measured */
     std::atomic<bool> on[6] { true, true, true, true, true, true };
     std::atomic<bool> truePeak { true };     /* the limiter also catches the peaks between the samples (what a DAC or an MP3 makes) */
     std::atomic<int> ditherBits { 0 };       /* TPDF dither for the file's bit depth (exports only) */
@@ -101,7 +102,8 @@ public:
                                  std::pow (10.0f, p.drive.load() / 20.0f), std::pow (10.0f, p.ceilingDb.load() / 20.0f),
                                  p.on[0] ? 1.0f : 0.0f, p.on[1] ? 1.0f : 0.0f, p.on[2] ? 1.0f : 0.0f, p.on[3] ? 1.0f : 0.0f, p.on[4] ? 1.0f : 0.0f };
         if (! smSet) { for (int k = 0; k < NSM; ++k) sm[k] = tgt[k]; smSet = true; eqCoefs(); }
-        const bool onMax = p.on[5];
+        const bool onMax = p.on[5], active = p.active;
+        if (! act_set) { act = active ? 1.0f : 0.0f; act_set = true; }
         float& dyn = sm[2]; float& glue = sm[3]; float& width = sm[5]; float& drive = sm[6]; float& ceiling = sm[7];
 
         for (int i = 0; i < n; ++i)
@@ -110,6 +112,11 @@ public:
             if ((i & 15) == 0) eqCoefs();
             const float mEq = sm[8], mDyn = sm[9], mGlue = sm[10] * std::min (1.0f, glue * 50.0f), exc = sm[4] * sm[11], mWidth = sm[12];
             float x[2] = { L[i], R[i] };
+            /* switched on or off it fades over ~10 ms; off means off: the samples are not touched at all */
+            act += ((active ? 1.0f : 0.0f) - act) * smK;
+            if (active && act > 0.9995f) act = 1.0f; else if (! active && act < 0.0005f) act = 0.0f;
+            if (act > 0.0f)
+            {
 
             /* 1 EQ */
             for (int c = 0; c < 2; ++c)
@@ -209,6 +216,8 @@ public:
                 }
                 grMax = std::max (grMax, -20.0f * std::log10 (std::max (1e-6f, limGain)));
             }
+            if (act < 1.0f) for (int c = 0; c < 2; ++c) { const float dry = c == 0 ? L[i] : R[i]; x[c] = dry + act * (x[c] - dry); }
+            }
             L[i] = x[0]; R[i] = x[1];
             peak = std::max ({ peak, std::abs (x[0]), std::abs (x[1]) });
             tp = std::max ({ tp, tpOut[0].push (x[0]), tpOut[1].push (x[1]) });
@@ -241,8 +250,8 @@ public:
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
         m.truePeakDb = 20.0f * std::log10 (std::max (1e-6f, tp));
         m.gainReductionDb = grMax;
-        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = p.on[1] ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
-        m.glueGrDb = p.on[2] ? std::max (0.0f, glueGr) : 0.0f;
+        for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = p.on[1] && active ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
+        m.glueGrDb = p.on[2] && active ? std::max (0.0f, glueGr) : 0.0f;
         m.topLvlDb = m.bandLvlDb[2].load();
         {
             int sp = m.scopePos.load();
@@ -393,6 +402,7 @@ private:
     }
     static constexpr int NSM = 13;
     float sm[NSM] {}, smK = 0.01f;
+    float act = 1.0f; bool act_set = false;   /* how much of the chain is heard */
     bool smSet = false;
 };
 

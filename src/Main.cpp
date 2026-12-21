@@ -481,6 +481,25 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("masteroff"))   /* the mastering waits to be switched on; a song from before the switch keeps it */
+            {
+                auto* mp = v.session.masterPlugin();
+                expect (mp != nullptr && ! mp->isActive(), "a new song: MASTER is there and off");
+                if (mp != nullptr)
+                {
+                    auto old = mp->state.createCopy();
+                    old.removeProperty ("active", nullptr);
+                    mp->restorePluginStateFromValueTree (old);
+                    mp->state.removeProperty ("active", nullptr);
+                    mp->restorePluginStateFromValueTree (old);
+                    expect (mp->isActive(), "a song from before the switch keeps its mastering");
+                    mp->setActive (false);
+                    mp->startListening(); mp->finishListening (4, -14.0f);
+                    expect (mp->isActive(), "LISTEN AND MASTER switches it on");
+                    mp->setActive (false);
+                }
+                std::printf ("masteroff: done\n");
+            }
             if (args.contains ("keyfit"))   /* the key editor shows a clip's notes at once, also very high or very low ones */
             {
                 bool ok = false;

@@ -57,29 +57,30 @@ MasterPage::MasterPage (Session& se) : s (se)
         auto* b = presets.add (new CapButton (presetNames[i], (uint32) (1500 + i)));
         addAndMakeVisible (b);
         b->textHeight = 12.0f;
-        b->isOn = [this, i] { return lastPreset == i; };
-        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->preset (i); lastPreset = i; repaint(); } };
-        b->setTooltip ("A starting point for this kind of music: then adjust to taste");
+        b->isOn = [this, i] { auto* mp = s.masterPlugin(); return lastPreset == i && mp != nullptr && mp->isActive(); };
+        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->preset (i); mp->setActive (true); lastPreset = i; repaint(); } };
+        b->setTooltip ("Switches the mastering on with a starting point for this kind of music: then adjust to taste");
     }
     addAndMakeVisible (autoBtn);
     autoBtn.textHeight = 12.0f;
     autoBtn.isOn = [this] { return autoLoud; };
-    autoBtn.onClick = [this] { autoLoud = ! autoLoud; };
-    autoBtn.setTooltip ("Play the loudest part of the song: D4WN turns DRIVE until the target loudness is reached");
-    /* BYPASS: before / after - the whole D4WN MASTER off and on, lit while you hear the mix without it */
-    addAndMakeVisible (bypassBtn);
-    bypassBtn.textHeight = 13.0f;
-    bypassBtn.light = WARN;
-    bypassBtn.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && ! mp->isEnabled(); };
-    bypassBtn.onClick = [this] {
+    autoBtn.onClick = [this] { autoLoud = ! autoLoud; if (auto* mp = s.masterPlugin(); autoLoud && mp != nullptr) mp->setActive (true); repaint(); };
+    s.beforeSongChange.push_back ([me = Component::SafePointer<MasterPage> (this)] { if (me != nullptr) { me->autoLoud = false; me->lastPreset = 4; } });   /* never carried into the next song */
+    autoBtn.setTooltip ("Play the loudest part of the song: D4WN switches the mastering on and turns DRIVE until the target loudness is reached");
+    /* the switch for the whole D4WN MASTER: off until you want it, and the quick before / after */
+    addAndMakeVisible (activeBtn);
+    activeBtn.textHeight = 13.0f;
+    activeBtn.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isActive(); };
+    activeBtn.onClick = [this] {
         if (auto* mp = s.masterPlugin())
         {
-            mp->setEnabled (! mp->isEnabled());
-            s.say (mp->isEnabled() ? "AFTER: the master is on" : "BEFORE: the mix without the master (BYPASS)");
+            mp->setActive (! mp->isActive());
+            if (! mp->isActive()) autoLoud = false;
+            s.say (mp->isActive() ? "MASTER ON: the mastering is in your mix and in the export" : "MASTER OFF: your mix goes out as it is");
         }
         repaint();
     };
-    bypassBtn.setTooltip ("BYPASS: hear the mix before and after the mastering - click again to go back");
+    activeBtn.setTooltip ("The whole mastering on or off - off, your mix goes out untouched (only the ear protection stays). Click back and forth to compare");
     addAndMakeVisible (assistant);
     assistant.textHeight = 14.0f;
     assistant.isOn = [this] { auto* mp = s.masterPlugin(); return mp != nullptr && mp->isListening(); };
@@ -87,6 +88,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         auto* mp = s.masterPlugin();
         if (mp == nullptr) return;
         if (mp->isListening()) { mp->listen.active = false; assistantText = "Stopped."; return; }
+        if (! mp->isEnabled()) mp->setEnabled (true);   /* it hears nothing while the plugin is off */
         mp->startListening();
         scanLog.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
         scanLog.add ("SUBJECT ............... " + s.edit->getName().toUpperCase().substring (0, 22));
@@ -159,6 +161,8 @@ void MasterPage::timerCallback()
     {
         auto& me = mp->meters;
         const bool playing = s.edit->getTransport().isPlaying();
+        const String state = mp->isActive() ? "MASTER ON" : "MASTER OFF";
+        if (activeBtn.text != state) { activeBtn.text = state; repaint(); }
         if (playing && ! wasPlaying) me.resetIntegrated = true;   /* integrated loudness: from this play on */
         wasPlaying = playing;
         maxHist[histPos] = playing ? jlimit (0.0f, 1.0f, Decibels::decibelsToGain (me.peakDb.load())) : 0.0f;
@@ -166,10 +170,11 @@ void MasterPage::timerCallback()
         histPos = (histPos + 1) % 96;
         auto& p = mp->params;
         const float bandGr = jmax (me.bandGrDb[0].load(), me.bandGrDb[1].load(), me.bandGrDb[2].load());
-        const float want[6] = { playing ? jmin (1.0f, (std::abs (p.lowEnd.load()) + std::abs (p.air.load())) / 6.0f) : 0.0f,
-                                playing ? jmin (1.0f, bandGr / 4.0f) : 0.0f, playing ? jmin (1.0f, me.glueGrDb.load() / 4.0f) : 0.0f,
-                                playing ? jmin (1.0f, p.exciter.load() * 2.0f) : 0.0f, playing ? jmin (1.0f, std::abs (p.width.load() - 1.0f) * 2.0f) : 0.0f,
-                                playing ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
+        const bool live = playing && mp->isActive();
+        const float want[6] = { live ? jmin (1.0f, (std::abs (p.lowEnd.load()) + std::abs (p.air.load())) / 6.0f) : 0.0f,
+                                live ? jmin (1.0f, bandGr / 4.0f) : 0.0f, live ? jmin (1.0f, me.glueGrDb.load() / 4.0f) : 0.0f,
+                                live ? jmin (1.0f, p.exciter.load() * 2.0f) : 0.0f, live ? jmin (1.0f, std::abs (p.width.load() - 1.0f) * 2.0f) : 0.0f,
+                                live ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
         bool moved = false;
         for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
         if (playing || moved) repaint (moduleArea (0).getUnion (moduleArea (5)).expanded (2));
@@ -181,7 +186,6 @@ void MasterPage::timerCallback()
         {
             auto sug = mp->finishListening (lastPreset, target);
             scanUpdate (secs, true, &sug);
-            autoLoud = true;    /* fine-tune the loudness from here while the song plays */
             auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
             assistantText = "Done. Your mix: " + String (sug.measuredLoud, 1) + " LUFS, dynamics " + String (sug.crestDb, 1) + " dB."
                           + "  Set: low end " + db (sug.lowEnd) + ", air " + db (sug.air) + ", dynamics " + String ((int) (sug.dynamics * 100)) + " %, glue "
@@ -192,7 +196,7 @@ void MasterPage::timerCallback()
         if (secs < listenSeconds) assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
         repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
     }
-    if (mp != nullptr && autoLoud && ! mp->isListening() && s.edit->getTransport().isPlaying())
+    if (mp != nullptr && autoLoud && mp->isActive() && ! mp->isListening() && s.edit->getTransport().isPlaying())
     {
         /* creep DRIVE towards the target loudness, a little at a time */
         const float loud = mp->meters.loudness.load();
@@ -309,7 +313,7 @@ void MasterPage::resized()
     auto arow = getLocalBounds().reduced (16).withTrimmedTop (96).removeFromTop (34);
     assistant.setBounds (arow.removeFromRight (230));
     arow.removeFromRight (8);
-    bypassBtn.setBounds (arow.removeFromRight (110));
+    activeBtn.setBounds (arow.removeFromRight (110));
     arow.removeFromRight (10);
     phone.setBounds (arow.removeFromRight (80));
     arow.removeFromRight (6);
@@ -370,7 +374,7 @@ void MasterPage::paint (Graphics& g)
     for (int m = 0; m < 6; ++m)
     {
         auto a = moduleArea (m).toFloat();
-        const bool on = mp != nullptr && mp->isOn (m);
+        const bool on = mp != nullptr && mp->isActive() && mp->isOn (m);
         const Colour mc = moduleColour (m);
         g.setColour (COAT);
         g.fillRoundedRectangle (a, 8);

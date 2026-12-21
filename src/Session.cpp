@@ -1378,7 +1378,7 @@ void Session::ensureMastering()
             int at = 0;
             for (int i = 0; i < list.size(); ++i) if (isStripPlugin (*list[i])) at = i + 1;
             list.insertPlugin (p, at, nullptr);
-            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) m->preset (4);
+            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) { m->preset (4); m->setActive (false); }   /* there, set gently, and off: you switch the mastering on */
         }
     bool has = false;
     for (auto* p : list) has |= isStreamPlugin (*p);
