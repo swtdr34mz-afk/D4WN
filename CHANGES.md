@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The tour (SETUP > Tour) is new: it shows FULL, right-click and CLIP FX, the playhead on the grid, the KEY EDITOR with STEP and zoom at the mouse, and the songs folder
 
 ## 4.6
 - Plugins listed only by the file inside their bundle (Steinberg and others) stay in the list: they no longer need a new scan at every start
