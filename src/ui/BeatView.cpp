@@ -1076,6 +1076,9 @@ void DockedPlugin::show (te::Plugin* p)
     if (p == plugin.get() && (editor != nullptr || own != nullptr)) return;
     clear();
     plugin = p;
+    home = {};
+    if (p != nullptr)
+        if (auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()); t != nullptr && instrumentOf (*t) == p) home = t->itemID;
     if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); placeOwn(); return; }
     if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); placeOwn(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
@@ -1101,6 +1104,19 @@ KeyListener& DockedPlugin::hostKeyListener()
     };
     static L l;
     return l;
+}
+
+/* its plugin was deleted, alone or with its track, or swapped for another: the old panel goes, and a new instrument on
+   the same track shows its own panel in its place */
+void DockedPlugin::leave()
+{
+    te::Plugin::Ptr next;
+    if (home.isValid() && plugin != nullptr)
+        if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (plugin->edit, home))) next = instrumentOf (*t);
+    clear();
+    repaint();
+    if (next != nullptr && onSwapped) onSwapped (*next);
+    else if (onGone) onGone();
 }
 
 void DockedPlugin::clear()
