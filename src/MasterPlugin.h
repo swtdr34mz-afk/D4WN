@@ -61,6 +61,11 @@ public:
     bool isOn (int module) const { return params.on[module]; }
     void setOn (int module, bool o) { params.on[module] = o; state.setProperty ("on" + String (module), o, getUndoManager()); }
 
+    /* the whole chain. It only works when someone switched it on: a new song's mix is left alone. Songs saved before
+       this switch existed had it running and were mixed that way: they keep it. */
+    bool isActive() const { return params.active && isEnabled(); }
+    void setActive (bool a) { params.active = a; state.setProperty ("active", a, getUndoManager()); if (a && ! isEnabled()) setEnabled (true); }
+
     /* one-click characters */
     void preset (int which)
     {
@@ -89,6 +94,7 @@ public:
         set (lowEnd, sug.lowEnd); set (air, sug.air); set (dynamics, sug.dynamics); set (glue, sug.glue);
         set (exciter, sug.exciter); set (width, sug.width); set (drive, sug.drive);
         for (int m = 0; m < 6; ++m) setOn (m, true);
+        setActive (true);
         return sug;
     }
 
@@ -100,7 +106,12 @@ private:
     {
         for (int k = 0; k < numKnobs; ++k)
             if (state.hasProperty (knobName (k))) knob (k) = (float) state[knobName (k)];
+        params.active = (bool) state.getProperty ("active", true);
         for (int m = 0; m < 6; ++m)
             if (state.hasProperty ("on" + String (m))) params.on[m] = (bool) state["on" + String (m)];
     }
 };
+
+/* the lists of inserts ask here: "on" for the D4WN MASTER is its own switch, so it keeps measuring while it is off */
+inline bool insertIsOn (te::Plugin& p) { if (auto* m = dynamic_cast<MasterPlugin*> (&p)) return m->isActive(); return p.isEnabled(); }
+inline void insertSetOn (te::Plugin& p, bool on) { if (auto* m = dynamic_cast<MasterPlugin*> (&p)) m->setActive (on); else p.setEnabled (on); }

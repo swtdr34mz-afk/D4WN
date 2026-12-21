@@ -13,6 +13,7 @@ void openPluginWindow (te::Plugin& p)
     if (auto* fa = dynamic_cast<FourAmPlugin*> (&p))
     {   /* 4AM: docked down below if it can be, else its panel in a window of its own */
         if (pluginDock() && pluginDock() (p)) return;
+        if (floatPluginHook()) { floatPluginHook() (&p); return; }   /* (the MIX room) a window that goes with its plugin */
         DialogWindow::LaunchOptions o;
         auto v = std::make_unique<FourAmView> (*fa);
         v->setSize (1200, 480);
@@ -3150,6 +3151,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
     addChildComponent (docked);
     docked.session = &s;
     docked.onGone = [this] { closePlugin(); };
+    /* only where the old panel was open: another tab stays in front */
+    docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
     for (auto* b : { &plugTab, &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };

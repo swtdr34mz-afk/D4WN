@@ -695,11 +695,18 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         say (d->name.toUpperCase() + " is the BEAT machine now - BEAT shows and plays its pattern");
         return;
     }
+    bool hadWindow = false;   /* the old one was open in its own window: the new one opens there too */
     for (auto* p : t.pluginList.getPlugins())
-        if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr || dynamic_cast<FourAmPlugin*> (p) != nullptr) { p->deleteFromParent(); break; }
+        if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr || dynamic_cast<FourAmPlugin*> (p) != nullptr)
+        {
+            hadWindow = p->windowState != nullptr && p->windowState->isWindowShowing();
+            p->deleteFromParent();
+            break;
+        }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
                                      : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
     if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
+    if (hadWindow && d != nullptr && p != nullptr) p->showWindowExplicitly();
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();
 }
@@ -860,6 +867,7 @@ void Session::deleteTrack (te::AudioTrack* t)
     const bool wasSelected = t->itemID == selTrack;
     if (wasSelected) selTrack = {};
     if (t->itemID == rackSel) rackSel = {};
+    for (auto* p : t->pluginList) p->hideWindowForShutdown();   /* no window stays behind of a plugin that is gone */
     edit->deleteTrack (t);
     dropEmptyGroups();
     if (wasSelected)   /* the keyboard and the inspector move to the next track instead of pointing at nothing */
@@ -1378,8 +1386,10 @@ void Session::ensureMastering()
             int at = 0;
             for (int i = 0; i < list.size(); ++i) if (isStripPlugin (*list[i])) at = i + 1;
             list.insertPlugin (p, at, nullptr);
-            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) m->preset (4);
+            if (auto* m = dynamic_cast<MasterPlugin*> (p.get())) { m->preset (4); m->setActive (false); }   /* there, set gently, and off: you switch the mastering on */
         }
+    /* off used to mean the whole plugin was off, its meters and CHECK too: same sound, but it goes on measuring */
+    if (auto* m = masterPlugin(); m != nullptr && ! m->isEnabled()) { m->setActive (false); m->setEnabled (true); }
     bool has = false;
     for (auto* p : list) has |= isStreamPlugin (*p);
     if (! has)
@@ -1637,12 +1647,13 @@ void Session::setBeatInstrument (const PluginDescription* d)
 {
     auto* t = beatTrack();
     if (t == nullptr) return;
-    if (auto* old = beatInstrument()) old->deleteFromParent();
+    bool hadWindow = false;
+    if (auto* old = beatInstrument()) { hadWindow = old->windowState != nullptr && old->windowState->isWindowShowing(); old->deleteFromParent(); }
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
     if (auto* c = stepClip()) c->setMuted (false);
-    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); placeChordMode(); }
+    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); placeChordMode(); if (hadWindow) p->showWindowExplicitly(); }
     else
     {
         /* the built-in kit again */

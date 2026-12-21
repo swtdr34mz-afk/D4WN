@@ -25,6 +25,15 @@ public:
         addAndMakeVisible (*corner);
         limits.setMinimumSize (320, 200);
         body.onGone = [this] { if (onClose) onClose(); };
+        body.onSwapped = [this] (te::Plugin& p) {
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
+            auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+            const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr;
+            if (! ours && (inst == nullptr || ! inst->hasEditor())) { if (onClose) onClose(); return; }
+            plugin = &p;
+            body.show (&p);
+            repaint();
+        };
         startTimer (400);
     }
 
