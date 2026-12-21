@@ -1,5 +1,10 @@
 # HANDOFF - D4WN
 
+> **Releases (since 21.12.2026):** open the PR and stop. `automerge` merges it once the build (Mac included) is green and
+> starts `release` without a version: the next one (4.4 -> 4.5, x.9 -> (x+1).0, `[major]` -> (x+1).0). Notes only under
+> `## Unreleased`; nothing there = no release. Don't run `release` by hand for a merged PR (double version). The label
+> `hold` stops a merge. The Discord post (announcements/ on the homepage) is still made by hand after the build.
+
 > **Bugs from Discord:** at the start of every session, list the open D4WN bugs the bug bot logged:
 > `gh api "repos/swtdr34mz-afk/swtdr34mz-afk.github.io/issues?labels=bug&state=open&per_page=50" --jq '.[]|select(.title|test("D4WN";"i"))|[.number,.title]'`
 > The diagnosis is in each issue's comments. Fix them first; put `Fixes swtdr34mz-afk/swtdr34mz-afk.github.io#N` in the
