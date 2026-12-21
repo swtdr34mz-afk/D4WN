@@ -126,7 +126,8 @@ struct Shared
     std::array<std::atomic<int>, 8> knobCC2 {};         /* the same knobs' other CCs, -1 = none */
     std::array<std::atomic<int>, 16> padNote {};        /* what the pad sends (-1: any note on padCh, index = note - 36) */
     std::array<std::atomic<int>, 16> padTarget {};      /* what it plays now (set from the selection) */
-    std::array<std::atomic<int>, 8> knobValue {};       /* 0..127, -1 = nothing new */
+    std::array<std::atomic<int>, 8> knobValue {};
+    std::array<std::atomic<int>, 9> faderValue { -1, -1, -1, -1, -1, -1, -1, -1, -1 };   /* Launchkey faders, -1 = nothing new */       /* 0..127, -1 = nothing new */
     std::atomic<bool> passKnobs { true };              /* the knobs go on to the plugin as MIDI CC (its own MIDI learn works) */
     std::array<std::atomic<bool>, 8> taught {};         /* this knob was taught with LEARN: D4WN drives it, not the plugin */
     std::atomic<bool> grabKnobs { false };             /* LEARN is running: D4WN needs the knob */
@@ -157,6 +158,8 @@ struct Shared
         for (size_t i = 0; i < transportMap.size(); ++i)
             if (transportMap[i].load() == ((ch << 8) | cc)) { if (value > 0) transport = (int) i + 1; return true; }
         if (transportCCs.load() && cc >= 115 && cc <= 118) { if (value > 0) transport = cc - 114; return true; }
+        /* Launchkey 49 / 61 faders in Volume mode: CC 5-13 on channel 16 of its DAW port */
+        if (transportCCs.load() && dawPort (src) && ch == 16 && cc >= 5 && cc <= 13) { faderValue[(size_t) (cc - 5)] = value; return true; }
         /* Launchkey workflow buttons on its DAW port: 74 CAPTURE MIDI, 75 QUANTISE, 76 METRONOME, 77 UNDO */
         if (transportCCs.load() && dawPort (src) && cc >= 74 && cc <= 77) { if (value > 0) transport = cc - 74 + 5; return true; }
         const int kc = knobCh.load();

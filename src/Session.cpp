@@ -3481,6 +3481,7 @@ void Session::launchkeyHandshake()
         }
         o->fireMessage (MidiMessage (0xb6, 0x1e, 0x02));
         o->fireMessage (MidiMessage (0xb6, 0x54, 0x01));
+        o->fireMessage (MidiMessage (0xb6, 0x1f, 0x01));   /* faders (49 / 61): Volume mode - CC 5-13 on channel 16 */
         names.add (o->getName());
     }
     say (names.isEmpty() ? String ("Launchkey: no MIDI output found to switch on its DAW mode")
@@ -3552,6 +3553,19 @@ void Session::surfaceTick()
         surfaceSettings().setValue ("transport:" + surfaceName, v.joinIntoString (","));
         static const char* n[] = { "", "PLAY", "STOP", "REC", "LOOP" };
         say (String (n[lt]) + " learned" + (lt < 4 ? String (" - next: teach ") + n[lt + 1] + " in SETUP, or done" : String()));
+    }
+    {
+        /* Launchkey 49 / 61 faders: 1-8 the first eight tracks' volume (as in the mixer), 9 the master */
+        auto& sfF = surface::Shared::get();
+        const auto ts = tracks();
+        for (int i = 0; i < 9; ++i)
+            if (const int v = sfF.faderValue[(size_t) i].exchange (-1); v >= 0)
+            {
+                te::VolumeAndPanPlugin* vp = nullptr;
+                if (i == 8) vp = edit->getMasterVolumePlugin().get();
+                else if (i < ts.size()) vp = ts[i]->getVolumePlugin();
+                if (vp != nullptr) vp->setSliderPos ((float) v / 127.0f);
+            }
     }
     if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
     {

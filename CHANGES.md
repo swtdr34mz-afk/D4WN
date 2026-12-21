@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Launchkey 49 / 61: the faders drive the mixer - faders 1-8 the first eight tracks' volume, fader 9 the master
 
 ## 4.9
 - Ctrl+S saves even while a plugin window has the keyboard, and says so ("Saved: ...")
