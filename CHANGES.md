@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A Launchkey's knobs reach the plugin again (KNOBS: to the plugin), so the plugin's MIDI Learn works with them
 
 ## 5.4
 - Windows without a working graphics driver (only Microsoft's Basic Render Driver): D4WN draws in software there instead of crashing
