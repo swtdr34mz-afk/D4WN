@@ -1,5 +1,6 @@
 name: build
-# Linux and Windows on every push and PR; the Mac only for releases, manual runs and PRs labelled "mac".
+# Linux and Windows on every push and PR; the Mac only for releases, manual runs, a PR as it opens and PRs labelled "mac".
+# (automerge sets "mac" with the workflow token, and a label set that way starts no build: the opening build has to have it)
 on:
   push:
     branches: [main]
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'mac')) && '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"},{"os":"macos-15","name":"mac"}]' || '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"}]') }}
+        include: ${{ fromJSON((github.event_name == 'release' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || (github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'reopened') && ! github.event.repository.private) || contains(github.event.pull_request.labels.*.name, 'mac')) && '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"},{"os":"macos-15","name":"mac"}]' || '[{"os":"ubuntu-24.04","name":"linux"},{"os":"windows-2022","name":"windows"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
