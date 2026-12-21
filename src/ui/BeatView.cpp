@@ -7,6 +7,8 @@
 using namespace theme;
 
 /* =========================================================================== ChannelRack === */
+static File soundFile() { return d4wnHome().getChildFile ("rack-sound.txt"); }
+
 ChannelRack::ChannelRack (Session& se) : s (se)
 {
     /* the rack's buttons in groups you see at a glance: length, actions, what the pads show, view - each with a symbol */
@@ -94,6 +96,13 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     }
     lane = jlimit (0, 3, SystemStats::getEnvironmentVariable ("D4WN_LANE", "0").getIntValue());   /* for screenshots */
     for (auto* b : { &panelBtn, &playlistBtn, &clearStep }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    addAndMakeVisible (soundBtn);
+    soundBtn.textHeight = 11.0f;
+    soundBtn.light = Colour (0xff7fd3c6);
+    soundShown = soundFile().loadFileAsString().trim() == "1";
+    soundBtn.isOn = [this] { return soundShown; };
+    soundBtn.onClick = [this] { soundShown = ! soundShown; soundFile().getParentDirectory().createDirectory(); soundFile().replaceWithText (soundShown ? "1" : "0"); resized(); repaint(); };
+    soundBtn.setTooltip ("Every voice's knobs beside its steps. Closed, the steps get the whole width; right-click a step and its own knobs show");
     panelBtn.isOn = [this] { return panelOpen; };
     panelBtn.onClick = [this] { panelOpen = ! panelOpen; resized(); repaint(); };
     panelBtn.setTooltip ("Show or hide the step panel on the right");
@@ -280,7 +289,8 @@ void ChannelRack::resized()
     makeBeat.setBounds (getLocalBounds().withSizeKeepingCentre (160, 44).withY (headH + 130));
     /* the view buttons sit on the SEQ row, right */
     auto row2 = Rectangle<int> (0, 46, getWidth() - (panelOpen ? panelW : 0) - 12, 28);
-    playlistBtn.setBounds (row2.removeFromRight (84));
+    soundBtn.setBounds (row2.removeFromRight (84));
+    playlistBtn.setBounds (soundBtn.getBounds().translated (0, -400));   /* DRUMS sits under the arrangement: no playlist of its own */
     row2.removeFromRight (4);
     panelBtn.setBounds (row2.removeFromRight (96));
     row2.removeFromRight (4);
@@ -288,12 +298,12 @@ void ChannelRack::resized()
     row2.removeFromRight (4);
     racksBtn.setBounds (row2.removeFromRight (76));
 
-    rowH = 36;
+    fitRows();
     for (auto* k : knobs) k->setVisible (false);   /* the channel velocity lives in the bars now (VEL) */
     /* the steps fill the room between the names and the value bars, 16 per page, like the machine */
     {
         const int x0 = nameW + 14, room = stepsRight() - x0;
-        stepW = jlimit (18, 64, (room - 3 * groupGap) / 16);
+        stepW = jlimit (18, 110, (room - 3 * groupGap) / 16);
     }
     {
         /* second header row: SEQ and the pages 1-16, 17-32 ... */
@@ -311,6 +321,7 @@ void ChannelRack::resized()
     }
     const bool has = s.stepClip() != nullptr;   /* no beat yet: no step panel, only + BEAT */
     for (auto* b : { &clear, &random, &panelBtn }) b->setVisible (has);
+    soundBtn.setVisible (has && ! panelOpen);
     lanePanel->setVisible (has && panelOpen && tab > 0);
     if (has && panelOpen && tab > 0) lanePanel->setBounds (p.withTop (tabsH + 12).withBottom (getHeight() - 10));
     const bool stepPage = has && panelOpen && tab == 0;
@@ -380,7 +391,15 @@ Rectangle<float> ChannelRack::muteRect (int ch, bool solo) const
     return { (float) nameW - 50.0f + (solo ? 24.0f : 0.0f), rowY (ch) + (float) rowH * 0.5f - 10.0f, 21.0f, 20.0f };
 }
 
-int ChannelRack::numBars() const { return s.stepClip() != nullptr ? 7 : 0; }
+/* a step picked with the right mouse button needs its knobs, whatever SOUND says */
+int ChannelRack::numBars() const { return s.stepClip() != nullptr && (soundShown || stepSelSt >= 0) ? 7 : 0; }
+
+void ChannelRack::fitRows()
+{
+    auto* c = s.stepClip();
+    const int n = jlimit (1, 8, c != nullptr ? c->getChannels().size() : 8);
+    rowH = jlimit (34, 56, (getHeight() - headH - 8) / n);
+}
 
 Rectangle<float> ChannelRack::barRect (int ch, int i) const
 {
@@ -486,11 +505,10 @@ Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
 
 /* the step look (D4WN night style): an empty step is only its outline, like the transport buttons; a set step is a
    light pipe like the faders - a soft halo, a core that swells along its length, fine LED lines, a hot spot. The
-   light is the step's velocity; the playhead makes it flare. Half the size of the cell, the whole cell is clickable. */
+   light is the step's velocity; the playhead makes it flare. */
 static Rectangle<float> stepFace (Rectangle<float> cell)
 {
-    const float d = jmax (8.0f, jmin (cell.getWidth(), cell.getHeight()) * 0.62f);   /* square, half the cell */
-    return cell.withSizeKeepingCentre (d, d);
+    return cell.reduced (jmin (2.0f, cell.getWidth() * 0.06f), 1.0f);
 }
 static Path stepPath (Rectangle<float> r)
 {
@@ -634,7 +652,7 @@ void ChannelRack::paint (Graphics& g)
                     drawStepOn (g, face, lvl, st == now, (uint32) (ch * 131 + st * 7 + 3), GLOW);
                 }
                 else drawStepOff (g, face, (st / 4) % 2 == 1);
-                r = face.expanded (3.0f);   /* the marks below sit around the face */
+                r = face;
                 if (on)
                 {
                     /* what was changed on this step, readable at a glance: length as a bar, chance as a number */
@@ -864,16 +882,19 @@ void ChannelRack::mouseDown (const MouseEvent& e)
                         s.say ("STEP " + String (st + 1) + " of " + c->getChannels()[ch]->name.get() + ": the bars set this step - right-click it again to go back");
                     }
                     if (panelOpen) lanePanel->update();
+                    resized();
                     repaint();
                     return;
                 }
+                const bool knobsGo = stepSelSt >= 0 && ! soundShown;
                 stepSelCh = stepSelSt = -1;
                 selCh = ch; selSt = st;
                 s.beatLane = ch;
                 if (tab > 0) lanePanel->update();
                 /* left toggles; a drag paints the same value (FL Studio style) */
-                paintValue = e.mods.isPopupMenu() ? 0 : (p.getNote (ch, st) ? 0 : 1);
+                paintValue = p.getNote (ch, st) ? 0 : 1;
                 p.setNote (ch, st, paintValue == 1);   /* (silent: setting steps never plays the sound; click the lane's name to hear it) */
+                if (knobsGo) { paintValue = -1; resized(); }   /* the grid just got wider under the mouse: no painting with this click */
                 repaint();
                 return;
             }

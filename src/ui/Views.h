@@ -528,6 +528,8 @@ private:
     CapButton laneBtn[6] { { "STEPS", 46 }, { "VELOCITY", 47 }, { "CHANCE", 48 }, { "LENGTH", 49 }, { "PAN", 54 }, { "PITCH", 55 } };
     int lane = 0;
     /* the step panel on the right (Elektron/HERZRASEN style): everything about one step, with room for knobs */
+    CapButton soundBtn { "SOUND", 67 };   /* the voice's knobs as bars beside the steps; closed: the steps get the whole width */
+    bool soundShown = false;
     CapButton panelBtn { "PANEL", 50 }, playlistBtn { "PLAYLIST", 51 }, clearStep { "CLEAR STEP", 52 };
 public:
     void hidePlaylistButton() { playlistBtn.setVisible (false); }
@@ -561,6 +563,7 @@ private:
     float barValue (int ch, int i) const;
     void setBarValue (int ch, int i, float v);
     te::AutomatableParameter* linkParam (int ch, int i) const;
+    void fitRows();           /* the rows share the height: big pads when there is room */
     int stepsRight() const;   /* where the step area ends: the bars start after it */
 public:
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
@@ -996,7 +999,7 @@ private:
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
-    int lower = 0;
+    int lower = 0, laidOutH = 0;
     StretchableLayoutManager layout;
     ZoneBar bar { &layout, 1, false };
 };

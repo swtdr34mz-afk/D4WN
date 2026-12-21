@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- DRUMS: big steps - they fill the whole width now. The voices' knobs are behind SOUND; right-click a step and its own knobs show
+- On a laptop-sized window TRACK, BEAT, LIVE and MIX were missing in the top bar - they always fit now
+- On a low window the lower zone no longer covers its own tabs (MIX, EDIT, DRUMS ...)
 
 ## 5.5
 - A Launchkey's knobs reach the plugin again (KNOBS: to the plugin), so the plugin's MIDI Learn works with them

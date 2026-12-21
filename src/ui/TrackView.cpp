@@ -3267,7 +3267,8 @@ void TrackView::setLower (int which)
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
     /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
     const double maxH = -1.0;
-    layout.setItemLayout (2, which == mixT ? 290 : which == drumsT ? 370 : which == po16T ? 380 : 120, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
+    const int wants = which == mixT ? 290 : which == drumsT ? 370 : which == po16T ? 380 : 120;
+    layout.setItemLayout (2, jmin (wants, jmax (120, (int) avail - 110)), maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab, &po16Tab }) b->repaint();
     resized();
 }
@@ -3280,6 +3281,7 @@ void TrackView::paint (Graphics& g)
 
 void TrackView::resized()
 {
+    if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
     tools.setBounds (r.removeFromTop (34));
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
