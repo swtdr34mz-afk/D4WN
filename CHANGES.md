@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- TRACK: the scroll bar through the song sits on top, above the ruler. The edge below only sizes the two areas now and has a grip you can see
+- TRACK: the ruler is taller, so there is room to click above the loop. Click between two bars, hold and pull down: it zooms into exactly that place, up zooms out - now also when you start on the loop
 
 ## 6.4
 -  K1T: sound locks. Right-click a step in its panel and every knob you turn counts for that step only (orange) - another pitch, decay or drive on a single hit. Right-click it again and the knobs are the lane's

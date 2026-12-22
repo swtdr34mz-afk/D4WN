@@ -61,7 +61,7 @@ void Arrange::paintGlow (Graphics& g)
     for (int i = 0; i < ts.size(); ++i)
     {
         auto* t = ts[i];
-        if (hidden (i) || t->isMuted (true) || (anySolo && ! t->isSolo (true)) || rowOf (i).getBottom() < rulerH || rowOf (i).getY() > getHeight()) continue;
+        if (hidden (i) || t->isMuted (true) || (anySolo && ! t->isSolo (true)) || rowOf (i).getBottom() < rulerH() || rowOf (i).getY() > getHeight()) continue;
         for (auto* c : t->getClips())
         {
             const double cs = c->getStartBeat().inBeats(), cl = c->getLengthInBeats().inBeats(), at = ph - cs;
