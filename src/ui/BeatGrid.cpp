@@ -10,15 +10,13 @@ te::Plugin* instrumentOf (te::AudioTrack&);
 
 namespace sodium   /* one lamp, everything else is ash */
 {
-    /* a neutral dark grey, so that the steps stand out: no haze, no beam, nothing lies over them */
-    const Colour ROOM (0xff15171a), SIDE (0xff1c1f23), LIT (0xffffa333), HOT (0xffffe9bd), ASH (0xffe6e3dd), COLD (0xff9aa0a8),
-                 OFF_A (0xff383d44), OFF_B (0xff2a2e34), DOWNBEAT (0xff59616b);
+    const Colour ROOM (0xff060504), LIT (0xffffa333), HOT (0xffffe2a8), ASH (0xffd8c9b0), COLD (0xff8a7862);
     inline Colour ash (float a) { return ASH.withAlpha (a); }
 }
 
 static Array<BeatGrid*>& allGrids() { static Array<BeatGrid*> a; return a; }
 static File flickerFile() { return d4wnHome().getChildFile ("beat-flicker.txt"); }
-bool& BeatGrid::flickerOn() { static bool on = flickerFile().loadFileAsString().trim() == "1"; return on; }
+bool& BeatGrid::flickerOn() { static bool on = flickerFile().loadFileAsString().trim() != "0"; return on; }
 
 /* a steady dice: the same window always looks the same */
 static uint32 dice (uint32 x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; return x ^ (x >> 16); }
@@ -30,13 +28,6 @@ BeatGrid::BeatGrid (Session& se) : s (se)
     setWantsKeyboardFocus (true);   /* or a click here hands the keyboard to the plugin search, and Space is a letter there */
     headW = jlimit (minHead, maxHead, s.uiSetting ("beatHead", 230));
     rowZoom = jlimit (0.6f, 4.0f, (float) s.uiSetting ("beatRow", 100) / 100.0f);
-    addAndMakeVisible (hBar); addAndMakeVisible (vBar);
-    hBar.setTooltip ("Drag: left / right through the song  |  drag an end: zoom  |  double-click: the whole song");
-    vBar.setTooltip ("Drag: up / down through the drums and tracks");
-    hBar.onScroll = [this] (double b) { scroll = b; layerDirty = true; repaint(); syncBars(); };
-    hBar.onZoom = [this] (double b, double len) { px = jlimit (0.5f, 400.0f, viewW() / (float) jmax (0.01, len)); scroll = jmax (0.0, b); layerDirty = true; repaint(); syncBars(); };
-    hBar.onFit = [this] { fitSong(); syncBars(); };
-    vBar.onScroll = [this] (double y) { scrollY = (int) y; layerDirty = true; repaint(); syncBars(); };
     s.addChangeListener (this);
     s.beforeSongChange.push_back ([this] { forget(); });
     allGrids().add (this);
@@ -54,7 +45,7 @@ void BeatGrid::forget()
 {
     watched.removeListener (this);
     watched = {};
-    rows.clear(); thumbs.clear(); lamps.clear();
+    rows.clear(); minis.clear(); thumbs.clear(); lamps.clear();
     hand = Hand::none;
     scroll = 0; scrollY = 0; px = 0;
     dirty = layerDirty = true;
@@ -82,8 +73,8 @@ static String drumNoteName (int n)
     switch (n)
     {
         case 35: case 36: return "KICK";   case 37: return "RIM";    case 38: case 40: return "SNARE";  case 39: return "CLAP";
-        case 41: case 43: return "LOW TOM"; case 42: return "CLOSED HAT"; case 44: return "PEDAL HH"; case 45: case 47: return "MID TOM";
-        case 46: return "OPEN HAT";  case 48: case 50: return "HI TOM";    case 49: return "CRASH"; case 51: return "RIDE"; case 56: return "COWBELL";
+        case 41: case 43: return "LOW TOM"; case 42: return "CH";    case 44: return "PEDAL HH"; case 45: case 47: return "MID TOM";
+        case 46: return "OH";  case 48: case 50: return "HI TOM";    case 49: return "CRASH"; case 51: return "RIDE"; case 56: return "COWBELL";
         default: return MidiMessage::getMidiNoteName (n, true, true, 3);
     }
 }
@@ -123,15 +114,18 @@ void BeatGrid::ensure()
 void BeatGrid::buildRows()
 {
     rows.clear();
+    minis.clear();
     int y = 6;
-    const int stepH = roundToInt (46.0f * rowZoom), tall = roundToInt (90.0f * jmax (0.8f, rowZoom));
-    auto add = [&] (Row::Kind k, te::AudioTrack* t, int ch, te::AutomatableParameter* a, int h, const String& name, const String& from = {}) { rows.push_back ({ k, t, ch, a, y, h, name, from }); y += h; };
+    const int stepH = roundToInt (36.0f * rowZoom), tall = roundToInt (84.0f * jmax (0.8f, rowZoom));
+    auto add = [&] (Row::Kind k, te::AudioTrack* t, int ch, te::AutomatableParameter* a, int h, const String& name)
+    {
+        if (k != Row::head && folded (*t)) { minis.push_back ({ k, t, ch, a, rows.back().y, rows.back().h, name }); return; }
+        rows.push_back ({ k, t, ch, a, y, h, name });
+        y += h;
+    };
     for (auto* t : s.tracks())
     {
-        auto* machine = instrumentOf (*t);
-        const String from = machine != nullptr ? machine->getName().toUpperCase() : String();
-        add (Row::head, t, -1, nullptr, 34, t->getName().toUpperCase(), from.equalsIgnoreCase (t->getName()) ? String() : from);
-        const String who = t->getName().toUpperCase();
+        add (Row::head, t, -1, nullptr, 26, t->getName().toUpperCase());
         bool anyMidi = false, anyAudio = false;
         for (auto* c : t->getClips())
         {
@@ -142,7 +136,7 @@ void BeatGrid::buildRows()
             for (int ch = 0; ch < sc->getChannels().size(); ++ch)
             {
                 const String n = sc->getChannels()[ch]->name.get();
-                add (Row::lane, t, ch, nullptr, stepH, (n.isNotEmpty() ? n : drumName (ch)).toUpperCase(), who);
+                add (Row::lane, t, ch, nullptr, stepH, headW >= 190 ? (n.isNotEmpty() ? n : drumName (ch)).toUpperCase() : TrigStrip::shortName (n.isNotEmpty() ? n : drumName (ch)));   /* room for it: the whole name */
             }
         else if (playsDrums (*t))
         {
@@ -151,15 +145,15 @@ void BeatGrid::buildRows()
             for (int n : { 36, 38, 39, 42, 46 }) used.insert (n);   /* the usual ones always: a drum without notes needs a row to get some */
             for (auto& x : StringArray::fromTokens (t->state.getProperty ("d4wnBeatDrums").toString(), " ", {})) if (x.isNotEmpty()) used.insert (jlimit (0, 127, x.getIntValue()));
             int k = 0;
-            for (int n : used) if (k++ < 24) add (Row::drumNotes, t, n, nullptr, stepH, drumNoteName (n), who);
+            for (int n : used) if (k++ < 24) add (Row::drumNotes, t, n, nullptr, stepH, drumNoteName (n));
             anyMidi = false;
         }
         else if (! anyMidi && ! anyAudio) anyMidi = Session::isInstrumentTrack (*t);   /* an empty synth: a row to look at, not a hole */
-        if (anyMidi) add (Row::notes, t, -1, nullptr, tall, {}, from);
-        if (anyAudio) add (Row::audio, t, -1, nullptr, roundToInt ((float) tall * 0.75f), {});
+        if (anyMidi) add (Row::notes, t, -1, nullptr, tall, {});
+        if (anyAudio) add (Row::audio, t, -1, nullptr, 64, {});
         for (auto* p : t->pluginList.getPlugins())
             for (auto* a : p->getAutomatableParameters())
-                if (a->getCurve().getNumPoints() > 0) add (Row::curve, t, -1, a, 40, a->getParameterShortName (12).toUpperCase());
+                if (a->getCurve().getNumPoints() > 0) add (Row::curve, t, -1, a, 36, a->getParameterShortName (12).toUpperCase());
         y += 8;
     }
     contentH = y + 8;
@@ -288,9 +282,9 @@ float BeatGrid::ring (const Row& r) const
                     const float d = k->knob (note, (int) k->flag (note, "machine", 0) != 0 ? kit::MDECAY : kit::DECAY);
                     return 0.07f + 0.9f * d * d + 0.25f * d;
                 }
-    const auto n = r.name.contains (" ") ? TrigStrip::shortName (r.name) + " " + r.name : r.name;
-    if (n.contains ("OH") || n.contains ("OPEN") || n.contains ("CRASH") || n.contains ("RIDE")) return 0.5f;
-    if (n.contains ("HAT") || n.contains ("HH") || n == "CH") return 0.09f;
+    const auto n = r.name.contains (" ") && ! r.name.contains ("TOM") ? TrigStrip::shortName (r.name) : r.name;
+    if (n.contains ("OH") || n.contains ("CRASH") || n.contains ("RIDE")) return 0.5f;
+    if (n.contains ("H") && ! n.contains ("HI TOM") && ! n.contains ("PH")) return 0.09f;
     if (n.contains ("KICK") || n.contains ("BD") || n.contains ("TOM")) return 0.32f;
     return 0.18f;
 }
@@ -305,7 +299,7 @@ double BeatGrid::songEnd() const
 void BeatGrid::fitSong()
 {
     scroll = 0; scrollY = 0;
-    px = jmax (0.5f, (viewW() - 6.0f) / (float) songEnd());
+    px = jmax (0.5f, (float) (getWidth() - headW - 6) / (float) songEnd());
     layerDirty = true;
     repaint();
 }
@@ -319,7 +313,7 @@ float BeatGrid::power (const Row& r, uint32 now) const
     if (it == lamps.end()) it = lamps.emplace (key, Lamp { on, 0 }).first;
     auto& l = it->second;
     if (l.on != on) { l.on = on; l.at = now; }
-    const float off = 0.42f, t = l.at == 0 ? 1.0f : jlimit (0.0f, 1.0f, (float) (now - l.at) / 520.0f);
+    const float off = 0.25f, t = l.at == 0 ? 1.0f : jlimit (0.0f, 1.0f, (float) (now - l.at) / 520.0f);
     if (t >= 1.0f) return on ? 1.0f : off;
     /* the tubes stutter: more and more often the new state */
     const bool there = dice01 ((uint32) (now / 45) * 31u + (uint32) r.y) < t * 1.15f;
@@ -338,45 +332,58 @@ const Image& BeatGrid::sprite (int w, int h, int vel, int look, bool hot)
     const int64 key = ((int64) w << 32) | ((int64) h << 16) | (vel << 8) | (look << 1) | (hot ? 1 : 0);
     if (auto it = sprites.find (key); it != sprites.end()) return it->second;
     if (sprites.size() > 400) sprites.clear();
-    const int m = roundToInt (7.0f * layerScale);
+    const int m = roundToInt (10.0f * layerScale);
     const float v = (float) vel / 12.0f, sc = layerScale;
     Image im (Image::ARGB, w + 2 * m, h + 2 * m, true);
-    Graphics g (im);
-    const Rectangle<float> face ((float) m, (float) m, (float) w, (float) h);
-    if (hot)   /* only what plays right now throws light around it */
+    {   /* the light on the wall */
+        Graphics g (im);
+        const float a = (hot ? 0.13f : 0.030f + 0.060f * v);
         for (int i = m; i >= 1; --i)
         {
             const float k = 1.0f - (float) i / (float) (m + 1);
-            g.setColour (sodium::LIT.withAlpha (0.16f * k * k / jmax (1.0f, sc)));
-            g.fillRoundedRectangle (face.expanded ((float) i), 3.0f * sc + (float) i);
+            g.setColour (sodium::LIT.withAlpha (a * k * k * 1.6f / jmax (1.0f, sc)));
+            g.fillRoundedRectangle (Rectangle<float> ((float) m, (float) m, (float) w, (float) h).expanded ((float) i), (float) i * 0.9f);
         }
-    /* the velocity: the bright part stands as high as the hit is strong, above it the lamp only glimmers */
-    const float round = jmin (3.0f * sc, (float) w * 0.2f), stand = (float) h * jlimit (0.16f, 1.0f, v);
-    Path shape; shape.addRoundedRectangle (face, round);
-    g.reduceClipRegion (shape);
-    g.setColour (sodium::LIT.withMultipliedBrightness (hot ? 0.75f : 0.40f)); g.fillRect (face);
-    g.setColour (hot ? sodium::HOT : sodium::LIT.interpolatedWith (sodium::HOT, 0.10f + 0.05f * (float) look)); g.fillRect (face.withTop (face.getBottom() - stand));
-    g.setColour (Colours::white.withAlpha (hot ? 0.8f : 0.45f)); g.fillRect (face.withTop (face.getBottom() - stand).withHeight (jmax (1.0f, 1.5f * sc)));
+    }
+    Graphics g (im);
+    const Rectangle<int> face (m, m, w, h);
+    g.reduceClipRegion (face);
+    const float lv = hot ? 1.0f : 0.58f + 0.42f * v;
+    const float cx = (float) m + (float) w * (0.30f + 0.13f * (float) look), cy = (float) m + (float) h * (0.62f + 0.06f * (float) (look % 2));
+    ColourGradient gr (sodium::HOT.interpolatedWith (Colours::white, hot ? 0.5f : 0.0f).withMultipliedBrightness (lv), cx, cy,
+                       sodium::LIT.withMultipliedBrightness (0.42f * lv + (hot ? 0.25f : 0.0f)), cx + (float) jmax (w, h) * 0.95f, cy, true);
+    gr.addColour (0.42, sodium::LIT.withMultipliedBrightness (hot ? 1.0f : 0.88f * lv));
+    g.setGradientFill (gr);
+    g.fillRect (face);
+    /* the blind: down as far as the hit is soft; its slats let lines of light through */
+    const float down = (float) h * (1.0f - v) * 0.92f, pitch = 4.0f * sc, slat = 2.9f * sc;
+    g.setColour (sodium::ROOM.withAlpha (hot ? 0.50f : 0.84f));
+    for (float y = 0; y < down; y += pitch) g.fillRect ((float) m, (float) m + y, (float) w, jmin (slat, down - y));
+    if (down > 1.0f) { g.setColour (sodium::ROOM.withAlpha (0.9f)); g.fillRect ((float) m, (float) m + down - sc, (float) w, 1.4f * sc); }
+    /* the glass bars, and the sill catching light */
+    g.setColour (sodium::ROOM.withAlpha (0.30f));
+    if (h > 18 * sc) g.fillRect ((float) m, (float) m + (float) h * 0.5f, (float) w, sc);
+    g.setColour (Colours::white.withAlpha (0.20f * lv));
+    g.fillRect ((float) m, (float) (m + h) - sc, (float) w, sc);
     return sprites[key] = im;
 }
 
 Rectangle<float> BeatGrid::windowOf (const Row& r, const Step& q) const
 {
-    const float x0 = xOf (q.at), x1 = xOf (q.at + q.len), gap = jlimit (0.5f, 4.0f, (x1 - x0) * 0.09f);
+    const float x0 = xOf (q.at), x1 = xOf (q.at + q.len), gap = jlimit (0.5f, 3.0f, (x1 - x0) * 0.09f);
     return { x0 + gap * 0.5f, (float) yOf (r) + 2.5f, jmax (0.6f, x1 - x0 - gap), (float) r.h - 5.0f };
 }
 
-/* an empty step. The beats take turns in two greys, and the first step of each beat (1, 5, 9, 13) is clearly lighter:
-   that is where a four on the floor goes */
-void BeatGrid::drawOff (Graphics& g, Rectangle<float> r, int k, bool inClip)
+/* a window without light: still there, you see its glass. The first step of every beat stands out clearly */
+void BeatGrid::drawOff (Graphics& g, Rectangle<float> r, bool beat, bool inClip)
 {
-    const bool first = k % 4 == 0;
-    Colour c = first ? sodium::DOWNBEAT : (k / 4) % 2 == 0 ? sodium::OFF_A : sodium::OFF_B;
-    if (! inClip) c = c.interpolatedWith (sodium::ROOM, 0.55f);
-    g.setColour (c);
-    if (r.getWidth() < 6.0f) { g.fillRect (r); return; }
-    g.fillRoundedRectangle (r, 3.0f);
-    if (first) { g.setColour (sodium::ash (inClip ? 0.55f : 0.22f)); g.fillRect (r.withHeight (2.0f).reduced (2.0f, 0)); }
+    const float a = inClip ? 1.0f : 0.45f;
+    if (r.getWidth() < 6.0f) { g.setColour (sodium::ash ((beat ? 0.30f : 0.12f) * a)); g.fillRect (r); return; }
+    const float d = (beat ? 0.290f : 0.105f) + 0.02f * dice01 ((uint32) (roundToInt (r.getX()) * 7 + roundToInt (r.getY()) * 131));
+    g.setGradientFill (ColourGradient (sodium::ash (d * 0.70f * a), 0, r.getY(), sodium::ash (d * 1.25f * a), 0, r.getBottom(), false));
+    g.fillRect (r);
+    g.setColour (sodium::ash ((beat ? 0.42f : 0.17f) * a)); g.drawRect (r, 1.0f);              /* its frame */
+    g.setColour (sodium::ash ((beat ? 0.80f : 0.34f) * a)); g.fillRect (r.withTop (r.getBottom() - (beat ? 2.0f : 1.0f)));   /* the sill */
 }
 
 void BeatGrid::drawOn (Graphics& g, Rectangle<float> r, const Step& q, bool hot, float alpha)
@@ -392,8 +399,8 @@ void BeatGrid::drawOn (Graphics& g, Rectangle<float> r, const Step& q, bool hot,
     if (q.gate > 1.02f)
     {
         const float reach = (float) (jmin (8.0f, q.gate) - 1.0f) * (float) (q.len * px);
-        auto spill = Rectangle<float> (r.getRight() - 1.0f, r.getBottom() - r.getHeight() * 0.35f, reach, r.getHeight() * 0.35f);
-        g.setColour (sodium::LIT.withAlpha (0.45f * alpha));
+        auto spill = Rectangle<float> (r.getRight(), r.getY() + r.getHeight() * 0.30f, reach, r.getHeight() * 0.70f);
+        g.setGradientFill (ColourGradient (sodium::LIT.withAlpha (0.50f * alpha), spill.getX(), 0, sodium::LIT.withAlpha (0.10f * alpha), spill.getRight(), 0, false));
         g.fillRect (spill);
     }
     auto face = r.withWidth (lit);
@@ -409,65 +416,64 @@ void BeatGrid::drawOn (Graphics& g, Rectangle<float> r, const Step& q, bool hot,
 Rectangle<float> BeatGrid::button (const Row& r, int which) const
 {
     if (r.kind != Row::head && r.kind != Row::lane) return {};
-    return { (float) headW - 66.0f + (float) which * 29.0f, (float) yOf (r) + (float) r.h * 0.5f - 11.0f, 26.0f, 22.0f };
+    return { (float) headW - 50.0f + (float) which * 21.0f, (float) yOf (r) + (float) r.h * 0.5f - 9.0f, 19.0f, 18.0f };
 }
 
 void BeatGrid::drawHead (Graphics& g, const Row& r)
 {
-    const float y = (float) yOf (r), hh = (float) r.h, room = (float) headW;
+    const float y = (float) yOf (r);
     const bool sel = r.t == s.selectedTrack();
-    const Colour tc = s.colourOf (*r.t);
-    g.setColour (tc.withAlpha (sel ? 1.0f : 0.6f)); g.fillRect (0.0f, y, sel ? 5.0f : 3.0f, hh);
-    /* two lines: what it is, and under it where it comes from */
-    auto two = [&] (const String& top, const String& under, float x, float right, float size, Colour c)
+    /* every row is a field of its own: the track's head is the brightest, its drums lie under it, set in a little, and
+       a line closes each of them - it runs on through the steps, so the eye finds the way from the name to its row */
     {
-        const float w = jmax (20.0f, right - x);
-        const float big = jlimit (12.0f, 22.0f, size * (0.6f + 0.4f * rowZoom));
-        if (under.isEmpty() || hh < 36.0f) { print (g, top, { x, y, w, hh }, Justification::centredLeft, big, c); return; }
-        const float mid = y + hh * 0.5f;
-        print (g, top, { x, mid - big - 1.0f, w, big + 4.0f }, Justification::centredLeft, big, c);
-        print (g, under, { x, mid + 4.0f, w, 13.0f }, Justification::centredLeft, 10.5f, sodium::ash (0.55f));
-    };
+        const bool head = r.kind == Row::head;
+        const bool here = r.isSteps() && r.kind == Row::lane && r.t == s.beatTrack() && r.ch == s.beatLane && sel;
+        const float x = head ? 0.0f : 12.0f, w = (float) headW - x, h = (float) r.h;
+        g.setColour (here ? sodium::LIT.withAlpha (0.13f) : sodium::ash (head ? 0.13f : 0.055f)); g.fillRect (x, y, w, h);
+        g.setColour (s.colourOf (*r.t).withAlpha (sel ? 0.95f : 0.55f)); g.fillRect (x, y, 3.0f, h);   /* whose it is: the track's colour */
+        g.setColour (sodium::ash (head ? 0.42f : 0.24f));
+        g.fillRect (x, y + h - 1.0f, w, 1.0f);
+        if (head) g.fillRect (0.0f, y, (float) headW, 1.0f);
+        g.setColour (sodium::ash (head ? 0.30f : 0.13f)); g.fillRect ((float) headW, y + h - 1.0f, (float) (getWidth() - headW), 1.0f);
+        g.setColour (sodium::ash (0.42f)); g.fillRect ((float) headW - 2.0f, y, 1.0f, h);                /* names | steps */
+    }
     if (r.kind == Row::head)
     {
-        g.setColour (tc.withAlpha (sel ? 0.20f : 0.10f)); g.fillRect (3.0f, y, room - 3.0f, hh);
-        const float right = room - 74.0f;
-        const float w = jmin (right - 14.0f, GlyphArrangement::getStringWidth (font (15.0f), r.name) + 10.0f);
-        print (g, r.name, { 14, y, w, hh }, Justification::centredLeft, 15.0f, sel ? sodium::LIT : sodium::ASH);
-        if (r.from.isNotEmpty() && right - 14.0f - w > 50.0f) print (g, r.from, { 14.0f + w, y + 1, right - 14.0f - w, hh }, Justification::centredLeft, 11.0f, sodium::ash (0.55f));
+        /* the arrow: down = open, right = folded up */
+        Path tri;
+        const float cx = 15.0f, cy = y + (float) r.h * 0.5f;
+        if (folded (*r.t)) tri.addTriangle (cx - 3.0f, cy - 5.0f, cx - 3.0f, cy + 5.0f, cx + 4.0f, cy);
+        else tri.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
+        g.setColour (sel ? sodium::LIT : sodium::ash (0.75f)); g.fillPath (tri);
+        print (g, r.name, { 27, y, (float) headW - 81, (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
     }
     else if (r.isSteps())
     {
         const bool lane = r.kind == Row::lane && r.t == s.beatTrack() && r.ch == s.beatLane && sel;
-        if (lane) { g.setColour (sodium::LIT.withAlpha (0.12f)); g.fillRect (5.0f, y + 1, room - 5.0f, hh - 2); }
-        two (r.name, r.from, 18.0f, room - 72.0f, 15.0f, lane ? sodium::LIT : sodium::ASH);
+        print (g, r.name, { 27, y, (float) headW - 81, (float) r.h }, Justification::centredLeft, 12.5f, lane ? sodium::LIT : sodium::ash (0.85f));
     }
-    else if (r.kind == Row::curve) two (r.name, "AUTOMATION", 18.0f, room - 8.0f, 13.0f, sodium::ash (0.8f));
-    else if (r.kind == Row::notes) two (r.from.isNotEmpty() ? r.from : String ("NOTES"), "NOTES - DOUBLE-CLICK: EDIT", 18.0f, room - 8.0f, 14.0f, sodium::ash (0.85f));
-    else if (r.kind == Row::audio) two ("AUDIO", {}, 18.0f, room - 8.0f, 14.0f, sodium::ash (0.85f));
-    g.setColour (Colour (0x50000000)); g.fillRect (0.0f, y + hh - 1.0f, room, 1.0f);
+    else if (r.kind == Row::curve) print (g, r.name, { 27, y, (float) headW - 33, (float) r.h }, Justification::centredLeft, 10.0f, sodium::ash (0.6f));
+    else if (auto* p = r.kind == Row::notes ? instrumentOf (*r.t) : nullptr) print (g, p->getName().toUpperCase(), { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
+    else if (r.kind == Row::audio) print (g, "AUDIO", { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
     for (int k = 0; k < 2; ++k)
     {
         auto b = button (r, k);
         if (b.isEmpty()) continue;
         const bool on = k == 0 ? (r.kind == Row::head ? r.t->isMuted (false) : laneOff (r)) : r.kind == Row::head && r.t->isSolo (false);
-        g.setColour (on ? (k == 0 ? WARN : GLOW) : Colour (0xff2c3137)); g.fillRoundedRectangle (b, 3.0f);
-        print (g, k == 0 ? "M" : "S", b, Justification::centred, 12.0f, on ? Colour (0xff0b0d10) : sodium::ash (0.8f));
+        if (on) { g.setColour (k == 0 ? sodium::ash (0.75f) : sodium::LIT); g.fillRect (b); }
+        else { g.setColour (sodium::ash (0.20f)); g.drawRect (b, 1.0f); }
+        print (g, k == 0 ? "M" : "S", b, Justification::centred, 10.5f, on ? sodium::ROOM : sodium::ash (0.5f));
     }
 }
 
 void BeatGrid::drawRuler (Graphics& g)
 {
-    g.setColour (sodium::SIDE); g.fillRect (0, 0, getWidth(), rulerH);
-    auto chip = [&] (Rectangle<float> c, const String& t, bool on, float size)
+    g.setColour (sodium::ROOM); g.fillRect (0, 0, getWidth(), rulerH);
+    for (int k = 0; k < 2; ++k)
     {
-        g.setColour (on ? GLOW.withAlpha (0.22f) : Colour (0xff2c3137)); g.fillRoundedRectangle (c, 3.0f);
-        print (g, t, c, Justification::centred, size, on ? TEXT : sodium::ash (0.75f));
-    };
-    chip (followChip(), "FOLLOW", s.follow(), 10.5f);
-    if (headW > 200) print (g, "SIZE", lowerChip().withX (lowerChip().getX() - 38.0f).withWidth (34.0f), Justification::centredRight, 10.5f, sodium::ash (0.5f));
-    chip (lowerChip(), "-", false, 15.0f);
-    chip (higherChip(), "+", false, 15.0f);
+        const bool on = k == 0 ? s.follow() : flickerOn();
+        print (g, k == 0 ? "FOLLOW" : "FLICKER", k == 0 ? followChip() : flickerChip(), Justification::centredLeft, 10.5f, on ? sodium::LIT : sodium::ash (0.45f));
+    }
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (headW, 0, getWidth() - headW, rulerH);
     auto& tr = s.edit->getTransport();
@@ -482,15 +488,9 @@ void BeatGrid::drawRuler (Graphics& g)
     for (int bar = jmax (0, (int) (scroll / 4.0)); xOf (bar * 4.0) < (float) getWidth(); ++bar)
     {
         const float x = xOf (bar * 4.0);
-        if (bar % every == 0) print (g, String (bar + 1), { x + 5, 5, 60, 18 }, Justification::centredLeft, 14.0f, sodium::ASH);
-        g.setColour (sodium::ash (bar % every == 0 ? 0.55f : 0.25f)); g.fillRect (x, 8.0f, 2.0f, (float) rulerH - 8.0f);
-        if (px > 14.0f)
-            for (int q = 1; q < 4; ++q)
-            {
-                const float qx = xOf (bar * 4.0 + q);
-                g.setColour (sodium::ash (0.35f)); g.fillRect (qx, 25.0f, 1.0f, (float) rulerH - 25.0f);
-                if (px > 44.0f) print (g, String (bar + 1) + "." + String (q + 1), { qx + 5, 7, 40, 16 }, Justification::centredLeft, 11.0f, sodium::ash (0.55f));
-            }
+        if (bar % every == 0) print (g, String (bar + 1).paddedLeft ('0', 3), { x + 3, 7, 60, 16 }, Justification::centredLeft, 12.5f, sodium::ash (0.9f));
+        g.setColour (sodium::ash (bar % every == 0 ? 0.55f : 0.25f)); g.fillRect (x, 24.0f, 1.0f, 7.0f);
+        if (px > 14.0f) for (int q = 1; q < 4; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (bar * 4.0 + q), 27.0f, 1.0f, 4.0f); }
     }
 }
 
@@ -503,29 +503,21 @@ void BeatGrid::renderLayer (float scale)
     Graphics g (layer);
     g.addTransform (AffineTransform::scale (scale));
     g.fillAll (sodium::ROOM);
-    g.setColour (sodium::SIDE); g.fillRect (0, rulerH, headW, getHeight() - rulerH);
+    /* the names' side: a panel of its own, down to the bottom */
+    g.setColour (sodium::ash (0.035f)); g.fillRect (0, rulerH, headW, getHeight() - rulerH);
     const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
     thumbsLoading = false;
     Graphics::ScopedSaveState all (g);
     g.reduceClipRegion (0, rulerH, getWidth(), getHeight() - rulerH);
-    /* the beats as lines through everything, the bars strong */
-    if (px * 4.0f > 10.0f)
-        for (int b = (int) from; b < to; ++b)
-        {
-            const bool bar = b % 4 == 0;
-            if (! bar && px < 14.0f) continue;
-            g.setColour (sodium::ash (bar ? 0.42f : 0.13f));
-            if (const float x = xOf (b); x >= (float) headW) g.fillRect (x - (bar ? 1.0f : 0.5f), (float) rulerH, bar ? 2.0f : 1.0f, (float) (getHeight() - rulerH));
-        }
     for (auto& r : rows)
     {
         const float y = (float) yOf (r);
         if (y + (float) r.h < (float) rulerH || y > (float) getHeight()) continue;
         drawHead (g, r);
-        if (r.kind == Row::head) { g.setColour (s.colourOf (*r.t).withAlpha (0.08f)); g.fillRect ((float) headW, y, (float) (getWidth() - headW), (float) r.h); continue; }
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (headW, jmax (rulerH, (int) y - 12), getWidth() - headW, r.h + 24);
-        if (r.isSteps())
+        if (r.kind == Row::head) { if (folded (*r.t)) drawMini (g, r, from, to); }
+        else if (r.isSteps())
         {
             const auto steps = collect (r, from, to);
             /* dead windows where nothing is written yet */
@@ -533,9 +525,9 @@ void BeatGrid::renderLayer (float scale)
             {
                 Step q; q.at = k * 0.25;
                 if (std::none_of (steps.begin(), steps.end(), [&] (const Step& p) { return q.at < p.at + p.len - 1.0e-6 && q.at + 0.25 > p.at + 1.0e-6; }))
-                    drawOff (g, windowOf (r, q), k, false);
+                    drawOff (g, windowOf (r, q), k % 4 == 0, false);
             }
-            for (auto& q : steps) drawOff (g, windowOf (r, q), std::fmod (q.at + 1.0e-6, 1.0) < 0.001 ? (int) std::lround (q.at) * 4 : (int) std::floor (q.at) * 4 + 1, true);
+            for (auto& q : steps) drawOff (g, windowOf (r, q), std::fmod (q.at + 1.0e-6, 1.0) < 0.001, true);
             for (auto& q : steps)
                 if (q.on)
                 {
@@ -543,9 +535,9 @@ void BeatGrid::renderLayer (float scale)
                     drawOn (g, wr, q, false, 1.0f);
                     if (q.chance < 0.995f && wr.getWidth() > 16.0f)   /* the odds, for when nothing flickers */
                     {
-                        auto tag = wr.withTop (wr.getBottom() - 14.0f).withWidth (jmin (wr.getWidth(), 30.0f));
+                        auto tag = wr.withTop (wr.getBottom() - 11.0f).withWidth (jmin (wr.getWidth(), 24.0f));
                         g.setColour (sodium::ROOM.withAlpha (0.8f)); g.fillRect (tag);
-                        print (g, String (roundToInt (q.chance * 100.0f)), tag, Justification::centred, 11.0f, sodium::HOT);
+                        print (g, String (roundToInt (q.chance * 100.0f)), tag, Justification::centred, 9.0f, sodium::HOT);
                     }
                 }
         }
@@ -605,6 +597,42 @@ void BeatGrid::renderLayer (float scale)
     ++layersDrawn;
 }
 
+/* a folded track: every drum a thin line of lit marks, notes and audio as the clips they lie in */
+void BeatGrid::drawMini (Graphics& g, const Row& head, double from, double to)
+{
+    int n = 0, k = 0;
+    for (auto& m : minis) if (m.t == head.t && m.isSteps()) ++n;
+    const float y = (float) yOf (head) + 3.0f, h = (float) head.h - 6.0f;
+    const bool off = head.t->isMuted (true) || (s.edit->areAnyTracksSolo() && ! head.t->isSolo (true));
+    g.setColour (sodium::ash (0.05f)); g.fillRect ((float) headW, y, (float) (getWidth() - headW), h);
+    for (auto& m : minis)
+    {
+        if (m.t != head.t) continue;
+        if (m.isSteps())
+        {
+            const float lh = h / (float) jmax (1, n), ly = y + lh * (float) k++;
+            const float a = off || laneOff (m) ? 0.2f : 1.0f;
+            for (auto& q : collect (m, from, to))
+                if (q.on) { g.setColour (sodium::LIT.withAlpha (a * (0.4f + 0.6f * q.vel))); g.fillRect (xOf (q.at) + 1.0f, ly, jmax (1.5f, (float) (q.len * px) - 3.0f), jmax (1.0f, lh - 0.8f)); }
+        }
+        else if (m.kind == Row::notes || m.kind == Row::audio)
+            for (auto* c : m.t->getClips())
+            {
+                const double cs = c->getStartBeat().inBeats(), ce = cs + c->getLengthInBeats().inBeats();
+                if (ce <= from || cs >= to) continue;
+                g.setColour (sodium::COLD.withAlpha (off ? 0.12f : 0.35f)); g.fillRect (xOf (cs) + 1.0f, y + h * 0.3f, (float) ((ce - cs) * px) - 2.0f, h * 0.4f);
+            }
+    }
+}
+
+void BeatGrid::setFolded (te::AudioTrack* one, bool on)
+{
+    for (auto* t : s.tracks())
+        if (one == nullptr || t == one) { if (on) t->state.setProperty ("d4wnBeatFold", true, nullptr); else t->state.removeProperty ("d4wnBeatFold", nullptr); }
+    dirty = layerDirty = true;
+    repaint();
+}
+
 void BeatGrid::paint (Graphics& g)
 {
     ensure();
@@ -620,16 +648,23 @@ void BeatGrid::paint (Graphics& g)
     const float phx = xOf (ph);
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (gridArea());
+    for (auto& r : rows)   /* the rows without power, before the light: it runs over them too */
+        if (const float lvl = r.kind == Row::head ? 1.0f : power (r, now); lvl < 1.0f)
+        {
+            g.setColour (sodium::ROOM.withAlpha (1.0f - lvl));
+            g.fillRect ((float) headW, (float) yOf (r) - 1.0f, (float) (getWidth() - headW), (float) r.h + 2.0f);
+        }
+    /* the playhead's searchlight in the smog: it drags its light behind it */
+    if (phx > (float) headW - 2.0f && phx < (float) getWidth() + 130.0f)
+    {
+        const float len = playing ? 130.0f : 28.0f;
+        glow::trail (g, phx, gridArea(), len, playing ? 0.36f : 0.14f, sodium::LIT);
+    }
     for (auto& r : rows)
     {
         const float y = (float) yOf (r), lvl = power (r, now);
         if (y + (float) r.h < (float) rulerH || y > (float) getHeight() || r.kind == Row::head) continue;
-        if (lvl < 1.0f)
-        {
-            g.setColour (sodium::ROOM.withAlpha (1.0f - lvl));
-            g.fillRect ((float) headW, y - 1.0f, (float) (getWidth() - headW), (float) r.h + 2.0f);
-            if (lvl < 0.6f) continue;   /* no power: nothing flares */
-        }
+        if (lvl < 0.5f) continue;   /* no power: nothing flares */
         if (! playing) continue;
         if (r.isSteps())
         {
@@ -663,28 +698,12 @@ void BeatGrid::paint (Graphics& g)
                     });
                 }
     }
-    g.setColour (Colours::white); g.fillRect (phx - 1.0f, (float) rulerH, 2.0f, (float) (getHeight() - rulerH));
+    g.setColour (sodium::HOT); g.fillRect (phx - 0.75f, (float) rulerH, 1.5f, (float) (getHeight() - rulerH));
     if (rows.empty())
         print (g, "Nobody home yet.\nClick here for a drum rack, or pick an instrument on the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
 }
 
-void BeatGrid::resized()
-{
-    px = px > 0 && getWidth() > headW + 40 ? px : 0;
-    dirty = layerDirty = true;
-    const int k = SongBar::thick;
-    hBar.setBounds (headW, getHeight() - k, jmax (0, getWidth() - headW - k), k);
-    vBar.setBounds (getWidth() - k, rulerH, k, jmax (0, getHeight() - rulerH - k));
-}
-
-void BeatGrid::syncBars()
-{
-    if (s.edit == nullptr || px <= 0) return;
-    if (const int y = jlimit (0, jmax (0, contentH - viewH()), scrollY); y != scrollY) { scrollY = y; layerDirty = true; repaint(); }
-    const double seen = viewW() / px;
-    hBar.set (jmax (songEnd() + 16.0, scroll + seen), scroll, seen);
-    vBar.set (jmax (contentH, viewH()), scrollY, viewH());
-}
+void BeatGrid::resized() { px = px > 0 && getWidth() > headW + 40 ? px : 0; dirty = layerDirty = true; }
 
 void BeatGrid::setHeadW (int w)
 {
@@ -692,7 +711,7 @@ void BeatGrid::setHeadW (int w)
     if (w == headW) return;
     headW = w;
     s.setUiSetting ("beatHead", w);
-    resized(); repaint(); syncBars();
+    resized(); repaint();
 }
 
 /* the rows higher or lower; the one at y stays where it is */
@@ -707,7 +726,7 @@ void BeatGrid::setRowZoom (float z, float y)
     s.setUiSetting ("beatRow", roundToInt (z * 100.0f));
     buildRows();
     if (! rows.empty()) scrollY = jlimit (0, jmax (0, contentH - viewH()), scrollY + yOf (rows[(size_t) i]) - was);
-    layerDirty = true; repaint(); syncBars();
+    layerDirty = true; repaint();
 }
 
 void BeatGrid::zoomAt (float x, float factor)
@@ -715,7 +734,7 @@ void BeatGrid::zoomAt (float x, float factor)
     const double at = beatAt (x);
     px = jlimit (0.5f, 400.0f, px * factor);
     scroll = jmax (0.0, at - (x - (float) headW) / px);
-    layerDirty = true; repaint(); syncBars();
+    layerDirty = true; repaint();
 }
 
 bool BeatGrid::keyPressed (const KeyPress& k)
@@ -746,10 +765,8 @@ void BeatGrid::timerCallback()
     if (playing && s.follow() && hand == Hand::none)
     {
         const float x = xOf (b);
-        if (x > (float) headW + viewW() - 4.0f || x < (float) headW) { scroll = jmax (0.0, std::floor (b / 4.0) * 4.0); layerDirty = true; }   /* the page turns on the bar */
+        if (x > (float) getWidth() - 12.0f || x < (float) headW) { scroll = jmax (0.0, std::floor (b / 4.0) * 4.0); layerDirty = true; }   /* the page turns on the bar */
     }
-    ensure();
-    syncBars();
     if (thumbsLoading) layerDirty = true;
     if (playing || playing != wasPlaying || b != shownBeat || layerDirty || dirty || lampsMoving (now)) repaint();
     shownBeat = b; wasPlaying = playing;
@@ -760,16 +777,16 @@ String BeatGrid::getTooltip()
 {
     const auto p = getMouseXYRelative().toFloat();
     if (followChip().contains (p)) return "FOLLOW: the view turns the page with the playhead";
-    if (lowerChip().contains (p) || higherChip().contains (p)) return "SIZE: the rows lower / higher  (shift + G / H, or ctrl + shift + wheel)";
+    if (flickerChip().contains (p)) return "FLICKER: steps with a chance below 100 % flicker while the song plays";
     if (onHeadEdge (p)) return "Drag: more or less room for the names";
-    if (p.y < (float) rulerH) return "Click: the playhead goes there  |  ctrl + wheel, G / H: zoom  |  shift + wheel: sideways";
+    if (p.y < (float) rulerH) return "Click: the playhead goes there  |  ctrl + wheel, G / H: zoom  |  ctrl + shift + wheel: row height  |  shift + wheel: sideways";
     for (auto& r : rows)
     {
         if (p.y < (float) yOf (r) || p.y >= (float) (yOf (r) + r.h)) continue;
         if (button (r, 0).contains (p)) return "MUTE: the lights go out";
         if (button (r, 1).contains (p)) return r.kind == Row::head ? "SOLO: everyone else sits in the dark" : "SOLO this drum in its rack";
-        if (p.x < (float) headW) return r.isSteps() ? "Click: hear it  |  right-click: POPULATE - fill it on every 1/4, 1/8 ...  |  clear, shift" : "Click: select the track  |  right-click: automation";
-        if (r.isSteps()) return "Click: on / off  |  drag sideways: paint  |  drag up / down: velocity  |  right-click: populate, chance, length";
+        if (p.x < (float) headW) return r.isSteps() ? "Click: hear it  |  right-click: POPULATE - fill it on every 1/4, 1/8 ...  |  clear, shift" : r.kind == Row::head ? "Click: fold all its steps in or out  |  shift + click: every track  |  right-click: more" : "Click: select the track  |  right-click: automation";
+        if (r.isSteps()) return "Click: on / off  |  drag sideways: paint  |  drag up / down: velocity (the blind)  |  right-click: populate, chance, length";
         if (r.kind == Row::notes) return "Double-click: the notes in the key editor";
         if (r.kind == Row::curve) return "Click: a point  |  drag it: move  |  right-click it: delete";
     }
@@ -791,7 +808,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (onHeadEdge (p) && ! e.mods.isPopupMenu()) { hand = Hand::head; return; }
     if (rows.empty()) { if (p.y > (float) rulerH) { s.addBeatTrack(); s.changed(); } return; }
     if (followChip().contains (p)) { s.setFollow (! s.follow()); repaint(); return; }
-    if (lowerChip().contains (p) || higherChip().contains (p)) { setRowZoom (rowZoom * (higherChip().contains (p) ? 1.25f : 0.8f), (float) rulerH); return; }
+    if (flickerChip().contains (p)) { flickerOn() = ! flickerOn(); flickerFile().getParentDirectory().createDirectory(); flickerFile().replaceWithText (flickerOn() ? "1" : "0"); repaint(); return; }
     if (p.y < (float) rulerH) { if (p.x >= (float) headW) { hand = Hand::ruler; mouseDrag (e); } return; }
     auto* hit = rowAt (p.y);
     if (hit == nullptr) return;
@@ -812,6 +829,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (p.x < (float) headW)
     {
         if (e.mods.isPopupMenu()) headMenu (r);
+        else if (r.kind == Row::head) setFolded (e.mods.isShiftDown() ? nullptr : r.t, ! folded (*r.t));   /* shift: every track */
         else if (r.kind == Row::lane) s.previewLane (r.ch);
         else if (r.kind == Row::drumNotes)   /* the machine plays it */
         {
@@ -820,6 +838,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
         }
         return;
     }
+    if (r.kind == Row::head) { if (folded (*r.t) && ! e.mods.isPopupMenu()) setFolded (r.t, false); return; }   /* the small picture: open it */
     const double beat = jmax (0.0, beatAt (p.x));
     if (r.isSteps())
     {
@@ -966,7 +985,7 @@ void BeatGrid::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
         scroll = jmax (0.0, scroll - (double) ((std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY) * 260.0f / px));
     else scrollY = jlimit (0, jmax (0, contentH - viewH()), scrollY - roundToInt (w.deltaY * 220.0f));
     layerDirty = true;
-    repaint(); syncBars();
+    repaint();
 }
 
 /* --------------------------------------------------------------------------------- populate --- */
@@ -1086,7 +1105,7 @@ void BeatGrid::stepMenu (Row r, Step q)
             else if (st.note != nullptr) st.note->setStartAndLength (st.note->getStartBeat(), te::BeatDuration::fromBeats (st.len * l), &g.s.edit->getUndoManager()); }));
     PopupMenu fill;
     populateMenu (fill, r);
-    m.addSectionHeader (r.name + "  STEP " + String (q.sc != nullptr ? q.st + 1 : (int) std::lround (q.at * 4.0) % 16 + 1));
+    m.addSectionHeader (r.name + "  " + String (q.sc != nullptr ? q.st + 1 : (int) std::lround (q.at * 4.0) % 16 + 1));
     m.addSubMenu ("Velocity", vel);
     m.addSubMenu ("Chance", ch, q.sc != nullptr);
     m.addSubMenu ("Length", len);
@@ -1100,6 +1119,12 @@ void BeatGrid::headMenu (Row r)
     PopupMenu m;
     Component::SafePointer<BeatGrid> me (this);
     if (r.isSteps()) populateMenu (m, r);
+    if (r.kind == Row::head)
+    {
+        for (bool shut : { false, true })
+            m.addItem (shut ? "Fold every track up" : "Fold every track out", [me, shut] { if (me != nullptr) me->setFolded (nullptr, shut); });
+        m.addSeparator();
+    }
     drumsMenu (m, r);
     if (r.kind == Row::lane)
     {
@@ -1135,9 +1160,6 @@ void BeatGrid::headMenu (Row r)
         if (n > 0) au.addSubMenu (p->getName(), sub);
     }
     m.addSubMenu ("Automate", au);
-    m.addItem ("Steps with a chance flicker while playing", true, flickerOn(), [me] {
-        flickerOn() = ! flickerOn(); flickerFile().getParentDirectory().createDirectory(); flickerFile().replaceWithText (flickerOn() ? "1" : "0");
-        if (me != nullptr) me->repaint(); });
     if (r.kind == Row::curve)
         m.addItem ("Clear this automation", [me, id, pid = r.a->paramID] {
             if (me == nullptr) return;
@@ -1182,6 +1204,15 @@ String BeatGrid::selfTest()
     if (! dark (rows[(size_t) li])) return "mute";
     mouseDown (ev (m, m)); mouseUp (ev (m, m)); ensure();
     if (dark (rows[(size_t) li])) return "unmute";
+    /* a click on the track's name folds its steps up, another one out again */
+    {
+        auto* t = rows[(size_t) li].t;
+        auto lanes = [&] { ensure(); int n = 0; for (auto& x : rows) n += x.t == t && x.kind == Row::lane; return n; };
+        const int all = lanes(), high = contentH;
+        auto click = [&] { ensure(); for (auto& x : rows) if (x.t == t && x.kind == Row::head) { const Point<float> c (40.0f, (float) yOf (x) + (float) x.h * 0.5f); mouseDown (ev (c, c)); mouseUp (ev (c, c)); return; } };
+        click(); if (lanes() != 0 || contentH >= high || (int) minis.size() < all) return "a click on the track does not fold it up";
+        click(); if (lanes() != all || contentH != high) return "a second click does not fold it out";
+    }
     /* POPULATE: 1/4, offbeat, 2 and 4, clear; the other drums keep theirs */
     {
         const Row k = rows[(size_t) li];
@@ -1201,9 +1232,8 @@ String BeatGrid::selfTest()
         if (headW != jmin ((int) maxHead, hw + 60)) return "the names' side does not get wider";
         setHeadW (hw);
         const int h0 = rows[(size_t) li].h;
-        const auto plus = higherChip().getCentre();
-        mouseDown (ev (plus, plus)); mouseUp (ev (plus, plus)); ensure();
-        if (rows[(size_t) li].h <= h0) return "+ does not make the rows higher";
+        setRowZoom (z * 1.25f, 0); ensure();
+        if (rows[(size_t) li].h <= h0) return "the zoom does not make the rows higher";
         setRowZoom (z, 0); ensure();
     }
     /* a dead window: the pattern moves in */
