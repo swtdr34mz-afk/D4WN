@@ -1096,6 +1096,7 @@ public:
     void openBig (int which) { showTab (which, false); }   /* never big by itself: the height stays the one you set (or a third) */
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
+    te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
     Arrange& arrangement() { return arrange; }
@@ -1242,10 +1243,9 @@ private:
     MixRoom mixRoom { session, *this };
     RigView rig;
     LiveView live;
-    /* the frame: INSPECTOR left, DEVICES at the bottom - they stay while the view in the middle changes */
+    /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
-    DeviceStrip devices { session };
-    bool inspectorShown = true, devicesShown = true;
+    bool inspectorShown = true;
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
     HelpLine help;
@@ -1285,6 +1285,7 @@ public:
     void exportDialog (bool stems);
     void openPalette();
     void startTour (int from = 0);
+    void lowerTab (int which) { track.setLower (which); }   /* (tests) */
     int routingTest() { return inspector.routingSelfTest(); }
     Inspector& insp() { return inspector; }
     Tour* tourComp() { return tour.get(); }

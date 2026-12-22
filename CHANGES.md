@@ -1,7 +1,12 @@
 # Changes
 
 ## Unreleased
-- Drag an effect from the EFFECTS on the right straight down to the track's devices, whatever tab is open: a light shows where it lands, between two effects or at the end. It works on the mixer's channels and groups too
+- Instrument and effects moved to the INSPECTOR on the left, as one list: the instrument on top, its effects under it, in the order the sound runs through them. Click one and it opens big below, the dot switches it on and off, drag it up or down to change the order
+- The strip at the bottom is gone, so there is a lot more room for the arrangement and the plugins
+- The effect you clicked shows its first four knobs right in the list, with the rest one click away
+- Drag an effect from EFFECTS on the right straight into the list, whatever tab is open: a light shows where it lands. The mixer's channels and groups take it too
+- The INSPECTOR has sends for REVERB and DELAY now. NEXT STEP only pops up when there is a tip, then it goes away again
+- A track takes twice as many effects as before
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note

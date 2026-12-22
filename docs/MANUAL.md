@@ -14,17 +14,21 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 **Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
 ## THE FRAME
-Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
+One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
   (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
-  HUMANIZE, OCT + / OCT -) or a track (VOLUME, PAN, PUMP). At its bottom **NEXT STEP**
-  offers the obvious next move as a button.
-- **DEVICES** (bottom, F8): the selected track's instrument and effects as cards, eight knobs each (< > for more).
-  Click a card's name: open it; its dot: bypass; right-click: move or remove; **+**: add an effect.
+  HUMANIZE, OCT + / OCT -) or a track. When there is a tip for it, **NEXT STEP** pops up at the bottom
+  with a button that does it.
+- **What is on the track** stands in the INSPECTOR too: the **INSTRUMENT**, and under it its **EFFECTS**. The sound
+  runs through them from top to bottom. Click one: it opens big below, and the open one is lit. The dot in front
+  switches it on and off. Drag one up or down to change the order. **+ EFFECT** adds one, **QUICK FX** has the usual
+  helpers in one click. The effect you clicked shows four knobs right there (< > for more), another click folds
+  them in. Right-click: presets, move, remove.
+- Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
   plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
 
-**LEARN** (key L, SETUP, or right-click a knob in DEVICES): move a knob in the plugin with the mouse, then turn a
+**LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
 The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
 a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** off: D4WN puts the plugin's
@@ -179,7 +183,8 @@ In **BEGINNER** the room is simple: big faders, and four steps - where people wi
 club), a traffic light for the loudness (too quiet, good, too loud), **MONO CHECK** and **MY FAVOURITE SONG** to
 compare, then **MASTER IT**.
 
-**Effects by hand**: drag one from EFFECTS on the right onto the DEVICES at the bottom, whatever tab is open. The light shows where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
+**Effects by hand**: drag one from EFFECTS on the right onto the INSPECTOR, whatever tab is open. The light shows
+where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
 
 ## STIMMBRUCH
 
