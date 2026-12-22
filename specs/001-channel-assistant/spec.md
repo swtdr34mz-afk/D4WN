@@ -1,6 +1,6 @@
 # Feature Specification: Channel assistant and input section
 
-**Feature Branch**: `spec/channel-assistant`  |  **Created**: 2026-12-22  |  **Status**: Draft, waiting for decisions
+**Feature Branch**: `spec/channel-assistant`  |  **Created**: 2026-12-22  |  **Status**: Decided 2026-12-22, waiting for the go on the picture
 
 **Input**: "Per channel: the user picks what it is (vocals, guitar, bass, drums, synth), then minimal changes so that it sounds good right away, based on the mastering section. Plus an input section like Cubase's, but minimal (EQ, gate while recording)."
 
@@ -39,8 +39,9 @@ On an audio track the input section has LOW CUT, GATE and three EQ bands. The re
 - **FR-004**: The loudness after equals the loudness before within 0.5 dB.
 - **FR-005**: One undo step. Off by default; nothing changes in a song by itself.
 - **FR-006**: It MUST NOT cost processor time when it is not listening.
-- **FR-007**: The recording keeps the raw signal, or takes the input section with it [NEEDS CLARIFICATION: dry by default, PRINT as a switch?]
-- **FR-008**: ASSIST for all channels at once [NEEDS CLARIFICATION: in the first version or later?]
+- **FR-007**: The recording keeps the raw signal, dry by default; PRINT is a switch that records the input section with it. (decided)
+- **FR-008**: ASSIST for all channels at once comes later. The first version has an ASSIST button on every channel in MIX: lit = on, a click switches it off (the channel sounds as before) and on again; never used on this channel: the click opens ASSIST in the inspector. (decided)
+- **FR-009**: ASSIST lives in the inspector on the left: closed it is one button, open it takes the place of the hologram. (decided)
 
 ### Key Entities
 - **Profile** (per kind): target balance over nine bands, low cut, gate threshold, compressor character and amount.
