@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 6.8
 - Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
 
 ## 6.7
