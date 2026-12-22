@@ -749,9 +749,39 @@ private:
     }
 };
 
-class DeviceStrip : public Component, private Timer
+/* an effect dragged from the shelf on the right ("fx:..."), or nothing (TrackView.cpp) */
+const PluginDescription* draggedEffect (Session&, const String& dragId);
+
+class DeviceStrip : public Component, public DragAndDropTarget, private Timer
 {
 public:
+    /* an effect from the shelf: dropped between two devices it goes right there, anywhere else at the end */
+    bool isInterestedInDragSource (const SourceDetails& d) override { return target() != nullptr && d.description.toString().startsWith ("fx:"); }
+    void itemDragEnter (const SourceDetails& d) override { itemDragMove (d); }
+    void itemDragMove (const SourceDetails& d) override
+    {
+        /* at the edges of a long chain it moves along */
+        if (d.localPosition.x > getWidth() - 40) view.setViewPosition (view.getViewPositionX() + 14, 0);
+        else if (d.localPosition.x < 60) view.setViewPosition (jmax (0, view.getViewPositionX() - 14), 0);
+        const int to = gapAt (d.localPosition);
+        if (to != dropGap) { dropGap = to; placeDrop(); }
+    }
+    void itemDragExit (const SourceDetails&) override { dropGap = -1; placeDrop(); }
+    void itemDropped (const SourceDetails& d) override
+    {
+        const int to = gapAt (d.localPosition);
+        dropGap = -1; placeDrop();
+        auto* t = target();
+        if (auto* desc = draggedEffect (s, d.description.toString()); t != nullptr && desc != nullptr)
+        {
+            te::Plugin* before = to < cards.size() ? cards[to]->plugin() : nullptr;
+            if (before == nullptr && cards.size() > 0)   /* behind the last one */
+                for (auto* p : t->pluginList.getPlugins()) if (before == nullptr && dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr) before = p;
+            s.addEffect (*t, PluginDescription (*desc), before);
+        }
+    }
+    int gaps() const { return cards.size(); }
+    Point<int> gapPoint (int i) const { return { view.getX() - view.getViewPositionX() + (i < cards.size() ? cards[i]->getX() : add.getX() + 20), getHeight() / 2 }; }   /* (for the self-test) */
     std::function<void()> onAddEffect, onEditKit;
     std::function<te::AudioTrack*()> track;   /* whose devices: the selected track (in BEAT: the beat track) */
     void forget() { cards.clear(); sig = "-"; }   /* the song is about to be replaced */
@@ -762,8 +792,9 @@ public:
         view.setScrollBarsShown (false, true);
         content.addAndMakeVisible (add);
         add.textHeight = 18.0f;
-        add.setTooltip ("Add an effect to this track");
+        add.setTooltip ("Add an effect to this track - or drag one here from the EFFECTS on the right");
         add.onClick = [this] { if (onAddEffect) onAddEffect(); };
+        content.addChildComponent (drop);
         startTimerHz (6);
     }
     void paint (Graphics& g) override
@@ -791,6 +822,41 @@ private:
     OwnedArray<DeviceCard> cards;
     CapButton add { "+", 961 };
     String sig;
+    /* where the dragged effect will land */
+    struct Drop : Component
+    {
+        Drop() { setInterceptsMouseClicks (false, false); }
+        void paint (Graphics& g) override
+        {
+            const auto r = getLocalBounds().toFloat();
+            if (r.getWidth() > 30) { g.setColour (theme::GLOW.withAlpha (0.16f)); g.fillRoundedRectangle (r, 6); g.setColour (theme::GLOW); g.drawRoundedRectangle (r.reduced (1), 6, 2); return; }
+            g.setColour (theme::GLOW.withAlpha (0.22f)); g.fillRoundedRectangle (r, 5);
+            g.setColour (theme::GLOW); g.fillRoundedRectangle (r.withSizeKeepingCentre (3, r.getHeight()), 1.5f);
+        }
+    } drop;
+    int dropGap = -1;
+    te::AudioTrack* target() const { return track ? track() : s.selectedTrack(); }
+    /* 0: before the first device ... cards.size(): at the end. Nothing goes in front of an instrument */
+    int gapAt (Point<int> q) const
+    {
+        const int x = q.x - view.getX() + view.getViewPositionX();
+        int to = cards.size();
+        for (int i = cards.size(); --i >= 0;)
+        {
+            if (cards[i]->plugin() != nullptr && cards[i]->plugin()->isSynth()) break;
+            if (x < cards[i]->getBounds().getCentreX()) to = i;
+        }
+        return to;
+    }
+    void placeDrop()
+    {
+        drop.setVisible (dropGap >= 0);
+        if (dropGap < 0) return;
+        if (dropGap < cards.size()) drop.setBounds (jmax (0, cards[dropGap]->getX() - 10), 0, 12, cards[dropGap]->getHeight());
+        else drop.setBounds (add.getBounds());
+        drop.toFront (false);
+        drop.repaint();
+    }
 
     static bool shown (te::Plugin& p)
     {

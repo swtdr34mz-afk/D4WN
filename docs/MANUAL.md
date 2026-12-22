@@ -179,6 +179,8 @@ In **BEGINNER** the room is simple: big faders, and four steps - where people wi
 club), a traffic light for the loudness (too quiet, good, too loud), **MONO CHECK** and **MY FAVOURITE SONG** to
 compare, then **MASTER IT**.
 
+**Effects by hand**: drag one from EFFECTS on the right onto the DEVICES at the bottom, whatever tab is open. The light shows where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
+
 ## STIMMBRUCH
 
 The voice tuner that is built in: EFFECTS on the right, on an audio track or a clip. **RETUNE**: how fast a note is pulled right (soft keeps vibrato and slides, HARD is at once), **AMOUNT** how far, **THROAT** the size of the singer, **LEAD** your own level. **KEY**: AUTO takes it from the song (chord lane and notes), else from the voice; or pick one. **HARMONY**: four voices, each counted in the key (click one or turn the wheel), NONE / DUO / TRIO / FULL set them for you, **FOLLOW CHORDS** puts them on the chord that is playing. **VOICE TYPE**: LOW for deep voices, HIGH has the shortest delay (about 20 ms) for singing along live; played back, the delay is always made good. One voice at a time, as dry as you can record it.

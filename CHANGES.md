@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Drag an effect from the EFFECTS on the right straight down to the track's devices, whatever tab is open: a light shows where it lands, between two effects or at the end. It works on the mixer's channels and groups too
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note

@@ -1078,13 +1078,17 @@ static int voicePlace (te::PluginList& l)
     return at;
 }
 
-void Session::addEffect (te::Track& t, const PluginDescription& d)
+void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* before)
 {
+    /* the place that was asked for - never in front of the instrument */
+    int wanted = before != nullptr ? t.pluginList.indexOf (before) : -1;
+    if (wanted >= 0)
+        for (int i = t.pluginList.size(); --i >= wanted;) if (t.pluginList[i]->isSynth()) { wanted = i + 1; break; }
     if (isVoiceTune (d))
     {
         if (auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}))
         {
-            t.pluginList.insertPlugin (p, voicePlace (t.pluginList), nullptr);
+            t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : voicePlace (t.pluginList), nullptr);
             feedVoices();
             say ("STIMMBRUCH: sing - it takes the key from your song");
         }
@@ -1105,7 +1109,7 @@ void Session::addEffect (te::Track& t, const PluginDescription& d)
         int at = t.pluginList.size();
         for (int i = 0; i < t.pluginList.size(); ++i)
             if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr) { at = i; break; }
-        t.pluginList.insertPlugin (p, at, nullptr);
+        t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : at, nullptr);
     }
     changed();
 }

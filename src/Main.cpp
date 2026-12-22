@@ -1057,6 +1057,63 @@ private:
                 wav.deleteFile(); out.deleteFile(); song.deleteFile();
                 std::printf ("voicetune: ok\n");
             }
+            if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the devices at the bottom and on a mixer channel */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1); wait (300);
+                std::function<Component* (Component&, const std::function<bool (Component&)>&)> seek = [&seek] (Component& c, const std::function<bool (Component&)>& f) -> Component* {
+                    if (f (c)) return &c;
+                    for (auto* x : c.getChildren()) if (auto* r = seek (*x, f)) return r;
+                    return nullptr; };
+                auto* t = se.addAudioTrack(); se.selectTrack (t); wait (400);
+                /* (no window on a desktop here: looked up by hand) */
+                auto up = [&v] (Component& c) { for (auto* q = &c; q != &v; q = q->getParentComponent()) if (q == nullptr || ! q->isVisible()) return false; return true; };
+                std::function<Component* (Component&, Point<int>)> under = [&under, &v] (Component& c, Point<int> q) -> Component* {
+                    if ((&c != &v && ! c.isVisible()) || ! c.getLocalBounds().contains (q)) return nullptr;
+                    for (int i = c.getNumChildComponents(); --i >= 0;) if (auto* r = under (*c.getChildComponent (i), c.getChildComponent (i)->getLocalPoint (&c, q))) return r;
+                    bool own = false, kids = false; c.getInterceptsMouseClicks (own, kids);
+                    return own ? &c : nullptr; };
+                auto* strip = dynamic_cast<DeviceStrip*> (seek (v, [] (Component& c) { return dynamic_cast<DeviceStrip*> (&c) != nullptr; }));
+                expect (strip != nullptr && up (*strip), "dropfx: the devices are there");
+                /* the same way the mouse finds it: from the whole window, the deepest target under that spot */
+                auto drop = [&] (Component& on, Point<int> at) {
+                    const auto q = v.getLocalPoint (&on, at);
+                    for (auto* c = under (v, q); c != nullptr; c = c->getParentComponent())
+                        if (auto* z = dynamic_cast<DragAndDropTarget*> (c))
+                        {
+                            DragAndDropTarget::SourceDetails d ("fx:" + Session::voiceTuneDesc().createIdentifierString(), &v, c->getLocalPoint (&v, q));
+                            if (! z->isInterestedInDragSource (d)) continue;
+                            z->itemDragEnter (d); z->itemDragMove (d); wait (30);
+                            z->itemDropped (d); wait (400);
+                            return true;
+                        }
+                    return false; };
+                auto fx = [&se] (te::AudioTrack& k) { Array<te::Plugin*> o; for (auto* q : k.pluginList.getPlugins()) if (dynamic_cast<VoiceTunePlugin*> (q) != nullptr) o.add (q); return o; };
+                expect (drop (*strip, strip->gapPoint (0)) && fx (*t).size() == 1, "dropfx: onto the empty devices");
+                auto* first = fx (*t)[0];
+                expect (drop (*strip, strip->gapPoint (0)) && fx (*t).size() == 2 && fx (*t)[1] == first, "dropfx: in front of the first one");
+                expect (drop (*strip, strip->gapPoint (2)) && fx (*t).size() == 3 && fx (*t)[1] == first, "dropfx: at the end");
+                /* behind an instrument, never in front of it, whatever tab is open above */
+                te::AudioTrack* syn = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) syn = k;
+                expect (syn != nullptr, "dropfx: a synth track");
+                se.selectTrack (syn); wait (400);
+                expect (drop (*strip, strip->gapPoint (0)) && fx (*syn).size() == 1 && syn->pluginList.indexOf (fx (*syn)[0]) > 0, "dropfx: behind the instrument");
+                se.stepBack(); wait (200);
+                expect (fx (*syn).isEmpty(), "dropfx: undo");
+                se.stepBack (true); wait (200);
+                expect (fx (*syn).size() == 1, "dropfx: redo");
+                /* a mixer channel in the lower zone */
+                for (int i = 0; i < 3; ++i) wait (100);
+                auto* ch = seek (v, [&up, &v] (Component& c) { return (&c == &v || up (c)) && dynamic_cast<DragAndDropTarget*> (&c) != nullptr && dynamic_cast<Arrange*> (&c) == nullptr && dynamic_cast<DeviceStrip*> (&c) == nullptr && dynamic_cast<TopBar*> (&c) == nullptr
+                                                               && dynamic_cast<DragAndDropTarget*> (&c)->isInterestedInDragSource ({ "fx:x", &c, {} }); });
+                int all = 0; for (auto* k : se.tracks()) all += fx (*k).size();
+                expect (ch != nullptr && drop (*ch, ch->getLocalBounds().getCentre()), "dropfx: a mixer channel takes it");
+                int now = 0; for (auto* k : se.tracks()) now += fx (*k).size();
+                expect (now == all + 1, "dropfx: on that channel");
+                std::printf ("dropfx: ok\n");
+                if (args.contains ("dropfxshot")) { se.selectTrack (t); wait (400); DragAndDropTarget::SourceDetails d ("fx:x", &v, strip->gapPoint (1)); strip->itemDragMove (d); }
+            }
             if (args.contains ("plocks"))   /* K1T: a step's own knobs - set, kept, copied, undone, saved, freed */
             {
                 bool kitTest (Component&, const String&, int, float); float kitTestValue (Component&, int);
