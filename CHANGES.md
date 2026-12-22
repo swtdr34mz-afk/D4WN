@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.0
 - Instrument and effects moved to the INSPECTOR on the left, as one list: the instrument on top, its effects under it, in the order the sound runs through them. Click one and it opens big below, the dot switches it on and off, drag it up or down to change the order
 - The strip at the bottom is gone, so there is a lot more room for the arrangement and the plugins
 - The effect you clicked shows its first four knobs right in the list, with the rest one click away
