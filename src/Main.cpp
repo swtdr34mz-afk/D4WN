@@ -517,6 +517,7 @@ private:
                 const String fail = l != nullptr ? l->selfTest() : String ("no LIVE view");
                 expect (fail.isEmpty(), ("LIVE: " + fail).toRawUTF8());
                 std::printf ("livegrid: %s\n", fail.isEmpty() ? "ok" : fail.toRawUTF8());
+                if (l != nullptr && args.contains ("liverec")) l->demoRec();
                 if (! args.contains ("livestay")) v.setView (args[2].getIntValue());
             }
             if (args.contains ("panelgone"))   /* an instrument deleted or swapped: its panel must not stay behind */

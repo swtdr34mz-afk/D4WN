@@ -4,6 +4,7 @@
  * on the next bar, a scene launches its whole row, stop cells stop a track, BACK TO ARRANGEMENT hands the tracks
  * back to the timeline. Double-click an empty slot: a new clip (a pattern on the BEAT track). */
 #include "Views.h"
+#include "../Surface.h"
 
 using namespace theme;
 
@@ -61,20 +62,30 @@ LiveView::LiveView (Session& se) : s (se)
     startBtn.textHeight = 11.0f;
     startBtn.setTooltip ("When a clip or scene starts after the click: at once, on the next beat, on the next bar ...");
     startBtn.onClick = [this] { startMenu(); };
+    for (auto* b : { &recLenBtn, &padsBtn }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
+    recLenBtn.light = REC;
+    recLenBtn.isOn = [this] { return rec.scene >= 0; };
+    recLenBtn.onClick = [this] { recLengthMenu(); };
+    recLenBtn.setTooltip ("How long a recording into an empty slot is (its red dot starts it) - then it loops by itself");
+    padsBtn.setVisible (false);
+    padsBtn.isOn = [this] { return padsClips; };
+    padsBtn.onClick = [this] { padsClips = ! padsClips; padsBtn.text = padsClips ? "PADS: CLIPS" : "PADS: DRUMS"; repaint(); };
+    padsBtn.setTooltip ("What the Launchkey's pads do here: start clips (the framed 8 x 2 slots, the arrows move the frame), or play the drums");
+    s.beforeSongChange.push_back ([me = SafePointer<LiveView> (this)] { if (me != nullptr) { me->dropRec(); me->padTrack = me->padScene = 0; } });
     loadPadMap();
     s.refreshLiveInputs();
     s.addChangeListener (this);
     startTimerHz (20);
 }
 
-LiveView::~LiveView() { s.removeChangeListener (this); }
+LiveView::~LiveView() { surface::Shared::get().clipPads = false; s.removeChangeListener (this); }
 
 void LiveView::resized()
 {
     const int gridBottom = (int) stopCell (0).getBottom() + 14 + 2 * padH + 8 + 10;
     editor.setBounds (getLocalBounds().withTop (jmin (gridBottom, getHeight() - 160)));
     auto r = getLocalBounds().reduced (12, 10).removeFromTop (34);
-    backToArr.setBounds (r.removeFromRight (220));
+    backToArr.setBounds (r.removeFromRight (getWidth() < 1350 ? 150 : 220));   /* a small screen: everything stays right of the title */
     r.removeFromRight (6);
     stopAll.setBounds (r.removeFromRight (110));
     r.removeFromRight (6);
@@ -87,8 +98,17 @@ void LiveView::resized()
     glideBtn.setBounds (r.removeFromRight (120));
     r.removeFromRight (6);
     morphB.setBounds (r.removeFromRight (56));
-    morph.setBounds (r.removeFromRight (220).reduced (4, 6));
+    morph.setBounds (r.removeFromRight (jlimit (50, 220, r.getWidth() - 56 - 100)).reduced (4, 6));
     morphA.setBounds (r.removeFromRight (56));
+    placeSideButtons();
+}
+
+/* over and under the scenes */
+void LiveView::placeSideButtons()
+{
+    const auto b = sceneBtn (0), st = stopCell (0);
+    padsBtn.setBounds (Rectangle<float> (b.getX(), b.getY() - (float) headH, 126.0f, 24.0f).toNearestInt());
+    recLenBtn.setBounds (Rectangle<float> (b.getX(), st.getY(), 126.0f, 24.0f).toNearestInt());
 }
 
 int LiveView::colW() const
@@ -177,7 +197,6 @@ void LiveView::launch (te::AudioTrack& t, int scene, const Start& start)
         t.playSlotClips = true;
         lh->play (start.at);
     }
-    if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
 }
 
 void LiveView::stopTrack (te::AudioTrack& t, const Start& start)
@@ -206,6 +225,7 @@ juce::int64 LiveView::look (te::AudioTrack& t, int scene) const
 {
     auto* sl = slot (t, scene);
     auto* c = sl != nullptr ? sl->getClip() : nullptr;
+    if (isRecSlot (t, scene)) return -100 - (Time::getMillisecondCounter() / 250) % 2 - 2 * (juce::int64) (rec.start >= 0 ? jmax (0.0, rec.last.mono - rec.start) * 4.0 : 0.0) - (rec.began ? 1000000 : 0);
     if (c == nullptr) return 0;
     auto lh = c->getLaunchHandle();
     const bool playing = lh != nullptr && lh->getPlayingStatus() == te::LaunchHandle::PlayState::playing;
@@ -248,12 +268,34 @@ void LiveView::paint (Graphics& g)
             if (! r.expanded (2).intersects (dirty)) continue;
             auto* sl = slot (*t, sc);
             auto* c = sl != nullptr ? sl->getClip() : nullptr;
+            const bool dropHere = dropAt == std::pair<int, int> { ti, sc };
+            if (isRecSlot (*t, sc) && c == nullptr)
+            {
+                /* waiting: a red frame that blinks; recording: it fills up */
+                const double done = rec.began ? jmax (0.0, rec.last.mono - rec.start) : 0.0;
+                g.setColour (theme::dark (0xff1a0a0c));
+                g.fillPath (chamfer (r, 5));
+                if (rec.began)
+                {
+                    Graphics::ScopedSaveState part (g);
+                    if (rec.len > 0) g.reduceClipRegion (r.withWidth (r.getWidth() * (float) jlimit (0.0, 1.0, done / rec.len)).getSmallestIntegerContainer());
+                    g.setColour (REC.withAlpha (0.55f));
+                    g.fillPath (chamfer (r, 5));
+                }
+                if (rec.began || (now / 250) % 2 == 0) { g.setColour (REC); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
+                const int bar = (int) (done / 4.0) + 1;
+                print (g, ! rec.began ? String ("GET READY") : "REC  " + String (bar) + (rec.len > 0 ? " / " + String (roundToInt (rec.len / 4.0)) : String()), r.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
+                continue;
+            }
             if (c == nullptr)
             {
                 g.setColour (theme::dark (0xff0b0c0f));
                 g.fillPath (chamfer (r, 5));
-                g.setColour (LINE);
-                g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (1.0f));
+                g.setColour (dropHere ? GLOW : LINE);
+                g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (dropHere ? 2.0f : 1.0f));
+                /* the red dot: record into this slot (bright on the track the keyboard plays) */
+                g.setColour (REC.withAlpha (s.selectedTrack() == t ? 0.75f : 0.28f));
+                g.fillEllipse (recDot (r));
                 continue;
             }
             auto lh = c->getLaunchHandle();
@@ -268,6 +310,7 @@ void LiveView::paint (Graphics& g)
             if (playing) p.addRectangle (tri.reduced (2)); else p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
             g.setColour (playing ? theme::dark (0xff050607) : TEXT);
             g.fillPath (p);
+            if (dropHere) { g.setColour (GLOW); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
             print (g, c->getName(), r.withTrimmedLeft (r.getHeight()).reduced (2, 0), Justification::centredLeft, 11.5f, playing ? theme::dark (0xff050607) : TEXT);
             if (playing)
             {
@@ -280,6 +323,12 @@ void LiveView::paint (Graphics& g)
         g.fillPath (chamfer (st, 4));
         g.setColour (DIM);
         g.fillRect (Rectangle<float> (8, 8).withCentre (st.getCentre()));
+    }
+    if (surface::Shared::get().clipPads.load() && ! ts.isEmpty())   /* what the Launchkey's pads are */
+    {
+        const auto a = cell (padTrack, padScene), b = cell (jmin (padTrack + 7, ts.size() - 1), padScene + 1);
+        g.setColour (GLOW.withAlpha (0.8f));
+        g.drawRoundedRectangle (a.getUnion (b).expanded (2.5f), 4.0f, 1.5f);
     }
     }
     if (const int ms = maxScroll(); ms > 0)   /* more tracks than fit: where you are (the wheel moves it) */
@@ -480,7 +529,14 @@ void LiveView::timerCallback()
             s.refreshLiveInputs();
         }
     }
+    recTick();
+    padTick();
     if (! isShowing()) return;
+    placeSideButtons();
+    {
+        const String t = recBars() == 0 ? String ("REC: FREE") : "REC: " + String (recBars()) + (recBars() == 1 ? " BAR" : " BARS");
+        if (recLenBtn.text != t) { recLenBtn.text = t; recLenBtn.repaint(); }
+    }
     {
         const auto bars = te::toBarFraction (s.edit->getLaunchQuantisation().type.get());
         const String t = bars <= 0 ? String ("START: NOW") : bars < 0.99 ? "START: " + String (roundToInt (bars * 4.0)) + (bars < 0.3 ? " BEAT" : " BEATS")
@@ -514,6 +570,14 @@ void LiveView::mouseUp (const MouseEvent&)
 {
     if (heldPad >= 0) if (auto* pf = s.perform()) pf->uiHeld[heldPad] = false;
     heldPad = -1;
+    /* let go without dragging: the clip starts */
+    if (pressed.first >= 0)
+        if (auto* t = s.tracks()[pressed.first])
+        {
+            launch (*t, pressed.second, nextStart());
+            if (auto* sl = slot (*t, pressed.second)) if (auto* mc = dynamic_cast<te::MidiClip*> (sl->getClip())) s.selectClip (mc);
+        }
+    pressed = { -1, -1 };
     repaint();
 }
 
@@ -584,6 +648,7 @@ void LiveView::sceneMenu (int sc)
 
 void LiveView::mouseDown (const MouseEvent& e)
 {
+    pressed = { -1, -1 };
     auto ts = s.tracks();
     for (int sc = 0; sc < numScenes; ++sc)
         if (sceneBtn (sc).contains (e.position)) { if (e.mods.isPopupMenu()) sceneMenu (sc); else launchScene (sc); return; }
@@ -616,7 +681,8 @@ void LiveView::mouseDown (const MouseEvent& e)
                     m.showMenuAsync ({});
                     return;
                 }
-                if (sl != nullptr && sl->getClip() != nullptr) launch (*ts[ti], sc, nextStart());
+                if (sl != nullptr && sl->getClip() != nullptr) pressed = { ti, sc };   /* it starts when you let go: until then it may be a drag */
+                else if (! e.mods.isPopupMenu() && (isRecSlot (*ts[ti], sc) || recDot (cell (ti, sc)).expanded (7).contains (e.position))) { recSlot (*ts[ti], sc); return; }
                 s.selectTrack (ts[ti]);
                 return;
             }
@@ -631,19 +697,10 @@ void LiveView::mouseDoubleClick (const MouseEvent& e)
         for (int sc = 0; sc < numScenes; ++sc)
             if (cell (ti, sc).contains (e.position))
             {
-                auto* sl = slot (*ts[ti], sc);
-                if (sl == nullptr || sl->getClip() != nullptr) return;
-                const bool beat = ts[ti] == s.beatTrack();
-                auto* c = te::insertNewClip (*sl, beat ? te::TrackItem::Type::step : te::TrackItem::Type::midi,
-                                             (beat ? "Pattern " : "Clip ") + String (sc + 1),
-                                             te::EditTimeRange (te::BeatPosition(), te::BeatDuration::fromBeats (beat ? 4 : 16)));
-                if (auto* stc = dynamic_cast<te::StepClip*> (c))
-                {
-                    stc->repeatSequence = true;
-                    if (auto* main = s.stepClip())
-                        for (auto* ch : stc->getChannels())
-                            if (auto* src = main->getChannels()[ch->getIndex()]) { ch->noteNumber = src->noteNumber.get(); ch->name = src->name.get(); }
-                }
+                if (rec.scene >= 0 || recDot (cell (ti, sc)).expanded (7).contains (e.position)) return;
+                const bool beat = s.isRack (*ts[ti]);
+                auto* c = newSlotClip (*ts[ti], sc, beat ? 4 : 16, (beat ? "Pattern " : "Clip ") + String (sc + 1));
+                if (c == nullptr) return;
                 if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
                 s.changed();
                 repaint();
@@ -678,5 +735,5 @@ String LiveView::selfTest()
     if (sceneBtn (0).getRight() > (float) getWidth()) return "the scenes are off screen";
     scrollX = 0;
     if (cell (0, 0).getX() < 0) return "the first track is not reachable";
-    return {};
+    return recSelfTest();
 }

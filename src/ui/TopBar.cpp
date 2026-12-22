@@ -344,6 +344,12 @@ void TopBar::resized()
     if (mix.isVisible()) { sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw)); }
 }
 
+void TopBar::itemDragMove (const SourceDetails& d)
+{
+    const int to = live.getBounds().expanded (3).contains (d.localPosition) ? 4 : track.getBounds().expanded (3).contains (d.localPosition) ? 1 : -1;
+    if (to >= 0 && to != view && onView) onView (to);
+}
+
 void TopBar::paint (Graphics& g)
 {
     theme::coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 7);
