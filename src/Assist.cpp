@@ -122,7 +122,6 @@ void Assistant::timerCallback()
         auto res = assist::suggestChannel (l, r, sr, k, console, mayGate);
         MessageManager::callAsync ([this, old, res] {
             if (*old) return;                         /* cancelled, another song, or D4WN is closing */
-            if (getenv ("D4WN_ASSIST_LOG") != nullptr) std::printf ("assist zones %.1f %.1f %.1f %.1f spread %.1f\n", res.zones[0], res.zones[1], res.zones[2], res.zones[3], res.spread);
             st = State::idle;
             stopTimer();
             if (auto* tr = track())

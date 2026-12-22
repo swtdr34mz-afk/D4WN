@@ -315,8 +315,10 @@ public:
         r.removeFromTop (topH());
         r.removeFromBottom (nameH());
         r.removeFromBottom (24);                                      /* readouts */
-        const int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
-                                  : jlimit (compact ? 120 : getHeight() < 330 ? 130 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+        int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
+                                  : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+        const int above = 4 + 24 + (t != nullptr ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
+        faderH = jmin (faderH, jmax (90, r.getHeight() - above));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
         if (t != nullptr) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }

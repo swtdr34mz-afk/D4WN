@@ -39,7 +39,7 @@ inline const Profile& profile (int k)
         { 80,  100, 200,   0,  3, -10, -16, 4.5f, true,  3, 1.0f / 3, 10, 100, 7 },     /* vocals */
         { 70,   90, 180,   0,  4,  -7, -26, 5.0f, false, 3, 1.0f / 3, 10, 100, 8 },     /* guitar */
         { 28,   45, 130,  16, 10, -14, -34, 7.0f, false, 4, 1.0f / 2,  8, 300, 4 },     /* bass */
-        { 28,   45, 120,   8,  1,  -2,  -7, 6.0f, true,  1, 1.0f / 6,  3,  60, 9 },     /* drums */
+        { 28,   45, 120,  13,  4,  -2,  -4, 10.0f, true, 1, 1.0f / 6,  3,  60, 12 },    /* drums: kick and hats alone leave the middle empty */
         { 28,   45, 130,   5,  3,  -9, -20, 8.0f, false, 2, 1.0f / 2, 40, 250, 9 },     /* synth */
         { 28,   45, 130,   3,  2,  -7, -18, 8.0f, false, 4, 1.0f / 2,  8, 300, 9 } };   /* other */
     return p[std::clamp (k, 0, numKinds - 1)];

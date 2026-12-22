@@ -1007,8 +1007,8 @@ private:
                     int ms = 0;
                     while (se.assist->state() != Assistant::State::idle && ms < 40000) { wait (100); ms += 100; if (ms % 2000 == 0) std::printf ("assistlive: %.1f s playing %d heard %.1f state %d pos %.1f\n", ms / 1000.0, (int) se.edit->getTransport().isPlaying(), (double) se.assist->seconds(), (int) se.assist->state(), se.edit->getTransport().getPosition().inSeconds()); if (ms == 5000) { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); PNGImageFormat png; File ("/tmp/live" + String (n) + ".png").deleteFile(); FileOutputStream os { File ("/tmp/live" + String (n) + ".png") }; png.writeImageToStream (img, os); } }
                     const auto r = Assistant::resultOf (*t);
-                    std::printf ("assistlive: %s after %.1f s: heard %d kind %s | %s | %s | %s | eq on %d | zones %.1f %.1f %.1f %.1f\n", t->getName().toRawUTF8(), ms / 1000.0, r.heard, assist::kindName (r.kind),
-                                 assist::eqWords (r).c_str(), assist::compWords (r).c_str(), assist::gateWords (r).c_str(), se.eqOf (t)->isEnabled(), r.zones[0], r.zones[1], r.zones[2], r.zones[3]);
+                    std::printf ("assistlive: %s after %.1f s: heard %d kind %s | %s | %s | %s | eq on %d\n", t->getName().toRawUTF8(), ms / 1000.0, r.heard, assist::kindName (r.kind),
+                                 assist::eqWords (r).c_str(), assist::compWords (r).c_str(), assist::gateWords (r).c_str(), se.eqOf (t)->isEnabled());
                     expect (r.heard && ms < 20000, "assistlive: it hears the playing channel");
                 }
                 v.setSize (1280, 720); wait (400);
