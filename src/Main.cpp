@@ -115,7 +115,7 @@ public:
         {
             explicit Behaviour (bool r) : recover (r) {}
             bool recover;
-            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
+            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; l.maxPluginsOnTrack = 32; return l; }
             /* the interface is opened below by D4WN itself, without its inputs until a song needs them (no mic
                question on a Mac) */
             bool autoInitialiseDeviceManager() override { return false; }
@@ -1057,6 +1057,109 @@ private:
                 wav.deleteFile(); out.deleteFile(); song.deleteFile();
                 std::printf ("voicetune: ok\n");
             }
+            if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the list in the inspector and on a mixer channel; the list itself */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1); wait (300);
+                std::function<Component* (Component&, const std::function<bool (Component&)>&)> seek = [&seek] (Component& c, const std::function<bool (Component&)>& f) -> Component* {
+                    if (f (c)) return &c;
+                    for (auto* x : c.getChildren()) if (auto* r = seek (*x, f)) return r;
+                    return nullptr; };
+                auto* t = se.addAudioTrack(); se.selectTrack (t); wait (400);
+                /* (no window on a desktop here: looked up by hand) */
+                auto up = [&v] (Component& c) { for (auto* q = &c; q != &v; q = q->getParentComponent()) if (q == nullptr || ! q->isVisible()) return false; return true; };
+                std::function<Component* (Component&, Point<int>)> under = [&under, &v] (Component& c, Point<int> q) -> Component* {
+                    if ((&c != &v && ! c.isVisible()) || ! c.getLocalBounds().contains (q)) return nullptr;
+                    for (int i = c.getNumChildComponents(); --i >= 0;) if (auto* r = under (*c.getChildComponent (i), c.getChildComponent (i)->getLocalPoint (&c, q))) return r;
+                    bool own = false, kids = false; c.getInterceptsMouseClicks (own, kids);
+                    return own ? &c : nullptr; };
+                auto* list = dynamic_cast<DeviceList*> (seek (v, [] (Component& c) { return dynamic_cast<DeviceList*> (&c) != nullptr; }));
+                expect (list != nullptr && up (*list), "dropfx: the list is there");
+                auto gap = [&list] (int i) { return Point<int> (60, list->gapY (i) + 4); };
+                /* the same way the mouse finds it: from the whole window, the deepest target under that spot */
+                auto drop = [&] (Component& on, Point<int> at) {
+                    const auto q = v.getLocalPoint (&on, at);
+                    for (auto* c = under (v, q); c != nullptr; c = c->getParentComponent())
+                        if (auto* z = dynamic_cast<DragAndDropTarget*> (c))
+                        {
+                            DragAndDropTarget::SourceDetails d ("fx:" + Session::voiceTuneDesc().createIdentifierString(), &v, c->getLocalPoint (&v, q));
+                            if (! z->isInterestedInDragSource (d)) continue;
+                            z->itemDragEnter (d); z->itemDragMove (d); wait (30);
+                            z->itemDropped (d); wait (400);
+                            return true;
+                        }
+                    return false; };
+                auto fx = [&se] (te::AudioTrack& k) { Array<te::Plugin*> o; for (auto* q : k.pluginList.getPlugins()) if (dynamic_cast<VoiceTunePlugin*> (q) != nullptr) o.add (q); return o; };
+                expect (list->numRows() == 0 && drop (*list, gap (0)) && fx (*t).size() == 1 && list->numRows() == 1, "dropfx: onto the empty list");
+                auto* first = fx (*t)[0];
+                expect (drop (*list, gap (0)) && fx (*t).size() == 2 && fx (*t)[1] == first, "dropfx: in front of the first one");
+                expect (drop (*list, gap (2)) && fx (*t).size() == 3 && fx (*t)[1] == first, "dropfx: at the end");
+                /* a hand on the rows: open, its knobs, on / off, another place, by mouse */
+                auto hand = [&] (Point<int> from, Point<int> to) {
+                    auto src = Desktop::getInstance().getMainMouseSource(); const auto at = Time::getCurrentTime();
+                    auto ev = [&] (Point<int> q, bool moved) { return MouseEvent (src, q.toFloat(), ModifierKeys (ModifierKeys::leftButtonModifier), 0, 0, 0, 0, 0, list, list, at, from.toFloat(), at, 1, moved); };
+                    list->mouseDown (ev (from, false)); if (from != to) list->mouseDrag (ev (to, true)); list->mouseUp (ev (to, from != to)); wait (300); };
+                expect (list->shownKnobs() == 0, "list: folded in");
+                hand (list->rowPoint (1), list->rowPoint (1));
+                expect (list->openNow() == first && list->shownKnobs() == 4, "list: a click opens it below, with four knobs here");
+                hand (list->rowPoint (1), list->rowPoint (1));
+                expect (list->openNow() == first && list->shownKnobs() == 0, "list: once more folds the knobs in");
+                hand (list->rowPoint (1).withX (14), list->rowPoint (1).withX (14));
+                expect (! first->isEnabled(), "list: the dot switches it off");
+                hand (list->rowPoint (1).withX (14), list->rowPoint (1).withX (14));
+                expect (first->isEnabled(), "list: and on");
+                hand (list->rowPoint (1), Point<int> (60, 1));
+                expect (fx (*t)[0] == first && fx (*t).size() == 3 && list->rowPlugin (0) == first, "list: dragged to the top");
+                hand (list->rowPoint (0), Point<int> (60, list->gapY (3) + 10));
+                expect (fx (*t)[2] == first && list->rowPlugin (2) == first, "list: dragged to the end");
+                const auto firstId = first->itemID;
+                se.stepBack(); wait (300);
+                { String o; for (auto* p : fx (*t)) o << (p->itemID == firstId ? "1" : "."); expect (o == "1..", ("list: undo gives " + o).toRawUTF8()); }
+                for (int i = 0; i < 20; ++i) drop (*list, gap (0));
+                expect (fx (*t).size() == 23 && list->getParentComponent()->getHeight() < list->getHeight(), ("list: many of them scroll: " + String (fx (*t).size()) + " effects, " + String (list->getParentComponent()->getHeight()) + " of " + String (list->getHeight())).toRawUTF8());
+                v.lowerTab (TrackView::mixT); wait (200);
+                /* behind an instrument, never in front of it, whatever tab is open above */
+                te::AudioTrack* syn = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) syn = k;
+                expect (syn != nullptr, "dropfx: a synth track");
+                se.selectTrack (syn); wait (400);
+                expect (list->numFx() == 0 && list->numRows() == 1 && drop (*list, Point<int> (60, 1)) && fx (*syn).size() == 1 && syn->pluginList.indexOf (fx (*syn)[0]) > 0, "dropfx: behind the instrument");
+                se.stepBack(); wait (200);
+                expect (fx (*syn).isEmpty(), "dropfx: undo");
+                se.stepBack (true); wait (200);
+                expect (fx (*syn).size() == 1, "dropfx: redo");
+                /* a mixer channel in the lower zone */
+                for (int i = 0; i < 3; ++i) wait (100);
+                auto* ch = seek (v, [&up, &v] (Component& c) { return (&c == &v || up (c)) && dynamic_cast<DragAndDropTarget*> (&c) != nullptr && dynamic_cast<Arrange*> (&c) == nullptr && dynamic_cast<Inspector*> (&c) == nullptr && dynamic_cast<TopBar*> (&c) == nullptr
+                                                               && dynamic_cast<DragAndDropTarget*> (&c)->isInterestedInDragSource ({ "fx:x", &c, {} }); });
+                int all = 0; for (auto* k : se.tracks()) all += fx (*k).size();
+                expect (ch != nullptr && drop (*ch, ch->getLocalBounds().getCentre()), "dropfx: a mixer channel takes it");
+                int now = 0; for (auto* k : se.tracks()) now += fx (*k).size();
+                expect (now == all + 1, "dropfx: on that channel");
+                std::printf ("dropfx: ok\n");
+                if (args.contains ("dropfxshot")) { list->dragOver (gap (0)); }
+            }
+            if (args.contains ("listshot"))   /* the inspector's list with a few effects; listfx: the second one open */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                te::AudioTrack* syn = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) syn = k;
+                if (syn != nullptr)
+                {
+                    se.selectTrack (syn); se.selectClip (nullptr);
+                    for (int i = 0; i < 2; ++i) se.addEffect (*syn, Session::voiceTuneDesc());
+                    for (auto& d : se.swtdEffects()) if (! Session::isVoiceTune (d)) se.addEffect (*syn, d);
+                    wait (500);
+                    te::Plugin* open = nullptr; int n = 0;
+                    for (auto* p : syn->pluginList.getPlugins()) { if (args.contains ("listfx") ? dynamic_cast<VoiceTunePlugin*> (p) != nullptr && ++n == 2 : p->isSynth()) open = p; }
+                    if (open != nullptr) openPluginWindow (*open);
+                    wait (900);
+                    if (args.contains ("listduck")) { se.duckTo (*syn, PumpPlugin::kick); wait (900); }
+                    if (args.contains ("listclip")) { if (syn->getClips().size() > 0) se.selectClip (dynamic_cast<te::MidiClip*> (syn->getClips()[0])); wait (900); }
+                    if (args.contains ("listtip")) wait (21500);   /* the tip has had its time */
+                }
+            }
             if (args.contains ("plocks"))   /* K1T: a step's own knobs - set, kept, copied, undone, saved, freed */
             {
                 bool kitTest (Component&, const String&, int, float); float kitTestValue (Component&, int);
@@ -1684,7 +1787,7 @@ private:
                 expect (ok && c2 != nullptr && c2->getChannels().size() == 8 && pads == 8 && sounding == 8, "slice + save + open: 8 lanes with sound");
                 expect (k2 != nullptr && std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "a kit knob survives save + open");
                 expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
-                /* a track deleted while the mixer, inspector and devices show it, then the views tick: no crash */
+                /* a track deleted while the mixer and the inspector show it, then the views tick: no crash */
                 if (auto* doomed = v.session.tracks()[1]) { v.session.selectTrack (doomed); v.session.deleteTrack (doomed); }
                 for (int i = 0; i < 5; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (60); v.session.surfaceTick(); }
                 std::printf ("delete: %d tracks left, views alive\n", v.session.tracks().size());

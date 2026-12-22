@@ -119,7 +119,7 @@ public:
 
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
-    void addEffect (te::Track&, const PluginDescription&);
+    void addEffect (te::Track&, const PluginDescription&, te::Plugin* before = nullptr);   /* before: that place in the chain, else at its end */
     /* STIMMBRUCH, the voice tuner that is built in: listed with our effects */
     static PluginDescription voiceTuneDesc();
     static bool isVoiceTune (const PluginDescription& d) { return d.pluginFormatName == "D4WN" && d.fileOrIdentifier == "voicetune"; }

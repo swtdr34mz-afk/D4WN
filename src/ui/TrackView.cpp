@@ -3658,7 +3658,10 @@ void InstrumentZone::mouseDrag (const MouseEvent& e)
     if (i < 0 || e.getDistanceFromDragStart() < 6) return;
     if (! dragging)
     {
-        if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+        /* the whole window carries it, not only TRACK: the devices at the bottom are outside of it */
+        DragAndDropContainer* c = nullptr;
+        for (auto* q = getParentComponent(); q != nullptr; q = q->getParentComponent()) if (auto* k = dynamic_cast<DragAndDropContainer*> (q)) c = k;
+        if (c != nullptr && ! c->isDragAndDropActive())
         {
             dragging = true;
             Image img (Image::ARGB, 120, 98, true);
@@ -3718,6 +3721,12 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
         return &found;
     }
     return nullptr;
+}
+
+const PluginDescription* draggedEffect (Session& s, const String& dragId)
+{
+    bool builtin = false;
+    return dragId.startsWith ("fx:") ? InstrumentZone::fromDragId (s.engine, dragId, builtin) : nullptr;
 }
 
 void Arrange::itemDropped (const SourceDetails& d)

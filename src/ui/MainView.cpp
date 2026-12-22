@@ -65,25 +65,22 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addAndMakeVisible (help);
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
-    addAndMakeVisible (devices);
     inspector.view = [this] { 
         auto* sel = session.selectedTrack();
         return top.view == 1 && (track.lowerTab() == TrackView::drumsT || (track.beatShown() && sel != nullptr && session.isRack (*sel))) ? 0 : top.view; };   /* a drum in the hand: the inspector edits its lane */
     inspector.setView = [this] (int v) { setView (v); };
     inspector.openSlicer = [this] (const File& f) { SliceDialog::open (session, f); };
     auto addFx = [this] {
-        auto* t = devices.track ? devices.track() : session.selectedTrack();
+        auto* t = inspector.deviceTrack();
         if (t == nullptr) return;
         showEffectMenu ([this, t] (const PluginDescription& d) { session.addEffect (*t, d); });
     };
     inspector.onAddEffect = addFx;
-    devices.onAddEffect = addFx;
-    devices.onEditKit = [this] {
+    inspector.onEditKit = [this] {
         /* the KIT's big panel in the lower zone (PLUGIN tab) - the inspector stays free for D4WN */
         if (auto* k = session.kit()) { if (top.view == 2) setView (1); openPluginWindow (*k); }
         else setView (0);
     };
-    inspector.onEditKit = [this] { devices.onEditKit(); };
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
@@ -95,14 +92,15 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         static SpacePoll poll;
         poll.startTimerHz (60);
     }
-    session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); devices.forget(); });
+    session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
         if (top.view == 2) return false;   /* in the MIX room a plugin opens in its own window: the room stays */
         if (! track.showPlugin (p)) return false;
         if (top.view != 1) setView (1);   /* in BEAT it opens under the steps */
         return true;
     };
-    devices.track = [this] { return track.lowerTab() == TrackView::drumsT && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
+    inspector.openPlugin = [this] { return top.view == 1 ? track.openPlugin() : nullptr; };
+    inspector.deviceTrack = [this]() -> te::AudioTrack* { return track.lowerTab() == TrackView::drumsT && session.beatTrack() != nullptr ? session.beatTrack() : session.selectedTrack(); };
     addChildComponent (track);
     beat.embed();
     track.adopt (beat, mix);
@@ -832,12 +830,9 @@ void MainView::resized()
     help.setBounds (r.removeFromBottom (22));
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
-    /* the frame: devices along the bottom (not under the mixer, which has its own strips), inspector on the left */
-    const bool dev = devicesShown && top.view == 1;   /* also under the mixer: the start view, mixer at the bottom and the devices below */
-    devices.setVisible (dev);
+    /* the frame: the inspector on the left, with what is on the track */
     inspector.setVisible (inspectorShown && top.view != 3 && top.view != 2);
     if (inspector.isVisible()) inspector.setBounds (r.removeFromLeft (250));
-    if (dev) devices.setBounds (r.removeFromBottom (190));
     for (Component* c : { (Component*) &track, (Component*) &mixRoom, (Component*) &rig, (Component*) &live })
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
@@ -858,7 +853,6 @@ void MainView::openPalette()
     add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
     add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
     add ("VIEW", "INSPECTOR on / off", "F7", [this] { inspectorShown = ! inspectorShown; resized(); });
-    add ("VIEW", "DEVICES on / off", "F8", [this] { devicesShown = ! devicesShown; resized(); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
@@ -1069,7 +1063,6 @@ bool MainView::keyPressed (const KeyPress& k)
     /* the tools 1-8 like Cubase, in TRACK */
     if (top.view == 1 && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { track.setTool (k.getKeyCode() - '0'); return true; }
     if (k == KeyPress::F7Key) { inspectorShown = ! inspectorShown; resized(); return true; }
-    if (k == KeyPress::F8Key) { devicesShown = ! devicesShown; resized(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
@@ -1517,9 +1510,9 @@ void MainView::buildTour()
                                 if (auto* mc = dynamic_cast<te::MidiClip*> (c)) { session.selectClip (mc); track.setLower (TrackView::editT); return; }
                         track.setLower (TrackView::editT);
                     } });
-    st.push_back ({ "Down here are the devices of the selected track: the instrument and its effects, with their knobs right there.", {},
-                    [this] { return areaOf (*this, &devices); } });
-    st.push_back ({ "And this is where I live: the inspector. It shows whatever you clicked last - and NEXT STEP down there always does the obvious thing in one click.", {},
+    st.push_back ({ "On the left you see what sits on the track: the instrument, then its effects, top to bottom. Click one and it opens big at the bottom. + EFFECT adds one, or drag it over from the right.", {},
+                    [this] { return areaOf (*this, &inspector.deviceList()); } });
+    st.push_back ({ "And this is where I live: the inspector. It shows whatever you clicked last. And when I have a tip for you, NEXT STEP pops up down there.", {},
                     [this] { return areaOf (*this, &inspector); } });
     st.push_back ({ "Drums? Click BEAT.", "Welcome to the beat room.", cap ("BEAT"), lit ("BEAT") });
     st.push_back ({ "Every row is a sound, every window a step. Click a few and the lights go on. Drag one up or down for how hard it hits, right-click it for chance and length.", "That's a groove already.",
