@@ -11,6 +11,7 @@ public:
     explicit PumpPlugin (te::PluginCreationInfo info) : te::Plugin (info)
     {
         depthValue.referTo (state, "depth", getUndoManager(), 0.7f);
+        writeDefault (depthValue);
         rateValue.referTo (state, "rate", getUndoManager(), 2);
         shapeValue.referTo (state, "shape", getUndoManager(), 0);
         srcValue.referTo (state, "src", getUndoManager(), 0);

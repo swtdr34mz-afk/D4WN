@@ -67,7 +67,7 @@ TopBar::TopBar (Session& se) : s (se)
         if (s.edit->getTransport().isRecording()) s.edit->getTransport().stopRecording (false);
         if (! um.canUndo()) { s.say ("Nothing to undo"); return; }
         const auto what = um.getUndoDescription();
-        um.undo();
+        s.stepBack();
         for (auto* tr : s.tracks()) s.silence (tr);
         s.say ("UNDO" + (what.isNotEmpty() ? ": " + what : String()));
         s.changed();
@@ -75,7 +75,7 @@ TopBar::TopBar (Session& se) : s (se)
     redoBtn.onClick = [this] {
         auto& um = s.edit->getUndoManager();
         if (! um.canRedo()) { s.say ("Nothing to redo"); return; }
-        um.redo();
+        s.stepBack (true);
         s.say ("REDO");
         s.changed();
     };

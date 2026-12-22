@@ -889,8 +889,8 @@ void MainView::openPalette()
     add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
     add ("PLAY", "MIDI CAPTURE: the last thing played as a clip", "Ctrl+Shift+R", [this] { top.capture(); });
-    add ("EDIT", "Undo", "Ctrl+Z", [this] { session.edit->getUndoManager().undo(); });
-    add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.edit->getUndoManager().redo(); });
+    add ("EDIT", "Undo", "Ctrl+Z", [this] { session.stepBack(); });
+    add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.stepBack (true); });
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
     add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
@@ -1080,8 +1080,8 @@ bool MainView::keyPressed (const KeyPress& k)
     }
     if (k == KeyPress ('r', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { top.capture(); return true; }
     if (k == KeyPress ('e', ModifierKeys::commandModifier, 0)) { exportDialog (false); return true; }
-    if (cmdKey (k, 'z')) { session.edit->getUndoManager().undo(); return true; }
-    if (cmdKey (k, 'z', true) || cmdKey (k, 'y')) { session.edit->getUndoManager().redo(); return true; }
+    if (cmdKey (k, 'z')) { session.stepBack(); return true; }
+    if (cmdKey (k, 'z', true) || cmdKey (k, 'y')) { session.stepBack (true); return true; }
     /* the clip commands also when the arrangement itself does not have the keyboard */
     if (top.view == 1)
     {
@@ -1095,6 +1095,16 @@ bool MainView::keyPressed (const KeyPress& k)
 
 /* our own plugins first, then the built-in synth, then everything else */
 static void addShelves (PopupMenu&, const Array<PluginDescription>&, std::function<void (const PluginDescription&)>);
+
+void MainView::openAssist (te::AudioTrack& t)
+{
+    te::EditItemID id = t.itemID;
+    inspectorShown = true;
+    if (top.view != 1) setView (1);
+    resized();
+    for (auto* x : session.tracks())
+        if (x->itemID == id) { session.selectClip (nullptr); session.selectTrack (x); inspector.showNow(); inspector.openAssist (x); }
+}
 
 void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)> picked)
 {

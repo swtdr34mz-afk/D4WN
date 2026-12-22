@@ -8,6 +8,7 @@
 #include "LaneEdit.h"
 #include "../Pump.h"
 #include "Hologram.h"
+#include "AssistCard.h"
 #include "TrigStrip.h"
 
 void openPluginWindow (te::Plugin&);
@@ -53,6 +54,12 @@ public:
         inBtn.onClick = [this] { inMenu(); };
         outBtn.onClick = [this] { outMenu(); };
         addChildComponent (holo);
+        addChildComponent (assistBtn);
+        addChildComponent (card);
+        assistBtn.setTooltip ("ASSIST: listens to this channel and sets its EQ, compressor and gate - a careful start, off with one click");
+        assistBtn.isOn = [this] { auto* t = assistTrack(); return t != nullptr && Assistant::isOn (*t); };
+        assistBtn.onClick = [this] { openAssist (assistTrack()); };
+        card.onClose = [this] { openAssist (nullptr); };
         startTimerHz (8);
     }
 
@@ -157,6 +164,21 @@ public:
             outBtn.setBounds (routeArea.getX() + 56, routeArea.getY() + 54, routeArea.getWidth() - 56, 28);
             used = routeArea.getBottom() + 12;
         }
+        /* ASSIST: one button; its card stands where she stands while it is open. On a small screen it takes the room
+           of what is above it, and NEXT STEP's if that is not enough */
+        auto* at = assistTrack();
+        const bool cardOpen = at != nullptr && assistFor == at->itemID;
+        assistBtn.setVisible (at != nullptr && ! cardOpen);
+        card.setVisible (cardOpen);
+        if (at != nullptr && ! cardOpen) { assistBtn.setBounds (r.getX(), used, r.getWidth(), 28); used += 28 + 10; }
+        if (cardOpen)
+        {
+            const int need = card.wantedHeight(), bottom = nextArea().getY() - 8;
+            const int y = jmax (factTop, jmin (used, bottom - need));
+            card.setBounds (r.getX(), y, r.getWidth(), jmin (need, getHeight() - 10 - y));
+            card.toFront (false);
+            used = card.getBottom() + 8;
+        }
         auto free = Rectangle<int> (0, used, getWidth() - 1, nextArea().getY() - 8 - used);
         holo.setBounds (free);
         holo.setVisible (free.getHeight() > 160);
@@ -167,6 +189,16 @@ private:
     Session& s;
     LanePanel lanes;
     Hologram holo { s };
+    CapButton assistBtn { "ASSIST", 850 };
+    AssistCard card { s };
+    te::EditItemID assistFor;                 /* the channel whose card is open */
+    te::AudioTrack* assistTrack() const
+    {
+        if (mode == Mode::none) return nullptr;
+        if (mode == Mode::lane) return s.beatTrack();
+        if (mode != Mode::track) if (auto* c = s.selectedClip()) return dynamic_cast<te::AudioTrack*> (c->getTrack());
+        return s.selectedTrack();
+    }
     CapButton pageBtn[3] { { "", 811 }, { "", 812 }, { "", 813 } };
     OwnedArray<ArtKnob> trackKnobs;
     StringArray knobNames;
@@ -409,6 +441,15 @@ private:
 
 public:
     std::function<void()> onAddEffect;
+    void openAssist (te::AudioTrack* t)       /* null: close */
+    {
+        assistFor = t != nullptr ? t->itemID : te::EditItemID();
+        card.setTrack (t);
+        resized();
+        repaint();
+    }
+    void showNow() { sig = {}; rebuild(); }
+    AssistCard& assistCard() { return card; }
     int routingSelfTest()   /* tests: the OUT menu's actions, without the menu */
     {
         auto* t = s.selectedTrack();
@@ -423,6 +464,7 @@ public:
     /* the song is about to be replaced: drop every pointer into it */
     void forget()
     {
+        assistFor = {}; card.setTrack (nullptr); card.setVisible (false); assistBtn.setVisible (false);
         routing = false; inBtn.setVisible (false); outBtn.setVisible (false);
         for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }

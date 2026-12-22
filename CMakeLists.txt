@@ -80,6 +80,7 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/Assist.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
     src/ui/Theme.cpp
@@ -96,7 +97,8 @@ target_sources(SwtdDaw PRIVATE
     src/ui/LiveRec.cpp
     src/ui/MasterPage.cpp
     src/ui/ChordBar.cpp
-    src/ui/ModView.cpp)
+    src/ui/ModView.cpp
+    src/ui/AssistCard.cpp)
 
 target_compile_definitions(SwtdDaw PRIVATE
     DAW_APP_NAME="${DAW_APP_NAME}"
@@ -186,6 +188,9 @@ target_compile_features(KitTest PRIVATE cxx_std_20)
 target_link_libraries(KitTest PRIVATE juce::juce_audio_basics D4wnLxr)
 target_compile_definitions(KitTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 add_test(NAME kit COMMAND KitTest)
+add_executable(AssistTest tests/assist_test.cpp)
+target_compile_features(AssistTest PRIVATE cxx_std_20)
+add_test(NAME assist COMMAND AssistTest)
 add_executable(LoudnessTest tests/loudness_test.cpp)
 target_compile_features(LoudnessTest PRIVATE cxx_std_20)
 target_link_libraries(LoudnessTest PRIVATE juce::juce_audio_basics)
@@ -197,6 +202,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_roundtrip COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1200 800 x slice WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_learn COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x learn WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_mixroom COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 900 x abmix arranger WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_tools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x tools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_groups COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x groups WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_racks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x racks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

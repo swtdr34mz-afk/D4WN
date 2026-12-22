@@ -21,6 +21,7 @@ class MasterPlugin;
 class KitPlugin;
 
 struct Po16;
+#include "Assist.h"
 class Session : public ChangeBroadcaster
 {
 public:
@@ -214,6 +215,10 @@ public:
     static int compType (te::CompressorPlugin&);
     static float compAmount (te::CompressorPlugin&);
     static void setComp (te::CompressorPlugin&, int type, float amount);
+    static float compDepth (int type);                                     /* how far AMOUNT 100 % pulls the threshold down */
+    static void markComp (te::CompressorPlugin&, int type, float amount);  /* only what the knob and the name show */
+    void stepBack (bool forward = false);                                  /* UNDO / REDO, heard at once */
+    std::unique_ptr<Assistant> assist;                                     /* ASSIST: listens to a channel and sets its strip */
     static bool isStripPlugin (const te::Plugin&);
     static bool isHiddenPlugin (const te::Plugin&);   /* strip + safety: not shown as inserts */
     Colour colourOf (te::AudioTrack&) const;

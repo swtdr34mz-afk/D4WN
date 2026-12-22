@@ -30,3 +30,7 @@ inline juce::File d4wnHome()
 inline std::atomic<double>& songBpm() { static std::atomic<double> b { 120.0 }; return b; }
 inline double songBeatAt (double seconds) { return seconds * songBpm().load (std::memory_order_relaxed) / 60.0; }
 inline tracktion::engine::Edit*& focusedEdit() { static tracktion::engine::Edit* e = nullptr; return e; }
+
+/* a plugin's setting always stands in the song, its default too: otherwise the engine writes it there a moment after an
+   UNDO, as a new step, and REDO is gone */
+template <typename T> void writeDefault (juce::CachedValue<T>& v) { if (! v.getValueTree().hasProperty (v.getPropertyID())) v.getValueTree().setProperty (v.getPropertyID(), v.getDefault(), nullptr); }

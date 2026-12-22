@@ -181,6 +181,21 @@ public:
         solo.isOn = [this] { return t != nullptr && t->isSolo (false); };
         solo.onClick = [this] { if (t != nullptr) t->setSolo (! t->isSolo (false)); };
 
+        if (t != nullptr)
+        {
+            addAndMakeVisible (assistBtn);
+            assistBtn.textHeight = compact ? 9.0f : 10.0f;
+            assistBtn.isOn = [this] { return Assistant::isOn (*t); };
+            assistBtn.onClick = [this] {
+                if (Assistant::used (*t)) { s.assist->setOn (*t, ! Assistant::isOn (*t)); repaint(); return; }
+                /* from a message of its own: the view changes, and this strip may be gone by then */
+                Component::SafePointer<MixStrip> me (this);
+                MessageManager::callAsync ([me] { if (me != nullptr) me->host.openAssist (*me->t); });
+            };
+            assistBtn.onRightClick = [this] { Component::SafePointer<MixStrip> me (this); MessageManager::callAsync ([me] { if (me != nullptr) me->host.openAssist (*me->t); }); };
+            assistBtn.setTooltip ("ASSIST: lit = its settings are heard, dark = the channel as before. The first click opens it in the inspector (later: right-click)");
+        }
+
         compOn.textHeight = 10.0f;
         compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };
         compOn.onClick = [this] { if (auto* c = s.compOf (t)) c->setEnabled (! c->isEnabled()); };
@@ -301,9 +316,10 @@ public:
         r.removeFromBottom (nameH());
         r.removeFromBottom (24);                                      /* readouts */
         const int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
-                                  : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+                                  : jlimit (compact ? 120 : getHeight() < 330 ? 130 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
+        if (t != nullptr) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
         auto ms = r.removeFromBottom (24);
         if (t != nullptr)
         {
@@ -697,7 +713,7 @@ private:
     ArtKnob pan, amount, gateThr { 30.0f, 900u }, pumpDepth { 30.0f, 902u };
     ArtFader fader;
     EqDisplay eq;
-    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u };
+    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u }, assistBtn { "ASSIST", 905u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false;

@@ -904,6 +904,117 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("assist"))   /* ASSIST: a rumbling channel with level jumps is heard, set, switched, undone */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                auto* t = se.addTrack (nullptr);
+                t->setName ("Vocals");
+                auto* eq = se.eqOf (t); auto* comp = se.compOf (t);
+                expect (eq != nullptr && comp != nullptr, "assist: the channel has its strip");
+                eq->midGain1->setParameter (3.0f, sendNotification); eq->setEnabled (false);
+                auto shot = [&] (const char* f) {
+                    wait (300);
+                    auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                    PNGImageFormat png; FileOutputStream os { File (f) };
+                    if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
+                };
+                /* what the audio thread would do: a few seconds of a made-up voice */
+                auto feed = [&] (double secs) {
+                    const double sr = eq->listen.sampleRate();
+                    std::vector<float> d (512);
+                    Random rnd (5); double ph = 0; float br = 0;
+                    for (int i = 0; i < (int) (secs * sr) && ! eq->listen.done; i += 512)
+                    {
+                        for (int k = 0; k < 512; ++k)
+                        {
+                            const double tm = (i + k) / sr, x = std::fmod (tm, 0.8);
+                            const int w = (int) (tm / 0.8);
+                            const double f = 180.0 + 23.0 * (w * 5 % 7); ph += f / sr;
+                            double y = 0;
+                            for (int h = 1; h < 40; ++h) y += std::sin (MathConstants<double>::twoPi * h * ph + h * h) / std::pow (h, 1.3);
+                            const float n = rnd.nextFloat() - 0.5f; br += (n - br) * 0.3f;
+                            d[(size_t) k] = (float) (0.1 * (y + 0.3 * (n - br)) * (x < 0.6 ? 1.0 : 0.0) * (w % 2 ? 0.2 : 1.0) + 0.04 * std::sin (MathConstants<double>::twoPi * 35.0 * tm) + 0.001 * n);
+                        }
+                        eq->listen.push (d.data(), d.data(), 512, sr);
+                    }
+                };
+                v.openAssist (*t);
+                wait (200);
+                auto& card = v.assistCard();
+                expect (card.isVisible() && card.page() == AssistCard::Page::ask, "assist: the card opens and asks");
+                shot ("/tmp/assist1.png");
+                card.press ("LISTEN"); wait (150);
+                expect (card.page() == AssistCard::Page::listening, "assist: listening");
+                feed (5.0);
+                shot ("/tmp/assist2.png");
+                expect (std::abs (eq->midGain1->getCurrentValue() - 3.0f) < 0.01f, "assist: nothing is touched while it listens");
+                feed (60.0);
+                for (int i = 0; i < 200 && card.page() != AssistCard::Page::result; ++i) wait (100);
+                shot ("/tmp/assist3.png");
+                expect (card.page() == AssistCard::Page::result && Assistant::isOn (*t), "assist: the result is there and on");
+                const float hp = eq->hpFreq->getCurrentValue(), thr = comp->thresholdGain.getCurrentValue();
+                std::printf ("assist: low cut %.0f, comp %d at %.1f dB, out %.1f, gate %d\n", hp, comp->isEnabled(), Decibels::gainToDecibels (thr), comp->outputDb.getCurrentValue(), se.gateOf (t) != nullptr && se.gateOf (t)->isEnabled());
+                expect (eq->isEnabled() && hp > 60.0f && comp->isEnabled() && thr < 0.95f, "assist: low cut and compressor are set");
+                card.press ("BEFORE"); wait (100);
+                expect (! eq->isEnabled() && ! comp->isEnabled() && std::abs (eq->midGain1->getCurrentValue() - 3.0f) < 0.01f && eq->hpFreq->getCurrentValue() < 20.5f, "assist: BEFORE is the channel as it was");
+                card.press ("AFTER"); wait (100);
+                expect (eq->isEnabled() && std::abs (eq->hpFreq->getCurrentValue() - hp) < 0.5f && std::abs (comp->thresholdGain.getCurrentValue() - thr) < 0.001f, "assist: AFTER brings it back");
+                se.assist->setAmount (*t, 0.0f, true); wait (50);
+                expect (! eq->isEnabled() && ! comp->isEnabled(), "assist: AMOUNT 0 does nothing");
+                se.assist->setAmount (*t, 1.0f, true); wait (50);
+                expect (comp->thresholdGain.getCurrentValue() < thr, "assist: AMOUNT 100 does more");
+                se.stepBack(); se.stepBack(); wait (200);
+                expect (std::abs (comp->thresholdGain.getCurrentValue() - thr) < 0.01f && std::abs (Assistant::amount (*t) - 0.5f) < 0.01f && eq->isEnabled(), "assist: undo takes AMOUNT back");
+                se.stepBack(); se.stepBack(); se.stepBack(); wait (200);
+                expect (! Assistant::used (*t) && ! eq->isEnabled() && ! comp->isEnabled() && std::abs (eq->midGain1->getCurrentValue() - 3.0f) < 0.01f, "assist: undo takes all of it back");
+                se.stepBack (true); wait (200);
+                expect (std::abs (comp->thresholdGain.getCurrentValue() - thr) < 0.01f && Assistant::isOn (*t) && eq->isEnabled() && comp->isEnabled(), "assist: redo");
+                /* MIX: the button switches, on a channel never used it opens the card */
+                se.assist->setOn (*t, false);
+                expect (! Assistant::isOn (*t) && Assistant::used (*t) && ! eq->isEnabled(), "assist: OFF");
+                se.assist->setOn (*t, true);
+                v.setView (2); shot ("/tmp/assist4.png");
+                v.openAssist (*se.beatTrack()); wait (200);
+                expect (card.isVisible() && card.track() == se.beatTrack(), "assist: opens for the BEAT track");
+                /* a new song while it listens, then while it thinks */
+                card.press ("LISTEN"); wait (100);
+                se.newSong(); wait (300);
+                expect (se.assist->state() == Assistant::State::idle && ! card.isVisible(), "assist: a new song lets go");
+                auto* n = se.addTrack (nullptr); eq = se.eqOf (n);
+                se.assist->listen (*n, 0); feed (60.0); wait (120);
+                se.newSong(); wait (1500);
+                expect (se.assist->state() == Assistant::State::idle, "assist: a new song while it thinks");
+                n = se.addTrack (nullptr); se.assist->listen (*n, 0); n->edit.deleteTrack (n); wait (200);
+                expect (se.assist->state() == Assistant::State::idle, "assist: the channel is deleted while it listens");
+                std::printf ("assist: ok\n");
+            }
+            if (args.contains ("assistlive"))   /* with a sound card: the drums and the synth really play while ASSIST listens */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                se.edit->getTransport().looping = true;
+                wait (4000);                       /* the sound card is looked at once more shortly after the start */
+                se.togglePlay(); wait (500);
+                int n = 0;
+                for (auto* t : se.tracks())
+                {
+                    if (++n > 2) break;
+                    v.openAssist (*t); wait (200);
+                    v.assistCard().press ("LISTEN");
+                    int ms = 0;
+                    while (se.assist->state() != Assistant::State::idle && ms < 40000) { wait (100); ms += 100; if (ms % 2000 == 0) std::printf ("assistlive: %.1f s playing %d heard %.1f state %d pos %.1f\n", ms / 1000.0, (int) se.edit->getTransport().isPlaying(), (double) se.assist->seconds(), (int) se.assist->state(), se.edit->getTransport().getPosition().inSeconds()); if (ms == 5000) { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); PNGImageFormat png; File ("/tmp/live" + String (n) + ".png").deleteFile(); FileOutputStream os { File ("/tmp/live" + String (n) + ".png") }; png.writeImageToStream (img, os); } }
+                    const auto r = Assistant::resultOf (*t);
+                    std::printf ("assistlive: %s after %.1f s: heard %d kind %s | %s | %s | %s | eq on %d | zones %.1f %.1f %.1f %.1f\n", t->getName().toRawUTF8(), ms / 1000.0, r.heard, assist::kindName (r.kind),
+                                 assist::eqWords (r).c_str(), assist::compWords (r).c_str(), assist::gateWords (r).c_str(), se.eqOf (t)->isEnabled(), r.zones[0], r.zones[1], r.zones[2], r.zones[3]);
+                    expect (r.heard && ms < 20000, "assistlive: it hears the playing channel");
+                }
+                v.setSize (1280, 720); wait (400);
+                { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); PNGImageFormat png; File ("/tmp/live3.png").deleteFile(); FileOutputStream os { File ("/tmp/live3.png") }; png.writeImageToStream (img, os); }
+                se.edit->getTransport().stop (false, false);
+            }
             if (args.contains ("routing"))   /* the inspector's ROUTING: a track into a group and back to the master */
             {
                 auto& se = v.session;
@@ -1342,7 +1453,7 @@ private:
                 {
                     Thread::sleep (450);
                     k2->setKnob (37, kit::TUNE, 0.9f);
-                    v.session.edit->getUndoManager().undo();
+                    v.session.stepBack();
                     std::printf ("undo: tune %.2f (was 0.60)\n", k2->knob (37, kit::TUNE));
                     expect (std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "Ctrl+Z undoes a kit knob");
                 }
