@@ -101,17 +101,6 @@ void ChordBar::refresh()
 void ChordBar::timerCallback()
 {
     auto& sh = cm::Shared::get();
-    /* a take: remember the clips before it, turn the new ones into what was heard afterwards */
-    const bool rec = s.edit->getTransport().isRecording();
-    if (rec && ! wasRecording)
-    {
-        clipsBefore.clear();
-        for (auto* t : s.tracks()) for (auto* c : t->getClips()) clipsBefore.add (c->itemID);
-        takeStartSlot = sh.current.load();
-    }
-    if (! rec && wasRecording && s.chordModeOn())
-        Timer::callAfterDelay (300, [sp = Component::SafePointer<ChordBar> (this)] { if (sp != nullptr) sp->s.chordModeTakes (sp->clipsBefore, sp->takeStartSlot); });
-    wasRecording = rec;
     if (sh.current.load() != shownCurrent) { shownCurrent = sh.current.load(); for (auto* p : pads) p->repaint(); }
     if (const auto n = sh.pressCount.load(); n != seenPresses)
     {

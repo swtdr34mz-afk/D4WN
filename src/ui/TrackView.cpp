@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "../ChordModePlugin.h"
 #include "FourAmView.h"
 #include "Views.h"
 #include "../Po16.h"
@@ -1972,9 +1973,12 @@ void PianoRoll::stepTick()
         ++seenNote;
         const int msg = (int) (v & 0xffffff), status = (msg >> 16) & 0xf0, note = (msg >> 8) & 0x7f, vel = msg & 0x7f;
         auto* c = s.selectedClip();
-        if (c == nullptr || s.edit->getTransport().isPlaying()) { stepHeld.clear(); stepChord.clear(); continue; }
+        if (c == nullptr || s.edit->getTransport().isPlaying()) { stepHeld.clear(); stepChord.clear(); stepSplit = stepMade = false; continue; }
+        if (status == surface::newChord) { if (stepMade) stepNext(); stepMade = true; continue; }
         if (status == 0x90 && vel > 0)
         {
+            /* the next chord while fingers of the last one still lie on the keys: it is the next step, not more of this one */
+            if (stepSplit && ! stepChord.empty()) stepNext();
             if (std::find (stepHeld.begin(), stepHeld.end(), note) != stepHeld.end()) continue;   /* the same key twice (two tracks) */
             stepHeld.push_back (note);
             if (std::find (stepChord.begin(), stepChord.end(), note) != stepChord.end()) continue;
@@ -1992,23 +1996,80 @@ void PianoRoll::stepTick()
         }
         else if (status == 0x80 || (status == 0x90 && vel == 0))
         {
+            const auto had = stepHeld.size();
             stepHeld.erase (std::remove (stepHeld.begin(), stepHeld.end(), note), stepHeld.end());
+            if (stepHeld.size() < had && ! stepChord.empty()) stepSplit = true;
             if (stepHeld.empty() && ! stepChord.empty())   /* every key up: the chord is done, the marker moves on */
             {
-                stepDone.push_back ({ stepPos, stepChord });
-                stepChord.clear();
-                stepPos += stepLen;
-                /* keep the marker in view */
-                const float x = beatToX (stepPos + stepLen);
-                if (x > (float) getWidth() - 20.0f) scrollBeats = (float) jmax (0.0, stepPos + stepLen - (getWidth() - keyW - 40) / pxPerBeat);
+                stepNext();
             }
         }
         repaint();
     }
 }
 
+/* played through the real CHORD MODE, note by note as the engine would hand them over */
+String PianoRoll::stepTest()
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return "no clip";
+    auto& sh = chordmode::Shared::get();
+    auto& seq = c->getSequence();
+    te::Plugin::Ptr made = s.edit->getPluginCache().createNewPlugin (ChordModePlugin::xmlTypeName, {});
+    auto* cm = dynamic_cast<ChordModePlugin*> (made.get());
+    if (cm == nullptr) return "no CHORD MODE";
+    const bool on0 = sh.on.load(), step0 = stepInput; const double len0 = stepLen, pos0 = stepPos; const auto id0 = sh.liveIds[15].load();
+    sh.liveIds[15] = 0x7e57u;
+    auto play = [&] (std::vector<std::pair<int, bool>> keys) {
+        for (auto [n, down] : keys)
+        {
+            tracktion::MidiMessageArray m;
+            m.addMidiMessage (down ? MidiMessage::noteOn (1, n, (uint8) 90) : MidiMessage::noteOff (1, n), 0.0, 0x7e57u);
+            cm->applyToBuffer (te::PluginRenderContext (nullptr, 0, 64, &m, 0.0, {}, false, false, false, false));
+            if (stepInput) stepTick();
+        } };
+    auto at = [&] (double b) { std::vector<int> v; for (auto* n : seq.getNotes()) if (std::abs (n->getStartBeat().inBeats() - b) < 1.0e-4) v.push_back (n->getNoteNumber()); std::sort (v.begin(), v.end()); return v; };
+    auto wanted = [&] (int key) { auto v = chordmode::voice (sh.set().chords[(size_t) chordmode::slotOf (key, sh.split.load())], sh.centre.load(), sh.wide.load(), sh.bass.load()); std::sort (v.begin(), v.end()); return v; };
+    auto run = [&]() -> String {
+        seenNote = surface::Shared::get().noteHead.load();
+        seq.clear (nullptr);
+        stepInput = true; stepLen = 1.0; stepPos = 0; stepDone.clear(); stepNext(); stepChord.clear(); stepPos = 0;
+        const int a = sh.split.load() - 12, b = a + 5, d = a + 7;   /* three white keys under the split */
+        sh.on = true;
+        play ({ { a, true }, { a, false }, { b, true }, { b, false } });
+        if (at (0) != wanted (a) || at (1) != wanted (b)) return "CHORD MODE: STEP does not write the chords you hear";
+        play ({ { a, true }, { d, true }, { a, false }, { d, false } });      /* tied: the next key before the last is up */
+        if (at (2) != wanted (a) || at (3) != wanted (d)) return "CHORD MODE: two chords tied together land in one step";
+        if (std::abs (stepPos - 4.0) > 1.0e-6) return "the marker is at " + String (stepPos, 2);
+        sh.on = false;
+        play ({ { 60, true }, { 64, true }, { 67, true }, { 60, false }, { 65, true }, { 64, false }, { 69, true }, { 67, false }, { 65, false }, { 69, false } });
+        if (at (4) != std::vector<int> { 60, 64, 67 }) return "a chord played by hand is not what was played";
+        if (at (5) != std::vector<int> { 65 } && at (5) != std::vector<int> { 65, 69 }) return "the chord after it does not begin on the next step";
+        play ({ { 60, true }, { 64, true }, { 64, false }, { 60, false } });
+        return {}; };
+    const String err = run();
+    sh.on = on0; sh.liveIds[15] = id0; stepInput = step0; stepLen = len0; stepPos = pos0; stepNext(); stepDone.clear(); stepPos = pos0;
+    seq.clear (nullptr);
+    return err;
+}
+
+/* the chord is done, the marker moves on */
+void PianoRoll::stepNext()
+{
+    stepSplit = stepMade = false;
+    stepHeld.clear();
+    if (stepChord.empty()) return;
+    stepDone.push_back ({ stepPos, stepChord });
+    stepChord.clear();
+    stepPos += stepLen;
+    /* keep the marker in view */
+    const float x = beatToX (stepPos + stepLen);
+    if (x > (float) getWidth() - 20.0f) scrollBeats = (float) jmax (0.0, stepPos + stepLen - (getWidth() - keyW - 40) / pxPerBeat);
+}
+
 void PianoRoll::stepRest()
 {
+    stepSplit = stepMade = false;
     stepHeld.clear(); stepChord.clear();
     stepDone.push_back ({ stepPos, {} });
     stepPos += stepLen;
@@ -2033,6 +2094,7 @@ void PianoRoll::stepUndo()
         if (folded) refold();
     }
     stepPos = last.first;
+    stepSplit = stepMade = false;
     stepChord.clear();
     repaint();
 }
