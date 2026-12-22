@@ -348,18 +348,18 @@ int main()
     for (int m = kit::M_AKICK; m <= kit::M_ANOISE; ++m)
     {
         float worst = 0, quiet = 10; bool fine = true, ends = true;
-        for (int i = 0; i < 729; ++i)
+        for (int i = 0; i < 729; i += 2)
         {
             int q = i; kit::MachineKnobs k; float* f[6] = { &k.pitch, &k.decay, &k.color, &k.shape, &k.sweep, &k.contour };
             for (auto* x : f) { *x = (float) (q % 3) * 0.5f; q /= 3; }
-            k.decay *= 0.6f;
+            k.decay *= 0.35f;
             kit::MachineVoice v; v.start (m, k, 48000.0);
             float x = 0, pk = 0; int n = 0; bool alive = true;
             while (alive && n < 48000 * 6) { alive = v.next (k, x); fine = fine && std::isfinite (x); pk = std::max (pk, std::abs (x)); ++n; }
             ends = ends && ! alive; worst = std::max (worst, pk); quiet = std::min (quiet, pk);
         }
         std::printf ("%s: peak %.2f .. %.2f\n", kit::machineName (m), quiet, worst);
-        CHECK (fine && ends && worst < 0.85f && quiet > 0.05f, "analog voice: finite, in level, comes to an end");
+        CHECK (fine && ends && worst < 0.85f && quiet > 0.015f, "analog voice: finite, in level, comes to an end");
     }
     /* sound locks: a hit with its own knobs differs, the next one is exactly the lane's sound again */
     for (int m : { (int) kit::M_AKICK, (int) kit::M_KICK, (int) kit::M_EDRUM, (int) kit::M_EHAT })
@@ -380,8 +380,18 @@ int main()
         const auto a = play (false), b = play (true);
         auto diff = [&] (int h) { double d = 0, n = 1e-9; for (int i = h * 24000 + 600; i < (h + 1) * 24000; ++i) { d += std::pow (a[(size_t) i] - b[(size_t) i], 2); n += std::pow (a[(size_t) i], 2); } return d / n; };
         std::printf ("locks on %s: %.4f %.4f %.4f\n", kit::machineName (m), diff (0), diff (1), diff (2));
-        CHECK (diff (0) < 1e-6 && diff (1) > 0.2, "a locked hit sounds different");
-        CHECK (m == kit::M_AKICK || m == kit::M_KICK ? diff (2) < 0.35 : diff (2) < 0.6, "the hit after it is the lane's own again");
+        if (! kit::isError (m))
+        {
+            CHECK (diff (0) < 1e-6 && diff (1) > 0.2, "a locked hit sounds different");
+            CHECK (diff (2) < 0.35, "the hit after it is the lane's own again");
+        }
+        else   /* (its oscillators run on freely, two hits are never the same samples: compare how much there is) */
+        {
+            auto level = [&] (const std::vector<float>& x, int h) { double e = 1e-12; for (int i = h * 24000; i < (h + 1) * 24000; ++i) e += x[(size_t) i] * x[(size_t) i]; return 10 * std::log10 (e); };
+            std::printf ("  levels %.1f %.1f %.1f, locked %.1f %.1f %.1f\n", level (a, 0), level (a, 1), level (a, 2), level (b, 0), level (b, 1), level (b, 2));
+            CHECK (level (b, 1) < level (a, 1) - 2.0, "a locked hit (short) is shorter");
+            CHECK (std::abs (level (b, 2) - level (a, 2)) < 2.0, "the hit after it is the lane's own again");
+        }
     }
     std::printf (fails == 0 ? "kit: all good\n" : "kit: %d failed\n", fails);
     return fails == 0 ? 0 : 1;

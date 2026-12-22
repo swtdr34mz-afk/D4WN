@@ -134,7 +134,7 @@ struct AnalogVoice
                 f2.run (n, 10500.0f, 0.6f, sr, lp, bp, hp);
                 /* a narrow or low band is quieter by nature: lift it */
                 const float lift = std::pow (9000.0f / std::max (120.0f, fc), 0.42f) * (1.0f + 0.35f * k.tone);
-                amp = e; y = std::tanh (lp * lift * 0.9f) * (e + 0.35f * k.body * std::exp (-t / 0.006f));
+                amp = e; y = std::tanh (lp * lift * 0.9f) * (e + 0.9f * k.body * std::exp (-t / 0.009f)) * 0.85f;
                 break;
             }
         }
