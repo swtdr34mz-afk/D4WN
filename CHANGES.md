@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT with a linked drum machine: picking another pattern on the machine no longer copies the rack into it (every pattern ended up the same).
 
 ## 7.6
 - MIDI import: the first imported clip opens in the KEY EDITOR right away.
