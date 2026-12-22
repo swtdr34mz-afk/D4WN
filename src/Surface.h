@@ -84,6 +84,7 @@ inline bool knobCandidate (int cc)
     return cc < 120;
 }
 
+constexpr int newChord = 0xf0;   /* in the ring of played notes: CHORD MODE begins another chord */
 struct Shared
 {
     static Shared& get() { static Shared s; return s; }

@@ -2034,6 +2034,26 @@ private:
                     }
                     expect (at0 >= 3 && at1 == 3, "STEP: the first chord on 1, the second on 2");
                     expect (loud == 3, "STEP: VEL off writes velocity 100");
+                    /* CHORD MODE and REC: keys recorded into a clip that was there become chords, the old notes stay; twice (a loop) */
+                    if (auto* ct = dynamic_cast<te::AudioTrack*> (mc->getTrack()))
+                    {
+                        auto& sh = chordmode::Shared::get();
+                        se.selectTrack (ct); se.setChordMode (true); se.placeChordMode();
+                        auto* rc = se.addClip (*ct, te::BeatPosition::fromBeats (64), te::BeatDuration::fromBeats (8));
+                        rc->getSequence().addNote (40, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (1), 90, 0, nullptr);
+                        const int key = sh.split.load() - 12, size = (int) chordmode::voice (sh.set().chords[(size_t) chordmode::slotOf (key, sh.split.load())], sh.centre.load(), sh.wide.load(), sh.bass.load()).size();
+                        se.chordTakeStart();
+                        for (int round = 1; round <= 2; ++round)
+                        {
+                            rc->getSequence().addNote (key, te::BeatPosition::fromBeats (round), te::BeatDuration::fromBeats (1), 90, 0, nullptr);
+                            se.chordTakeDone();
+                            expect (rc->getSequence().getNumNotes() == 1 + size * round, "CHORD MODE: a take merged into a clip becomes chords, once");
+                        }
+                        expect (rc->getSequence().getNotes()[0]->getNoteNumber() == 40, "CHORD MODE: the clip's old notes stay");
+                        se.setChordMode (false);
+                        rc->removeFromParent();
+                        se.selectClip (mc);
+                    }
                     /* CLIP FX on a MIDI clip: it moves onto a copy of its track, alone */
                     {
                         auto* from = mc->getTrack();
@@ -2059,6 +2079,12 @@ private:
                         expect (se.midiTimingMs() >= 20.0, "MIDI timing: the extra counts");
                         se.setMidiTimingExtraMs (0);
                         expect (Session::gridName (0.25) == "1/16" && Session::gridName (1.0 / 3.0) == "1/8T" , "grid names");
+                    }
+                    {
+                        se.selectClip (mc);
+                        const String err = v.editorStepTest();
+                        expect (err.isEmpty(), ("STEP: " + err).toRawUTF8());
+                        std::printf ("steptest: %s\n", err.isEmpty() ? "ok" : err.toRawUTF8());
                     }
                     std::printf ("fold: %d rows, notes %d -> %d\n", rowsShown, before, mc->getSequence().getNumNotes());
                 }

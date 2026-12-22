@@ -470,7 +470,10 @@ public:
     void hushSong();
     void enableInputs();                                     /* the plugin sits on the selected instrument track only */
     void recordChordPress (int slot);                          /* while recording: into the chord track */
-    void chordModeTakes (const Array<te::EditItemID>& clipsBefore, int startSlot);   /* after recording */
+    /* CHORD MODE and REC: the engine records the keys; what is new since chordTakeStart becomes what was heard, in new clips
+       and in clips the take was merged into, round after round of a loop */
+    void chordTakeStart();
+    void chordTakeDone();
 
     /* VCA FADERS: one fader moves several tracks together (their own faders stay) */
     struct Vca { int id = 0; String name; float db = 0; };
@@ -549,6 +552,7 @@ public:
     void setMidiTimingExtraMs (int);
     double midiTimingMs() const;                          /* what is taken off now, in ms */
     std::vector<const void*> recNotesBefore;
+    std::vector<const void*> chordNotesBefore; int chordTakeSlot = 0; bool chordTakeOn = false;
     void transposeClips (int semitones);
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }

@@ -1248,6 +1248,7 @@ void Session::recTick()
         for (auto* t : tracks()) for (auto* c : t->getClips())
             if (auto* m = dynamic_cast<te::MidiClip*> (c)) for (auto* n : m->getSequence().getNotes()) recNotesBefore.push_back (n);
         std::sort (recNotesBefore.begin(), recNotesBefore.end());
+        chordTakeStart();
         recLastBeat = b;
     }
     else if (rec && tr.looping.get() && recMode() == recOnce && b < recLastBeat - 0.5)
@@ -1261,6 +1262,7 @@ void Session::recTick()
     {
         /* the loop came round: what was played lands now and plays in the next round (Cubase: cycle record, MIX) */
         tr.stopRecording (false);
+        chordTakeDone();         /* before it is heard again */
         applyRecMode();
         tr.record (false);
         recLastBeat = b;
@@ -1269,7 +1271,7 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
@@ -4503,30 +4505,51 @@ void Session::recordChordPress (int slot)
     setChords (cs);
 }
 
-/* after recording in CHORD MODE: new MIDI clips become what was heard (see chordmode::renderTake) */
-void Session::chordModeTakes (const Array<te::EditItemID>& before, int startSlot)
+void Session::chordTakeStart()
 {
+    chordNotesBefore.clear();
+    for (auto* t : tracks()) for (auto* c : t->getClips())
+        if (auto* m = dynamic_cast<te::MidiClip*> (c)) for (auto* n : m->getSequence().getNotes()) chordNotesBefore.push_back (n);
+    std::sort (chordNotesBefore.begin(), chordNotesBefore.end());
+    chordTakeSlot = chordmode::Shared::get().current.load();
+    chordTakeOn = chordModeOn();
+}
+
+void Session::chordTakeDone()
+{
+    if (edit == nullptr || ! (chordTakeOn || chordModeOn())) return;
     auto& sh = chordmode::Shared::get();
     auto* um = &edit->getUndoManager();
+    bool any = false;
     for (auto* t : tracks())
     {
-        bool hasCm = false;
-        for (auto* p : t->pluginList.getPlugins()) hasCm = hasCm || dynamic_cast<ChordModePlugin*> (p) != nullptr;
-        if (! hasCm) continue;
+        bool here = false;   /* the track whose keys were chords (BEAT's own stay drums) */
+        for (auto* p : t->pluginList.getPlugins()) if (auto* cm = dynamic_cast<ChordModePlugin*> (p)) here = cm->chordsHere;
+        if (! here) continue;
         for (auto* c : t->getClips())
-            if (auto* m = dynamic_cast<te::MidiClip*> (c); m != nullptr && ! before.contains (c->itemID))
+            if (auto* m = dynamic_cast<te::MidiClip*> (c))
             {
                 std::vector<chordmode::Note> in;
+                Array<te::MidiNote*> keys;
                 for (auto* n : m->getSequence().getNotes())
-                    in.push_back ({ n->getStartBeat().inBeats(), n->getLengthBeats().inBeats(), n->getNoteNumber(), n->getVelocity() });
-                auto out = chordmode::renderTake (in, sh.set(), sh.split.load(), sh.followMode.load(), sh.centre.load(), sh.wide.load(), sh.bass.load(), startSlot);
-                m->getSequence().clear (um);
-                for (auto& n : out)
+                    if (! std::binary_search (chordNotesBefore.begin(), chordNotesBefore.end(), (const void*) n))
+                    {
+                        in.push_back ({ n->getStartBeat().inBeats(), n->getLengthBeats().inBeats(), n->getNoteNumber(), n->getVelocity() });
+                        keys.add (n);
+                    }
+                if (in.empty()) continue;
+                const bool all = keys.size() == m->getSequence().getNumNotes();
+                for (auto* n : keys) m->getSequence().removeNote (*n, um);
+                for (auto& n : chordmode::renderTake (in, sh.set(), sh.split.load(), sh.followMode.load(), sh.centre.load(), sh.wide.load(), sh.bass.load(), chordTakeSlot))
                     m->getSequence().addNote (n.note, te::BeatPosition::fromBeats (n.start), te::BeatDuration::fromBeats (n.len), n.vel, 0, um);
-                m->setName ("Chords");
+                if (all) m->setName ("Chords");
+                any = true;
             }
     }
-    changed();
+    const bool was = chordTakeOn;
+    chordTakeStart();      /* the next round begins here */
+    chordTakeOn = was;
+    if (any) changed();
 }
 
 /* ------------------------------------------------------------------------------------ LIVE --- */

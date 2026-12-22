@@ -488,6 +488,7 @@ public:
     }
     double stepAt() const { return stepPos; }
     void humanize();
+    String stepTest();                   /* STEP with CHORD MODE and with chords tied together */
     void tool (int id);
 private:
     Session& s;
@@ -522,6 +523,8 @@ private:
     double stepPos = 0, stepLen = 1.0;   /* beats: 1.0 = 1/4 */
     bool stepVel = true;
     int seenNote = 0;
+    bool stepSplit = false, stepMade = false;       /* a key of this chord went up already / CHORD MODE made one in this step */
+    void stepNext();
     std::vector<int> stepHeld, stepChord;           /* keys down now / pitches of the chord being played */
     std::vector<std::pair<double, std::vector<int>>> stepDone;   /* written chords, for BACKSPACE */
     Rectangle<int> stepBtn, lenBtn, velBtn;         /* in the header */
@@ -1146,6 +1149,7 @@ public:
     void setTool (int t) { arrange.setTool (t); }
     Arrange& arrangement() { return arrange; }
     int editorSelfTest() { setLower (editT); return keys.selfTest(); }
+    String editorStepTest() { setLower (editT); return keys.stepTest(); }
     Rectangle<int> ideaArea() const { return tools.item (5).toNearestInt() + tools.getPosition(); }   /* the tour points at IDEA */
 private:
     Session& s_;
@@ -1216,9 +1220,6 @@ private:
     OwnedArray<Pad> pads;
     int shownCurrent = -1;
     uint32 seenPresses = 0;
-    bool wasRecording = false;
-    Array<te::EditItemID> clipsBefore;
-    int takeStartSlot = 0;
     StringArray unlocked;
     String toast;
     uint32 toastUntil = 0;
@@ -1237,6 +1238,7 @@ public:
     void filesDropped (const StringArray& files, int, int) override { Array<File> fs; for (auto& f : files) fs.add (File (f)); session.usePluginFiles (fs, nullptr); }
     void openPluginFile();
     int editorSelfTest() { setView (1); return track.editorSelfTest(); }
+    String editorStepTest() { setView (1); return track.editorStepTest(); }
     ~MainView() override;
     /* the keyboard never wanders into a text box by itself: a click on something that takes no keys, or a view that
        closes, would hand it to the first one (the plugin search) and Space, R, C ... became letters there */
