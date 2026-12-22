@@ -114,10 +114,20 @@ public:
             format.findAllTypesForFile (result, id);
             return true;
         }
-        if (helper == nullptr) helper = std::make_unique<Helper>();
+        /* one plugin at a time through the helper (JUCE can call this from several scan threads), and the helper
+           is held here while in use: scanFinished() on another thread only lets go of its own reference. Both
+           together crashed on the Mac (a mutex of an already deleted helper) */
+        const std::lock_guard<std::mutex> one (scanMutex);
+        std::shared_ptr<Helper> helper;
+        {
+            const std::lock_guard<std::mutex> l (helperMutex);
+            if (shared == nullptr) shared = std::make_shared<Helper>();
+            helper = shared;
+        }
+        auto drop = [this] { const std::lock_guard<std::mutex> l (helperMutex); shared = nullptr; };
         if (! helper->ok)                    /* no helper possible (sandbox?): scan here as before */
         {
-            helper = nullptr;
+            drop();
             format.findAllTypesForFile (result, id);
             return true;
         }
@@ -127,7 +137,7 @@ public:
             out.writeString (format.getName());
             out.writeString (id);
         }
-        if (! helper->sendMessageToWorker (block)) { helper = nullptr; return false; }
+        if (! helper->sendMessageToWorker (block)) { drop(); return false; }
         const auto until = Time::getMillisecondCounter() + 60000;   /* a plugin that hangs for a minute is given up on */
         for (;;)
         {
@@ -138,7 +148,7 @@ public:
             {
                 if (Time::getMillisecondCounter() < until) continue;
                 Logger::writeToLog ("Plugin scan: gave up on " + id + " (no answer for a minute)");
-                helper = nullptr;
+                drop();
                 return false;
             }
             if (xml != nullptr)
@@ -150,15 +160,16 @@ public:
             if (s == Helper::State::lost)
             {
                 Logger::writeToLog ("Plugin scan: " + id + " crashed while being scanned - skipped (D4WN is fine)");
-                helper = nullptr;
+                drop();
                 return false;
             }
             return true;
         }
     }
-    void scanFinished() override { helper = nullptr; }
+    void scanFinished() override { const std::lock_guard<std::mutex> l (helperMutex); shared = nullptr; }
 
 private:
-    std::unique_ptr<Helper> helper;
+    std::mutex scanMutex, helperMutex;
+    std::shared_ptr<Helper> shared;
 };
 }

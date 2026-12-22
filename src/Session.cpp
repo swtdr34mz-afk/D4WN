@@ -2825,9 +2825,24 @@ void Session::showTakes (te::AudioTrack& t, bool on)
         /* a clip that holds several loop recordings becomes one clip per take, the newest plays */
         Array<te::Clip*> packed;
         for (auto* c : t.getClips()) if (c->hasAnyTakes()) packed.add (c);
+        /* unpacked here, on this track: the engine's own unpack put each take on the NEXT tracks (into other
+           instruments' tracks) and crashed in it after a loop recording (5.8 crash report: unpackTakes) */
         for (auto* c : packed)
         {
-            auto parts = c->unpackTakes (false);
+            auto* w = dynamic_cast<te::WaveAudioClip*> (c);
+            if (w == nullptr) continue;
+            const auto takes = w->getTakes();
+            const auto names = w->getTakeDescriptions();
+            const auto pos = w->getPosition();
+            auto& comps = w->getCompManager();
+            Array<te::Clip*> parts;
+            for (int i = 0; i < takes.size(); ++i)
+            {
+                if (comps.isTakeComp (i)) continue;
+                if (auto nc = t.insertWaveClip (i < names.size() ? names[i] : String ("Take ") + String (i + 1), takes[i], pos, false)) parts.add (nc.get());
+            }
+            if (parts.isEmpty()) continue;
+            w->removeFromParent();
             for (int i = 0; i < parts.size(); ++i) parts[i]->setMuted (i != parts.size() - 1);
         }
         /* every clip gets its lane (pieces of a cut keep theirs); where takes overlap, the newest lane plays */

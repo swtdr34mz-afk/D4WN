@@ -8,6 +8,12 @@
 - The INSPECTOR has sends for REVERB and DELAY now. NEXT STEP only pops up when there is a tip, then it goes away again
 - A track takes twice as many effects as before
 
+## 6.9
+- Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
+
+## 6.8
+- Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
+
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
 - STIMMBRUCH sings along: up to four harmony voices, a third, a fourth, a fifth or an octave up or down. They stay in the key, and with FOLLOW CHORDS on they take the notes of the chord that is playing
