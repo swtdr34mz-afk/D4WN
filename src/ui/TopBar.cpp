@@ -181,6 +181,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSeparator();
         m.addItem ("Open a plugin file ... (only that file is scanned)", [this] { if (onOpenPlugin) onOpenPlugin(); });
         m.addSeparator();
+        if (! s.pro()) { m.addSubMenu ("Size of everything", sizeMenu()); m.addSeparator(); }   /* no SETUP there */
         m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
         m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });
         if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });
@@ -274,6 +275,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSubMenu ("MIDI outputs D4WN sees", outs);
 
         m.addSectionHeader ("LOOK");
+        m.addSubMenu ("Size of everything (" + String (roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %)", sizeMenu());
         m.addItem ("GRAPHITE: lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "GRAPHITE" : "NIGHT") + " after a restart"); });
         m.addItem ("Draw with the graphics card (off for old drivers, after a restart)", true, gpuDrawing(),
                    [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
@@ -307,7 +309,10 @@ void TopBar::resized()
     compactLogo = getWidth() < 1700;
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
-    const int tw = getWidth() < 1500 ? 36 : tight ? 45 : 50;
+    const int tw = getWidth() < 1700 ? 36 : tight ? 45 : 50;
+    /* narrower still (a laptop with everything drawn bigger): what has a key and stands in Ctrl+K makes room for the rooms */
+    for (auto* b : { &capBtn, &autoQ, &keysBtn }) b->setVisible (getWidth() >= 1500);
+    for (auto* b : { &rewind, &autoW, &fullBtn }) b->setVisible (getWidth() >= 1200);
     for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &click, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
@@ -315,14 +320,13 @@ void TopBar::resized()
         r.removeFromLeft (2);
     }
     r.removeFromLeft (10);
-    display = r.removeFromLeft (getWidth() < 1500 ? 180 : tight ? 230 : 250).toFloat();
+    display = r.removeFromLeft (getWidth() < 1700 ? 180 : tight ? 230 : 250).toFloat();
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     r.removeFromLeft (8);
     const bool undoFits = getWidth() >= 1340;   /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
     for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2); } }
-    fullBtn.setBounds (r.removeFromLeft (tw + 8));
-    r.removeFromLeft (12);
+    if (fullBtn.isVisible()) { fullBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (12); }
 
     for (auto* b : { &setupMenu, &fileMenu, &mode, &chordsBtn, &bug })
     {
@@ -401,6 +405,41 @@ void TopBar::paint (Graphics& g)
         theme::print (g, toast, display.reduced (12, 4), Justification::centredLeft, 12.5f, theme::WARN, 2);
     }
     theme::glass (g, display);
+}
+
+void applyUiSize (Component* window, int percent)
+{
+    auto* w = dynamic_cast<ResizableWindow*> (window);
+    const bool full = w != nullptr && w->isFullScreen();
+    if (full) w->setFullScreen (false);
+    Desktop::getInstance().setGlobalScaleFactor ((float) percent / 100.0f);
+    if (w == nullptr) return;
+    if (auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (w->getScreenBounds()))
+    {
+        /* never bigger than the screen, title bar and all */
+        const auto border = w->getPeer() != nullptr ? w->getPeer()->getFrameSize() : BorderSize<int>();
+        auto room = border.subtractedFrom (d->userArea);
+        w->setBounds (w->getBounds().withSize (jmin (w->getWidth(), room.getWidth()), jmin (w->getHeight(), room.getHeight())).constrainedWithin (room));
+    }
+    if (full) w->setFullScreen (true);
+    w->repaint();
+}
+
+PopupMenu TopBar::sizeMenu()
+{
+    PopupMenu m;
+    const auto screen = screenAt100 (this);
+    const int now = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f);
+    for (int p : uiSizes)
+    {
+        const bool fits = uiSizeFits (p, screen);
+        m.addItem (String (p) + " %" + (p == 100 ? "  (as it was)" : fits ? "" : "  (too big for this screen)"), fits, p == now, [this, p] {
+            uiSizeFile().getParentDirectory().createDirectory(); uiSizeFile().replaceWithText (String (p));
+            /* once the menu is gone: it stands on the old size */
+            Timer::callAfterDelay (60, [w = Component::SafePointer<Component> (getTopLevelComponent()), p] { if (w != nullptr) applyUiSize (w, p); });
+            s.say ("Size: " + String (p) + " %"); });
+    }
+    return m;
 }
 
 String TopBar::clockText (double seconds, bool tenths)

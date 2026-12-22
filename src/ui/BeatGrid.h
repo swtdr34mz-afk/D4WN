@@ -67,7 +67,7 @@ private:
     struct Step
     {
         double at = 0, len = 0.25;       /* in song beats */
-        bool on = false;
+        bool on = false, copy = false;   /* copy: a later round of a pattern that repeats */
         float vel = 0, chance = 1, gate = 1;
         te::StepClip* sc = nullptr; int st = 0;
         te::MidiClip* mc = nullptr; te::MidiNote* note = nullptr;
@@ -167,12 +167,12 @@ private:
     void drawNames (Graphics&);          /* the clips' names stay in sight while a long part scrolls by */
     void drawRuler (Graphics&);
     void drawHead (Graphics&, const Row&);
-    void drawOff (Graphics&, Rectangle<float>, bool beat, bool inClip);
+    void drawOff (Graphics&, Rectangle<float>, bool beat, bool inClip, bool copy = false);
     void drawOn (Graphics&, Rectangle<float>, const Step&, bool hot, float alpha);
     std::map<int64, Image> sprites;
     const Image& sprite (int w, int h, int vel, int look, bool hot);
 
-    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo; a track: 2 automation, 3 record */
+    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo; a track: 2 automation, 3 record, 4 repeat */
     static bool curvesShown (te::AudioTrack& t) { return (bool) t.state.getProperty ("d4wnBeatAuto", true); }
     void automationMenu (PopupMenu&, te::AudioTrack&);
     Rectangle<float> flickerChip() const { return { 10, 20, 60, 19 }; }   /* FOLLOW is in the bar above */

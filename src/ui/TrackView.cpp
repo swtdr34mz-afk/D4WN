@@ -1585,6 +1585,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    struct Fit { Session& s; ~Fit() { s.fitPatterns(); } } fit { s };   /* a clip pulled longer: its steps too */
     if (edgeRow >= 0) { edgeRow = -1; return; }
     if (handedOver) { handedOver = false; repaint(); return; }
     if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }

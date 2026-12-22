@@ -158,17 +158,18 @@ std::vector<BeatGrid::Step> BeatGrid::collect (const Row& r, double from, double
         {
             auto* sc = dynamic_cast<te::StepClip*> (c);
             if (sc == nullptr || r.ch >= sc->getChannels().size()) continue;
-            const double cs = sc->getStartBeat().inBeats(), ce = cs + sc->getLengthInBeats().inBeats();
+            const double cs = sc->getStartBeat().inBeats(), ce = cs + sc->getLengthInBeats().inBeats(), first = Session::patternStart (*sc);
+            const bool round = Session::repeats (*sc), marks = round && s.canRepeat (*r.t);   /* a linked machine's song: all of it bright */
             if (ce <= from || cs >= to) continue;
             auto p = sc->getPattern (0);
             const double nl = p.getNoteLength().inBeats();
             const int n = p.getNumNotes();
             if (nl <= 0.001 || n <= 0) continue;
-            for (int k = jmax (0, (int) std::floor ((from - cs) / nl)); cs + k * nl < jmin (ce, to) - 1.0e-6; ++k)
+            for (int k = jmax (0, (int) std::ceil ((cs - first) / nl - 1.0e-6), (int) std::floor ((from - first) / nl)); first + k * nl < jmin (ce, to) - 1.0e-6; ++k)
             {
                 Step q;
-                q.at = cs + k * nl; q.len = nl; q.sc = sc; q.st = k % n;
-                q.on = p.getNote (r.ch, q.st);
+                q.at = first + k * nl; q.len = nl; q.sc = sc; q.st = round ? k % n : k; q.copy = marks && k >= n;
+                q.on = q.st < n && p.getNote (r.ch, q.st);
                 if (q.on)
                 {
                     const int v = p.getVelocity (r.ch, q.st);
@@ -210,7 +211,7 @@ std::optional<BeatGrid::Step> BeatGrid::stepAt (const Row& r, double beat) const
 void BeatGrid::setOn (const Row& r, Step& q, bool on)
 {
     if (q.on == on) return;
-    if (q.sc != nullptr) q.sc->getPattern (0).setNote (r.ch, q.st, on);
+    if (q.sc != nullptr) { if (q.st >= q.sc->getPattern (0).getNumNotes()) s.fitPatterns(); q.sc->getPattern (0).setNote (r.ch, q.st, on); }
     else if (q.mc != nullptr)
     {
         auto* um = &s.edit->getUndoManager();
@@ -355,9 +356,9 @@ Rectangle<float> BeatGrid::windowOf (const Row& r, const Step& q) const
 }
 
 /* a window without light: still there, you see its glass. The first step of every beat stands out clearly */
-void BeatGrid::drawOff (Graphics& g, Rectangle<float> r, bool beat, bool inClip)
+void BeatGrid::drawOff (Graphics& g, Rectangle<float> r, bool beat, bool inClip, bool copy)
 {
-    const float a = inClip ? 1.0f : 0.45f;
+    const float a = ! inClip ? 0.45f : copy ? 0.62f : 1.0f;
     if (r.getWidth() < 6.0f) { g.setColour (sodium::ash ((beat ? 0.30f : 0.12f) * a)); g.fillRect (r); return; }
     const float d = (beat ? 0.290f : 0.105f) + 0.02f * dice01 ((uint32) (roundToInt (r.getX()) * 7 + roundToInt (r.getY()) * 131));
     g.setGradientFill (ColourGradient (sodium::ash (d * 0.70f * a), 0, r.getY(), sodium::ash (d * 1.25f * a), 0, r.getBottom(), false));
@@ -398,6 +399,7 @@ Rectangle<float> BeatGrid::button (const Row& r, int which) const
     if (r.kind != Row::head && r.kind != Row::lane) return {};
     const bool wide = headW >= 190;   /* A M S R, as in TRACK; M and S alone when the names' side is narrow */
     if (which > 1 && (! wide || r.kind != Row::head)) return {};
+    if (which == 4) return headW < 212 || ! s.canRepeat (*r.t) ? Rectangle<float>() : Rectangle<float> ((float) headW - 113.0f, (float) yOf (r) + (float) r.h * 0.5f - 9.0f, 19.0f, 18.0f);
     if (which == 3 && ! s.pro() && Session::isInstrumentTrack (*r.t)) return {};
     const int col = ! wide ? 2 + which : which == 2 ? 0 : which == 3 ? 3 : 1 + which;
     return { (float) headW - 92.0f + (float) col * 21.0f, (float) yOf (r) + (float) r.h * 0.5f - 9.0f, 19.0f, 18.0f };
@@ -429,7 +431,7 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
         if (folded (*r.t)) tri.addTriangle (cx - 3.0f, cy - 5.0f, cx - 3.0f, cy + 5.0f, cx + 4.0f, cy);
         else tri.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
         g.setColour (sel ? sodium::LIT : sodium::ash (0.75f)); g.fillPath (tri);
-        print (g, r.name, { 27, y, (float) headW - (headW >= 190 ? 125.0f : 81.0f), (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
+        print (g, r.name, { 27, y, (float) headW - (! button (r, 4).isEmpty() ? 146.0f : headW >= 190 ? 125.0f : 81.0f), (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
     }
     else if (r.isSteps())
     {
@@ -439,6 +441,19 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
     else if (r.kind == Row::curve) print (g, r.name, { 27, y, (float) headW - 33, (float) r.h }, Justification::centredLeft, 10.0f, sodium::ash (0.6f));
     else if (auto* p = r.kind == Row::notes ? instrumentOf (*r.t) : nullptr) print (g, p->getName().toUpperCase(), { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
     else if (r.kind == Row::audio) print (g, "AUDIO", { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
+    if (auto b = button (r, 4); ! b.isEmpty())   /* REPEAT: two arrows that chase each other */
+    {
+        const bool on = s.repeats (*r.t);
+        if (on) { g.setColour (sodium::LIT); g.fillRect (b); } else { g.setColour (sodium::ash (0.20f)); g.drawRect (b, 1.0f); }
+        g.setColour (on ? sodium::ROOM : sodium::ash (0.5f));
+        const auto c = b.getCentre();
+        for (float d : { -1.0f, 1.0f })
+        {
+            const float y2 = c.y + 2.6f * d, tip = c.x - 5.5f * d;
+            g.fillRect (Rectangle<float>::leftTopRightBottom (c.x - 4.5f, y2 - 0.7f, c.x + 4.5f, y2 + 0.7f));
+            Path a; a.addTriangle (tip, y2, tip + 3.4f * d, y2 - 2.6f, tip + 3.4f * d, y2 + 2.6f); g.fillPath (a);
+        }
+    }
     for (int k = 0; k < 4; ++k)
     {
         auto b = button (r, k);
@@ -520,12 +535,12 @@ void BeatGrid::renderSong (Graphics& g, double left, int width)
                 if (std::none_of (steps.begin(), steps.end(), [&] (const Step& p) { return q.at < p.at + p.len - 1.0e-6 && q.at + 0.25 > p.at + 1.0e-6; }))
                     drawOff (g, windowOf (r, q), k % 4 == 0, false);
             }
-            for (auto& q : steps) drawOff (g, windowOf (r, q), std::fmod (q.at + 1.0e-6, 1.0) < 0.001, true);
+            for (auto& q : steps) drawOff (g, windowOf (r, q), std::fmod (q.at + 1.0e-6, 1.0) < 0.001, true, q.copy);
             for (auto& q : steps)
                 if (q.on)
                 {
                     auto wr = windowOf (r, q);
-                    drawOn (g, wr, q, false, 1.0f);
+                    drawOn (g, wr, q, false, q.copy ? 0.42f : 1.0f);   /* a copy: the light of the one it repeats, seen from afar */
                     if (q.chance < 0.995f && wr.getWidth() > 16.0f)   /* the odds, for when nothing flickers */
                     {
                         auto tag = wr.withTop (wr.getBottom() - 11.0f).withWidth (jmin (wr.getWidth(), 24.0f));
@@ -829,7 +844,7 @@ void BeatGrid::frame (double dt)
 void BeatGrid::timerCallback()
 {
     if (! isShowing() || s.edit == nullptr) return;
-    if (dirty) ensure();
+    if (dirty) { s.fitPatterns(); ensure(); }
     syncBars();
     const uint32 now = Time::getMillisecondCounter();
     const bool playing = s.edit->getTransport().isPlaying();
@@ -862,6 +877,8 @@ String BeatGrid::getTooltip()
         if (button (r, 0).contains (p)) return "MUTE: the lights go out";
         if (button (r, 1).contains (p)) return r.kind == Row::head ? "SOLO: everyone else sits in the dark" : "SOLO this drum in its rack";
         if (button (r, 2).contains (p)) return "A: this track's automation, shown or hidden (none yet: pick a knob)";
+        if (button (r, 4).contains (p)) return s.repeats (*r.t) ? "REPEAT is on: the pattern runs round and round, a step counts for every round (the copies are darker). Click: every bar gets its own steps"
+                                                                : "REPEAT is off: a step counts for its own bar only. Click: the first bars run round and round";
         if (button (r, 3).contains (p)) return "R: record - this track records when you press REC";
         if (p.x < (float) headW) return r.isSteps() ? "Click: hear it  |  right-click: POPULATE - fill it on every 1/4, 1/8 ...  |  clear, shift" : r.kind == Row::head ? "Click: fold all its steps in or out  |  shift + click: every track  |  drag up / down: move the track  |  right-click: more" : "Click: select the track  |  right-click: automation";
         if (r.isSteps()) return "Click: on / off  |  drag sideways: paint  |  drag up / down: velocity (the blind)  |  right-click: populate, chance, length";
@@ -1237,6 +1254,9 @@ void BeatGrid::headMenu (Row r)
             for (auto& x : me->rows)
                 if (x.kind == Row::head && x.t->itemID == id) { me->trackMenu (x); return; }
         });
+        if (s.canRepeat (*r.t))
+            m.addItem ("REPEAT: the pattern runs round and round", true, s.repeats (*r.t), [me, id = r.t->itemID] {
+                if (me != nullptr) if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*me->s.edit, id))) me->s.setRepeat (*t, ! me->s.repeats (*t)); });
         m.addSeparator();
     }
     if (r.kind == Row::head && r.t == s.beatTrack() && s.linkHasSong())
@@ -1256,7 +1276,7 @@ void BeatGrid::headMenu (Row r)
         m.addItem ("Shift right", pat ([] (te::StepClip::Pattern& p, int c) { p.shiftChannel (c, true); }));
         m.addSeparator();
         PopupMenu len;
-        for (int n : { 16, 32, 64, 128 }) len.addItem (String (n) + " steps", pat ([n] (te::StepClip::Pattern& p, int) { p.setNumNotes (n); }));
+        for (int n : { 16, 32, 64, 128 }) len.addItem (String (n) + " steps", [me, n] { if (me == nullptr) return; if (auto* c = me->patternInSight()) me->s.setPatternLength (*c, n); me->dirty = me->layerDirty = true; me->repaint(); });
         m.addSubMenu ("Pattern length", len);
         m.addItem ("Open in DRUMS", [me] { if (me != nullptr && me->onOpenDrums) me->onOpenDrums(); });
         m.addSeparator();

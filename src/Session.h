@@ -271,6 +271,18 @@ public:
     bool linkHasSong() const { return linkDetails && ! linkParts.empty() && rackPlays(); }
     void layOutLinkSong();
     void ownPattern (te::StepClip&);                                  /* this clip leaves the others alone from now on */
+    /* REPEAT: a pattern runs round and round in its clip (as it always was), or every bar of the clip has steps of its
+       own (how new songs start). Then the pattern is as long as the clip */
+    static bool repeats (te::StepClip& c) { return ! (bool) c.state.getProperty ("d4wnOnce", false); }
+    bool canRepeat (te::AudioTrack&) const;                    /* there is a pattern, and no linked machine that has its own */
+    bool repeats (te::AudioTrack&) const;
+    void setRepeat (te::AudioTrack&, bool);                    /* nothing sounds different by it, if it can be helped */
+    void setPatternLength (te::StepClip&, int steps);          /* shorter than the clip: then it repeats */
+    void fitPatterns();
+    static int stepsOfClip (te::StepClip&);                    /* how many steps reach to the clip's end, in whole bars */
+    /* where step 1 lies: before the clip's start when its left part was cut off */
+    static double patternStart (te::StepClip& c) { return c.getStartBeat().inBeats() - c.getOffsetInBeats().inBeats(); }
+    String repeatTest();
     te::StepClip* addPattern (te::AudioTrack&, double start, double beats);   /* an empty pattern on a rack's track, up to the next one */
     int clipPattern (te::StepClip& c) const { return linkDetails ? (int) c.state.getProperty ("d4wnPat", -1) : -1; }
     void pollLink();
@@ -541,7 +553,7 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
+    void changed() { fitPatterns(); songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
     std::vector<swtd::link::Part> linkParts;

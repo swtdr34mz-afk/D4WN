@@ -52,7 +52,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps16.isOn = [numSteps] { return numSteps() == 16; };
     steps32.isOn = [numSteps] { return numSteps() == 32; };
     auto setSteps = [this] (int n) {
-        if (auto* c = s.stepClip()) { auto p = c->getPattern (0); p.setNumNotes (n); s.changed(); }
+        if (auto* c = s.stepClip()) s.setPatternLength (*c, n);
     };
     steps16.onClick = [setSteps] { setSteps (16); };
     steps32.onClick = [setSteps] { setSteps (32); };

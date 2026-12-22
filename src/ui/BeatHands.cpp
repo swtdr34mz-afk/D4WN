@@ -257,7 +257,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (r.kind == Row::lane && s.beatLane != r.ch) s.beatLane = r.ch;
     if (r.t != s.selectedTrack()) s.selectTrack (r.t);   /* the inspector shows what the hand is on */
 
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 5; ++k)
         if (button (r, k).contains (p)) { buttonDown (r, k); return; }
     if (p.x < (float) headW)
     {
@@ -293,6 +293,7 @@ void BeatGrid::buttonDown (const Row& r, int k)
     else if (k == 0) r.t->setMute (! r.t->isMuted (false));
     else if (k == 1) r.t->setSolo (! r.t->isSolo (false));
     else if (k == 3) s.setArmed (*r.t, ! s.isArmed (*r.t));
+    else if (k == 4) s.setRepeat (*r.t, ! s.repeats (*r.t));
     else
     {
         bool any = false;

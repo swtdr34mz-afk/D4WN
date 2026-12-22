@@ -42,6 +42,22 @@ inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().
 inline File noGpuFile() { return d4wnHome().getChildFile ("no-gpu.txt"); }
 inline bool gpuDrawing() { return ! noGpuFile().existsAsFile(); }
 inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { noGpuFile().getParentDirectory().createDirectory(); noGpuFile().replaceWithText ("off\n"); } }
+/* how big everything is drawn, in percent (small screens, laptops): the whole of D4WN, its menus and the plugins in it */
+inline File uiSizeFile() { return d4wnHome().getChildFile ("ui-size.txt"); }
+inline int uiSize() { return jlimit (100, 200, uiSizeFile().existsAsFile() ? uiSizeFile().loadFileAsString().getIntValue() : 100); }
+constexpr int uiSizes[] = { 100, 110, 125, 150, 175, 200 };
+constexpr int leastW = 1100, leastH = 640;               /* below that D4WN's own places run out */
+/* the screen, measured at 100 % */
+inline Rectangle<int> screenAt100 (const Component* on)
+{
+    auto& ds = Desktop::getInstance().getDisplays();
+    auto* d = on != nullptr ? ds.getDisplayForRect (on->getScreenBounds()) : ds.getPrimaryDisplay();
+    return d != nullptr ? (d->userArea.toFloat() * Desktop::getInstance().getGlobalScaleFactor()).toNearestInt() : Rectangle<int> (1920, 1040);
+}
+inline bool uiSizeFits (int percent, Rectangle<int> screen) { return percent <= 100 || (screen.getWidth() * 100 >= leastW * percent && screen.getHeight() * 100 >= leastH * percent); }
+/* the biggest that fits, up to the one asked for: a song machine at home, a laptop on the road */
+inline int uiSizeFor (int wanted, Rectangle<int> screen) { int best = 100; for (int p : uiSizes) if (p <= wanted && uiSizeFits (p, screen)) best = p; return best; }
+void applyUiSize (Component* window, int percent);       /* TopBar.cpp */
 /* the audio guard: this file exists while an audio interface is being opened (the start, the Audio and MIDI window).
    Found at the next start = D4WN died while opening it (an ASIO driver crash): it then starts with the default device. */
 inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.txt"); }
@@ -109,6 +125,8 @@ public:
     /* the display counts bars, or minutes and seconds (right-click it) */
     static String clockText (double seconds, bool tenths = true);
     void positionMenu();
+    PopupMenu sizeMenu();
+    void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
