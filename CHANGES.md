@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 6.9
 - Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
 
 ## 6.8
