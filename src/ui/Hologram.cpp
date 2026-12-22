@@ -211,7 +211,7 @@ Hologram::Hologram (Session& session) : s (session)
                         if (t->itemID.toString() == offerTrack)
                         {
                             const auto d = offerDesc;
-                            MessageManager::callAsync ([this, t, d] { s.setInstrument (*t, &d); });
+                            MessageManager::callAsync ([this, id = t->itemID, d] { if (auto* at = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id))) s.setInstrument (*at, &d); });
                             say ("Loaded. Play a few notes - tell me it's not better.");
                             return;
                         }

@@ -60,11 +60,15 @@ struct ZoneBar : StretchableLayoutResizerBar
 };
 
 /* ------------------------------------------------------------------------------- top bar --- */
-class TopBar : public Component, private Timer
+class TopBar : public Component, public DragAndDropTarget, private Timer
 {
 public:
     TopBar (Session&);
     std::function<void (int)> onView;
+    /* a dragged clip over TRACK or LIVE opens that view: the drop goes on there */
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("clip:"); }
+    void itemDragMove (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override {}
     std::function<void()> onOpenPlugin;   /* FILE > Open a plugin file */
     std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords, onTour;
     std::function<bool()> chordsShown;
@@ -138,7 +142,7 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     bool keyPressed (const KeyPress&) override;
-    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:") || d.description.toString().startsWith ("fx:"); }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:") || d.description.toString().startsWith ("fx:") || d.description.toString().startsWith ("clip:"); }
     void itemDropped (const SourceDetails&) override;
     void itemDragMove (const SourceDetails& d) override { dropRow = rowAt (d.localPosition.y); repaint(); }
     void itemDragExit (const SourceDetails&) override { dropRow = -2; repaint(); }
@@ -239,6 +243,9 @@ private:
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     te::Clip::Ptr dragClip;
     double dragStartBeat = 0, dragOffset = 0;
+    std::vector<te::AudioTrack*> dragHome;                      /* and on which track, for a drag that leaves for LIVE */
+    bool handedOver = false;
+    bool dragToLive (const MouseEvent&);
     std::vector<std::pair<te::Clip::Ptr, double>> dragStarts;   /* every selected clip and where it began */
     bool dragCopied = false, banding = false;
     Line<int> band;
@@ -740,19 +747,76 @@ private:
 };
 
 /* ------------------------------------------------------------------------------- LIVE --- */
-class LiveView : public Component, public TooltipClient, private Timer, private ChangeListener
+class LiveView : public Component, public TooltipClient, public DragAndDropTarget, private Timer, private ChangeListener
 {
 public:
     String selfTest();
+    void demoRec();   /* a picture of a slot being recorded, the pads' frame shown */
     explicit LiveView (Session&);
     ~LiveView() override;
     void paint (Graphics&) override;
     void resized() override;
     void mouseDown (const MouseEvent&) override;
     void mouseDoubleClick (const MouseEvent&) override;
-    String getTooltip() override { return "Click a clip: launch on the next bar  |  double-click an empty slot: new clip  |  square: stop the track  |  right-click: delete"; }
+    String getTooltip() override { return "Click a clip: launch  |  the red dot of an empty slot: record into it  |  double-click an empty slot: new clip  |  drag a clip: move it (ctrl: copy)  |  square: stop the track"; }
+    /* dragging clips (LiveRec.cpp) */
+    static te::Clip* draggedClip (Session&, const var& description);
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override { dropAt = { -1, -1 }; repaint(); }
+    void itemDropped (const SourceDetails&) override;
+    void mouseDrag (const MouseEvent&) override;
 private:
     Session& s;
+    /* recording into a slot (LiveRec.cpp): beats are the engine's monotonic ones, they never jump */
+    struct Sync { double mono = 0, beat = 0; };
+    struct Rec
+    {
+        te::EditItemID track, clip, slotID;
+        int scene = -1;                    /* -1: nothing is being recorded */
+        bool audio = false, step = false, began = false, closing = false, filled = false, clickMine = false, clickWas = false, clickRecOnly = false;
+        double start = -1, len = 0;        /* len 0: until you click it again */
+        double startSec = 0;               /* audio: the same moment on the engine's clock */
+        Sync last;
+        double lastMs = 0;
+        uint32 since = 0;
+    } rec;
+    std::pair<te::EditItemID, double> joining;   /* an audio take that starts late, and the beat it should have started on */
+    struct Played { double on, off; int pitch, vel; };
+    std::optional<Sync> sync() const;
+    int recBars() const;
+    te::AudioTrack* recTrack() const;
+    bool isRecSlot (te::AudioTrack&, int scene) const;
+    te::InputDeviceInstance* waveInput (te::AudioTrack&) const;
+    void recLengthMenu();
+    void recSlot (te::AudioTrack&, int scene);
+    void beginRec();
+    void endRec();
+    void dropRec();
+    void clickBack();
+    void recTick();
+    std::vector<Played> playedNotes (double endMono, Array<std::pair<double, int>>* pedal) const;
+    int fillClip (te::Clip&, double endMono);
+    void adoptAudio (te::Clip&, double beats);
+    te::Clip* newSlotClip (te::AudioTrack&, int scene, double beats, const String& name);
+    CapButton recLenBtn { "REC: 4 BARS", 146 }, padsBtn { "PADS: CLIPS", 147 };
+    /* the Launchkey's pads: a window of 8 tracks x 2 scenes */
+    bool padsClips = true;
+    int padTrack = 0, padScene = 0, padSeen = 0, shakeSeen = 0;
+    std::array<int, 16> lights {};
+    static int padColour (Colour);
+    std::pair<int, int> padLight (int) const;
+    void padsOn (bool);
+    void padHit (int code);
+    void padTick();
+    void showPads();
+    void placeSideButtons();
+    static Rectangle<float> recDot (Rectangle<float> c) { return Rectangle<float> (9, 9).withCentre ({ c.getX() + 17.0f, c.getCentreY() }); }
+    String recSelfTest();
+    /* dragging */
+    std::pair<int, int> pressed { -1, -1 }, dropAt { -1, -1 };
+    std::pair<int, int> cellAt (Point<float>) const;
+    bool dropClip (te::Clip*, int track, int scene, bool copy);
     PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
     CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
     static constexpr int numScenes = 8, maxColW = 136, minColW = 100, sceneW = 200, rowH = 44, headH = 30, padH = 64;
@@ -803,7 +867,7 @@ private:
     double clipPhase (te::Clip&) const;    /* how far through the clip it is, 0..1 */
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     void timerCallback() override;
-    void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+    void changeListenerCallback (ChangeBroadcaster*) override { placeSideButtons(); repaint(); }
 };
 
 /* ------------------------------------------------------------------------ the workspaces --- */
@@ -1069,7 +1133,7 @@ private:
 
 /* the window's content: top bar + the three views */
 class StartCard;
-class MainView : public Component, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
+class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
     MainView (te::Engine&);

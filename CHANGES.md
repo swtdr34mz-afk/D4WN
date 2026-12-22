@@ -4,6 +4,17 @@
 - BEAT is a view of its own now: your whole song on one timeline, drums as big steps, synths as notes, audio as waves, automation under its track. Every step is a window at night and its light tells you what it does - the blind is the velocity (drag up / down), a flickering lamp is chance, light reaching into the next window is length
 - BEAT: mute a drum and its lights go out, solo a track and everyone else sits in the dark; what plays flares up and glows for as long as the drum rings
 - BEAT: ctrl + wheel zooms from two steps to the whole song, FOLLOW turns the page, FLICKER can be switched off; the old step rack is still there as DRUMS
+- Fixed: a crash when a track was deleted while it was being bounced in place
+- Fixed: opening another song right after a recording could quantise or move that song's clips
+- Fixed: LIVE gives the metronome back exactly as you had it set after recording into a slot, and STOP at the very end of an audio loop no longer handles the take twice
+- Fixed: a Launchkey plugged in again gets its clip pad lights back
+
+## 5.9
+- LIVE: record straight into a slot - every empty one has a red dot. Click it (or press its pad): it starts on the bar, records 1, 2, 4 or 8 bars or as long as you like, and loops by itself. Synths, drums and audio inputs; from a standstill the click counts you in
+- LIVE on the Launchkey MK4: its pads are the clips, 8 tracks x 2 scenes, lit in the tracks' colours - playing ones pulse, waiting ones flash. An empty pad records on the selected track and stops any other one, the arrows move the window, the two buttons beside the pads start scenes. PADS switches back to drums
+- LIVE: drag a clip to another slot (ctrl: a copy), or over TRACK at the top into the arrangement - and from the arrangement over LIVE into a slot
+- Fixed: audio recorded into a brand-new song that was never saved stayed silent (D4WN looked for it one folder too high); saving a song into another folder keeps its audio
+- LIVE: a scene no longer changes the track your keyboard plays
 
 ## 5.8
 - Much lighter on the processor: D4WN's hologram took more computing than all the rest of the window together. She looks the same and needs far less now, and behind another window she rests

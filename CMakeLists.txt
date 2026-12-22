@@ -93,6 +93,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/MainView.cpp
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
+    src/ui/LiveRec.cpp
     src/ui/MasterPage.cpp
     src/ui/ChordBar.cpp
     src/ui/ModView.cpp)

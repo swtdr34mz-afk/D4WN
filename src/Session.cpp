@@ -167,6 +167,9 @@ void Session::newSong()
     edit.reset();
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
+    /* the engine writes a recording's path relative to the song's file - and takes that for a folder while there is no
+       such file: every take in a never saved song pointed one folder too high and stayed silent */
+    if (! file.existsAsFile()) { file.getParentDirectory().createDirectory(); te::EditFileOperations (*edit).writeToFile (file, false); }
     focusedEdit() = edit.get();
     songBpm() = bpm();
     attachAutoOverride();
@@ -298,11 +301,32 @@ void Session::save()
     say ("Saved: " + file.getFileNameWithoutExtension());
 }
 
+/* every audio clip, the LIVE slots too */
+Array<te::AudioClipBase*> Session::audioClips() const
+{
+    Array<te::AudioClipBase*> out;
+    for (auto* t : tracks())
+    {
+        for (auto* c : t->getClips()) if (auto* a = dynamic_cast<te::AudioClipBase*> (c)) out.add (a);
+        for (auto* sl : t->getClipSlotList().getClipSlots()) if (sl != nullptr) if (auto* a = dynamic_cast<te::AudioClipBase*> (sl->getClip())) out.add (a);
+    }
+    return out;
+}
+
 void Session::saveTo (const File& f)
 {
+    /* the audio stays where it is: into another folder, its paths are written anew */
+    std::vector<std::pair<te::AudioClipBase*, File>> sources;
+    for (auto* a : audioClips()) if (const auto src = a->getSourceFileReference().getFile(); src.existsAsFile()) sources.push_back ({ a, src });
+    const bool moved = f.getParentDirectory() != file.getParentDirectory();
     file = f.withFileExtension ("d4wn");
     const auto target = file;
     edit->editFileRetriever = [target] { return target; };
+    if (moved)
+    {
+        if (! file.existsAsFile()) te::EditFileOperations (*edit).writeToFile (file, false);   /* (a path relative to a file that is not there yet goes wrong) */
+        for (auto& [a, src] : sources) a->getSourceFileReference().setToFile (src, te::SourceFileReference::PathStyle::chooseBest, false);
+    }
     save();
 }
 
@@ -1096,7 +1120,7 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this] { afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
@@ -2202,7 +2226,8 @@ void Session::countInTick()
             const double b = snapTo;
             snapTo = -1;
             countTimer->stopTimer();
-            Timer::callAfterDelay (400, [this, b] {
+            Timer::callAfterDelay (400, [this, b, ed = edit.get()] {
+                if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its clips stay where they are */
                 /* the engine can file a take that started in the count-in (before 0) a whole count-in too late:
                    every new clip of this take goes back to where REC really punched in, a 16th before the 1 */
                 const auto punch = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b - 0.25));
@@ -3373,6 +3398,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
     const auto name = t.getName();
     renderQueue.push_back ({ p, [this, id, name] (const File& out) {
         auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id));
+        if (src == nullptr) { say (name + " was deleted meanwhile - the bounce is in the Bounces folder"); return; }
         auto nt = edit->insertNewAudioTrack (Session::after (*src), nullptr);
         if (nt == nullptr) return;
         nt->setName (name + " AUDIO");
@@ -3513,6 +3539,7 @@ void Session::launchkeyHandshake()
             if (on.contains ("daw") || on.contains ("midiout2") || on.contains ("2 (")) daw.add (o);
         }
     auto& to = daw.isEmpty() ? all : daw;
+    surface::Shared::get().handshakes.fetch_add (1);
     StringArray names;
     for (auto* o : to)
     {
@@ -3797,7 +3824,7 @@ void Session::placeChordMode()
         for (auto* p : t->pluginList.getPlugins()) if (auto* c = dynamic_cast<ChordModePlugin*> (p)) cm = c;
         /* always on the selected playable track: the controller, the MIDI monitor and CHORD MODE all live in it */
         ignoreUnused (on);
-        const bool want = t == sel && (isInstrumentTrack (*t) || t == beatTrack());
+        const bool want = t == sel && (isInstrumentTrack (*t) || t == beatTrack() || surface::Shared::get().clipPads.load());   /* (clip pads: on an audio track, too) */
         if (want && cm == nullptr)
         {
             if (auto p = edit->getPluginCache().createNewPlugin (ChordModePlugin::xmlTypeName, {}))
@@ -4019,6 +4046,33 @@ void Session::finishPerformance (int numScenes)
 
 /* MUTATE: a little different, still the same idea - a few notes move by a step, some jump an octave, velocities
    breathe, now and then one drops out; on a beat a few steps flip */
+bool Session::clipFits (te::Clip& c, te::AudioTrack& t)
+{
+    if (dynamic_cast<te::StepClip*> (&c) != nullptr) return isRack (t);
+    if (dynamic_cast<te::MidiClip*> (&c) != nullptr) return ! isRack (t) && isInstrumentTrack (t);
+    return ! isRack (t) && ! isInstrumentTrack (t);
+}
+
+te::Clip* Session::copyClipTo (te::Clip& src, te::ClipOwner& dst, double beat)
+{
+    src.flushStateToValueTree();
+    const auto pos = src.getPosition();
+    const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beat)));
+    return te::insertClipWithState (dst, src.state.createCopy(), src.getName(), src.type,
+                                    { te::TimeRange (at, pos.getLength()), pos.getOffset() }, te::DeleteExistingClips::no, false);
+}
+
+void Session::toLaunchkey (const MidiMessage& m)
+{
+    auto& dm = engine.getDeviceManager();
+    for (int oi = 0; oi < dm.getNumMidiOutDevices(); ++oi)
+        if (auto* o = dm.getMidiOutDevice (oi); o != nullptr && o->isEnabled())
+        {
+            const auto on = o->getName().toLowerCase();
+            if ((on.contains ("launchkey") || on.contains ("lkmk4")) && (on.contains ("daw") || on.contains ("midiout2") || on.contains ("2 ("))) o->fireMessage (m);
+        }
+}
+
 int Session::clipsToSlots()
 {
     int n = 0, firstScene = -1;
@@ -4032,11 +4086,7 @@ int Session::clipsToSlots()
         list.ensureNumberOfSlots (scene + 1);
         auto* sl = list.getClipSlots()[scene];
         if (sl == nullptr) continue;
-        src->flushStateToValueTree();
-        auto state = src->state.createCopy();
-        if (te::insertClipWithState (*sl, state, src->getName(), src->type,
-                                     { te::TimeRange (te::TimePosition(), src->getPosition().getLength()), te::TimeDuration() },
-                                     te::DeleteExistingClips::no, false) != nullptr)
+        if (copyClipTo (*src, *sl, 0.0) != nullptr)
         {
             ++n;
             if (firstScene < 0) firstScene = scene;
