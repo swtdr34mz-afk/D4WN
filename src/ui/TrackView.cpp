@@ -779,6 +779,7 @@ void Arrange::paint (Graphics& g)
         print (g, note, nr.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
     }
     paintLive (g);
+    paintGlow (g);
     /* the playhead */
     const float px = beatToX (s.beatsNow());
     if (px >= headerW)
@@ -860,33 +861,11 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     auto body = r.withTrimmedTop (15).reduced (3, 2);
     if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
     {
-        auto& notes = mc->getSequence().getNotes();
-        if (notes.isEmpty()) return;
-        int lo = 127, hi = 0;
-        for (auto* n : notes) { lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber()); }
-        const float range = (float) jmax (12, hi - lo + 1), nh = jmax (1.5f, body.getHeight() / range);
+        ignoreUnused (mc);
         g.setColour (col.interpolatedWith (Colours::white, 0.55f).withAlpha (0.88f));   /* the notes glow in the clip's light */
-        /* the notes where they play: shifted by the clip's offset (a clip trimmed on the left hides what lies before
-           its start, like Cubase and FL Studio), repeated when it loops, never drawn outside the clip */
         Graphics::ScopedSaveState clip (g);
-        g.reduceClipRegion (body.toNearestInt());
-        const double len = mc->getLengthInBeats().inBeats();
-        const bool loops = mc->isLooping() && mc->getLoopLengthBeats().inBeats() > 0.001;
-        const double loopStart = loops ? mc->getLoopStartBeats().inBeats() : 0.0, loopLen = loops ? mc->getLoopLengthBeats().inBeats() : 0.0;
-        const double off = mc->getOffsetInBeats().inBeats();
-        for (double rep = 0; rep < (loops ? len : 0.001); rep += (loops ? loopLen : 1.0))
-            for (auto* n : notes)
-            {
-                double b = n->getStartBeat().inBeats();
-                if (loops) { if (b < loopStart || b >= loopStart + loopLen) continue; b = b - loopStart + rep - std::fmod (off, loopLen); }
-                else b -= off;
-                const double e = b + n->getLengthBeats().inBeats();
-                if (e <= 0 || b >= len) continue;
-                const float x = r.getX() + (float) b * pxPerBeat;
-                const float w = jmax (1.5f, (float) (e - b) * pxPerBeat - 1);
-                const float y = body.getBottom() - (float) (n->getNoteNumber() - lo + 1) * body.getHeight() / range;
-                g.fillRect (x, y, w, nh);
-            }
+        g.reduceClipRegion (body.toNearestInt());   /* never drawn outside the clip */
+        eachMark (c, r, body, [&g] (double, double, Rectangle<float> m) { g.fillRect (m); });
     }
     else if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
     {
@@ -913,18 +892,10 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
                 print (g, (ac->getGainDB() > 0 ? "+" : "") + String (ac->getGainDB(), 1) + " dB", Rectangle<float> (r.getCentreX() - 40, r.getY() + 20, 80, 12), Justification::centred, 10.0f, TEXT);
         }
     }
-    else if (auto* sc = dynamic_cast<te::StepClip*> (&c))
+    else
     {
-        auto p = sc->getPattern (0);
-        const int nCh = sc->getChannels().size(), nSteps = p.getNumNotes();
-        if (nCh == 0 || nSteps == 0) return;
-        const float stepW = (float) p.getNoteLength().inBeats() * pxPerBeat, chH = body.getHeight() / (float) nCh;
         g.setColour (TEXT.withAlpha (0.8f));
-        for (float x0 = r.getX(); x0 < r.getRight(); x0 += stepW * (float) nSteps)
-            for (int ch = 0; ch < nCh; ++ch)
-                for (int st = 0; st < nSteps; ++st)
-                    if (p.getNote (ch, st))
-                        g.fillRect (x0 + (float) st * stepW + 1, body.getY() + (float) ch * chH, jmax (1.5f, stepW - 2), jmax (1.0f, chH - 1));
+        eachMark (c, r, body, [&g] (double, double, Rectangle<float> m) { g.fillRect (m); });
     }
 }
 

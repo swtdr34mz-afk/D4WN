@@ -364,6 +364,9 @@ private:
         void midiKeyStateChanged (te::AudioTrack* t, const Array<int>& on, const Array<int>&, const Array<int>& off) override { a.liveKeys (t, on, off); }
     } keyWatch { *this };
     void paintLive (Graphics&);
+    /* ArrangeGlow.cpp */
+    void eachMark (te::Clip&, Rectangle<float> r, Rectangle<float> body, const std::function<void (double start, double len, Rectangle<float>)>&) const;
+    void paintGlow (Graphics&);
     void timerCallback() override
     {
         auto b = s.beatsNow();

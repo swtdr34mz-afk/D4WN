@@ -1,11 +1,12 @@
 # Changes
 
 ## Unreleased
-- BEAT: the dark steps are easier to see, the first one of every beat clearly so. The haze and its rings are gone, the playhead's glow is thinner
+- BEAT: the dark steps are easier to see, the first one of every beat clearly so. The light behind the playhead runs out smoothly now, without rings
 - BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
 - BEAT: click a track's name (the little arrow) and all its steps fold in or out - folded, you still see the pattern in small. Shift + click: every track
 - BEAT: drag the edge of the names for more room (then they are written out), ctrl + shift + wheel or shift + G / H makes the rows higher
 - BEAT: a drum machine played by MIDI always shows kick, snare, clap and hats, also while they have no notes; more drums with a right-click
+- TRACK: while the song plays, the playhead drags its light behind it, and the notes, drums and waves it plays flare up
 - TRACK: scroll bars. Drag their ends to zoom, double-click for the whole song
 - TRACK: every track has its own height - drag the lower edge of its header (ctrl: all tracks), shift + G / H or ctrl + shift + wheel. G / H zoom around the playhead
 - Fixed: Space did not stop the song after a click in BEAT, it went into the plugin search instead. Space now plays and stops wherever you clicked

@@ -553,6 +553,26 @@ private:
                     std::printf ("beatplay: %.1f ms a frame, still picture made %d times in %d frames\n", spent / frames, v.beatGrid().layersDrawn - l0, frames);
                 }
             }
+            if (args.contains ("trackplay"))   /* a picture: TRACK while it plays, with a wave */
+            {
+                v.setView (1);
+                auto& e = *v.session.edit;
+                const auto wav = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-trackplay.wav");
+                {
+                    AudioBuffer<float> b (1, 44100 * 8);
+                    for (int i = 0; i < b.getNumSamples(); ++i) { const float t = (float) (i % 22050) / 44100.0f; b.setSample (0, i, 0.8f * std::exp (-t * 7.0f) * std::sin (t * 900.0f) * (0.6f + 0.4f * std::sin ((float) i * 0.00004f))); }
+                    wav.deleteFile();
+                    if (auto os = wav.createOutputStream())
+                        if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), 44100, 1, 16, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                v.session.importAudio ({ wav }, nullptr, 0.0);
+                MessageManager::getInstance()->runDispatchLoopUntil (900);
+                v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);   /* the first look starts reading the wave */
+                MessageManager::getInstance()->runDispatchLoopUntil (900);
+                e.getTransport().setPosition (e.tempoSequence.toTime (te::BeatPosition::fromBeats (5.04)));
+                e.getTransport().play (false);
+                MessageManager::getInstance()->runDispatchLoopUntil (600);
+            }
             if (args.contains ("uiload"))   /* how much of one processor core each view takes, resting and playing (a real window, drawn in software) */
             {
                 struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("uiload", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };

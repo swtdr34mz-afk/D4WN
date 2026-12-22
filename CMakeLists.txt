@@ -88,7 +88,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp
     src/ui/BeatGrid.cpp
-    src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp
+    src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
     src/ui/RigView.cpp

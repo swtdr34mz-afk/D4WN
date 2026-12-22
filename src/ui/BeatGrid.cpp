@@ -17,8 +17,6 @@ namespace sodium   /* one lamp, everything else is ash */
 static Array<BeatGrid*>& allGrids() { static Array<BeatGrid*> a; return a; }
 static File flickerFile() { return d4wnHome().getChildFile ("beat-flicker.txt"); }
 bool& BeatGrid::flickerOn() { static bool on = flickerFile().loadFileAsString().trim() != "0"; return on; }
-/* the light the playhead drags behind it: thin, it must not lie over the steps */
-static constexpr float beamLevel = 0.3f;
 
 /* a steady dice: the same window always looks the same */
 static uint32 dice (uint32 x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; return x ^ (x >> 16); }
@@ -491,6 +489,8 @@ void BeatGrid::renderLayer (float scale)
     Graphics g (layer);
     g.addTransform (AffineTransform::scale (scale));
     g.fillAll (sodium::ROOM);
+    /* the shimmer of the street below */
+    haze.draw (g, getLocalBounds(), scale, sodium::LIT, 0.075f, { { 0.2f, 0.95f, 0.36f }, { 0.53f, 0.83f, 0.36f }, { 0.86f, 0.95f, 0.36f } });
     const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
     thumbsLoading = false;
     Graphics::ScopedSaveState all (g);
@@ -634,25 +634,23 @@ void BeatGrid::paint (Graphics& g)
     const float phx = xOf (ph);
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (gridArea());
+    for (auto& r : rows)   /* the rows without power, before the light: it runs over them too */
+        if (const float lvl = r.kind == Row::head ? 1.0f : power (r, now); lvl < 1.0f)
+        {
+            g.setColour (sodium::ROOM.withAlpha (1.0f - lvl));
+            g.fillRect ((float) headW, (float) yOf (r) - 1.0f, (float) (getWidth() - headW), (float) r.h + 2.0f);
+        }
     /* the playhead's searchlight in the smog: it drags its light behind it */
     if (phx > (float) headW - 2.0f && phx < (float) getWidth() + 130.0f)
     {
-        const float len = playing ? 120.0f : 26.0f;
-        ColourGradient beam (sodium::LIT.withAlpha (0.0f), phx - len, 0, sodium::LIT.withAlpha ((playing ? 0.26f : 0.10f) * beamLevel), phx, 0, false);
-        beam.addColour (0.6, sodium::LIT.withAlpha ((playing ? 0.07f : 0.03f) * beamLevel));
-        g.setGradientFill (beam);
-        g.fillRect (phx - len, (float) rulerH, len, (float) (getHeight() - rulerH));
+        const float len = playing ? 130.0f : 28.0f;
+        glow::trail (g, phx, gridArea(), len, playing ? 0.36f : 0.14f, sodium::LIT);
     }
     for (auto& r : rows)
     {
         const float y = (float) yOf (r), lvl = power (r, now);
         if (y + (float) r.h < (float) rulerH || y > (float) getHeight() || r.kind == Row::head) continue;
-        if (lvl < 1.0f)
-        {
-            g.setColour (sodium::ROOM.withAlpha (1.0f - lvl));
-            g.fillRect ((float) headW, y - 1.0f, (float) (getWidth() - headW), (float) r.h + 2.0f);
-            if (lvl < 0.5f) continue;   /* no power: nothing flares */
-        }
+        if (lvl < 0.5f) continue;   /* no power: nothing flares */
         if (! playing) continue;
         if (r.isSteps())
         {

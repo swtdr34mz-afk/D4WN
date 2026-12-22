@@ -9,6 +9,7 @@
 #pragma once
 #include "../Session.h"
 #include "Theme.h"
+#include "Glow.h"
 
 class BeatGrid : public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
@@ -62,6 +63,7 @@ private:
     bool dirty = true, layerDirty = true, thumbsLoading = false;
     ValueTree watched;
     Image layer; float layerScale = 1;
+    glow::Haze haze;
 
     static constexpr int rulerH = 34, minHead = 138, maxHead = 460;
     int headW = 230;                     /* the names' side: drag its edge */
