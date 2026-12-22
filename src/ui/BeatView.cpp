@@ -109,7 +109,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     playlistBtn.isOn = [this] { return playlistShown && playlistShown(); };
     playlistBtn.onClick = [this] { if (onTogglePlaylist) onTogglePlaylist(); };
     playlistBtn.setTooltip ("Show or hide the playlist below");
-    clearStep.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).setNote (selCh, selSt, false); s.removeLocks (selCh, selSt); repaint(); } };
+    clearStep.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).setNote (selCh, selSt, false); s.removeLocks (selCh, selSt); s.setKitLock (selCh, selSt, -1, -1.0f); repaint(); } };
     struct K { ArtKnob* k; int which; const char* tip; };
     for (auto [k, which, tip] : { K { &stepVel, 1, "Velocity of this step" }, K { &stepChance, 2, "Chance: how often this step plays" }, K { &stepLen, 3, "Length of this step" } })
     {
@@ -145,7 +145,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     kitBtn.onClick = [this] {
         PopupMenu m;
         m.addItem ("K1T (built-in)", [this] { s.setBeatInstrument (nullptr); lockPage = 0; resized(); repaint(); });
-        if (auto* kp = s.kit(); kp != nullptr && s.beatInstrument() == nullptr)
+        if (auto* kp = s.kit(); kp != nullptr && s.beatInstrument() == kp)
         {
             /* the K1T's sound for the first eight lanes: the ERROR KIT (LXR engine) or the FM KIT */
             PopupMenu er, st;
@@ -166,6 +166,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
                     s.say (n.isEmpty() ? String ("That is no LXR-02 kit file") : "ERROR KIT: " + n + " loaded - seven voices, every knob as on the hardware");
                 });
             });
+            m.addItem ("ANALOG KIT", [this] { if (auto* k2 = s.kit()) { Session::applyAnalogKit (*k2); s.say ("ANALOG KIT - every lane is a starting point, turn the knobs"); s.changed(); } });
             m.addSubMenu ("ERROR KIT", er);
             m.addSubMenu ("FM KIT", st);
         }
@@ -443,6 +444,8 @@ String ChannelRack::barName (int ch, int i) const
     static const char* em[6] = { "PIT", "DEC", "M1P", "M1A", "M2P", "LEV" };
     auto* k = s.kit();
     const int m = k != nullptr ? (int) k->flag (s.laneNote (ch), "machine", 0) : 0;
+    static const char* an[6] = { "PIT", "DEC", "TON", "DRV", "SNP", "LEV" };
+    if (kit::isAnalog (m)) return an[i - 1];
     if (kit::isError (m)) return (m == kit::M_EDRUM ? ed : m == kit::M_ESNARE ? es : em)[i - 1];
     return m != 0 ? mn[i - 1] : sn[i - 1];
 }
@@ -578,6 +581,8 @@ void ChannelRack::paint (Graphics& g)
     const int nSteps = p.getNumNotes();
     auto& chans = c->getChannels();
     const auto allLocks = s.locks();
+    std::vector<Array<int>> knobLocked;             /* K1T: the steps with knobs of their own */
+    for (int i = 0; i < chans.size(); ++i) knobLocked.push_back (s.kitLockSteps (i));
 
     /* the step under the playhead */
     int now = -1;
@@ -674,6 +679,7 @@ void ChannelRack::paint (Graphics& g)
                 {
                     /* one dot per sound lock, in its knob's colour */
                     int dots = 0;
+                    if (knobLocked[(size_t) ch].contains (st)) { g.setColour (Colour (0xffffb020)); g.fillEllipse (r.getRight() - 6.0f, r.getY() + 3.0f, 4.0f, 4.0f); ++dots; }
                     if (auto* inst = s.beatInstrument())
                         for (auto& l : allLocks)
                             if (l.ch == ch && l.st == st && dots < 3)
@@ -1432,8 +1438,11 @@ void BeatView::resized()
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }
 
-void kitDemoLock (Component& c)   /* pictures: a held step with its own values */
+KitView* findKitView (Component& c)
 {
-    if (auto* k = dynamic_cast<KitView*> (&c)) { k->demoLock(); return; }
-    for (auto* x : c.getChildren()) kitDemoLock (*x);
+    if (auto* k = dynamic_cast<KitView*> (&c)) return k;
+    for (auto* x : c.getChildren()) if (auto* k = findKitView (*x)) return k;
+    return nullptr;
 }
+bool kitTest (Component& c, const String& what, int a, float v) { if (auto* k = findKitView (c)) { if (what == "right") k->testStep (a, true); else if (what == "left") k->testStep (a, false); else if (what == "free") k->testFree (a); else if (what == "machine") k->testMachine (a); else k->testTurn (a, v); return true; } return false; }
+float kitTestValue (Component& c, int which) { auto* k = findKitView (c); return k != nullptr ? k->testValue (which) : -1.0f; }

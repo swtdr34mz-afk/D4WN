@@ -141,6 +141,10 @@ inline void errorKnobsFromKit (int machine, const int raw[LP_NPARAM], SetKnob&& 
 inline int errorType (int machine) { return machine == M_EDRUM ? LXR_DRUM : machine == M_ESNARE ? LXR_SNARE : machine == M_ECYMBAL ? LXR_CYMBAL : LXR_HAT; }
 inline constexpr float errorMakeup = 1.0f;   /* full scale of the LXR = 0 dBFS, as its line out */
 
+/* a step's own knob values (sound locks): the hit it plays uses them instead of the lane's, from its first sample to
+   its last - the next hit is the lane's own sound again */
+struct StepLock { int note, step, knob; float value; };
+
 class Engine
 {
 public:
@@ -151,11 +155,14 @@ public:
     void prepare (double sampleRate) { sr = sampleRate; for (auto& v : voices) v.active = false; }
     int padForNote (int note) const { for (int i = 0; i < numPads; ++i) if (pads[(size_t) i].note == note) return i; return -1; }
 
-    void noteOn (int pad, float velocity, float tuneSemis = 0.0f, float panShift = 0.0f)
+    void noteOn (int pad, float velocity, float tuneSemis = 0.0f, float panShift = 0.0f, const StepLock* locks = nullptr, int numLocks = 0)
     {
         if (! juce::isPositiveAndBelow (pad, numPads)) return;
         const auto& p = pads[(size_t) pad];
         const bool synth = p.machine != M_SAMPLE;
+        float ek[NKNOB];                                       /* the knobs of this hit */
+        std::copy (std::begin (p.k), std::end (p.k), ek);
+        for (int i = 0; i < numLocks; ++i) if (juce::isPositiveAndBelow (locks[i].knob, (int) NKNOB)) ek[locks[i].knob] = locks[i].value;
         if (! synth && (p.smp == nullptr || p.smp->buf.getNumSamples() < 2)) return;
         if (isError (p.machine))
         {
@@ -174,10 +181,12 @@ public:
                 ev->frac = 1.0; ev->bi = LXR_BLOCK; ev->lxrDead = false;
                 ev->skSet = ev->gSet = false;
             }
+            if (numLocks > 0 || ev->numLocks > 0) ev->skSet = false;   /* other knobs than the last hit: at once, not gliding */
+            keepLocks (*ev, locks, numLocks);
             int prm[LP_NPARAM];
-            errorParams (p.k, p.machine, prm);
+            errorParams (ek, p.machine, prm);
             for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (ev->lxr(), i, prm[i]);
-            const int noteNr = juce::jlimit (0, 127, 60 + semis (p.k[TUNE]) + (int) std::lround (tuneSemis));
+            const int noteNr = juce::jlimit (0, 127, 60 + semis (ek[TUNE]) + (int) std::lround (tuneSemis));
             lxr_trigger (ev->lxr(), juce::jlimit (1, 127, (int) std::lround (velocity * 127.0f)), noteNr);
             ev->lxrDead = false;
             ev->synth = true; ev->err = true;
@@ -193,11 +202,12 @@ public:
         for (auto& x : voices) if (! x.active) { v = &x; break; }
         if (v == nullptr) { v = &voices[0]; for (auto& x : voices) if (x.age > v->age) v = &x; }   /* the oldest goes */
         v->synth = synth; v->err = false;
+        keepLocks (*v, locks, numLocks);
         v->skSet = v->gSet = false;
         if (synth)
         {
-            v->mv.start (p.machine, p.mk(), sr);
-            v->mv.tuneMul = std::pow (2.0f, (semis (p.k[TUNE]) + cents (p.k[FINE]) / 100.0f + tuneSemis) / 12.0f);
+            v->mv.start (p.machine, { ek[MPITCH], ek[MDECAY], ek[MCOLOR], ek[MSHAPE], ek[MSWEEP], ek[MCONTOUR] }, sr);
+            v->mv.tuneMul = std::pow (2.0f, (semis (ek[TUNE]) + cents (ek[FINE]) / 100.0f + tuneSemis) / 12.0f);
             v->pad = pad; v->choke = p.choke; v->vel = juce::jlimit (0.0f, 1.0f, velocity);
             v->tuneOff = tuneSemis; v->panOff = panShift; v->smp = nullptr;
             v->env = 1; v->stage = 1; v->elapsed = 0; v->age = 0; v->choking = false; v->released = false;
@@ -206,8 +216,8 @@ public:
             return;
         }
         const int len = p.smp->buf.getNumSamples();
-        v->s0 = juce::jlimit (0.0, (double) len - 1, (double) std::min (p.k[START], p.k[END]) * len);
-        v->s1 = juce::jlimit (v->s0 + 1, (double) len, (double) std::max (p.k[START], p.k[END]) * len);
+        v->s0 = juce::jlimit (0.0, (double) len - 1, (double) std::min (ek[START], ek[END]) * len);
+        v->s1 = juce::jlimit (v->s0 + 1, (double) len, (double) std::max (ek[START], ek[END]) * len);
         v->pos = p.reverse ? v->s1 - 1 : v->s0;
         v->dir = p.reverse ? -1 : 1;
         v->smp = p.smp;
@@ -330,7 +340,9 @@ private:
         double pos = 0, s0 = 0, s1 = 0;
         float vel = 1, env = 0, ic1[2] {}, ic2[2] {};
         long long elapsed = 0, age = 0;
+        StepLock lk[16]; int numLocks = 0;   /* this hit's own knobs */
     };
+    static void keepLocks (Voice& v, const StepLock* l, int n) { v.numLocks = std::min (n, 16); for (int i = 0; i < v.numLocks; ++i) v.lk[i] = l[i]; }
     std::array<Voice, maxVoices> voices;
     double sr = 48000.0;
 
@@ -338,13 +350,16 @@ private:
     /* the voice's knobs glide to the lane's (about 10 ms); choices (waves, filter types, clicks) switch at once */
     void glide (Voice& v, const Pad& p, int samples)
     {
-        if (! v.skSet) { std::copy (std::begin (p.k), std::end (p.k), std::begin (v.sk)); v.skSet = true; return; }
+        float to[NKNOB];
+        std::copy (std::begin (p.k), std::end (p.k), to);
+        for (int i = 0; i < v.numLocks; ++i) if (juce::isPositiveAndBelow (v.lk[i].knob, (int) NKNOB)) to[v.lk[i].knob] = v.lk[i].value;
+        if (! v.skSet) { std::copy (std::begin (to), std::end (to), std::begin (v.sk)); v.skSet = true; return; }
         const float a = 1.0f - std::exp (-(float) samples / (0.010f * (float) sr));
         for (int k = 0; k < NKNOB; ++k)
         {
             if (k == EWAVE || k == EFMWAVE || k == EFM2WAVE || k == EFMMODE || k == EFILTTYPE || k == ECLICK || k == EREPEAT || k == EVELO
-                || k == ELFOWAVE || k == ELFOSYNC || k == ELFORETRIG || k == ELFODEST || k == EVELDEST) v.sk[k] = p.k[k];
-            else v.sk[k] += (p.k[k] - v.sk[k]) * a;
+                || k == ELFOWAVE || k == ELFOSYNC || k == ELFORETRIG || k == ELFODEST || k == EVELDEST) v.sk[k] = to[k];
+            else v.sk[k] += (to[k] - v.sk[k]) * a;
         }
     }
 

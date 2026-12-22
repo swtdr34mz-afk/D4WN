@@ -579,13 +579,66 @@ void Session::setStepExtra (int ch, int st, bool pitch, float v)
 {
     auto* c = stepClip();
     auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
-    if (chan == nullptr || st < 0 || st >= 64) return;
+    if (chan == nullptr || st < 0 || st >= 128) return;
     auto a = extras (chan->state, pitch ? "d4wnPitch" : "d4wnPan");
     while (a.size() <= st) a.add (0.5f);
     a.set (st, jlimit (0.0f, 1.0f, v));
     StringArray parts;
     for (auto x : a) parts.add (String (x, 3));
     chan->state.setProperty (pitch ? "d4wnPitch" : "d4wnPan", parts.joinIntoString (","), &edit->getUndoManager());
+    pushStepExtras();
+}
+
+/* K1T's sound locks: a step's own knob values. They stand in the lane itself ("step:knob=value;..."), so they go with
+   it when it is copied, moved or deleted, and every change can be undone */
+static const Identifier knobLocksID ("d4wnKnobs");
+static std::map<std::pair<int, int>, float> knobLocks (const ValueTree& lane)
+{
+    std::map<std::pair<int, int>, float> out;
+    for (auto& t : StringArray::fromTokens (lane.getProperty (knobLocksID).toString(), ";", ""))
+    {
+        const auto id = t.fromFirstOccurrenceOf (":", false, false).upToFirstOccurrenceOf ("=", false, false);
+        for (int k = 0; k < kit::NKNOB; ++k)
+            if (id == kit::knobId (k)) { out[{ t.getIntValue(), k }] = jlimit (0.0f, 1.0f, t.fromFirstOccurrenceOf ("=", false, false).getFloatValue()); break; }
+    }
+    return out;
+}
+
+std::map<int, float> Session::kitLocks (int ch, int st) const
+{
+    std::map<int, float> out;
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan != nullptr) for (auto& [at, v] : knobLocks (chan->state)) if (at.first == st) out[at.second] = v;
+    return out;
+}
+
+Array<int> Session::kitLockSteps (int ch) const
+{
+    Array<int> out;
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan != nullptr && chan->state.hasProperty (knobLocksID)) for (auto& [at, v] : knobLocks (chan->state)) out.addIfNotAlreadyThere (at.first);
+    return out;
+}
+
+/* value < 0: take the lock away; knob < 0: all of this step */
+void Session::setKitLock (int ch, int st, int knob, float value)
+{
+    auto* c = stepClip();
+    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
+    if (chan == nullptr || st < 0 || st >= 128) return;
+    auto all = knobLocks (chan->state);
+    if (value >= 0) { if (kitLocks (ch, st).size() >= 16 && all.count ({ st, knob }) == 0) return; all[{ st, knob }] = jmin (1.0f, value); }
+    else for (auto it = all.begin(); it != all.end();) { if (it->first.first == st && (knob < 0 || it->first.second == knob)) it = all.erase (it); else ++it; }
+    String text;
+    for (auto& [at, v] : all) text << at.first << ":" << kit::knobId (at.second) << "=" << String (v, 4) << ";";
+    /* a knob turned in one go is one undo step */
+    auto& um = edit->getUndoManager();
+    const auto now = Time::getMillisecondCounter();
+    if (now - lastLockEdit > 400) um.beginNewTransaction ("P-LOCK");
+    lastLockEdit = now;
+    if (text.isEmpty()) chan->state.removeProperty (knobLocksID, &um); else chan->state.setProperty (knobLocksID, text, &um);
     pushStepExtras();
 }
 
@@ -604,8 +657,14 @@ void Session::pushStepExtras()
         auto p = sc->getPattern (0);
         const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
         k->setStepGrid (start, p.getNoteLength().inBeats(), p.getNumNotes());
+        std::vector<kit::StepLock> locks;
         for (auto* chan : sc->getChannels())
-            k->setStepExtras (chan->noteNumber.get(), extras (chan->state, "d4wnPitch"), extras (chan->state, "d4wnPan"));
+        {
+            const int note = chan->noteNumber.get();
+            k->setStepExtras (note, extras (chan->state, "d4wnPitch"), extras (chan->state, "d4wnPan"));
+            if (chan->state.hasProperty (knobLocksID)) for (auto& [at, v] : knobLocks (chan->state)) locks.push_back ({ note, at.first, at.second, v });
+        }
+        k->setStepLocks (std::move (locks));
     }
 }
 
@@ -1530,6 +1589,7 @@ void Session::stepBack (bool forward)
     };
     for (auto* t : te::getAllTracks (*edit)) refresh (t->pluginList);
     refresh (edit->getMasterPluginList());
+    pushStepExtras();
     if (auto v = edit->getMasterVolumePlugin()) for (auto* a : v->getAutomatableParameters()) if (! a->isAutomationActive()) a->updateFromAttachedValue();
 }
 
@@ -4355,6 +4415,24 @@ void Session::applyKitStyle (KitPlugin& k, int style)
     }
 }
 
+void Session::applyAnalogKit (KitPlugin& k)
+{
+    struct A { int m; float v[6]; float gain; };
+    static const A kits[8] = { { kit::M_AKICK,  { .42f, .42f, .45f, .30f, .45f, .50f }, .76f }, { kit::M_ASNARE, { .42f, .40f, .45f, .25f, .40f, .45f }, .74f },
+                               { kit::M_CLAP,   { .50f, .33f, .45f, .40f, .12f, .15f }, .72f }, { kit::M_AHAT,   { .42f, .22f, .45f, .15f, .40f, .35f }, .72f },
+                               { kit::M_AHAT,   { .42f, .58f, .45f, .15f, .30f, .35f }, .72f }, { kit::M_AKICK,  { .78f, .38f, .20f, .12f, .22f, .30f }, .74f },
+                               { kit::M_ASNARE, { .86f, .12f, .55f, .35f, .60f, .75f }, .72f }, { kit::M_ANOISE, { .55f, .40f, .35f, .20f, .50f, .40f }, .72f } };
+    for (int i = 0; i < 8; ++i)
+    {
+        const int n = kitNotes[i];
+        k.setFlag (n, "machine", kits[i].m);
+        k.setFlag (n, "filter", 0);
+        for (int j = 0; j < 6; ++j) k.setKnob (n, kit::MPITCH + j, kits[i].v[j]);
+        k.setKnob (n, kit::GAIN, kits[i].gain);
+        for (int kn : { (int) kit::TUNE, (int) kit::FINE, (int) kit::DRIVE }) k.setKnob (n, kn, kit::knobDefault (kn));
+    }
+}
+
 /* ERROR KIT: the LXR engine's kits (ErrorKits.h) on the first eight lanes */
 int Session::numErrorKits() { int n = 0; kit::errorKits (n); return n; }
 const char* Session::errorKitName (int i) { int n = 0; auto* k = kit::errorKits (n); return k[jlimit (0, n - 1, i)].name; }
@@ -4508,7 +4586,9 @@ void Session::duplicateLane (int ch)
     p.setVelocities (ch + 1, vel);
     p.setGates (ch + 1, gates);
     p.setProbabilities (ch + 1, prob);
+    for (auto* id : { "d4wnPitch", "d4wnPan", "d4wnKnobs" }) if (src->state.hasProperty (id)) dst->state.setProperty (id, src->state[id], nullptr);   /* each step's own pan, pitch and knobs */
     if (auto* k = kit()) k->copyPad (from, note);
+    pushStepExtras();
     changed();
 }
 

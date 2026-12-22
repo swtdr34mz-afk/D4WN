@@ -206,12 +206,12 @@ public:
         float* L = fc.destBuffer->getWritePointer (0, fc.bufferStartSample);
         float* R = fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample);
         /* what happens in this block, at which sample: the MIDI, and notes held back by SWING */
-        struct Ev { int at, pad; float vel; bool on; float tune = 0, pan = 0; };
+        struct Ev { int at, pad; float vel; bool on; float tune = 0, pan = 0; int note = -1, step = -1; };
         Ev evs[256];
         int ne = 0;
         for (int i = 0; i < numPending; )
         {
-            if (pending[i].samplesLeft < n) { if (ne < 256) evs[ne++] = { pending[i].samplesLeft, pending[i].pad, pending[i].vel, true, pending[i].tune, pending[i].pan }; pending[i] = pending[--numPending]; }
+            if (pending[i].samplesLeft < n) { if (ne < 256) evs[ne++] = { pending[i].samplesLeft, pending[i].pad, pending[i].vel, true, pending[i].tune, pending[i].pan, pending[i].note, pending[i].step }; pending[i] = pending[--numPending]; }
             else { pending[i].samplesLeft -= n; ++i; }
         }
         if (fc.bufferForMidiMessages != nullptr)
@@ -226,12 +226,13 @@ public:
                     if (pad < 0) continue;
                     /* PAN / PITCH of the step this hit belongs to */
                     float tune = 0, panS = 0;
+                    int step = -1;
                     if (fc.isPlaying && stepLen > 0 && numSteps > 0)
                     {
                         const double b = songBeatAt (fc.editTime.getStart().inSeconds() + m.getTimeStamp());
                         const int st = ((int) std::floor ((b - gridStart) / stepLen + 0.25) % numSteps + numSteps) % numSteps;
                         const int note = m.getNoteNumber();
-                        if (isPositiveAndBelow (note, 128) && st < 64) { tune = (stepPitch[note][st] - 0.5f) * 24.0f; panS = stepPan[note][st] - 0.5f; }
+                        if (isPositiveAndBelow (note, 128) && st < maxSteps) { step = st; tune = (stepPitch[note][st] - 0.5f) * 24.0f; panS = stepPan[note][st] - 0.5f; }
                     }
                     int delay = 0;
                     const float sw = dsp.pads[(size_t) pad].k[kit::SWING];
@@ -244,9 +245,9 @@ public:
                     }
                     if (delay > 0 && at + delay >= n)
                     {
-                        if (numPending < maxPending) pending[numPending++] = { at + delay - n, pad, m.getFloatVelocity(), tune, panS };
+                        if (numPending < maxPending) pending[numPending++] = { at + delay - n, pad, m.getFloatVelocity(), tune, panS, m.getNoteNumber(), step };
                     }
-                    else if (ne < 256) evs[ne++] = { at + delay, pad, m.getFloatVelocity(), true, tune, panS };
+                    else if (ne < 256) evs[ne++] = { at + delay, pad, m.getFloatVelocity(), true, tune, panS, m.getNoteNumber(), step };
                 }
                 else if (m.isNoteOff())
                 {
@@ -263,7 +264,12 @@ public:
             const int upto = i < ne ? jlimit (pos, n, evs[i].at) : n;
             if (upto > pos) dsp.render (L + pos, R + pos, upto - pos, bpm);
             pos = upto;
-            if (i < ne) { if (evs[i].on) dsp.noteOn (evs[i].pad, evs[i].vel, evs[i].tune, evs[i].pan); else dsp.noteOff (evs[i].pad); }
+            if (i < ne) { if (evs[i].on)
+            {
+                kit::StepLock hit[16]; int nl = 0;
+                if (evs[i].step >= 0) for (auto& l : stepLocks) if (l.note == evs[i].note && l.step == evs[i].step && nl < 16) hit[nl++] = l;
+                dsp.noteOn (evs[i].pad, evs[i].vel, evs[i].tune, evs[i].pan, hit, nl);
+            } else dsp.noteOff (evs[i].pad); }
         }
     }
 
@@ -284,18 +290,21 @@ private:
     CriticalSection lock;
     kit::Engine dsp;
     double sr = 48000.0;
-    struct Pending { int samplesLeft, pad; float vel; float tune = 0, pan = 0; };
+    struct Pending { int samplesLeft, pad; float vel; float tune = 0, pan = 0; int note = -1, step = -1; };
+    static constexpr int maxSteps = 128;
+    std::vector<kit::StepLock> stepLocks;
     /* PAN / PITCH per step, by MIDI note and step (0.5 = none); where the pattern starts and how long a step is */
-    float stepPitch[128][64], stepPan[128][64];
+    float stepPitch[128][maxSteps], stepPan[128][maxSteps];
     double gridStart = 0, stepLen = 0;
     int numSteps = 0;
 public:
-    void setStepGrid (double start, double len, int steps) { const ScopedLock sl (lock); gridStart = start; stepLen = len; numSteps = jlimit (0, 64, steps); }
+    void setStepGrid (double start, double len, int steps) { const ScopedLock sl (lock); gridStart = start; stepLen = len; numSteps = jlimit (0, (int) maxSteps, steps); }
+    void setStepLocks (std::vector<kit::StepLock> l) { { const ScopedLock sl (lock); stepLocks.swap (l); } }   /* (the old ones are freed out here) */
     void setStepExtras (int note, const juce::Array<float>& pitch, const juce::Array<float>& pan)
     {
         if (! isPositiveAndBelow (note, 128)) return;
         const ScopedLock sl (lock);
-        for (int st = 0; st < 64; ++st)
+        for (int st = 0; st < maxSteps; ++st)
         {
             stepPitch[note][st] = st < pitch.size() ? pitch[st] : 0.5f;
             stepPan[note][st] = st < pan.size() ? pan[st] : 0.5f;

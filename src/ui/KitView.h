@@ -32,21 +32,23 @@ public:
                 k->setPadFile (ch->noteNumber.get(), f.getResult());
                 ch->name = f.getResult().getFileNameWithoutExtension();
                 s.changed();
-                safe->lp.update(); safe->placeWave(); safe->repaint();
+                safe->lp.update(); safe->placeWave(); safe->redraw();
             });
         };
         lp.onSlice = [this] (const File& f) { SliceDialog::open (s, f); };
+        addChildComponent (run);
         addChildComponent (lp.wave);   /* the sample's wave lives here (start/end drag works as before) */
         lp.update();
         startTimerHz (20);
     }
 
-    void demoLock() { heldStep = 6; demoLocks = { 6, 11 }; if (auto* sc = s.stepClip()) { auto p = sc->getPattern (0); p.setNote (0, 6, true); p.setNote (0, 11, true); } lockShow = { { kit::MPITCH, 0.72f }, { kit::MDECAY, 0.2f }, { kit::MSHAPE, 0.7f } }; repaint(); }   /* a picture */
-    void resized() override { cache = {}; placeWave(); }
+    void redraw() { dirty = true; repaint(); }
+    void resized() override { cache = {}; dirty = true; placeWave(); placeRun(); }
     void paint (Graphics& g) override
     {
         const float sc = scale();
         const auto off = offset (sc);
+        if (! dirty && shot.isValid() && shotScale == sc) { g.drawImageAt (shot, (int) off.x, (int) off.y); return; }   /* only the running light moved */
         if (cache.isNull() || cacheScale != sc) renderStill (sc);
         auto frame = cache.createCopy();
         {
@@ -56,6 +58,7 @@ public:
             drawLive (fg);
         }
         nightPost (frame, sc, grain, { 82, 344, 396, 612 });
+        shot = frame; shotScale = sc; dirty = false;
         g.drawImageAt (frame, (int) off.x, (int) off.y);
     }
     void mouseDown (const MouseEvent& e) override
@@ -64,21 +67,28 @@ public:
         build();
         drag = -1;
         for (int i = (int) ctls.size(); --i >= 0;)
-            if (ctls[(size_t) i].hit.contains (d)) { click (ctls[(size_t) i], d, e); if (ctls[(size_t) i].kind == Knob) drag = i; return; }
+            if (ctls[(size_t) i].kind == Step && ctls[(size_t) i].hit.contains (d)) { stepDown (ctls[(size_t) i].which, e.mods.isPopupMenu()); return; }
+            else if (ctls[(size_t) i].hit.contains (d)) { click (ctls[(size_t) i], d, e); if (ctls[(size_t) i].kind == Knob) drag = i; return; }
     }
     void mouseDrag (const MouseEvent& e) override
     {
+        if (paintTo >= 0)                       /* sweep over the steps */
+        {
+            const auto d = toDesign (e.position);
+            for (auto& c : ctls) if (c.kind == Step && c.hit.contains (d)) setStep (c.which, paintTo == 1);
+            return;
+        }
         if (drag < 0 || drag >= (int) ctls.size() || kit() == nullptr) return;
         auto& c = ctls[(size_t) drag];
-        kit()->setKnob (lp.note(), c.which, jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 900.0f : 220.0f)));
+        turn (c.which, jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 900.0f : 220.0f)));
         lp.wave.repaint();
-        repaint();
+        redraw();
     }
-    void mouseUp (const MouseEvent&) override { drag = -1; }
+    void mouseUp (const MouseEvent&) override { drag = -1; paintTo = -1; }
     void mouseDoubleClick (const MouseEvent& e) override
     {
         const auto d = toDesign (e.position);
-        for (auto& c : ctls) if (c.kind == Knob && c.hit.contains (d) && kit() != nullptr) { kit()->setKnob (lp.note(), c.which, kit::knobDefault (c.which)); repaint(); return; }
+        for (auto& c : ctls) if (c.kind == Knob && c.hit.contains (d) && kit() != nullptr) { resetKnob (c.which); return; }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
@@ -86,8 +96,8 @@ public:
         for (auto& c : ctls)
             if (c.kind == Knob && c.hit.contains (d) && kit() != nullptr)
             {
-                kit()->setKnob (lp.note(), c.which, jlimit (0.0f, 1.0f, kit()->knob (lp.note(), c.which) + w.deltaY * 0.06f));
-                repaint();
+                turn (c.which, jlimit (0.0f, 1.0f, valueOf (c.which) + w.deltaY * 0.06f));
+                redraw();
                 return;
             }
     }
@@ -96,22 +106,26 @@ public:
         const auto d = toDesign (e.position);
         int h = -1;
         for (int i = 0; i < (int) ctls.size(); ++i) if (ctls[(size_t) i].hit.contains (d)) h = i;
-        if (h != hover) { hover = h; setTooltip (h >= 0 ? ctls[(size_t) h].tip : String()); repaint(); }
+        if (h != hover) { hover = h; setTooltip (h >= 0 ? ctls[(size_t) h].tip : String()); redraw(); }
     }
-    void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
+    void mouseExit (const MouseEvent&) override { hover = -1; redraw(); }
 
 private:
-    enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step };
+    enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step, Page };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; int id = 0; };
     Session& s;
     LanePanel lp;
     std::vector<Ctl> ctls;
-    Image cache; float cacheScale = 0;
+    Image cache; float cacheScale = 0, shotScale = 0;
     std::vector<uint8> grain;
-    int heldStep = -1; Array<int> demoLocks; std::map<int, float> lockShow;
+    int heldStep = -1;                 /* the step whose own knobs are shown and turned (right-click), -1: the lane's */
+    int page = 0;                      /* 16 steps at a time */
+    int paintTo = -1;                  /* sweeping over steps: 1 sets, 0 clears */
+    std::map<int, float> lockShow; Array<int> lockedSteps;
+    Image shot; bool dirty = true;
     int drag = -1, hover = -1;
     float dragStart = 0;
-    String lastSig;
+    String lastSig; int laneShown = 0;
 
     static constexpr float DW = 1600, DH = 640;
     float scale() const { return jmax (0.2f, jmin ((float) getWidth() / DW, (float) getHeight() / DH)); }
@@ -169,7 +183,8 @@ private:
             }
         }
         if (kit() == nullptr) return;
-        ctls.push_back ({ Btn, { 1456, 36, 124, 26 }, 0, 0, "LOAD", false, "Load a K1T kit file", 21 });
+        ctls.push_back ({ Btn, { 1448, 36, 62, 26 }, 0, 0, "KITS", false, "Ready-made kits: ANALOG, ERROR KIT, FM KIT", 22 });
+        ctls.push_back ({ Btn, { 1518, 36, 62, 26 }, 0, 0, "LOAD", false, "Load a K1T kit file", 21 });
         /* MACHINE */
         const int r1[] = { M_SAMPLE, M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT };
         for (int i = 0; i < 5; ++i) ctls.push_back ({ Machine, { 36.0f + (float) i * 88, 150, 82, 34 }, r1[i], 0, machineName (r1[i]), false, i == 0 ? "SAMPLE: the lane plays a sample file" : "ERROR KIT: a voice of the LXR engine" });
@@ -219,7 +234,16 @@ private:
             if (! isAnalog (m)) knob (DRIVE, fx + 220, 432, 28, false);        /* the analog ones have a better one up there */
         }
         /* the lane's 16 steps: a click sets one, held down the knobs lock their value on it */
-        for (int i = 0; i < 16; ++i) ctls.push_back ({ Step, { 36.0f + (float) i * 71.4f + (float) (i / 4) * 0.0f, 530, 63, 74 }, i, 0, String (i + 1), false, "Click: step on or off. Hold it and turn a knob: that value only on this step" });
+        if (const int total = numSteps(); total > 0)
+        {
+            page = jlimit (0, (total - 1) / 16, page);
+            for (int i = 0; i < 16 && page * 16 + i < total; ++i)
+                ctls.push_back ({ Step, { 36.0f + (float) i * 71.4f, 530, 63, 74 }, page * 16 + i, 0, String (page * 16 + i + 1), false,
+                                  "Click: step on or off (sweep for more). Right-click: its own sound - every knob you turn then counts for this step only" });
+            if (total > 16)
+                for (int p = 0; p <= (total - 1) / 16; ++p)
+                    ctls.push_back ({ Page, { 1172.0f - 38.0f * (float) ((total - 1) / 16 + 1 - p), 360, 32, 20 }, p, 0, String (p + 1), false, "Steps " + String (p * 16 + 1) + " - " + String (jmin (total, p * 16 + 16)) });
+        }
         /* LFO | VELOCITY */
         if (err)
         {
@@ -235,14 +259,15 @@ private:
         switch (c.kind)
         {
             case Step: break;
-            case Lane: s.beatLane = c.which; s.changed(); lp.update(); placeWave(); break;
+            case Page: page = c.which; heldStep = -1; readLocks(); break;
+            case Lane: s.beatLane = c.which; heldStep = -1; readLocks(); s.changed(); lp.update(); placeWave(); break;
             case Play: s.previewLane (c.which); break;
             case Knob:
                 if (k == nullptr) break;
-                if (e.mods.isPopupMenu()) { k->setKnob (lp.note(), c.which, kit::knobDefault (c.which)); break; }
-                dragStart = k->knob (lp.note(), c.which);
+                if (e.mods.isPopupMenu()) { resetKnob (c.which); break; }
+                dragStart = valueOf (c.which);
                 break;
-            case Machine: lp.setFlag ("machine", c.which); placeWave(); break;
+            case Machine: setMachine (c.which); placeWave(); break;
             case Choke: lp.setFlag ("choke", c.which); break;
             case Filter: lp.setFlag ("filter", c.which); break;
             case Btn:
@@ -258,12 +283,91 @@ private:
                     case 12: lp.ownBtn.onClick(); break;
                     case 20: shareKit(); break;
                     case 21: loadKit(); break;
+                    case 22: kitMenu(); break;
                     default: break;
                 }
                 break;
         }
-        repaint();
+        redraw();
     }
+    /* ------------------------------------------------------------------------- the steps and their locks --- */
+    int numSteps() const { auto* sc = s.stepClip(); return sc != nullptr ? sc->getPattern (0).getNumNotes() : 0; }
+    void setStep (int st, bool on)
+    {
+        auto* sc = s.stepClip();
+        if (sc == nullptr || s.beatLane >= sc->getChannels().size()) return;
+        auto p = sc->getPattern (0);
+        if (p.getNote (s.beatLane, st) == on) return;
+        p.setNote (s.beatLane, st, on);
+        s.changed();
+        redraw();
+    }
+    void stepDown (int st, bool own)
+    {
+        auto* sc = s.stepClip();
+        if (sc == nullptr || s.beatLane >= sc->getChannels().size()) return;
+        if (own) { heldStep = heldStep == st ? -1 : st; readLocks(); redraw(); return; }
+        paintTo = sc->getPattern (0).getNote (s.beatLane, st) ? 0 : 1;
+        setStep (st, paintTo == 1);
+    }
+    void readLocks()
+    {
+        lockShow = heldStep >= 0 ? s.kitLocks (s.beatLane, heldStep) : std::map<int, float>();
+        lockedSteps = s.kitLockSteps (s.beatLane);
+    }
+    static bool lockable (int which) { return which != kit::SWING; }
+    float valueOf (int which) const
+    {
+        if (heldStep >= 0) if (auto it = lockShow.find (which); it != lockShow.end()) return it->second;
+        return kit() != nullptr ? kit()->knob (lp.note(), which) : 0.0f;
+    }
+    void turn (int which, float v)
+    {
+        if (kit() == nullptr) return;
+        if (heldStep < 0 || ! lockable (which)) { kit()->setKnob (lp.note(), which, v); return; }
+        setStep (heldStep, true);                   /* a step with its own sound plays */
+        s.setKitLock (s.beatLane, heldStep, which, v);
+        readLocks();
+    }
+    void resetKnob (int which)
+    {
+        if (kit() == nullptr) return;
+        if (heldStep >= 0 && lockable (which)) { s.setKitLock (s.beatLane, heldStep, which, -1.0f); readLocks(); }
+        else kit()->setKnob (lp.note(), which, kit::knobDefault (which));
+        redraw();
+    }
+    /* an analog voice starts from its own good settings, not from what the last machine's knobs happened to be */
+    void setMachine (int m)
+    {
+        const int was = machine();
+        lp.setFlag ("machine", m);
+        if (! kit::isAnalog (m) || m == was || kit() == nullptr) return;
+        static const float v[4][6] = { { .42f, .42f, .45f, .30f, .45f, .50f }, { .42f, .40f, .45f, .25f, .40f, .45f }, { .42f, .28f, .45f, .15f, .40f, .35f }, { .55f, .40f, .35f, .20f, .50f, .40f } };
+        for (int j = 0; j < 6; ++j) kit()->setKnob (lp.note(), kit::MPITCH + j, v[m - kit::M_AKICK][j]);
+        if (was != kit::M_SAMPLE) kit()->setKnob (lp.note(), kit::DRIVE, kit::knobDefault (kit::DRIVE));
+    }
+    void kitMenu()
+    {
+        PopupMenu m, er, fm;
+        SafePointer<KitView> safe (this);
+        auto use = [safe] (std::function<void (KitPlugin&)> f, String name) {
+            return [safe, f, name] { if (safe == nullptr || safe->kit() == nullptr) return; f (*safe->kit()); safe->s.say (name + " - every lane is a starting point, turn the knobs"); safe->s.changed(); safe->lp.update(); safe->placeWave(); safe->redraw(); };
+        };
+        m.addItem ("ANALOG KIT", use ([] (KitPlugin& k) { Session::applyAnalogKit (k); }, "ANALOG KIT"));
+        for (int i = 0; i < Session::numErrorKits(); ++i) er.addItem (Session::errorKitName (i), use ([i] (KitPlugin& k) { Session::applyErrorKit (k, i); }, Session::errorKitName (i)));
+        for (int i = 0; i < 5; ++i) fm.addItem (String ("FM ") + Session::kitStyleName (i), use ([i] (KitPlugin& k) { Session::applyKitStyle (k, i); }, String ("FM ") + Session::kitStyleName (i)));
+        m.addSubMenu ("ERROR KIT", er);
+        m.addSubMenu ("FM KIT", fm);
+        m.showMenuAsync (PopupMenu::Options().withMousePosition());
+    }
+public:
+    /* tests: what a hand does */
+    void testStep (int st, bool rightClick) { stepDown (st, rightClick); paintTo = -1; }
+    void testTurn (int which, float v) { turn (which, v); redraw(); }
+    void testFree (int which) { resetKnob (which); }
+    void testMachine (int m) { setMachine (m); }
+    float testValue (int which) const { return valueOf (which); }
+private:
     void shareKit()
     {
         auto* k = kit();
@@ -287,9 +391,29 @@ private:
                 if (! k->loadKitText (f.getResult().loadFileAsString())) { safe->s.say ("That is no K1T kit file"); return; }
                 safe->s.say ("K1T: " + f.getResult().getFileNameWithoutExtension() + " loaded");
                 safe->s.changed();
-                safe->lp.update(); safe->placeWave(); safe->repaint();
+                safe->lp.update(); safe->placeWave(); safe->redraw();
             }
         });
+    }
+    /* the light that runs under the steps: a small thing of its own, so the whole panel is not drawn again for it */
+    struct Run : Component
+    {
+        Run() { setInterceptsMouseClicks (false, false); }
+        void paint (Graphics& g) override
+        {
+            const auto r = getLocalBounds().toFloat();
+            g.setColour (ACC().withAlpha (0.25f)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+            g.setColour (ACC()); g.fillRoundedRectangle (r.reduced (r.getHeight() * 0.3f), r.getHeight() * 0.3f);
+        }
+    } run;
+    int runStep = -1;
+    void placeRun()
+    {
+        const int at = runStep >= 0 && runStep / 16 == page ? runStep % 16 : -1;
+        run.setVisible (at >= 0);
+        if (at < 0) return;
+        const float sc = scale(); const auto off = offset (sc);
+        run.setBounds (Rectangle<float> (36.0f + (float) at * 71.4f, 516, 63, 9).transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt());
     }
     void placeWave()
     {
@@ -301,15 +425,35 @@ private:
     }
     void timerCallback() override
     {
+        int now = -1;
+        if (auto* sc = s.stepClip(); sc != nullptr && s.edit->getTransport().isPlaying())
+        {
+            auto p = sc->getPattern (0);
+            const double rel = s.beatsNow() - sc->getStartBeat().inBeats(), nl = p.getNoteLength().inBeats();
+            if (rel >= 0 && nl > 0 && rel < sc->getLengthInBeats().inBeats()) now = (int) std::floor (rel / nl) % jmax (1, p.getNumNotes());
+        }
+        if (now != runStep) { runStep = now; placeRun(); }
         String sig = String (s.beatLane) + "/" + String (machine()) + "/" + String (kit() != nullptr ? 1 : 0);
         if (auto* k = kit()) for (int w = 0; w < kit::NKNOB; ++w) sig << (int) (k->knob (lp.note(), w) * 1000) << ",";
-        if (auto* c = s.stepClip()) sig << c->getChannels().size();
+        if (auto* c = s.stepClip())
+        {
+            sig << c->getChannels().size() << "|" << numSteps();
+            if (s.beatLane < c->getChannels().size())
+            {
+                auto p = c->getPattern (0);
+                for (int i = page * 16; i < jmin (numSteps(), page * 16 + 16); ++i) sig << (p.getNote (s.beatLane, i) ? "x" : ".");
+                sig << c->getChannels()[s.beatLane]->state["d4wnKnobs"].toString();
+            }
+        }
         if (sig != lastSig)
         {
             const bool laneChanged = ! lastSig.startsWith (String (s.beatLane) + "/" + String (machine()));
             lastSig = sig;
+            if (laneChanged && laneShown != s.beatLane) heldStep = -1;
+            laneShown = s.beatLane;
+            readLocks();
             if (laneChanged) { lp.update(); placeWave(); }
-            repaint();
+            redraw();
         }
     }
 
@@ -455,7 +599,7 @@ private:
                 {
                     auto* sc = s.stepClip();
                     const bool on = sc != nullptr && s.beatLane < sc->getChannels().size() && sc->getPattern (0).getNote (s.beatLane, c.which);
-                    const bool held = c.which == heldStep, locked = demoLocks.contains (c.which), four = c.which % 4 == 0;
+                    const bool held = c.which == heldStep, locked = lockedSteps.contains (c.which), four = c.which % 4 == 0;
                     const auto pad = c.hit.withTrimmedBottom (18);
                     if (on)
                     {
@@ -467,6 +611,14 @@ private:
                     else { g.setColour (ON().withAlpha (four ? 0.10f : 0.04f)); g.fillPath (chamferPath (pad, 8)); worn (g, chamferPts (pad, 8), (held ? LOCK() : ON()).withAlpha (hov || held ? 0.9f : four ? 0.6f : 0.32f), 1.2f, ++seed); }
                     if (locked) { g.setColour (on ? Colours::black.withAlpha (0.75f) : LOCK()); g.fillEllipse (Rectangle<float> (9, 9).withCentre ({ pad.getRight() - 12, pad.getY() + 12 })); }
                     txt (g, c.label, pad.getCentreX(), c.hit.getBottom() - 2, 11.0f, held ? LOCK() : LEG().withMultipliedAlpha (four ? 1.0f : 0.6f), four ? 1 : 0, Justification::horizontallyCentred);
+                    break;
+                }
+                case Page:
+                {
+                    const bool on = c.which == page;
+                    if (on) { g.setColour (ON()); g.fillPath (chamferPath (c.hit, 4)); }
+                    else worn (g, chamferPts (c.hit, 4), ON().withAlpha (hov ? 0.8f : 0.4f), 1.0f, ++seed);
+                    txt (g, c.label, c.hit.getCentreX(), c.hit.getCentreY() + 4.0f, 10.5f, on ? Colours::black : LEG(), 0, Justification::horizontallyCentred);
                     break;
                 }
                 case Machine: case Choke: case Filter:
@@ -493,7 +645,7 @@ private:
                     if (k == nullptr) break;
                     const auto ctr = c.hit.getCentre();
                     const bool lk = heldStep >= 0 && lockShow.count (c.which) > 0;
-                    const float v = lk ? lockShow[c.which] : k->knob (lp.note(), c.which);
+                    const float v = valueOf (c.which);
                     const Colour col = lk ? LOCK() : c.acc ? ACC() : ON();
                     if (c.r >= 40)
                     {
@@ -522,6 +674,8 @@ private:
             txt (g, "The BEAT plays another drum machine: its own panel opens from its device card.", 520, 220, 14.0f, LEG());
             return;
         }
+        if (heldStep >= 0)
+            txt (g, "STEP " + String (heldStep + 1) + ": THE KNOBS ARE ITS OWN  -  DOUBLE-CLICK A KNOB TO FREE IT, RIGHT-CLICK THE STEP WHEN DONE", 1190.0f, 112.0f, 10.0f, LOCK(), 0, Justification::right);
         if (! kit::isError (machine()))
         {
             txt (g, "FILTER", machine() != kit::M_SAMPLE ? 200.0f : 430.0f, 411, 10.0f, LEG());
