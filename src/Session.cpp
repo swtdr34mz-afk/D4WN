@@ -129,6 +129,7 @@ void Session::setSongsFolder (const File& dir)
 Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
+    assist = std::make_unique<Assistant> (*this);
     newSong();
     po16 = std::make_unique<Po16> (*this);
     po16->scan();
@@ -140,6 +141,8 @@ Session::~Session()
     linkPoll.reset();
     countTimer.reset();
     recWatch.reset();
+    if (assist != nullptr) assist->forget();
+    assist.reset();
     retireSong();
     surfaceOff();
 }
@@ -152,6 +155,7 @@ static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has t
 void Session::retireSong()
 {
     if (edit == nullptr) return;
+    if (assist != nullptr) assist->forget();
     if (beforeSongGoes) beforeSongGoes();   /* windows that show its plugins close first */
     focusedEdit() = nullptr;
     edit->getTransport().stop (false, true);
@@ -1513,6 +1517,30 @@ float Session::compAmount (te::CompressorPlugin& c) { return (float) c.state.get
    CHANNEL - the one-knob channel compressor of a modern compact British desk: 2:1, attack 8-30 ms depending on the
              material (big hits fast, small moves slow; with the console sound), release about 300 ms
    AMOUNT lowers the threshold and adds make-up so the level stays about the same */
+/* the engine puts an undone knob back into the song but not into the running plugin (fader, EQ, compressor kept their
+   sound): tell every knob its value again. Knobs with automation are left to it */
+void Session::stepBack (bool forward)
+{
+    auto& um = edit->getUndoManager();
+    if (forward) um.redo(); else um.undo();
+    auto refresh = [] (te::PluginList& l) {
+        for (auto* p : l)
+            for (auto* a : p->getAutomatableParameters())
+                if (! a->isAutomationActive()) a->updateFromAttachedValue();
+    };
+    for (auto* t : te::getAllTracks (*edit)) refresh (t->pluginList);
+    refresh (edit->getMasterPluginList());
+    if (auto v = edit->getMasterVolumePlugin()) for (auto* a : v->getAutomatableParameters()) if (! a->isAutomationActive()) a->updateFromAttachedValue();
+}
+
+float Session::compDepth (int type) { static const float d[] = { 24.0f, 30.0f, 24.0f, 28.0f, 24.0f }; return d[jlimit (0, (int) numCompTypes - 1, type)]; }
+void Session::markComp (te::CompressorPlugin& c, int type, float amount)
+{
+    auto* um = &c.edit.getUndoManager();
+    c.state.setProperty (compTypeID, type, um);
+    c.state.setProperty (amountID, amount, um);
+}
+
 void Session::setComp (te::CompressorPlugin& c, int type, float amount)
 {
     struct Ch { float ratio, attack, release, maxDepthDb; };
@@ -3654,7 +3682,7 @@ void Session::surfaceTick()
             else quantizeLastTake (autoQuantizeGrid());
         }
         else if (tcmd == 7) { edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); say (edit->clickTrackEnabled.get() ? "CLICK on" : "CLICK off"); }
-        else if (tcmd == 8) { auto& um = edit->getUndoManager(); if (um.canUndo()) { um.undo(); say ("UNDO"); } }
+        else if (tcmd == 8) { auto& um = edit->getUndoManager(); if (um.canUndo()) { stepBack(); say ("UNDO"); } }
         changed();
     }
     if (midiMonitor)
@@ -4783,6 +4811,18 @@ void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)
 {
     auto found = scanPluginFiles (files);
     if (found.isEmpty()) { say ("No plugin found in " + (files.isEmpty() ? String() : files[0].getFileName()) + " (VST3, AU or LV2)"); return; }
+    /* one file with a whole collection in it (Waves' WaveShell, LSP ...): never all of them at once onto the track */
+    std::map<String, int> perFile;
+    for (auto& d : found) ++perFile[d.fileOrIdentifier];
+    String shell; int inShell = 0;
+    for (int i = found.size(); --i >= 0;)
+        if (const int n = perFile[found[i].fileOrIdentifier]; n > 3) { shell = File (found[i].fileOrIdentifier).getFileNameWithoutExtension(); inShell = jmax (inShell, n); found.remove (i); }
+    if (inShell > 0)
+    {
+        say (shell + ": " + String (inShell) + " plugins are in this file - pick them in the list on the right now");
+        changed();
+        if (found.isEmpty()) return;
+    }
     StringArray names;
     for (auto& d : found)
     {
@@ -4799,6 +4839,6 @@ void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)
             if (t != nullptr) addEffect (*t, d);
         }
     }
-    say ("LOADED: " + names.joinIntoString (", ") + "  (only this file was scanned)");
+    if (inShell == 0) say ("LOADED: " + names.joinIntoString (", ") + "  (only this file was scanned)");
     changed();
 }

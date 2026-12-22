@@ -37,6 +37,7 @@ public:
     explicit GatePlugin (te::PluginCreationInfo info) : te::Plugin (info)
     {
         thresholdValue.referTo (state, "threshold", getUndoManager(), -45.0f);
+        writeDefault (thresholdValue);
         threshold = addParam ("threshold", "Gate threshold", { -80.0f, -10.0f },
                               [] (float v) { return String (v, 0) + " dB"; }, [] (const String& s) { return s.getFloatValue(); });
         threshold->attachToCurrentValue (thresholdValue);

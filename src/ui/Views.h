@@ -22,6 +22,7 @@ struct Host
     virtual ~Host() = default;
     virtual void showInstrumentMenu (std::function<void (const PluginDescription*)> picked) = 0;
     virtual void showEffectMenu (std::function<void (const PluginDescription&)> picked) = 0;
+    virtual void openAssist (te::AudioTrack&) {}      /* ASSIST in the inspector, for this channel */
 };
 
 void openPluginWindow (te::Plugin&);
@@ -1197,6 +1198,9 @@ public:
     void toggleChords() { if (top.view == 1 && track.lowerTab() == TrackView::chordsT) track.setLower (-1); else { setView (1); track.setLower (TrackView::chordsT); } top.repaint(); }
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
+    void openAssist (te::AudioTrack&) override;
+    AssistCard& assistCard() { return inspector.assistCard(); }
+    MixView& mixer() { return mix; }
 
     ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
     void getAllCommands (Array<CommandID>&) override {}

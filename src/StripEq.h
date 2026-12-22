@@ -8,12 +8,15 @@
  * before they lift (and the other way round). */
 #pragma once
 #include "Common.h"
+#include "StripEqMath.h"
+#include "ChannelListen.h"
 
 class StripEqPlugin : public te::Plugin
 {
 public:
     static constexpr float minFreq = 20.0f, maxFreq = 20000.0f, minGain = -20.0f, maxGain = 20.0f, minQ = 0.1f, maxQ = 4.0f;
-    enum Type { lowShelf, bell, highShelf };
+    using Type = StripEqMath::Type;
+    using Coef = StripEqMath::Coef;
 
     explicit StripEqPlugin (te::PluginCreationInfo info) : te::Plugin (info)
     {
@@ -25,8 +28,11 @@ public:
         for (int b = 0; b < 4; ++b)
         {
             values[b][0].referTo (state, ids[b][0], um, defF[b]);
+            writeDefault (values[b][0]);
             values[b][1].referTo (state, ids[b][1], um, 0.0f);
+            writeDefault (values[b][1]);
             values[b][2].referTo (state, ids[b][2], um, 0.7f);
+            writeDefault (values[b][2]);
             auto f = addParam (ids[b][0], String (names[b]) + " freq", { minFreq, maxFreq },
                                [] (float v) { return String (roundToInt (v)) + " Hz"; }, [] (const String& s) { return s.getFloatValue(); });
             auto g = addParam (ids[b][1], String (names[b]) + " gain", { minGain, maxGain },
@@ -39,6 +45,7 @@ public:
             band[b] = { f, g, q };
         }
         hpValue.referTo (state, "hpFreq", um, 20.0f);
+        writeDefault (hpValue);
         hpFreq = addParam ("hpFreq", "High-pass", { 20.0f, 500.0f },
                            [] (float v) { return v < 20.5f ? String ("off") : String (roundToInt (v)) + " Hz"; }, [] (const String& s) { return s.getFloatValue(); });
         hpFreq->attachToCurrentValue (hpValue);
@@ -79,6 +86,12 @@ public:
     {
         if (fc.destBuffer == nullptr) return;
         const int nch = jmin (2, fc.destBuffer->getNumChannels()), n = fc.bufferNumSamples;
+        if (listen.active.load (std::memory_order_acquire))       /* ASSIST hears the channel as it is before the EQ */
+        {
+            listen.push (fc.destBuffer->getReadPointer (0, fc.bufferStartSample),
+                         fc.destBuffer->getReadPointer (jmax (0, nch - 1), fc.bufferStartSample), n, sr);
+        }
+        if (listen.passThrough.load (std::memory_order_relaxed)) return;   /* the EQ was off: it stays out while listening */
         float target[4][3];
         bool flat = true;
         for (int b = 0; b < 4; ++b)
@@ -181,12 +194,12 @@ public:
     static inline const Identifier consoleID { "console" };
     bool isConsole() const { return (bool) state.getProperty (consoleID, false); }
 
+    ChannelListen listen;
     te::AutomatableParameter::Ptr hpFreq;
     te::AutomatableParameter::Ptr loFreq, loGain, loQ, midFreq1, midGain1, midQ1, midFreq2, midGain2, midQ2, hiFreq, hiGain, hiQ;
 
 private:
     struct Band { te::AutomatableParameter::Ptr f, g, q; };
-    struct Coef { float g = 0, k = 1, a1 = 0, a2 = 0, a3 = 0, m0 = 1, m1 = 0, m2 = 0; };
     struct State { float ic1 = 0, ic2 = 0; };
     Band band[4];
     CachedValue<float> values[4][3];
@@ -198,27 +211,6 @@ private:
     double sr = 44100.0;
     bool first = true;
 
-    static Type typeOf (int b) { return b == 0 ? lowShelf : (b == 3 ? highShelf : bell); }
-
-    static Coef coef (Type t, float freq, float db, float q, double sampleRate, bool console = false)
-    {
-        Coef c;
-        if (console)
-        {
-            if (t == bell) q = jlimit (0.2f, 8.0f, q * (0.6f + 0.08f * std::abs (db)));   /* proportional Q */
-            else q = jlimit (0.2f, 2.0f, q * 1.3f);                                          /* the shelf's dip and bump */
-        }
-        const float A = std::pow (10.0f, db / 40.0f);
-        const float w = (float) std::tan (MathConstants<double>::pi * jmin ((double) freq, sampleRate * 0.49) / sampleRate);
-        switch (t)
-        {
-            case bell:      c.g = w;               c.k = 1.0f / (q * A); c.m0 = 1;     c.m1 = c.k * (A * A - 1); c.m2 = 0;         break;
-            case lowShelf:  c.g = w / std::sqrt (A); c.k = 1.0f / q;     c.m0 = 1;     c.m1 = c.k * (A - 1);     c.m2 = A * A - 1; break;
-            case highShelf: c.g = w * std::sqrt (A); c.k = 1.0f / q;     c.m0 = A * A; c.m1 = c.k * (1 - A) * A; c.m2 = 1 - A * A; break;
-        }
-        c.a1 = 1.0f / (1.0f + c.g * (c.g + c.k));
-        c.a2 = c.g * c.a1;
-        c.a3 = c.g * c.a2;
-        return c;
-    }
+    static Type typeOf (int b) { return StripEqMath::typeOf (b); }
+    static Coef coef (Type t, float freq, float db, float q, double sampleRate, bool console) { return StripEqMath::coef (t, freq, db, q, sampleRate, console); }
 };
