@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.6
 - MIDI import: the first imported clip opens in the KEY EDITOR right away.
 
 ## 7.5
