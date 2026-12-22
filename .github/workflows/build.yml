@@ -94,8 +94,13 @@ jobs:
           V=$(cat VERSION)
           mkdir -p dist
           A=build/SwtdDaw_artefacts/Release
+          # Dawn's clips are a file of their own. D4WN-x.y-update-<W|M|L>-<its hash>: the download without it, for P0RT4L
+          # (it takes it when the same file is installed already; the homepage's hub_catalog.py reads the name). No system
+          # name in there on purpose: nobody should get it as the whole download.
+          PACK=$(basename build/dance/dance-*.pack); H=${PACK#dance-}; H=${H%.pack}
           case "${{ runner.os }}" in
-            Windows) (cd "$A" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe >/dev/null)
+            Windows) (cd "$A" && test -s "$PACK" && 7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-windows.zip" D4WN.exe "$PACK" >/dev/null
+                      7z a -tzip "$GITHUB_WORKSPACE/dist/D4WN-$V-update-W-$H.zip" D4WN.exe >/dev/null)
                      ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
                      [ -f "$ISCC" ] || { choco install innosetup -y --no-progress >/dev/null; }
                      "$ISCC" //Q "//DV=$V" "//DSRC=$(cygpath -w "$PWD/$A")" "//DOUT=$(cygpath -w "$PWD/dist")" packaging/d4wn.iss
@@ -103,16 +108,25 @@ jobs:
                      T=$(cygpath -u "$RUNNER_TEMP")/d4wn-inst
                      ./dist/D4WN-$V-windows-setup.exe //VERYSILENT //SUPPRESSMSGBOXES //CURRENTUSER "//DIR=$(cygpath -w "$T")"
                      for i in $(seq 1 30); do [ -f "$T/D4WN.exe" ] && break; sleep 2; done
-                     test -f "$T/D4WN.exe" && echo "installer: ok" ;;
+                     test -f "$T/D4WN.exe" && cmp "$T/$PACK" "$A/$PACK" && echo "installer: ok" ;;
             macOS)   # a real (ad-hoc) signature over the whole app, so macOS remembers "allow access" and the mic answer
                      # (the linker's signature does not cover the bundle: macOS asked again at every start and every scan)
                      codesign --force --deep --sign - --identifier io.github.swtdr34mz.d4wn "$A/D4WN.app"
                      codesign --verify --deep --strict "$A/D4WN.app" && echo "signature: ok"
                      pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"
-                     (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip") ;;
-            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN
+                     (cd "$A" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-mac.zip")
+                     # the update: the signed app without the clips; with them back in its signature has to fit again
+                     U=$RUNNER_TEMP/update; mkdir -p "$U/back"; ditto "$A/D4WN.app" "$U/D4WN.app"
+                     test -s "$U/D4WN.app/Contents/Resources/$PACK"; rm "$U/D4WN.app/Contents/Resources/$PACK"
+                     (cd "$U" && ditto -c -k --keepParent D4WN.app "$GITHUB_WORKSPACE/dist/D4WN-$V-update-M-$H.zip")
+                     ditto -x -k "dist/D4WN-$V-update-M-$H.zip" "$U/back"
+                     cp "$A/D4WN.app/Contents/Resources/$PACK" "$U/back/D4WN.app/Contents/Resources/"
+                     codesign --verify --deep --strict "$U/back/D4WN.app" && echo "update signature: ok" ;;
+            Linux)   tar -czf "dist/D4WN-$V-linux.tar.gz" -C "$A" D4WN "$PACK"
+                     tar -czf "dist/D4WN-$V-update-L-$H.tar.gz" -C "$A" D4WN
                      # a .deb: D4WN in the app menu, removable like any program
-                     P=$RUNNER_TEMP/deb; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/share/applications $P/usr/share/icons/hicolor/512x512/apps
+                     P=$RUNNER_TEMP/deb; mkdir -p $P/DEBIAN $P/usr/bin $P/usr/share/applications $P/usr/share/icons/hicolor/512x512/apps $P/usr/share/d4wn
+                     cp "$A/$PACK" $P/usr/share/d4wn/
                      cp "$A/D4WN" $P/usr/bin/d4wn; cp resources/d4wn-icon.png $P/usr/share/icons/hicolor/512x512/apps/d4wn.png
                      printf '[Desktop Entry]\nType=Application\nName=D4WN\nComment=The DAW - every SWTD synth built in\nExec=d4wn\nIcon=d4wn\nCategories=AudioVideo;Audio;Music;\n' > $P/usr/share/applications/d4wn.desktop
                      printf 'Package: d4wn\nVersion: %s\nArchitecture: amd64\nMaintainer: SWTDR34MZ <swtdr34mz@gmail.com>\nDepends: libasound2 | libasound2t64, libfreetype6, libcurl4 | libcurl4t64\nDescription: D4WN, a free DAW with every SWTD synth built in\n' "$V" > $P/DEBIAN/control

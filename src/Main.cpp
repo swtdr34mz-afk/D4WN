@@ -95,7 +95,13 @@ public:
         });
         /* D4WN_SMOKE=seconds: start normally, quit after that long (the Windows build checks the real start with it) */
         if (const int smoke = SystemStats::getEnvironmentVariable ("D4WN_SMOKE", {}).getIntValue(); smoke > 0)
-            Timer::callAfterDelay (smoke * 1000, [] { std::printf ("smoke: alive\n"); std::fflush (stdout); JUCEApplicationBase::quit(); });
+            Timer::callAfterDelay (smoke * 1000, []
+            {
+                const int clips = Hologram::clipCount();   /* (her clips are a file of their own: it must have come along) */
+                std::printf ("smoke: alive, %d dance clips\n", clips); std::fflush (stdout);
+                if (clips == 0) JUCEApplicationBase::getInstance()->setApplicationReturnValue (3);
+                JUCEApplicationBase::quit();
+            });
         /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
            the engine's default limit of four silently refused the rest */
         /* the audio guard: did the last run die while an audio interface was being opened? Then the saved device is
@@ -1151,6 +1157,7 @@ private:
                 expect (Hologram::male(), "hologram: switched to him");
                 Hologram::setMale (false);
                 expect (! Hologram::male(), "hologram: back to her");
+                expect (Hologram::clipCount() > 0, "hologram: her dance clips are there");
             }
             if (args.contains ("synthtip"))   /* D4WN knows which SWTD synth is for what */
             {

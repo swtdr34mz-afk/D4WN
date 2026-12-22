@@ -70,11 +70,48 @@ juce_add_binary_data(D4wnData SOURCES
     res/hologram_glow.png
     res/hologram_m.png
     res/hologram_m_glow.png
-    res/hologram_clips_1.bin
-    res/hologram_clips_2.bin
-    res/hologram_clips_3.bin
-    res/hologram_clips_4.bin
     res/devices.json)
+
+# Dawn's dance clips (about 50 of the 62 MB of a download, and they hardly ever change) are a file of their own next to
+# the program, dance-<start of its SHA-256>.pack, so an update can leave them out: P0RT4L keeps the installed file when
+# the new version wants the same one. New clips = a new name = the whole download once.
+set(DANCE_PARTS "")
+set(DANCE_WANT 0)
+foreach(i 1 2 3 4)
+    set(part ${CMAKE_CURRENT_SOURCE_DIR}/res/hologram_clips_${i}.bin)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${part})
+    list(APPEND DANCE_PARTS ${part})
+    file(SIZE ${part} n)
+    math(EXPR DANCE_WANT "${DANCE_WANT} + ${n}")
+endforeach()
+set(DANCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/dance)
+file(REMOVE_RECURSE ${DANCE_DIR})
+file(MAKE_DIRECTORY ${DANCE_DIR})
+if(CMAKE_HOST_WIN32)
+    string(REPLACE ";" "+" DANCE_SRC "hologram_clips_1.bin;hologram_clips_2.bin;hologram_clips_3.bin;hologram_clips_4.bin")
+    file(TO_NATIVE_PATH "${DANCE_DIR}/all.tmp" DANCE_OUT)
+    execute_process(COMMAND cmd /c copy /b ${DANCE_SRC} ${DANCE_OUT} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/res OUTPUT_QUIET)
+else()
+    execute_process(COMMAND cat ${DANCE_PARTS} OUTPUT_FILE ${DANCE_DIR}/all.tmp)
+endif()
+file(SIZE ${DANCE_DIR}/all.tmp DANCE_SIZE)
+if(NOT DANCE_SIZE EQUAL DANCE_WANT)
+    message(FATAL_ERROR "the dance clips were not put together right: ${DANCE_SIZE} bytes instead of ${DANCE_WANT}")
+endif()
+file(SHA256 ${DANCE_DIR}/all.tmp DANCE_SHA)
+string(SUBSTRING ${DANCE_SHA} 0 8 DANCE_SHA)
+set(DANCE_PACK dance-${DANCE_SHA}.pack)
+file(RENAME ${DANCE_DIR}/all.tmp ${DANCE_DIR}/${DANCE_PACK})
+target_compile_definitions(SwtdDaw PRIVATE D4WN_DANCE_PACK="${DANCE_PACK}")
+if(APPLE)
+    set(DANCE_TO "$<TARGET_BUNDLE_CONTENT_DIR:SwtdDaw>/Resources")
+else()
+    set(DANCE_TO "$<TARGET_FILE_DIR:SwtdDaw>")
+endif()
+add_custom_command(TARGET SwtdDaw POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${DANCE_TO}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DANCE_DIR}/${DANCE_PACK}" "${DANCE_TO}/${DANCE_PACK}"
+    VERBATIM)
 
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp

@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Much smaller updates: Dawn's dance clips are a file of their own now, so P0RT4L (2.7 or newer) no longer downloads them again with every update - about 12 MB instead of 62. This one is the last big one
+- The Mac download is less than half the size
+- D4WN needs less memory: the clips stay on the disk until she dances
 
 ## 6.4
 -  K1T: sound locks. Right-click a step in its panel and every knob you turn counts for that step only (orange) - another pitch, decay or drive on a single hit. Right-click it again and the knobs are the lane's
