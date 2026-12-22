@@ -19,6 +19,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/Hologram.h"
 #include "ui/BugReport.h"
 #include "PluginScan.h"
+#include "SwitchTest.h"
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
@@ -40,7 +41,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon")
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -193,6 +194,7 @@ public:
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
+        if (args[0] == "--switchtest") { setApplicationReturnValue (switchtest::run (*engine, args.size() > 1 ? args[1].unquoted() : String())); quit(); return; }
         if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
         {
             int code = 1;
