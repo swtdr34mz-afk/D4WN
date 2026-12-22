@@ -3,6 +3,12 @@
 ## Unreleased
 - No more clicks when you switch an effect on or off while something plays: every insert, built in or a plugin, now fades over in a few milliseconds
 
+## 6.9
+- Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
+
+## 6.8
+- Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
+
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
 - STIMMBRUCH sings along: up to four harmony voices, a third, a fourth, a fifth or an octave up or down. They stay in the key, and with FOLLOW CHORDS on they take the notes of the chord that is playing
