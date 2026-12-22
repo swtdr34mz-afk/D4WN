@@ -21,17 +21,20 @@
 #include <cstdint>
 #include <algorithm>
 #include <vector>
+#include "KitAnalog.h"
 
 namespace kit
 {
 enum Machine { M_SAMPLE, M_KICK, M_SNARE, M_METAL, M_PERC, M_TONE, M_CHORD, M_CLAP,
                M_EDRUM, M_ESNARE, M_ECYMBAL, M_EHAT,     /* ERROR KIT: the LXR-02 engine (ErrorKit.h) */
                M_FMDRUM, M_PHYS,                         /* the FM drum of DRUMFRUIT, a physical model (pipe/bar/membrane) */
+               M_AKICK, M_ASNARE, M_AHAT, M_ANOISE,      /* analog-style circuits (KitAnalog.h): PITCH, DECAY, TONE, DRIVE */
                NMACHINE };
+inline bool isAnalog (int m) { return m >= M_AKICK && m <= M_ANOISE; }
 inline bool isError (int m) { return m >= M_EDRUM && m <= M_EHAT; }
 inline const char* machineName (int m)
 {
-    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP", "DRUM", "SN/CLP", "CYMBAL", "HIHAT", "FM DRUM", "PHYS" };
+    static const char* n[NMACHINE] = { "SAMPLE", "KICK", "SNARE", "METAL", "PERC", "TONE", "CHORD", "CLAP", "DRUM", "SN/CLP", "CYMBAL", "HIHAT", "FM DRUM", "PHYS", "AN KICK", "AN SNARE", "AN HAT", "NOISE" };
     return n[std::clamp (m, 0, NMACHINE - 1)];
 }
 
@@ -81,6 +84,7 @@ inline float ratioFrom (float v, float lo, float hi)
 struct MachineVoice
 {
     int machine = M_KICK;
+    AnalogVoice an;
     double sr = 48000.0;
     float ph[6] {}, fb[2] {}, env = 1, penv = 1, menv = 1, click = 1, hp = 0, hpx = 0, lp = 0;
     float s1[2] {}, s2[2] {};             /* two state-variable filters */
@@ -97,6 +101,7 @@ struct MachineVoice
     void start (int m, const MachineKnobs& k, double sampleRate)
     {
         machine = m; sr = sampleRate;
+        if (isAnalog (m)) { an.start (m - M_AKICK, sampleRate); env = 1; return; }
         for (auto& p : ph) p = 0;
         fb[0] = fb[1] = 0; env = 1; penv = 1; menv = 1; click = 1; hp = hpx = lp = 0; clapT = 0;
         s1[0] = s1[1] = s2[0] = s2[1] = 0;
@@ -144,6 +149,11 @@ struct MachineVoice
     /* one sample; false when it has died away */
     bool next (const MachineKnobs& k, float& out)
     {
+        if (isAnalog (machine))      /* the six knobs: PITCH, DECAY, TONE, DRIVE, SNAP, BODY */
+        {
+            an.tuneMul = tuneMul;
+            return an.next ({ k.pitch, k.decay, k.color, k.shape, k.sweep, k.contour }, out);
+        }
         const float base = machineHz (machine, k.pitch) * tuneMul;
         float y = 0;
         const float modDepth = (1.0f - k.contour) + k.contour * menv;   /* CONTOUR: how much of the FM rides the envelope */

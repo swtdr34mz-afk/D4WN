@@ -1431,3 +1431,9 @@ void BeatView::resized()
     Component* comps[] = { top, &bar, &playlist };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
 }
+
+void kitDemoLock (Component& c)   /* pictures: a held step with its own values */
+{
+    if (auto* k = dynamic_cast<KitView*> (&c)) { k->demoLock(); return; }
+    for (auto* x : c.getChildren()) kitDemoLock (*x);
+}

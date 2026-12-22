@@ -1286,8 +1286,20 @@ private:
                 {
                     if (args.contains ("kitsample")) k->setFlag (v.session.laneNote (0), "machine", 0);
                     if (args.contains ("kiterr")) k->setFlag (v.session.laneNote (0), "machine", (int) kit::M_EDRUM);
+                    if (args.contains ("kitanalog"))
+                    {
+                        const float kn[4][6] = { { .42f, .42f, .45f, .3f, .45f, .5f }, { .42f, .4f, .45f, .25f, .4f, .45f }, { .42f, .28f, .45f, .15f, .4f, .35f }, { .55f, .4f, .35f, .2f, .5f, .4f } };
+                        const int lanes[4] = { 0, 1, 3, 2 };
+                        for (int i = 0; i < 4; ++i)
+                        {
+                            const int note = v.session.laneNote (lanes[i]);
+                            k->setFlag (note, "machine", (int) kit::M_AKICK + i);
+                            for (int j = 0; j < 6; ++j) k->setKnob (note, kit::MPITCH + j, kn[i][j]);
+                        }
+                    }
                     v.session.beatLane = 0;
                     openPluginWindow (*k);
+                    if (args.contains ("kitlocks")) { void kitDemoLock (Component&); MessageManager::getInstance()->runDispatchLoopUntil (500); kitDemoLock (v); }
                 }
             if (args.contains ("errshape") || args.contains ("errsound") || args.contains ("errplay"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
             {
