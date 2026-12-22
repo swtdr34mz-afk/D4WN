@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.8
 - Much lighter on the processor: D4WN's hologram took more computing than all the rest of the window together. She looks the same and needs far less now, and behind another window she rests
 - LIVE: a scene started from a standstill begins on every track at the same moment (the first track used to run ahead of the others)
 - LIVE: START - clips and scenes start at once, on the next beat, 2 beats, 1, 2 or 4 bars
