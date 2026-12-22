@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- [minor] STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
+
+## 6.7
+-  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
 - STIMMBRUCH sings along: up to four harmony voices, a third, a fourth, a fifth or an octave up or down. They stay in the key, and with FOLLOW CHORDS on they take the notes of the chord that is playing
 - It takes the key from your song (the chord lane and the notes), and if there is none, from the voice itself. Or pick it by hand
 - You see what you sing and what comes out, on the notes of the key. THROAT makes the singer bigger or smaller without touching the note
