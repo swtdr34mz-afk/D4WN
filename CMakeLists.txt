@@ -32,6 +32,7 @@ if(NOT DAW_TE_DIR)
     FetchContent_MakeAvailable(tracktion)
     set(DAW_TE_DIR ${tracktion_SOURCE_DIR})
 endif()
+include(tools/engine_patch.cmake)     # soft switching of inserts
 add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
 add_subdirectory(${DAW_TE_DIR}/modules tracktion)
 

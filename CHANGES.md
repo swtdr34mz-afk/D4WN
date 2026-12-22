@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- No more clicks when you switch an effect on or off while something plays: every insert, built in or a plugin, now fades over in a few milliseconds
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note

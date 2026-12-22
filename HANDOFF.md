@@ -11,6 +11,12 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
+## Soft switching of inserts (22.12.2026)
+- Tracktion switched plugins from one block to the next (and reset them at that moment): every insert clicked. tools/engine_patch.cmake
+  (included by CMakeLists.txt, runs once per engine checkout) changes three engine files: crossfade of 15 ms against the input, after the
+  plugin's latency has passed; no reset while fading out. It stops with an error if an engine update no longer fits.
+- `D4WN --switchtest [plugin.vst3]` listens for clicks: export, standing still, playing (src/SwitchTest.h; runs in CI on Linux).
+
 ## Latest (18.12.2026 morning) - MIDI CAPTURE (merged, PR #7)
 - Discord wish (Batchme): src/MidiCapture.h keeps every live note + CC64 (hook in ChordModePlugin, also pad-mapped notes), Session::captureMidi puts the last phrase (4 s silence = new take) on the selected instrument track: song positions if it ran, else from the playhead's bar (no overlap), empty song guesses BPM (guessBpm). TopBar CAPTURE + Ctrl+Shift+R + palette. tests/capture_test.cpp.
 - Open: release 1.7 (workflow release, version 1.7), then homepage + Discord post. Not tested on real hardware.

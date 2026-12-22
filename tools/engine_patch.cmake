@@ -1,0 +1,159 @@
+# D4WN's own changes to Tracktion Engine, written into its sources once (CMakeLists.txt includes this; DAW_TE_DIR is set).
+#
+# Soft switching: the engine switches a plugin on and off from one block to the next, in the middle of a wave - an insert
+# clicked every time. With this it is crossfaded with its input (delayed by the plugin's latency) over 15 ms.
+set(D4WN_MARK "/* D4WN: soft switching, 1 */")
+
+function(d4wn_patch FILE)          # d4wn_patch(file  old new  [old new ...])
+    set(P "${DAW_TE_DIR}/modules/tracktion_engine/${FILE}")
+    file(READ "${P}" S)
+    string(FIND "${S}" "${D4WN_MARK}" AT)
+    if(NOT AT EQUAL -1)
+        return()
+    endif()
+    string(REPLACE "\r\n" "\n" S "${S}")
+    math(EXPR LAST "${ARGC} - 1")
+    foreach(I RANGE 1 ${LAST} 2)
+        math(EXPR J "${I} + 1")
+        string(FIND "${S}" "${ARGV${I}}" AT)
+        if(AT EQUAL -1)
+            message(FATAL_ERROR "tools/engine_patch.cmake does not fit this Tracktion Engine any more: ${FILE}, change ${I}")
+        endif()
+        string(REPLACE "${ARGV${I}}" "${ARGV${J}}" S "${S}")
+    endforeach()
+    file(WRITE "${P}" "${D4WN_MARK}\n${S}")
+    message(STATUS "Tracktion Engine: ${FILE} patched (soft switching)")
+endfunction()
+
+d4wn_patch(plugins/tracktion_Plugin.h
+[=[    bool isEnabled() const noexcept                         { return enabled.get(); }]=]
+[=[    bool isEnabled() const noexcept                         { return enabled.get(); }
+
+    /* D4WN: where the soft switch stands, 0 = off .. 1 = on (-1: not played yet); only the audio thread uses it */
+    float softSwitch = -1.0f;
+    int softWait = 0;                                       /* switched on: first the plugin's latency has to pass, until then it is silent */
+    bool playsOn = false;                                   /* this block is played, whatever happens to the switch meanwhile */]=])
+
+d4wn_patch(plugins/external/tracktion_ExternalPlugin.cpp
+[=[    if (wasEnabled != isEnabled())
+    {
+        reset();
+]=]
+[=[    if (wasEnabled != isEnabled())
+    {
+        if (isEnabled())   /* D4WN: not while it is being faded out (a reset in the middle of the sound clicks) */
+            reset();
+
+]=]
+[=[    bool pluginEnabled = isEnabled();
+
+    if (! (pluginEnabled || fc.allowBypassedProcessing))]=]
+[=[    bool pluginEnabled = isEnabled() || playsOn;   /* D4WN: it plays on until it is faded out */
+
+    if (! (pluginEnabled || fc.allowBypassedProcessing))]=])
+
+d4wn_patch(playback/graph/tracktion_PluginNode.cpp
+[=[    bool shouldProcessPlugin = canProcessBypassed || plugin->isEnabled();
+]=]
+[=[    const float switchTarget = plugin->isEnabled() ? 1.0f : 0.0f;
+
+    if (plugin->softSwitch < 0.0f || blockNumSamples == 0)
+        plugin->softSwitch = switchTarget;
+
+    bool isSwitching = plugin->softSwitch != switchTarget;
+
+    if (! isSwitching || switchTarget < 0.5f)
+        plugin->softWait = latencyNumSamples;
+
+    plugin->playsOn = isSwitching || switchTarget > 0.5f;
+    bool shouldProcessPlugin = canProcessBypassed || plugin->playsOn;
+]=]
+[=[    // Fast path for disabled plugins: skip sub-block loop and pass MIDI straight through
+    if (! shouldProcessPlugin)
+    {
+]=]
+[=[    // D4WN: while it switches, the input is kept beside the plugin
+    if (isSwitching && ! shouldProcessPlugin)
+    {
+        isSwitching = false;
+        plugin->softSwitch = switchTarget;
+    }
+
+    std::optional<AudioScratchBuffer> switchDry;
+
+    if (isSwitching)
+    {
+        switchDry.emplace (std::max (1, (int) numInputChannelsToCopy), (int) blockNumSamples);
+
+        if (! latencyProcessor && numInputChannelsToCopy > 0)
+            choc::buffer::copy (toBufferView (switchDry->buffer).getFirstChannels (numInputChannelsToCopy).getStart (blockNumSamples),
+                                inputAudioBlock.getFirstChannels (numInputChannelsToCopy));
+    }
+
+    // Fast path for disabled plugins: skip sub-block loop and pass MIDI straight through
+    if (! shouldProcessPlugin)
+    {
+]=]
+[=[        if (plugin->isEnabled())
+        {
+            auto numSamples = (int) blockNumSamples;
+            latencyProcessor->clearAudio (numSamples);
+]=]
+[=[        if (switchTarget > 0.5f)
+        {
+            auto numSamples = (int) blockNumSamples;
+
+            if (switchDry && numInputChannelsToCopy > 0)
+                latencyProcessor->readAudioOverwriting (toBufferView (switchDry->buffer).getFirstChannels (numInputChannelsToCopy).getStart (blockNumSamples));
+            else
+                latencyProcessor->clearAudio (numSamples);
+
+]=]
+[=[                latencyProcessor->readAudioOverwriting (outputAudioView);
+
+]=]
+[=[                latencyProcessor->readAudioOverwriting (switchDry ? toBufferView (switchDry->buffer).getFirstChannels (numInputChannelsToCopy).getStart (blockNumSamples)
+                                                                  : outputAudioView);
+
+]=]
+[=[   #if TRACKTION_SANITISE_PLUGIN_OUTPUT
+    // Some plugins]=]
+[=[    if (switchDry)
+    {
+        const float step = (float) (1.0 / (0.015 * sampleRate)) * (switchTarget > 0.5f ? 1.0f : -1.0f);
+        const float start = plugin->softSwitch;
+        float end = start;
+
+        for (choc::buffer::ChannelCount c = 0; c < outputAudioView.getNumChannels(); ++c)
+        {
+            auto out = outputAudioView.getIterator (c);
+            const float* dry = c < numInputChannelsToCopy ? switchDry->buffer.getReadPointer ((int) c) : nullptr;
+            float t = start;
+            int wait = plugin->softWait;
+
+            for (choc::buffer::FrameCount i = 0; i < blockNumSamples; ++i)
+            {
+                if (wait > 0 && step > 0.0f && start <= 0.0f)
+                    --wait;
+                else
+                    t = std::clamp (t + step, 0.0f, 1.0f);
+
+                const float w = t * t * (3.0f - 2.0f * t), d = dry != nullptr ? dry[i] : 0.0f;
+                *out = d + w * (*out - d);
+                ++out;
+            }
+
+            end = t;
+        }
+
+        plugin->softSwitch = outputAudioView.getNumChannels() > 0 ? end : switchTarget;
+
+        if (step > 0.0f)
+            plugin->softWait = std::max (0, plugin->softWait - (int) blockNumSamples);
+
+    }
+
+    plugin->playsOn = false;
+
+   #if TRACKTION_SANITISE_PLUGIN_OUTPUT
+    // Some plugins]=])
