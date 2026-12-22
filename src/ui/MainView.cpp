@@ -964,6 +964,49 @@ void MainView::releaseKeys()
         if (keysHeld[i]) { session.keysNote (keysPlaying[i], false); keysHeld[i] = false; }
 }
 
+std::unique_ptr<ComponentTraverser> MainView::createKeyboardFocusTraverser()
+{
+    struct T : KeyboardFocusTraverser
+    {
+        Component* getDefaultComponent (Component* parent) override
+        {
+            auto* c = KeyboardFocusTraverser::getDefaultComponent (parent);
+            return dynamic_cast<TextEditor*> (c) != nullptr ? nullptr : c;
+        }
+    };
+    return std::make_unique<T>();
+}
+
+/* clicks in every view, then: is the keyboard in a text box? Space starts and stops? 0: good */
+int MainView::focusSelfTest()
+{
+    int bad = 0;
+    std::vector<TextEditor*> boxes;
+    std::function<void (Component&)> walk = [&] (Component& c) { for (auto* k : c.getChildren()) { if (auto* t = dynamic_cast<TextEditor*> (k)) boxes.push_back (t); else walk (*k); } };
+    for (int view : { 0, 1, 2, 4 })
+    {
+        setView (view);
+        MessageManager::getInstance()->runDispatchLoopUntil (120);
+        /* as a click does it: whatever lies there is asked to take the keyboard */
+        for (int x = 20; x < getWidth(); x += 97)
+            for (int y = 90; y < getHeight(); y += 71)
+            {
+                auto* c = getComponentAt (x, y);
+                if (c == nullptr || dynamic_cast<TextEditor*> (c) != nullptr || c->findParentComponentOfClass<TextEditor>() != nullptr) continue;
+                c->grabKeyboardFocus();
+                if (auto* f = Component::getCurrentlyFocusedComponent(); dynamic_cast<TextEditor*> (f) != nullptr)
+                {
+                    if (bad++ < 5) std::printf ("focus: view %d at %d, %d: %s hands the keyboard to a text box\n", view, x, y, typeid (*c).name());
+                    grabKeyboardFocus();
+                }
+            }
+        boxes.clear(); walk (*this);
+        for (auto* b : boxes)
+            if (b->isShowing() && b->isEmpty() && b->keyPressed (KeyPress (KeyPress::spaceKey, 0, ' '))) { ++bad; std::printf ("focus: view %d: a text box eats Space\n", view); }
+    }
+    return bad;
+}
+
 void MainView::pollKeys()
 {
     {

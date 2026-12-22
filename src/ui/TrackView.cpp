@@ -71,7 +71,7 @@ void Arrange::fitSong()
     if (end <= 0) end = 64.0;                     /* an empty song: 16 bars */
     end = std::ceil (end / 4.0) * 4.0;            /* to the end of its last bar */
     const float w = (float) jmax (100, getWidth() - headerW - 24);
-    pxPerBeat = jlimit (3.0f, 160.0f, w / (float) end);
+    pxPerBeat = jlimit (minPx, 160.0f, w / (float) end);
     scrollBeats = 0;
     scrollY = 0;
     s.say ("FULL: the whole song");
@@ -82,6 +82,7 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
 {
     allArranges().add (this);
     setWantsKeyboardFocus (true);
+    setupBars();
     s.addChangeListener (this);
     startTimerHz (30);
 }
@@ -97,11 +98,11 @@ int Arrange::rowAt (int y) const
     {
         { const int hh = shownHeads (i) * groupH; if (y < top + hh) return -1; top += hh; }   /* group header rows */
         if (hidden (i)) continue;
-        const int h = rowH() + laneH (i) + takeH (i);
+        const int h = rowH (i) + laneH (i) + takeH (i);
         if (y < top + h) return i;
         top += h;
     }
-    return n + (y - top) / rowH();
+    return n + (y - top) / rowH (n);
 }
 
 std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
@@ -433,7 +434,7 @@ void Arrange::paint (Graphics& g)
         {
             const double gb = s.gridBeats();
             double step = 1.0;
-            if (pxPerBeat * 4 < 36) step = 16; else if (pxPerBeat < 10) step = 4;
+            if (pxPerBeat * 16 < 24) step = 64; else if (pxPerBeat * 4 < 36) step = 16; else if (pxPerBeat < 10) step = 4;
             else if (gb < 1.0 && pxPerBeat * gb >= 9) step = gb;
             const double first = std::floor (scrollBeats / step) * step;
             for (double b = first; beatToX (b) < (float) getWidth(); b += step)
@@ -597,7 +598,8 @@ void Arrange::paint (Graphics& g)
             }
         }
     }
-    const int barStep = pxPerBeat * 4 < 40 ? 4 : 1;
+    int barStep = 1;
+    while (pxPerBeat * 4 * (float) barStep < (barStep == 1 ? 40.0f : 48.0f)) barStep *= barStep == 1 ? 4 : 2;
     g.setFont (font (11.0f));
     for (int bar = (int) (scrollBeats / 4) / barStep * barStep; beatToX (bar * 4) < (float) getWidth(); bar += barStep)
     {
@@ -725,6 +727,7 @@ void Arrange::paint (Graphics& g)
 
             auto text = r.withTrimmedLeft (12).withTrimmedRight (headerButtons (i) * 32 + 14 + (compact ? 0 : 26));
             if (compact) print (g, t->getName(), text, Justification::centredLeft, 13.0f);
+            else if (r.getHeight() < 44.0f) print (g, t->getName(), text, Justification::centredLeft, 13.0f);   /* a low track: only its name */
             else
             {
                 print (g, t->getName(), text.removeFromTop (r.getHeight() * 0.55f).withTrimmedTop (6), Justification::bottomLeft, 14.0f);
@@ -776,6 +779,7 @@ void Arrange::paint (Graphics& g)
         print (g, note, nr.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
     }
     paintLive (g);
+    paintGlow (g);
     /* the playhead */
     const float px = beatToX (s.beatsNow());
     if (px >= headerW)
@@ -857,33 +861,11 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     auto body = r.withTrimmedTop (15).reduced (3, 2);
     if (auto* mc = dynamic_cast<te::MidiClip*> (&c))
     {
-        auto& notes = mc->getSequence().getNotes();
-        if (notes.isEmpty()) return;
-        int lo = 127, hi = 0;
-        for (auto* n : notes) { lo = jmin (lo, n->getNoteNumber()); hi = jmax (hi, n->getNoteNumber()); }
-        const float range = (float) jmax (12, hi - lo + 1), nh = jmax (1.5f, body.getHeight() / range);
+        ignoreUnused (mc);
         g.setColour (col.interpolatedWith (Colours::white, 0.55f).withAlpha (0.88f));   /* the notes glow in the clip's light */
-        /* the notes where they play: shifted by the clip's offset (a clip trimmed on the left hides what lies before
-           its start, like Cubase and FL Studio), repeated when it loops, never drawn outside the clip */
         Graphics::ScopedSaveState clip (g);
-        g.reduceClipRegion (body.toNearestInt());
-        const double len = mc->getLengthInBeats().inBeats();
-        const bool loops = mc->isLooping() && mc->getLoopLengthBeats().inBeats() > 0.001;
-        const double loopStart = loops ? mc->getLoopStartBeats().inBeats() : 0.0, loopLen = loops ? mc->getLoopLengthBeats().inBeats() : 0.0;
-        const double off = mc->getOffsetInBeats().inBeats();
-        for (double rep = 0; rep < (loops ? len : 0.001); rep += (loops ? loopLen : 1.0))
-            for (auto* n : notes)
-            {
-                double b = n->getStartBeat().inBeats();
-                if (loops) { if (b < loopStart || b >= loopStart + loopLen) continue; b = b - loopStart + rep - std::fmod (off, loopLen); }
-                else b -= off;
-                const double e = b + n->getLengthBeats().inBeats();
-                if (e <= 0 || b >= len) continue;
-                const float x = r.getX() + (float) b * pxPerBeat;
-                const float w = jmax (1.5f, (float) (e - b) * pxPerBeat - 1);
-                const float y = body.getBottom() - (float) (n->getNoteNumber() - lo + 1) * body.getHeight() / range;
-                g.fillRect (x, y, w, nh);
-            }
+        g.reduceClipRegion (body.toNearestInt());   /* never drawn outside the clip */
+        eachMark (c, r, body, [&g] (double, double, Rectangle<float> m) { g.fillRect (m); });
     }
     else if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
     {
@@ -910,18 +892,10 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
                 print (g, (ac->getGainDB() > 0 ? "+" : "") + String (ac->getGainDB(), 1) + " dB", Rectangle<float> (r.getCentreX() - 40, r.getY() + 20, 80, 12), Justification::centred, 10.0f, TEXT);
         }
     }
-    else if (auto* sc = dynamic_cast<te::StepClip*> (&c))
+    else
     {
-        auto p = sc->getPattern (0);
-        const int nCh = sc->getChannels().size(), nSteps = p.getNumNotes();
-        if (nCh == 0 || nSteps == 0) return;
-        const float stepW = (float) p.getNoteLength().inBeats() * pxPerBeat, chH = body.getHeight() / (float) nCh;
         g.setColour (TEXT.withAlpha (0.8f));
-        for (float x0 = r.getX(); x0 < r.getRight(); x0 += stepW * (float) nSteps)
-            for (int ch = 0; ch < nCh; ++ch)
-                for (int st = 0; st < nSteps; ++st)
-                    if (p.getNote (ch, st))
-                        g.fillRect (x0 + (float) st * stepW + 1, body.getY() + (float) ch * chH, jmax (1.5f, stepW - 2), jmax (1.0f, chH - 1));
+        eachMark (c, r, body, [&g] (double, double, Rectangle<float> m) { g.fillRect (m); });
     }
 }
 
@@ -933,6 +907,9 @@ void Arrange::mouseDown (const MouseEvent& e)
 
     grab = Grab::none;
     grabClips.clear();
+    edgeRow = -1;
+    if (! e.mods.isPopupMenu() || e.mods.isCtrlDown())
+        if (const int er = rowEdgeAt (e.position); er >= 0 && ! e.mods.isRightButtonDown()) { edgeRow = er; edgeH = rowH (er); return; }
     if (compact && snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
     if (compact && gridChip().contains (e.position)) { gridMenu(); return; }
     autoRow = autoPoint = penRow = -1;
@@ -1096,6 +1073,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             m.addItem ("Duplicate track", t != s.beatTrack(), false, [this, t] {
                 if (auto nt = s.edit->copyTrack (t, Session::after (*t))) { nt->setName (t->getName() + " 2"); s.changed(); }
             });
+            if (! compact) m.addSubMenu ("Track height", heightMenu (*t));
             m.addItem ("Takes (comping lanes)", ! compact, (bool) t->state.getProperty ("d4wnTakes", false), [this, t] { s.showTakes (*t, ! (bool) t->state.getProperty ("d4wnTakes", false)); repaint(); });
             {
                 PopupMenu gm;
@@ -1140,7 +1118,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
-        else if (! compact && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
+        else if (! compact && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
         {
             if (auto* p = instrumentOf (*t)) openPluginWindow (*p);
         }
@@ -1383,6 +1361,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    if (edgeRow >= 0) { dragRowEdge (e); return; }
     if (loopGrab != 0)
     {
         if (e.getDistanceFromDragStart() < 3) return;
@@ -1401,7 +1380,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
     if (rulerZoom)
     {
         if (e.getDistanceFromDragStart() < 3) return;
-        pxPerBeat = jlimit (2.0f, 200.0f, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
+        pxPerBeat = jlimit (minPx, maxPx, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
         scrollBeats = (float) jmax (0.0, zoomAnchor - (e.position.x - (float) headerW) / pxPerBeat);
         repaint();
         return;
@@ -1444,7 +1423,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         {
             const int n = s.tracks().size();
             int at = n;
-            for (int i = 0; i < n; ++i) if (e.y < rowTop (i) + (rowH() + laneH (i) + takeH (i)) / 2) { at = i; break; }
+            for (int i = 0; i < n; ++i) if (e.y < rowTop (i) + (rowH (i) + laneH (i) + takeH (i)) / 2) { at = i; break; }
             headerDropAt = at;
             setMouseCursor (MouseCursor::UpDownResizeCursor);
             repaint();
@@ -1549,6 +1528,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (edgeRow >= 0) { edgeRow = -1; return; }
     if (handedOver) { handedOver = false; repaint(); return; }
     if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }
     if (drawRow >= 0)
@@ -1653,6 +1633,12 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
 
 void Arrange::mouseMove (const MouseEvent& e)
 {
+    if (rowEdgeAt (e.position) >= 0)
+    {
+        tip = "Drag: this track's height  |  ctrl+drag: every track  |  double-click: normal";
+        setMouseCursor (MouseCursor::UpDownResizeCursor);
+        return;
+    }
     if (e.x < headerW && e.y >= rulerH)
     {
         const int r = rowAt (e.y);
@@ -1766,6 +1752,7 @@ te::Clip* Arrange::sectionAt (Point<float> p) const
 
 void Arrange::mouseDoubleClick (const MouseEvent& e)
 {
+    if (const int er = rowEdgeAt (e.position); er >= 0) { if (e.mods.isCtrlDown() || e.mods.isCommandDown()) setAllRows (normalRow); else { setRowH (*s.tracks()[er], normalRow); repaint(); syncBars(); } return; }
     {
         te::Clip* c = nullptr;
         const auto gr = grabAt (e.position, &c);
@@ -1812,14 +1799,16 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {
-        const double at = xToBeat ((float) e.x);
-        pxPerBeat = jlimit (3.0f, 160.0f, pxPerBeat * (w.deltaY > 0 ? 1.15f : 1 / 1.15f));
-        scrollBeats = (float) jmax (0.0, at - (e.x - headerW) / pxPerBeat);
+        if (e.mods.isShiftDown()) { const float d = w.deltaY != 0 ? w.deltaY : w.deltaX; if (d != 0) scaleRows (d > 0 ? 1.1f : 1 / 1.1f, e.y); }   /* the tracks' height */
+        else if (w.deltaY != 0) zoomAround ((float) jmax (headerW, e.x), w.deltaY > 0 ? 1.15f : 1 / 1.15f);
+        return;
     }
     else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.y < rulerH)   /* over the ruler: left / right */
         scrollBeats = jmax (0.0f, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
     else
-        scrollY = jlimit (0, jmax (0, rowTop (s.tracks().size()) + scrollY - rulerH + rowH() - (getHeight() - rulerH) + 40), scrollY - (int) (w.deltaY * 200));
+        scrollY -= (int) (w.deltaY * 200);
+    clampScroll();
+    syncBars();
     repaint();
 }
 
@@ -1837,14 +1826,15 @@ bool Arrange::keyPressed (const KeyPress& k)
         if (cmdKey (k, 'x')) { s.rangeSelect (rangeA, rangeB, rangeTracks()); s.cutClips(); rangeR0 = rangeR1 = -1; return true; }
     }
     if (k == KeyPress::escapeKey && (tool != select || hasRange())) { rangeR0 = rangeR1 = -1; setTool (select); return true; }
+    if (! compact && k.getModifiers() == ModifierKeys (ModifierKeys::shiftModifier) && (k.getKeyCode() == 'G' || k.getKeyCode() == 'g' || k.getKeyCode() == 'H' || k.getKeyCode() == 'h'))
+    {
+        scaleRows (k.getKeyCode() == 'H' || k.getKeyCode() == 'h' ? 1.2f : 1 / 1.2f, rulerH);   /* shift: the tracks' height */
+        return true;
+    }
     /* zoom like Cubase: G out, H in; Z: the whole song fits (Ableton) */
     if (k == KeyPress ('g', 0, 0) || k == KeyPress ('h', 0, 0))
     {
-        const float centre = (float) headerW + (float) (getWidth() - headerW) * 0.5f;
-        const double at = xToBeat (centre);
-        pxPerBeat = jlimit (2.0f, 200.0f, pxPerBeat * (k.getKeyCode() == 'H' || k.getTextCharacter() == 'h' ? 1.25f : 0.8f));
-        scrollBeats = (float) jmax (0.0, at - (centre - (float) headerW) / pxPerBeat);
-        repaint();
+        zoomKeys (k.getKeyCode() == 'H' || k.getTextCharacter() == 'h' ? 1.25f : 0.8f);
         return true;
     }
     /* Home: back to bar 1, the view too */
@@ -1859,7 +1849,7 @@ bool Arrange::keyPressed (const KeyPress& k)
     {
         double end = 16;
         for (auto* t : s.tracks()) for (auto* c : t->getClips()) end = jmax (end, beatOf (*s.edit, c->getEditTimeRange().getEnd()));
-        pxPerBeat = jlimit (2.0f, 200.0f, (float) (getWidth() - headerW - 20) / (float) (end + 4));
+        pxPerBeat = jlimit (minPx, maxPx, (float) (getWidth() - headerW - 20 - barW()) / (float) (end + 4));
         scrollBeats = 0;
         repaint();
         return true;
@@ -3914,13 +3904,7 @@ void Arrange::setTool (int t)
     repaint();
 }
 
-void Arrange::zoomAt (float x, float factor)
-{
-    const double at = xToBeat (x);
-    pxPerBeat = jlimit (2.0f, 200.0f, pxPerBeat * factor);
-    scrollBeats = (float) jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
-    repaint();
-}
+void Arrange::zoomAt (float x, float factor) { zoomAround (x, factor); }
 
 Array<te::AudioTrack*> Arrange::rangeTracks() const
 {

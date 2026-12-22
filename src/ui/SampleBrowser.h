@@ -5,6 +5,7 @@
    LEFT: stop, RIGHT: again. Drag a row onto a track, a BEAT lane or the SAMPLER. Tags, key and BPM come from the file
    and folder names - nothing to set up. */
 #pragma once
+#include "SearchField.h"
 #include "../Session.h"
 #include "Theme.h"
 
@@ -323,7 +324,7 @@ public:
 
 private:
     Session& s;
-    TextEditor search;
+    SearchField search;
     AudioFormatManager fmt;
     AudioSourcePlayer player;
     AudioTransportSource transport;

@@ -13,6 +13,8 @@
 #include "Tour.h"
 #include "TrigStrip.h"
 #include "BeatGrid.h"
+#include "SongBar.h"
+#include "SearchField.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -133,6 +135,9 @@ public:
     static void toolIcon (Graphics&, int tool, Rectangle<float>, Colour);
     static String toolName (int tool);
     void zoomAt (float x, float factor);
+    void resized() override;
+    String scrollSelfTest();
+    void demoRows();
     void fitSong();                       /* FULL: the whole song from its start to its end, back at the top */
     static void fitShown();               /* FULL in the top bar: every arrangement on screen */
     void paint (Graphics&) override;
@@ -158,8 +163,29 @@ private:
     void chordMenu (int index);
     Rectangle<float> sectionRect (te::Clip&) const;
     te::Clip* sectionAt (Point<float>) const;
-    int rowH() const { return compact ? 40 : 58; }
-    Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH); }
+    /* ArrangeScroll.cpp: the scroll bars, a height for every track, zoom */
+    static constexpr int minRow = 28, normalRow = 58, maxRow = 260;
+    static constexpr float minPx = 0.5f, maxPx = 300.0f;   /* a beat's width: a whole live set ... single 64ths */
+    SongBar hBar { false }, vBar { true };
+    void setupBars();
+    void syncBars();
+    void clampScroll();
+    int barW() const { return compact ? 0 : (int) SongBar::thick; }
+    float viewW() const;
+    int viewH() const;
+    double songEnd() const;
+    int contentH() const;
+    void zoomAround (float x, float factor);
+    void zoomKeys (float factor);
+    int rowH (int i) const;                     /* its own, kept with the song */
+    void setRowH (te::AudioTrack&, int);
+    void setAllRows (int);
+    void scaleRows (float factor, int y);
+    int rowEdgeAt (Point<float>) const;
+    int edgeRow = -1, edgeH = 0;                /* a header's lower edge in the hand */
+    void dragRowEdge (const MouseEvent&);
+    PopupMenu heightMenu (te::AudioTrack&);
+    Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH).withTrimmedRight (barW()).withTrimmedBottom (barW()); }
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
     bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
@@ -183,11 +209,11 @@ private:
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
         int y = rulerH - scrollY;
-        for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH() + laneH (j) + takeH (j); }
+        for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH (j) + laneH (j) + takeH (j); }
         return y;
     }
     int rowTop (int i) const { return blockTop (i) + shownHeads (i) * groupH; }
-    Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH() }; }
+    Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH (i) }; }
     Rectangle<int> groupRect (te::FolderTrack&) const;
     te::FolderTrack* groupAt (int y) const;
     Rectangle<float> groupButton (te::FolderTrack& g, int which) const   /* 0 open/close, 1 mute, 2 solo */
@@ -201,9 +227,9 @@ private:
     static constexpr int takeRowH = 26;
     std::vector<std::vector<te::Clip*>> takeLanes (int i) const;
     int takeH (int i) const;
-    Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH() + laneH (i), getWidth() - headerW, takeH (i) }; }
+    Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH (i) + laneH (i), getWidth() - headerW, takeH (i) }; }
     te::Clip* takeAt (Point<int>) const;
-    Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH(), getWidth(), laneH (i) }; }
+    Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
     Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
     void autoMenu (te::AudioTrack&);
@@ -338,6 +364,9 @@ private:
         void midiKeyStateChanged (te::AudioTrack* t, const Array<int>& on, const Array<int>&, const Array<int>& off) override { a.liveKeys (t, on, off); }
     } keyWatch { *this };
     void paintLive (Graphics&);
+    /* ArrangeGlow.cpp */
+    void eachMark (te::Clip&, Rectangle<float> r, Rectangle<float> body, const std::function<void (double start, double len, Rectangle<float>)>&) const;
+    void paintGlow (Graphics&);
     void timerCallback() override
     {
         auto b = s.beatsNow();
@@ -346,6 +375,7 @@ private:
         if (! rec && recFrom >= 0) { recFrom = -1; live.clear(); repaint(); }
         if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
         watchAutomation();
+        if (isShowing()) syncBars();
         if (b == shownBeat) return;
         shownBeat = b;
         /* FOLLOW (off unless switched on): the view turns the page when the playhead leaves it */
@@ -547,7 +577,7 @@ private:
     OwnedArray<ArtKnob> lockKnobs;                     /* 9 per page: the instrument's knobs, locked per step */
     CapButton kitBtn { "KIT", 53 }, pagePrev { "<", 54 }, pageNext { ">", 55 };
     int lockPage = 0;
-    TextEditor lockSearch;
+    SearchField lockSearch;
     te::AutomatableParameter* lockParam (int i) const;
     Array<te::AutomatableParameter*> lockList() const;   /* the instrument's knobs matching the search */
     int lockSectionY() const { return 214 + tabsH; }
@@ -731,7 +761,7 @@ private:
     Session& s;
     Array<var> library;
     Array<int> shownLib;
-    TextEditor search;
+    SearchField search;
     CapButton importBtn { "IMPORT W1R3D SETUP", 71 }, plannerBtn { "OPEN W1R3D PLANNER", 72 };
     std::unique_ptr<FileChooser> chooser;
     static constexpr int libW = 300, rowH = 30;
@@ -976,7 +1006,7 @@ public:
     static const PluginDescription* fromDragId (te::Engine&, const String& id, bool& builtin);
 private:
     Session& s;
-    TextEditor search;
+    SearchField search;
     struct Item { String name, group, id, key; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
@@ -1049,6 +1079,7 @@ public:
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
+    Arrange& arrangement() { return arrange; }
     int editorSelfTest() { setLower (editT); return keys.selfTest(); }
     Rectangle<int> ideaArea() const { return tools.item (5).toNearestInt() + tools.getPosition(); }   /* the tour points at IDEA */
 private:
@@ -1142,6 +1173,10 @@ public:
     void openPluginFile();
     int editorSelfTest() { setView (1); return track.editorSelfTest(); }
     ~MainView() override;
+    /* the keyboard never wanders into a text box by itself: a click on something that takes no keys, or a view that
+       closes, would hand it to the first one (the plugin search) and Space, R, C ... became letters there */
+    std::unique_ptr<ComponentTraverser> createKeyboardFocusTraverser() override;
+    int focusSelfTest();
     void paint (Graphics&) override;
     void resized() override;
     /* plugins in windows inside D4WN (FLOAT) */
@@ -1175,6 +1210,7 @@ public:
     void showLowerTab (int t) { setView (1); track.setLower (t); }
     void showSamples() { track.setLower (8); }
     BeatGrid& beatGrid() { return track.beatGrid(); }
+    Arrange& arrangement() { return track.arrangement(); }
 private:
     te::Engine& engine;
     TopBar top;

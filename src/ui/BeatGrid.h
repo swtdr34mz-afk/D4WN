@@ -9,6 +9,7 @@
 #pragma once
 #include "../Session.h"
 #include "Theme.h"
+#include "Glow.h"
 
 class BeatGrid : public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
@@ -23,6 +24,8 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    bool keyPressed (const KeyPress&) override;
+    void mouseMove (const MouseEvent&) override;
     String getTooltip() override;
     void fitSong();
     static void fitShown();              /* FULL in the top bar */
@@ -51,12 +54,25 @@ private:
         te::MidiClip* mc = nullptr; te::MidiNote* note = nullptr;
     };
     std::vector<Row> rows;
+    /* a track folds up by a click on its name (the little arrow): only its head stays, with the pattern in small */
+    std::vector<Row> minis;
+    static bool folded (te::AudioTrack& t) { return (bool) t.state.getProperty ("d4wnBeatFold", false); }
+    void setFolded (te::AudioTrack*, bool);   /* no track: every one */
+    void drawMini (Graphics&, const Row& head, double from, double to);
     int contentH = 0;
     bool dirty = true, layerDirty = true, thumbsLoading = false;
     ValueTree watched;
     Image layer; float layerScale = 1;
 
-    static constexpr int headW = 138, rulerH = 34;
+    static constexpr int rulerH = 34, minHead = 138, maxHead = 460;
+    int headW = 230;                     /* the names' side: drag its edge */
+    float rowZoom = 1.0f;                /* the rows' height: shift + ctrl + wheel, shift + G / H */
+    void setHeadW (int);
+    void setRowZoom (float, float y);
+    bool onHeadEdge (Point<float> p) const { return std::abs (p.x - (float) headW) <= 4.0f; }
+    float viewW() const { return (float) jmax (20, getWidth() - headW - 6); }
+    int viewH() const { return jmax (20, getHeight() - rulerH); }
+    void zoomAt (float x, float factor);
     float px = 0;                        /* pixels per beat */
     double scroll = 0; int scrollY = 0;
     float xOf (double beat) const { return (float) headW + (float) ((beat - scroll) * px); }
@@ -98,12 +114,16 @@ private:
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, point } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, point, head } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;
     void stepMenu (Row, Step);
     void headMenu (Row);
+    /* POPULATE: this drum on every so many beats (from "first" on), in every pattern in sight. what: see populateMenu */
+    void populate (Row, double every, double first);
+    void populateMenu (PopupMenu&, Row);
+    void drumsMenu (PopupMenu&, Row);    /* a machine played by MIDI: which drums have a row */
     void showVel (const Row&, const Step&, float);
 
     double shownBeat = -1;
