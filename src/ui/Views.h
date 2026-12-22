@@ -12,6 +12,7 @@
 #include "Frame.h"
 #include "Tour.h"
 #include "TrigStrip.h"
+#include "BeatGrid.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -1038,6 +1039,10 @@ public:
     enum { editT = 0, mixT, modsT, pluginT, drumsT, samplerT, chordsT, remoteT, samplesT, po16T };
     void setLower (int which);           /* -1 closed */
     int lowerTab() const { return lower; }
+    /* BEAT: the arrangement makes room for the big step view; tabs, instruments and devices stay */
+    void setBeat (bool);
+    bool beatShown() const { return beatOn; }
+    BeatGrid& beatGrid() { return grid; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
     void openBig (int which) { showTab (which, false); }   /* never big by itself: the height stays the one you set (or a third) */
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
@@ -1049,6 +1054,8 @@ public:
 private:
     Session& s_;
     Arrange arrange;
+    BeatGrid grid { s_ };
+    bool beatOn = false; int lowerBefore = 0;
     struct Tools : Component, TooltipClient
     {
         Tools (Session& se, Arrange& a) : s (se), arr (a) {}
@@ -1167,6 +1174,7 @@ public:
     void showMod() { track.setLower (2); }
     void showLowerTab (int t) { setView (1); track.setLower (t); }
     void showSamples() { track.setLower (8); }
+    BeatGrid& beatGrid() { return track.beatGrid(); }
 private:
     te::Engine& engine;
     TopBar top;
