@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
