@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.8
 - STEP with CHORD MODE writes the chords you hear. Before, it wrote the single keys you pressed. The big chord pads work with STEP, too
 - STEP: the next chord starts the next step even while a finger still lies on the last one. Before, both landed in one step
 - REC with CHORD MODE: chords recorded into a clip that was already there, or round after round in a loop, are the chords you heard. So are MIDI CAPTURE and LIVE recordings
