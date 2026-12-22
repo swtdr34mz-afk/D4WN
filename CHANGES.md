@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT: the dark steps are easier to see, the first one of every beat clearly so. The haze and its rings are gone, the playhead's glow is thinner
 - BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
 - BEAT: click a track's name (the little arrow) and all its steps fold in or out - folded, you still see the pattern in small. Shift + click: every track
 - BEAT: drag the edge of the names for more room (then they are written out), ctrl + shift + wheel or shift + G / H makes the rows higher

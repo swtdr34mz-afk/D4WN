@@ -17,8 +17,8 @@ namespace sodium   /* one lamp, everything else is ash */
 static Array<BeatGrid*>& allGrids() { static Array<BeatGrid*> a; return a; }
 static File flickerFile() { return d4wnHome().getChildFile ("beat-flicker.txt"); }
 bool& BeatGrid::flickerOn() { static bool on = flickerFile().loadFileAsString().trim() != "0"; return on; }
-/* how thick the smog and the playhead's beam are: 1 = full, 0 = clear air */
-static float haze() { static const float h = SystemStats::getEnvironmentVariable ("D4WN_BEAT_HAZE", "1").getFloatValue(); return h; }
+/* the light the playhead drags behind it: thin, it must not lie over the steps */
+static constexpr float beamLevel = 0.3f;
 
 /* a steady dice: the same window always looks the same */
 static uint32 dice (uint32 x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; return x ^ (x >> 16); }
@@ -315,7 +315,7 @@ float BeatGrid::power (const Row& r, uint32 now) const
     if (it == lamps.end()) it = lamps.emplace (key, Lamp { on, 0 }).first;
     auto& l = it->second;
     if (l.on != on) { l.on = on; l.at = now; }
-    const float off = 0.13f, t = l.at == 0 ? 1.0f : jlimit (0.0f, 1.0f, (float) (now - l.at) / 520.0f);
+    const float off = 0.25f, t = l.at == 0 ? 1.0f : jlimit (0.0f, 1.0f, (float) (now - l.at) / 520.0f);
     if (t >= 1.0f) return on ? 1.0f : off;
     /* the tubes stutter: more and more often the new state */
     const bool there = dice01 ((uint32) (now / 45) * 31u + (uint32) r.y) < t * 1.15f;
@@ -376,15 +376,16 @@ Rectangle<float> BeatGrid::windowOf (const Row& r, const Step& q) const
     return { x0 + gap * 0.5f, (float) yOf (r) + 2.5f, jmax (0.6f, x1 - x0 - gap), (float) r.h - 5.0f };
 }
 
+/* a window without light: still there, you see its glass. The first step of every beat stands out clearly */
 void BeatGrid::drawOff (Graphics& g, Rectangle<float> r, bool beat, bool inClip)
 {
-    const float a = inClip ? 1.0f : 0.35f;
-    if (r.getWidth() < 6.0f) { g.setColour (sodium::ash (0.05f * a)); g.fillRect (r); return; }
-    const float d = 0.035f + 0.03f * dice01 ((uint32) (roundToInt (r.getX()) * 7 + roundToInt (r.getY()) * 131)) + (beat ? 0.035f : 0.0f);
-    g.setGradientFill (ColourGradient (sodium::ash (d * 0.35f * a), 0, r.getY(), sodium::ash (d * 1.7f * a), 0, r.getBottom(), false));
+    const float a = inClip ? 1.0f : 0.45f;
+    if (r.getWidth() < 6.0f) { g.setColour (sodium::ash ((beat ? 0.30f : 0.12f) * a)); g.fillRect (r); return; }
+    const float d = (beat ? 0.290f : 0.105f) + 0.02f * dice01 ((uint32) (roundToInt (r.getX()) * 7 + roundToInt (r.getY()) * 131));
+    g.setGradientFill (ColourGradient (sodium::ash (d * 0.70f * a), 0, r.getY(), sodium::ash (d * 1.25f * a), 0, r.getBottom(), false));
     g.fillRect (r);
-    g.setColour (sodium::ash ((beat ? 0.34f : 0.17f) * a));
-    g.fillRect (r.withTop (r.getBottom() - 1.0f));
+    g.setColour (sodium::ash ((beat ? 0.42f : 0.17f) * a)); g.drawRect (r, 1.0f);              /* its frame */
+    g.setColour (sodium::ash ((beat ? 0.80f : 0.34f) * a)); g.fillRect (r.withTop (r.getBottom() - (beat ? 2.0f : 1.0f)));   /* the sill */
 }
 
 void BeatGrid::drawOn (Graphics& g, Rectangle<float> r, const Step& q, bool hot, float alpha)
@@ -490,13 +491,6 @@ void BeatGrid::renderLayer (float scale)
     Graphics g (layer);
     g.addTransform (AffineTransform::scale (scale));
     g.fillAll (sodium::ROOM);
-    /* smog, low over the street */
-    for (int i = 0; i < 3; ++i)
-    {
-        const float cx = (float) getWidth() * (0.2f + 0.33f * (float) i), cy = (float) getHeight() * (0.95f - 0.12f * (float) (i % 2)), rad = (float) getWidth() * 0.34f;
-        g.setGradientFill (ColourGradient (sodium::LIT.withAlpha (0.055f * haze()), cx, cy, sodium::LIT.withAlpha (0.0f), cx + rad, cy, true));
-        g.fillRect (cx - rad, cy - rad, rad * 2, rad * 2);
-    }
     const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
     thumbsLoading = false;
     Graphics::ScopedSaveState all (g);
@@ -644,8 +638,8 @@ void BeatGrid::paint (Graphics& g)
     if (phx > (float) headW - 2.0f && phx < (float) getWidth() + 130.0f)
     {
         const float len = playing ? 120.0f : 26.0f;
-        ColourGradient beam (sodium::LIT.withAlpha (0.0f), phx - len, 0, sodium::LIT.withAlpha ((playing ? 0.26f : 0.10f) * haze()), phx, 0, false);
-        beam.addColour (0.6, sodium::LIT.withAlpha ((playing ? 0.07f : 0.03f) * haze()));
+        ColourGradient beam (sodium::LIT.withAlpha (0.0f), phx - len, 0, sodium::LIT.withAlpha ((playing ? 0.26f : 0.10f) * beamLevel), phx, 0, false);
+        beam.addColour (0.6, sodium::LIT.withAlpha ((playing ? 0.07f : 0.03f) * beamLevel));
         g.setGradientFill (beam);
         g.fillRect (phx - len, (float) rulerH, len, (float) (getHeight() - rulerH));
     }
