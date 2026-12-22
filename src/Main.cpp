@@ -506,6 +506,7 @@ private:
                 std::printf ("focustest: ok\n");
                 v.setView (args[2].getIntValue());
             }
+            if (args.contains ("beatfold")) v.session.tracks()[0]->state.setProperty ("d4wnBeatFold", true, nullptr);
             if (args.contains ("rowheights")) v.arrangement().demoRows();
             if (args.contains ("beatgrid"))   /* BEAT: the hand on the windows, power cuts, dead windows, MIDI drums */
             {

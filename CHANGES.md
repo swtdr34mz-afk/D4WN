@@ -1,11 +1,11 @@
 # Changes
 
 ## Unreleased
-- BEAT is easy to read now: light steps on a plain grey, no haze and no glow over them. The first step of every beat stands out, so a four on the floor is easy to place, and the ruler counts the beats
 - BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
-- BEAT: more room for the drums' names, and which machine they belong to. Drag the edge to make it wider, SIZE - / + (or ctrl + shift + wheel) makes the rows lower or higher
+- BEAT: click a track's name (the little arrow) and all its steps fold in or out - folded, you still see the pattern in small. Shift + click: every track
+- BEAT: drag the edge of the names for more room (then they are written out), ctrl + shift + wheel or shift + G / H makes the rows higher
 - BEAT: a drum machine played by MIDI always shows kick, snare, clap and hats, also while they have no notes; more drums with a right-click
-- TRACK and BEAT: scroll bars. Drag their ends to zoom, double-click for the whole song
+- TRACK: scroll bars. Drag their ends to zoom, double-click for the whole song
 - TRACK: every track has its own height - drag the lower edge of its header (ctrl: all tracks), shift + G / H or ctrl + shift + wheel. G / H zoom around the playhead
 - Fixed: Space did not stop the song after a click in BEAT, it went into the plugin search instead. Space now plays and stops wherever you clicked
 
