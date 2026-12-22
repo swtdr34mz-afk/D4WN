@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note
