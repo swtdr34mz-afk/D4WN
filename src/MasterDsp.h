@@ -108,8 +108,11 @@ public:
 
         for (int i = 0; i < n; ++i)
         {
-            for (int k = 0; k < NSM; ++k) sm[k] += (tgt[k] - sm[k]) * smK;
-            if ((i & 15) == 0) eqCoefs();
+            if (active || act > 0.0f)   /* off: no knob to glide, no filter to work out */
+            {
+                for (int k = 0; k < NSM; ++k) sm[k] += (tgt[k] - sm[k]) * smK;
+                if ((i & 15) == 0) eqCoefs();
+            }
             const float mEq = sm[8], mDyn = sm[9], mGlue = sm[10] * std::min (1.0f, glue * 50.0f), exc = sm[4] * sm[11], mWidth = sm[12];
             float x[2] = { L[i], R[i] };
             /* switched on or off it fades over ~10 ms; off means off: the samples are not touched at all */
@@ -292,7 +295,7 @@ private:
     struct TruePeak
     {
         static constexpr int taps = 16;
-        float h[taps] {};
+        float h[2 * taps] {};   /* written twice, so the last 16 samples are always in one piece */
         int pos = 0;
         static const float* phase (int k)
         {
@@ -313,13 +316,16 @@ private:
         }
         float push (float v)
         {
-            h[pos] = v; pos = (pos + 1) % taps;
-            float m = std::abs (h[(pos + taps / 2 - 1) % taps]);
+            h[pos] = h[pos + taps] = v; pos = (pos + 1) % taps;
+            const float* x = h + pos;
+            float m = std::abs (x[taps / 2 - 1]);
             for (int k = 0; k < 3; ++k)
             {
-                const float* c = phase (k); float y = 0;
-                for (int j = 0; j < taps; ++j) y += c[j] * h[(pos + j) % taps];
-                m = std::max (m, std::abs (y));
+                const float* c = phase (k);
+                float y[4] {};          /* four sums side by side: the compiler makes one vector of them */
+                for (int j = 0; j < taps; j += 4)
+                    for (int q = 0; q < 4; ++q) y[q] += c[j + q] * x[j + q];
+                m = std::max (m, std::abs (y[0] + y[1] + y[2] + y[3]));
             }
             return m;
         }

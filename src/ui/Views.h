@@ -742,6 +742,7 @@ private:
 class LiveView : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
+    String selfTest();
     explicit LiveView (Session&);
     ~LiveView() override;
     void paint (Graphics&) override;
@@ -753,7 +754,10 @@ private:
     Session& s;
     PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
     CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
-    static constexpr int numScenes = 8, colW = 136, rowH = 44, headH = 30, padH = 64;
+    static constexpr int numScenes = 8, maxColW = 136, minColW = 100, sceneW = 200, rowH = 44, headH = 30, padH = 64;
+    int colW() const;                      /* the tracks share the width; past the smallest column they scroll */
+    int maxScroll() const;
+    int scrollX = 0;
     /* SCENE MORPH: a fader between the mixes of scene A and B; a scene with a mix glides there when it starts */
     CapButton morphA { "A: -", 140 }, morphB { "B: -", 141 }, glideBtn { "GLIDE: 1 BAR", 142 };
     Slider morph { Slider::LinearHorizontal, Slider::NoTextBox };
@@ -765,7 +769,7 @@ private:
     int playingScene = -1;
     double sceneStartBeat = 0;
     bool flowQueued = false;
-    void launchScene (int scene, bool fromFlow = false);
+    void launchScene (int scene, std::optional<double> onBeat = {});
     void sceneMenu (int scene);
     void flowTick();
     /* PERFORM pads */
@@ -784,9 +788,19 @@ private:
     Rectangle<float> stopCell (int track) const;
     Rectangle<float> sceneBtn (int scene) const;
     te::ClipSlot* slot (te::AudioTrack&, int scene) const;
-    std::optional<te::MonotonicBeat> nextBar();
-    void launch (te::AudioTrack&, int scene);
-    void stopTrack (te::AudioTrack&);
+    /* when a launch happens: one moment for every track it touches (now, if nothing was playing) */
+    struct Start { std::optional<te::MonotonicBeat> at; double beat = 0; };
+    Start nextStart (std::optional<double> onBeat = {});
+    void launch (te::AudioTrack&, int scene, const Start&);
+    void stopTrack (te::AudioTrack&, const Start&);
+    void stopAllTracks();
+    CapButton startBtn { "START: 1 BAR", 145 };
+    void startMenu();
+    /* only what changed is drawn again: a clip that plays, waits or stopped */
+    juce::int64 look (te::AudioTrack&, int scene) const;
+    std::vector<juce::int64> looks;
+    double clipPhase (te::Clip&) const;    /* how far through the clip it is, 0..1 */
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     void timerCallback() override;
     void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
 };

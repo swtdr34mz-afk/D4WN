@@ -48,6 +48,7 @@ private:
     Rectangle<float> bubbleArea() const;
     Session& s;
     Image img, glow;
+    Image flat, flatGlow;            /* software drawing: this frame's figure already at its size, so its layers are plain copies */
     float headEnd = 0.175f;
     /* her clips (see HoloDirector.h): grey frames packed as JPEGs, only the two around the playhead unpacked */
     holo::Director director;
@@ -55,6 +56,7 @@ private:
     bool directorReady = false;
     double danceBeat = 0, danceBeatAt = 0; bool counting = false;
 public:
+    static inline bool alwaysInFront = false;
     static inline bool idleSoonOnce = false;   /* shots: the next idle scene comes in two seconds */
 private:
     Image clipImg;                       /* the current frame in hologram colours */

@@ -418,6 +418,9 @@ void Hologram::update()
     if (! run && isTimerRunning()) stopTimer();
 }
 
+/* (the load self-test has no window manager: it measures her as if D4WN were in front) */
+static bool inFront() { return Hologram::alwaysInFront || Process::isForegroundProcess(); }
+
 void Hologram::timerCallback()
 {
     if (clockMs() > nextThink) { nextThink = clockMs() + 1000.0; think(); }
@@ -431,6 +434,11 @@ void Hologram::timerCallback()
         glitchDx = (rnd.nextBool() ? 1.0f : -1.0f) * (3.0f + rnd.nextFloat() * 6.0f);
         glitchAt = now + 5000.0 + rnd.nextFloat() * 9000.0;
     }
+    /* she moves slowly while nothing plays: fewer pictures do. Dancing, glitching and talking keep the full rate, and
+       behind another window she rests */
+    const bool lively = guide || shown.clip >= 0 || now < glitchUntil || now - transStart < 400.0 || line.isNotEmpty();
+    const int hz = ! guide && ! inFront() ? 6 : lively ? 24 : 12;
+    if (getTimerInterval() != 1000 / hz) startTimerHz (hz);
     repaint();
 }
 
@@ -536,6 +544,10 @@ void Hologram::paint (Graphics& g)
     dest = dest.withSizeKeepingCentre (dest.getWidth(), dest.getHeight() * breathe).withBottom (dest.getBottom());
     juce::ignoreUnused (x, y);
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
+    /* without a graphics card every layer of her (ghosts, bands, tears) was scaled from the big picture again, ten times
+       a frame: more work than all the rest of D4WN together. Now she is scaled once and the layers are copies. */
+    const bool software = dynamic_cast<LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr
+                          && g.getInternalContext().getPhysicalPixelScaleFactor() < 1.01f;
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
@@ -544,7 +556,14 @@ void Hologram::paint (Graphics& g)
     if (isStill && glow.isValid())
     {
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
-        g.drawImage (glow, dest.expanded (dest.getWidth() * 0.06f, dest.getHeight() * 0.02f), RectanglePlacement::stretchToFit);
+        const auto gd = dest.expanded (dest.getWidth() * 0.06f, dest.getHeight() * 0.02f);
+        if (software)
+        {
+            const int gw = roundToInt (dance.getWidth() * (564.0f / 720.0f) * 1.12f), gh = roundToInt (dance.getHeight() * (1200.0f / 1280.0f) * 1.04f);
+            if (gw > 0 && gh > 0 && (flatGlow.getWidth() != gw || flatGlow.getHeight() != gh)) flatGlow = glow.rescaled (gw, gh);
+            g.drawImageAt (flatGlow, roundToInt (gd.getX()), roundToInt (gd.getY()));
+        }
+        else g.drawImage (glow, gd, RectanglePlacement::stretchToFit);
     }
     /* the projector is never steady: slow drift plus now and then a short dip, like a lamp that hiccups */
     alpha *= 0.9f + 0.1f * holoNoise (t * 0.7f, 11.0f) + 0.06f * holoNoise (t * 5.3f, 12.0f);
@@ -552,16 +571,31 @@ void Hologram::paint (Graphics& g)
         const float k = std::fmod (t, 2.3f) / 2.3f;
         if (holoHash (std::floor (t / 2.3f), 13.0f) > 0.8f && k < 0.06f) alpha *= 0.55f + 0.45f * (k / 0.06f);
     }
+    /* the figure, moved by dx/dy: scaled here (graphics card) or copied from this frame's scaled one (software) */
+    const auto flatAt = fd.getSmallestIntegerContainer().getIntersection (getLocalBounds().expanded (20));
+    if (software && ! flatAt.isEmpty())
+    {
+        if (flat.getWidth() != flatAt.getWidth() || flat.getHeight() != flatAt.getHeight()) flat = Image (Image::ARGB, flatAt.getWidth(), flatAt.getHeight(), true, SoftwareImageType());
+        else flat.clear (flat.getBounds());
+        Graphics fg (flat);
+        fg.setImageResamplingQuality (Graphics::highResamplingQuality);
+        drawFigure (fg, fig, fd.translated ((float) -flatAt.getX(), (float) -flatAt.getY()), t, headEnd, isStill);
+    }
+    auto figure = [&] (float dx, float dy)
+    {
+        if (software) g.drawImageAt (flat, flatAt.getX() + roundToInt (dx), flatAt.getY() + roundToInt (dy));
+        else drawFigure (g, fig, fd.translated (dx, dy), t, headEnd, isStill);
+    };
     /* ghost images that never quite line up, and drift apart now and then */
     {
         const float drift = 1.5f + 3.5f * std::pow (holoNoise (t * 0.4f, 14.0f), 3.0f);
         g.setOpacity (alpha * 0.2f);
-        g.drawImage (fig, fd.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
+        if (software) figure (drift, 0.0f); else g.drawImage (fig, fd.translated (drift, 0.0f), RectanglePlacement::stretchToFit);
         g.setOpacity (alpha * 0.1f);
-        g.drawImage (fig, fd.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
+        if (software) figure (-drift * 0.7f, 0.0f); else g.drawImage (fig, fd.translated (-drift * 0.7f, 0.5f), RectanglePlacement::stretchToFit);
     }
     g.setOpacity (alpha);
-    drawFigure (g, fig, fd, t, headEnd, isStill);
+    figure (0, 0);
     /* interference: soft bands of light wander through her at their own pace, up and down, wide and thin,
        brighter and fainter - never the same twice. Each band is three stacked clips, so its edges are soft. */
     auto band = [&] (float cy, float hgt, float bright)
@@ -572,7 +606,7 @@ void Hologram::paint (Graphics& g)
             Graphics::ScopedSaveState ss (g);
             g.reduceClipRegion (Rectangle<float> (fd.getX(), cy - hh * 0.5f, fd.getWidth(), hh).toNearestInt());
             g.setOpacity (jmin (1.0f, alpha * bright * 0.45f));
-            drawFigure (g, fig, fd, t, headEnd, isStill);
+            figure (0, 0);
         }
     };
     {
@@ -596,7 +630,7 @@ void Hologram::paint (Graphics& g)
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (Rectangle<float> (fd.getX(), ly, fd.getWidth(), 1.5f + 2.0f * holoHash (slot, 51.0f)).toNearestInt());
         g.setOpacity (jmin (1.0f, alpha * 1.8f));
-        drawFigure (g, fig, fd.translated ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0), t, headEnd, isStill);
+        figure ((holoHash (slot, 61.0f) - 0.5f) * 10.0f, 0);
     }
     /* dust in the beam: specks that drift up through the light and twinkle */
     for (int i = 0; i < 26; ++i)
