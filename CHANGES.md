@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.7
 - BEAT with a linked drum machine: picking another pattern on the machine no longer copies the rack into it (every pattern ended up the same).
 
 ## 7.6
