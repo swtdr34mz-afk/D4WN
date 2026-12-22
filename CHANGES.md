@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MIDI import: the first imported clip opens in the KEY EDITOR right away.
 
 ## 7.5
 - BEAT: a step counts for the bar you click now. New songs start that way, so four bars are four bars. REPEAT (the two arrows next to a drum track's A, M and S) lets the first bars run round and round like before, with the copies drawn darker. Old songs stay as they are
