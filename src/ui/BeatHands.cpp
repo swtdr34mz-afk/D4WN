@@ -21,6 +21,7 @@ BeatGrid::BeatGrid (Session& se, Host& h) : s (se), hands (std::make_unique<Arra
     hands->onTool = [this] { if (pickTool && toolNow && toolNow() != hands->tool) pickTool (hands->tool); };
     enrol();
     setupBars();
+    screen.frame = [this] (double dt) { frame (dt); };
     startTimerHz (30);
 }
 
@@ -57,16 +58,16 @@ void BeatGrid::lend()
     }
     g.end = (rows.empty() ? rulerH : yOf (rows.back()) + rows.back().h) + 4;
     hands->headerW = headW;
-    hands->pxPerBeat = px; hands->scrollBeats = (float) scroll;
+    hands->pxPerBeat = px; hands->scrollBeats = scroll;
     if (hands->tool != tool()) { hands->tool = tool(); if (hands->tool != Arrange::range) hands->rangeR0 = hands->rangeR1 = -1; }
     if (hands->getBounds() != getLocalBounds()) hands->setBounds (getLocalBounds());
 }
 
 void BeatGrid::takeBack()
 {
-    if (hands->pxPerBeat != px || std::abs (hands->scrollBeats - (float) scroll) > 1.0e-4f)
+    if (hands->pxPerBeat != px || std::abs (hands->scrollBeats - scroll) > 1.0e-4)
     {
-        px = jlimit (minPx, maxPx, hands->pxPerBeat); scroll = jmax (0.0, (double) hands->scrollBeats);
+        px = jlimit (minPx, maxPx, hands->pxPerBeat); scroll = jmax (0.0, hands->scrollBeats);
         syncBars();
     }
     dirty = layerDirty = true;
@@ -111,9 +112,26 @@ void BeatGrid::drawStrip (Graphics& g, const Row& r, double from, double to)
         const Colour col = Session::clipColour (*c, s.colourOf (*r.t)).withMultipliedSaturation (0.75f);
         g.setColour (col.withAlpha (off ? 0.06f : shut ? 0.10f : sel ? 0.42f : 0.24f)); g.fillRoundedRectangle (b, 2.5f);
         g.setColour (sel ? sodium::HOT : col.withAlpha (off ? 0.25f : 0.7f)); g.drawRoundedRectangle (b.reduced (0.5f), 2.5f, sel ? 1.6f : 1.0f);
-        if (shut) continue;
-        const float left = jmax (b.getX(), (float) headW) + 7.0f;   /* the name stays in sight while a long part scrolls by */
-        if (b.getRight() - left > 24.0f) print (g, c->getName().toUpperCase(), { left, y, b.getRight() - left - 6.0f, h }, Justification::centredLeft, 10.5f, off ? sodium::ash (0.35f) : sodium::ash (sel ? 1.0f : 0.85f));
+    }
+}
+
+void BeatGrid::drawNames (Graphics& g)
+{
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (gridArea());
+    const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
+    for (auto& r : rows)
+    {
+        if (r.kind != Row::head || folded (*r.t) || ! isStrip (r) || yOf (r) + r.h < rulerH || yOf (r) > getHeight()) continue;
+        const float y = (float) yOf (r) + 3.0f, h = (float) r.h - 6.0f;
+        for (auto* c : r.t->getClips())
+        {
+            const double cs = c->getStartBeat().inBeats(), ce = cs + c->getLengthInBeats().inBeats();
+            if (ce <= from || cs >= to) continue;
+            const bool off = c->isMuted(), sel = clipHand && s.isClipSelected (c);
+            const float left = jmax (xOf (cs) + 1.0f, (float) headW) + 7.0f, right = xOf (ce) - 1.0f;
+            if (right - left > 24.0f) print (g, c->getName().toUpperCase(), { left, y, right - left - 6.0f, h }, Justification::centredLeft, 10.5f, off ? sodium::ash (0.35f) : sodium::ash (sel ? 1.0f : 0.85f));
+        }
     }
 }
 

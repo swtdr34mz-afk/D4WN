@@ -378,6 +378,8 @@ void TopBar::paint (Graphics& g)
         g.setFont (theme::font (26.0f));
         g.drawText ("COUNT  " + String (s.countInBeatsLeft()), posArea.reduced (12, 4), Justification::centredLeft);
     }
+    else if (s.uiSetting ("posTime", 0) != 0)
+        theme::glowText (g, clockText (s.edit->getTransport().getPosition().inSeconds()), posArea.reduced (12, 4), Justification::centredLeft, 26.0f);
     else
         theme::glowText (g, String (bar).paddedLeft ('0', 3) + "." + String (bt) + "." + String (tick).paddedLeft ('0', 2),
                          posArea.reduced (12, 4), Justification::centredLeft, 26.0f);
@@ -391,7 +393,7 @@ void TopBar::paint (Graphics& g)
         g.setColour (cpu > 0.9f ? theme::REC : cpu > 0.7f ? theme::WARN : theme::GLOW.withAlpha (0.55f));
         g.drawText ("CPU " + String (roundToInt (cpu * 100)) + "%", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredLeft);
     }
-    g.drawText ("BAR . BEAT . TICK", posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
+    g.drawText (s.uiSetting ("posTime", 0) != 0 ? "TIME  /  SONG " + clockText (s.songSeconds(), false) : String ("BAR . BEAT . TICK"), posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
     if (toastUntil != 0)
     {
         g.setColour (Colour (0xf0050708));
@@ -399,6 +401,26 @@ void TopBar::paint (Graphics& g)
         theme::print (g, toast, display.reduced (12, 4), Justification::centredLeft, 12.5f, theme::WARN, 2);
     }
     theme::glass (g, display);
+}
+
+String TopBar::clockText (double seconds, bool tenths)
+{
+    const int64 t = (int64) std::floor (jmax (0.0, seconds) * 10.0 + 1.0e-6);
+    const int64 h = t / 36000, m = t / 600 % 60, sec = t / 10 % 60;
+    return (h > 0 ? String (h) + ":" + String (m).paddedLeft ('0', 2) : String (m)) + ":" + String (sec).paddedLeft ('0', 2) + (tenths ? "." + String (t % 10) : String());
+}
+
+void TopBar::positionMenu()
+{
+    const bool time = s.uiSetting ("posTime", 0) != 0;
+    PopupMenu m;
+    auto set = [this] (int v) { return [this, v] { s.setUiSetting ("posTime", v); repaint(); }; };
+    m.addItem ("BARS: bar . beat . tick", true, ! time, set (0));
+    m.addItem ("TIME: minutes : seconds", true, time, set (1));
+    m.addSeparator();
+    m.addItem ("Song length: " + clockText (s.songSeconds(), false), false, false, [] {});
+    m.addItem ("Back to the start", [this] { s.edit->getTransport().setPosition (0s); });
+    m.showMenuAsync ({});
 }
 
 /* TAP: the tempo from the last taps (T key or right-click the BPM) */
@@ -428,6 +450,7 @@ void TopBar::mouseDown (const MouseEvent& e)
         m.showMenuAsync ({});
         return;
     }
+    if (e.mods.isPopupMenu() && posArea.contains (e.position)) { positionMenu(); return; }
     dragBpm = s.bpm();
     if (posArea.contains (e.position)) s.edit->getTransport().setPosition (0s);
 }

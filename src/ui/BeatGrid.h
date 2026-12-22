@@ -11,6 +11,7 @@
 #include "Theme.h"
 #include "Glow.h"
 #include "SongBar.h"
+#include "Glide.h"
 
 class Arrange;
 struct Host;
@@ -46,7 +47,9 @@ public:
     static void fitShown();              /* FULL in the top bar */
     String handsTest();                  /* BeatHands.cpp: clips, tools, lanes, buttons, heights, dragged in */
     String selfTest();                   /* empty: all good, else what failed */
-    int layersDrawn = 0;                 /* tests: how often the still picture was made anew */
+    int layersDrawn = 0; int stripsDrawn() const { return reel.drawn; }
+    double viewLeft() const { return scroll; } double paintCost() const { return screen.average(); }
+    float headPlace() const { return follower.locked ? (float) headW + std::round (viewW() * 0.5f) : xOf (playBeat()); }                /* tests: how often the still picture was made anew */
     void forget();                       /* the song goes: nothing of it may be kept */
 
 private:
@@ -78,7 +81,14 @@ private:
     int contentH = 0;
     bool dirty = true, layerDirty = true, thumbsLoading = false;
     ValueTree watched;
-    Image layer; float layerScale = 1;
+    Image layer; float layerScale = 1;   /* the names' side; the song beside it lies in strips */
+    Reel reel;
+    SongClock clock; Follow follower;
+    ScreenBeat screen { *this };
+    void frame (double dt);
+    double playBeat() const { return clock.playing ? clock.beat : s.beatsNow(); }
+    int64 layerShape = 0;
+    int64 shape() const { return ((int64) scrollY << 32) ^ (int64) contentH; }
 
     static constexpr int timeH = SongBar::thick + 42, chordY = timeH + 22, rulerH = chordY + 22, minHead = 138, maxHead = 460;
     int headW = 230;                     /* the names' side: drag its edge */
@@ -152,7 +162,9 @@ private:
     float power (const Row&, uint32 now) const;
     bool lampsMoving (uint32 now) const;
 
-    void renderLayer (float scale);
+    void renderLayer (float scale);      /* the names */
+    void renderSong (Graphics&, double from, int width);   /* a strip of the rows */
+    void drawNames (Graphics&);          /* the clips' names stay in sight while a long part scrolls by */
     void drawRuler (Graphics&);
     void drawHead (Graphics&, const Row&);
     void drawOff (Graphics&, Rectangle<float>, bool beat, bool inClip);

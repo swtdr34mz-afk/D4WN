@@ -476,28 +476,39 @@ void BeatGrid::drawRuler (Graphics& g)
     }
 }
 
-/* everything that stands still, drawn once and kept: the frames while playing only add light */
+/* everything that stands still, drawn once and kept: the frames while playing only add light and move it along */
 void BeatGrid::renderLayer (float scale)
 {
     if (layerScale != scale) { sprites.clear(); layerScale = scale; }
-    const int w = jmax (1, roundToInt ((float) getWidth() * scale)), h = jmax (1, roundToInt ((float) getHeight() * scale));
+    const int w = jmax (1, roundToInt ((float) headW * scale)), h = jmax (1, roundToInt ((float) getHeight() * scale));
     if (! layer.isValid() || layer.getWidth() != w || layer.getHeight() != h) layer = Image (Image::RGB, w, h, false);
     Graphics g (layer);
     g.addTransform (AffineTransform::scale (scale));
     g.fillAll (sodium::ROOM);
     /* the names' side: a panel of its own, down to the bottom */
     g.setColour (sodium::ash (0.035f)); g.fillRect (0, rulerH, headW, getHeight() - rulerH);
-    const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
+    g.reduceClipRegion (0, rulerH, headW, getHeight() - rulerH);
+    for (auto& r : rows)
+        if (const int y = yOf (r); y + r.h >= rulerH && y <= getHeight()) drawHead (g, r);
+    reel.stale();
     thumbsLoading = false;
-    Graphics::ScopedSaveState all (g);
-    g.reduceClipRegion (0, rulerH, getWidth(), getHeight() - rulerH);
+    layerDirty = false;
+    ++layersDrawn;
+}
+
+/* the picture's left edge is the grid's own (headW), its top the first row's */
+void BeatGrid::renderSong (Graphics& g, double left, int width)
+{
+    const ScopedValueSetter<double> moved (scroll, left);
+    g.fillAll (sodium::ROOM);
+    g.addTransform (AffineTransform::translation ((float) -headW, (float) -rulerH));
+    const double from = jmax (0.0, left - 1.0 - 24.0 / px), to = left + (width + 24) / (double) px;   /* a little of the neighbours: light reaches over */
     for (auto& r : rows)
     {
         const float y = (float) yOf (r);
         if (y + (float) r.h < (float) rulerH || y > (float) getHeight()) continue;
-        drawHead (g, r);
         Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (headW, jmax (rulerH, (int) y - 12), getWidth() - headW, r.h + 24);
+        g.reduceClipRegion (headW, jmax (rulerH, (int) y - 12), width, r.h + 24);
         if (r.kind == Row::head) { if (isStrip (r) || folded (*r.t)) drawStrip (g, r, from, to); if (folded (*r.t)) drawMini (g, r, from, to); }
         else if (r.isSteps())
         {
@@ -561,10 +572,10 @@ void BeatGrid::renderLayer (float scale)
             auto& cv = r.a->getCurve();
             const float top = y + 5, hh = (float) r.h - 10;
             Path p;
-            for (float x = (float) headW; x <= (float) getWidth(); x += 3.0f)
+            for (float x = (float) headW - 6.0f; x <= (float) (headW + width) + 6.0f; x += 3.0f)
             {
                 const float v = r.a->valueRange.convertTo0to1 (cv.getValueAt (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beatAt (x)))), r.a->getCurrentValue()));
-                if (x == (float) headW) p.startNewSubPath (x, top + hh * (1 - v)); else p.lineTo (x, top + hh * (1 - v));
+                if (p.isEmpty()) p.startNewSubPath (x, top + hh * (1 - v)); else p.lineTo (x, top + hh * (1 - v));
             }
             g.setColour (sodium::ASH.withAlpha (0.6f));
             g.strokePath (p, PathStrokeType (1.2f));
@@ -575,8 +586,6 @@ void BeatGrid::renderLayer (float scale)
             }
         }
     }
-    layerDirty = false;
-    ++layersDrawn;
 }
 
 /* a folded track: every drum a thin line of lit marks, notes and audio as the clips they lie in */
@@ -586,7 +595,7 @@ void BeatGrid::drawMini (Graphics& g, const Row& head, double from, double to)
     for (auto& m : minis) if (m.t == head.t && m.isSteps()) ++n;
     const float y = (float) yOf (head) + 3.0f, h = (float) head.h - 6.0f;
     const bool off = head.t->isMuted (true) || (s.edit->areAnyTracksSolo() && ! head.t->isSolo (true));
-    g.setColour (sodium::ash (0.05f)); g.fillRect ((float) headW, y, (float) (getWidth() - headW), h);
+    g.setColour (sodium::ash (0.05f)); g.fillRect ((float) headW, y, (float) jmax (400, getWidth() - headW), h);
     for (auto& m : minis)
     {
         if (m.t != head.t) continue;
@@ -620,16 +629,22 @@ void BeatGrid::paint (Graphics& g)
     ensure();
     if (s.edit == nullptr) { g.fillAll (sodium::ROOM); return; }
     const float scale = jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-    if (layerDirty || ! layer.isValid() || scale != layerScale) renderLayer (scale);
-    g.drawImage (layer, getLocalBounds().toFloat(), RectanglePlacement::stretchToFit);
+    const auto began = Time::getMillisecondCounterHiRes();
+    scroll = Reel::onPixel (scroll, px, scale);
+    if (layerDirty || ! layer.isValid() || scale != layerScale || shape() != layerShape || layer.getWidth() != jmax (1, roundToInt ((float) headW * scale))) { renderLayer (scale); layerShape = shape(); }
+    const bool playing = s.edit->getTransport().isPlaying();
+    g.setColour (sodium::ROOM); g.fillRect (headW, 0, getWidth() - headW, rulerH);
+    g.drawImage (layer, getLocalBounds().withWidth (headW).toFloat(), RectanglePlacement::stretchToFit);
+    reel.draw (g, gridArea(), scroll, px, scale, shape(), playing, OpenGLContext::getContextAttachedTo (*getTopLevelComponent()) != nullptr,
+               [this] (Graphics& ig, double left, int width) { renderSong (ig, left, width); });
+    drawNames (g);
     lend();
     drawRuler (g);
     drawLanes (g);
 
     const uint32 now = Time::getMillisecondCounter();
-    const bool playing = s.edit->getTransport().isPlaying();
-    const double ph = s.beatsNow(), bps = jmax (0.5, s.bpm() / 60.0);
-    const float phx = xOf (ph);
+    const double ph = playBeat(), bps = jmax (0.5, s.bpm() / 60.0);
+    const float phx = headPlace();
     drawHands (g);
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (gridArea());
@@ -686,6 +701,7 @@ void BeatGrid::paint (Graphics& g)
     g.setColour (sodium::HOT); g.fillRect (phx - 0.75f, (float) rulerH, 1.5f, (float) (getHeight() - rulerH));
     if (rows.empty())
         print (g, "Nobody home yet.\nClick here for a drum rack, or pick an instrument on the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
+    screen.painted (Time::getMillisecondCounterHiRes() - began);
 }
 
 void BeatGrid::resized()
@@ -704,7 +720,7 @@ void BeatGrid::setupBars()
     hBar.setTooltip ("Drag: left / right through the song  |  drag an end: zoom  |  double-click: the whole song  |  click beside it: a page further");
     vBar.setTooltip ("Drag: up / down through the rows  |  shift+G / shift+H: lower or higher rows");
     auto moved = [this] { layerDirty = true; repaint(); syncBars(); };
-    hBar.onScroll = [this, moved] (double b) { scroll = jmax (0.0, b); moved(); };
+    hBar.onScroll = [this] (double b) { scroll = jmax (0.0, b); repaint(); syncBars(); };
     hBar.onZoom = [this, moved] (double b, double len) { px = jlimit (minPx, maxPx, viewW() / (float) jmax (0.01, len)); scroll = jmax (0.0, b); moved(); };
     hBar.onFit = [this] { fitSong(); syncBars(); };
     vBar.onScroll = [this, moved] (double y) { scrollY = (int) y; moved(); };
@@ -793,6 +809,23 @@ void BeatGrid::zoomAt (float x, float factor)
     layerDirty = true; repaint();
 }
 
+/* one picture while the song plays, right when the screen wants the next one */
+void BeatGrid::frame (double dt)
+{
+    if (! isShowing() || s.edit == nullptr || px <= 0 || ! s.edit->getTransport().isPlaying()) return;
+    clock.tick (s, dt);
+    if (s.follow())
+    {
+        auto& tr = s.edit->getTransport();
+        const auto lr = tr.getLoopRange();
+        auto& ts = s.edit->tempoSequence;
+        scroll = follower.tick (ScreenBeat::now(), dt, scroll, px, std::round (viewW() * 0.5f) * 2.0, clock.beat, clock.jumped, hand != Hand::none || hBar.isMouseButtonDown(),
+                                tr.looping.get(), ts.toBeats (lr.getStart()).inBeats(), ts.toBeats (lr.getEnd()).inBeats());
+    }
+    else follower.rest();
+    repaint();
+}
+
 void BeatGrid::timerCallback()
 {
     if (! isShowing() || s.edit == nullptr) return;
@@ -801,11 +834,8 @@ void BeatGrid::timerCallback()
     const uint32 now = Time::getMillisecondCounter();
     const bool playing = s.edit->getTransport().isPlaying();
     const double b = s.beatsNow();
-    if (playing && s.follow() && hand == Hand::none)
-    {
-        const float x = xOf (b);
-        if (x > (float) headW + viewW() - 6.0f || x < (float) headW) { scroll = jmax (0.0, std::floor (b / 4.0) * 4.0); layerDirty = true; }   /* the page turns on the bar */
-    }
+    if (playing) screen.backup();
+    else if (clock.playing) { clock.playing = false; follower.rest(); }
     {   /* the loop is no part of the song's data that tells us when it changes */
         auto& tr = s.edit->getTransport();
         const auto lr = tr.getLoopRange();
@@ -813,7 +843,7 @@ void BeatGrid::timerCallback()
         if (now2 != seenLoop) { seenLoop = now2; repaint(); }
     }
     if (thumbsLoading) layerDirty = true;
-    if (playing || playing != wasPlaying || b != shownBeat || layerDirty || dirty || lampsMoving (now)) repaint();
+    if (playing != wasPlaying || (! playing && b != shownBeat) || layerDirty || dirty || lampsMoving (now)) repaint();
     shownBeat = b; wasPlaying = playing;
 }
 
