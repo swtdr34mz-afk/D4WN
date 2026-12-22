@@ -122,13 +122,13 @@ void Arrange::resized()
     const int k = SongBar::thick;
     hBar.setVisible (! compact);
     vBar.setVisible (! compact);
-    hBar.setBounds (headerW, getHeight() - k, jmax (0, getWidth() - headerW - k), k);
-    vBar.setBounds (getWidth() - k, rulerH, k, jmax (0, getHeight() - rulerH - k));
+    hBar.setBounds (headerW, 0, jmax (0, getWidth() - headerW - k), k);
+    vBar.setBounds (getWidth() - k, rulerH(), k, jmax (0, getHeight() - rulerH()));
     syncBars();
 }
 
 float Arrange::viewW() const { return (float) jmax (20, getWidth() - headerW - barW()); }
-int Arrange::viewH() const { return jmax (20, getHeight() - rulerH - barW()); }
+int Arrange::viewH() const { return jmax (20, getHeight() - rulerH()); }
 
 double Arrange::songEnd() const
 {
@@ -139,7 +139,7 @@ double Arrange::songEnd() const
 }
 
 /* all rows, with the + TRACK button under them */
-int Arrange::contentH() const { return blockTop (s.tracks().size()) + scrollY - rulerH + 50; }
+int Arrange::contentH() const { return blockTop (s.tracks().size()) + scrollY - rulerH() + 50; }
 
 void Arrange::clampScroll()
 {
@@ -191,7 +191,7 @@ void Arrange::setRowH (te::AudioTrack& t, int h)
 /* the lower edge of a track's header: drag it (ctrl: every track) */
 int Arrange::rowEdgeAt (Point<float> p) const
 {
-    if (compact || p.x >= (float) headerW || p.y < (float) rulerH + 4.0f) return -1;
+    if (compact || p.x >= (float) headerW || p.y < (float) rulerH() + 4.0f) return -1;
     for (int i = 0; i < s.tracks().size(); ++i)
         if (! hidden (i) && std::abs (p.y - (float) rowOf (i).getBottom()) <= 4.0f) return i;
     return -1;
@@ -207,7 +207,7 @@ void Arrange::setAllRows (int h)
 void Arrange::scaleRows (float factor, int y)
 {
     if (compact) return;
-    const int row = jlimit (0, jmax (0, s.tracks().size() - 1), rowAt (jmax (rulerH, y)));
+    const int row = jlimit (0, jmax (0, s.tracks().size() - 1), rowAt (jmax (rulerH(), y)));
     const int before = rowTop (row);
     for (int i = 0; i < s.tracks().size(); ++i)
         if (auto* t = s.tracks()[i])
@@ -266,7 +266,7 @@ String Arrange::scrollSelfTest()
     vBar.mouseDrag (mouse (vBar, t.getCentre().translated (0, 4000), t.getCentre(), left));
     vBar.mouseUp (mouse (vBar, t.getCentre(), t.getCentre(), left));
     if (scrollY != contentH() - viewH()) return "the bar's end is not the last track";
-    if (addButton().getBottom() > getHeight() - barW()) return "+ TRACK is hidden at the end";
+    if (addButton().getBottom() > getHeight()) return "+ TRACK is hidden at the end";
     /* the horizontal one: drag, then zoom with its right end */
     auto h = hBar.thumb();
     hBar.mouseDown (mouse (hBar, h.getCentre(), h.getCentre(), left));
@@ -296,7 +296,7 @@ String Arrange::scrollSelfTest()
     for (int i = 0; i < s.tracks().size(); ++i) if (rowH (i) != normalRow - 20) return "ctrl does not take every track";
     /* every row is found where it is drawn */
     for (int i = 0; i < s.tracks().size(); ++i) if (! hidden (i) && rowAt (rowOf (i).getCentreY()) != i) return "row " + String (i) + " is not where it is drawn";
-    scaleRows (1.25f, rulerH + 60);
+    scaleRows (1.25f, rulerH() + 60);
     if (rowH (3) <= normalRow - 20) return "shift+H does not make them higher";
     /* they are kept with the song */
     if ((int) s.tracks()[3]->state.getProperty ("d4wnRowH", 0) != rowH (3)) return "the height is not in the song";

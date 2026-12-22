@@ -60,6 +60,19 @@ struct ZoneBar : StretchableLayoutResizerBar
     using StretchableLayoutResizerBar::StretchableLayoutResizerBar;
     std::function<void()> onMoved;
     void hasBeenMoved() override { StretchableLayoutResizerBar::hasBeenMoved(); if (onMoved) onMoved(); }
+    /* always to be seen: a line and a short grip in its middle, lit under the mouse */
+    void paint (Graphics& g) override
+    {
+        const bool lit = isMouseOverOrDragging();
+        auto r = getLocalBounds().toFloat();
+        g.fillAll (theme::dark (0xff0c0d10));
+        g.setColour (theme::GLOW.withAlpha (lit ? 0.9f : 0.22f));
+        g.fillRect (r.withSizeKeepingCentre (r.getWidth(), lit ? 2.0f : 1.0f));
+        auto grip = r.withSizeKeepingCentre (64.0f, 6.0f);
+        g.setColour (theme::dark (0xff0c0d10)); g.fillRect (grip.expanded (8, 1));
+        g.setColour (theme::GLOW.withAlpha (lit ? 1.0f : 0.6f));
+        for (float dy : { -2.0f, 2.0f }) g.fillRoundedRectangle (grip.withSizeKeepingCentre (64.0f, 1.5f).translated (0, dy), 0.75f);
+    }
 };
 
 /* ------------------------------------------------------------------------------- top bar --- */
@@ -158,7 +171,11 @@ private:
     Host& host;
     float pxPerBeat = 22.0f, scrollBeats = 0;
     int scrollY = 0;
-    static constexpr int headerW = 210, timeH = 26, arrH = 22, chordY = timeH + arrH, rulerH = chordY + 22;   /* ruler, arranger lane, chord lane */
+    static constexpr int headerW = 210, arrH = 22;
+    /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
+    int timeH() const { return barW() + 26; }
+    int chordY() const { return timeH() + arrH; }
+    int rulerH() const { return chordY() + 22; }
     int chordAt (Point<float>) const;
     Rectangle<float> chordRect (const Session::Chord&) const;
     void chordMenu (int index);
@@ -186,7 +203,7 @@ private:
     int edgeRow = -1, edgeH = 0;                /* a header's lower edge in the hand */
     void dragRowEdge (const MouseEvent&);
     PopupMenu heightMenu (te::AudioTrack&);
-    Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH).withTrimmedRight (barW()).withTrimmedBottom (barW()); }
+    Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH()).withTrimmedRight (barW()); }
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
     bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
@@ -209,7 +226,7 @@ private:
     int shownHeads (int i) const { int n = 0; for (auto* g : headsBefore (i)) if (groupShown (*g)) ++n; return n; }
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
-        int y = rulerH - scrollY;
+        int y = rulerH() - scrollY;
         for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH (j) + laneH (j) + takeH (j); }
         return y;
     }
@@ -298,7 +315,7 @@ private:
     {
         auto lr = s.edit->getTransport().getLoopRange();
         const float x0 = beatToX (s.edit->tempoSequence.toBeats (lr.getStart()).inBeats()), x1 = beatToX (s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats());
-        return { x0, (float) timeH - 10.0f, jmax (0.0f, x1 - x0), 9.0f };
+        return { x0, (float) timeH() - 10.0f, jmax (0.0f, x1 - x0), 9.0f };
     }
     void clipMenu();
     /* tool state: a range over tracks, a clip being drawn, clips swept by the eraser / mute tool, a stretch */

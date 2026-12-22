@@ -91,9 +91,9 @@ Arrange::~Arrange() { allArranges().removeFirstMatchingValue (this); s.removeCha
 
 int Arrange::rowAt (int y) const
 {
-    if (y < rulerH) return -1;
+    if (y < rulerH()) return -1;
     const int n = s.tracks().size();
-    int top = rulerH - scrollY;
+    int top = rulerH() - scrollY;
     for (int i = 0; i < n; ++i)
     {
         { const int hh = shownHeads (i) * groupH; if (y < top + hh) return -1; top += hh; }   /* group header rows */
@@ -170,7 +170,7 @@ Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
 
 te::FolderTrack* Arrange::groupAt (int y) const
 {
-    if (y < rulerH) return nullptr;
+    if (y < rulerH()) return nullptr;
     for (auto* g : s.groups()) if (groupRect (*g).contains (headerW / 2, y)) return g;
     return nullptr;
 }
@@ -572,7 +572,7 @@ void Arrange::paint (Graphics& g)
     }
 
     /* the ruler */
-    auto ruler = getLocalBounds().withTrimmedLeft (headerW).withHeight (timeH);
+    auto ruler = getLocalBounds().withTrimmedLeft (headerW).withTop (barW()).withBottom (timeH());
     coat (g, ruler, window, 17, theme::dark (0xff1d2025));
     auto& tr = s.edit->getTransport();
     /* the loop: a bar in the ruler with handles (bright when on, dim when off), and a tint over the lanes */
@@ -591,10 +591,10 @@ void Arrange::paint (Graphics& g)
             if (on)
             {
                 g.setColour (GLOW.withAlpha (0.05f));
-                g.fillRect (Rectangle<float> (x0, (float) rulerH, x1 - x0, (float) getHeight()).getIntersection (lane.toFloat()));
+                g.fillRect (Rectangle<float> (x0, (float) rulerH(), x1 - x0, (float) getHeight()).getIntersection (lane.toFloat()));
                 g.setColour (GLOW.withAlpha (0.35f));
-                g.drawVerticalLine ((int) x0, (float) rulerH, (float) getHeight());
-                g.drawVerticalLine ((int) x1, (float) rulerH, (float) getHeight());
+                g.drawVerticalLine ((int) x0, (float) rulerH(), (float) getHeight());
+                g.drawVerticalLine ((int) x1, (float) rulerH(), (float) getHeight());
             }
         }
     }
@@ -613,7 +613,7 @@ void Arrange::paint (Graphics& g)
 
     /* the arranger lane: the song's sections */
     {
-        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH).withHeight (arrH);
+        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (timeH()).withHeight (arrH);
         g.setColour (theme::dark (0xff0b0c0f));
         g.fillRect (lane);
         Graphics::ScopedSaveState ss (g);
@@ -633,7 +633,7 @@ void Arrange::paint (Graphics& g)
 
     /* the chord lane */
     {
-        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (chordY).withHeight (rulerH - chordY);
+        auto lane = getLocalBounds().withTrimmedLeft (headerW).withTop (chordY()).withHeight (rulerH() - chordY());
         g.setColour (theme::dark (0xff090a0c));
         g.fillRect (lane);
         Graphics::ScopedSaveState ss (g);
@@ -671,11 +671,11 @@ void Arrange::paint (Graphics& g)
         const String gn = gb >= 4 ? "BAR" : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
         chip (gridChip(), on ? gn : String ("FREE"), on);
     }
-    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH, (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
-    print (g, "CHORDS", Rectangle<float> (12, (float) chordY, (float) headerW - 24, (float) (rulerH - chordY)), Justification::centredLeft, 10.5f, DIM);
+    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH(), (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
+    print (g, "CHORDS", Rectangle<float> (12, (float) chordY(), (float) headerW - 24, (float) (rulerH() - chordY())), Justification::centredLeft, 10.5f, DIM);
     {
         Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (head.withTrimmedTop (rulerH));
+        g.reduceClipRegion (head.withTrimmedTop (rulerH()));
         /* group headers: the colour, open / close, name, how many, M and S */
         for (auto* gr : s.groups())
         {
@@ -935,7 +935,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             return;
         }
     }
-    if (e.y >= chordY && e.y < rulerH && e.x >= headerW)
+    if (e.y >= chordY() && e.y < rulerH() && e.x >= headerW)
     {
         int ci = -1;
         const auto gr = grabAt (e.position, nullptr, nullptr, &ci);
@@ -949,7 +949,7 @@ void Arrange::mouseDown (const MouseEvent& e)
         }
         return;
     }
-    if (e.y >= timeH && e.y < chordY && e.x >= headerW)
+    if (e.y >= timeH() && e.y < chordY() && e.x >= headerW)
     {
         if (auto* sec = sectionAt (e.position))
         {
@@ -988,7 +988,7 @@ void Arrange::mouseDown (const MouseEvent& e)
         }
         return;
     }
-    if (e.y < timeH && e.x >= headerW)
+    if (e.y < timeH() && e.x >= headerW)
     {
         if (e.mods.isPopupMenu()) { rulerMenu (xToBeat ((float) e.x)); return; }
         /* on the loop bar: its edges change it, its middle moves it; a click on it switches the loop on / off */
@@ -1599,20 +1599,20 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
         return x < r.getX() + e ? l : x > r.getRight() - e ? rr : body;
     };
     if (p.x < headerW) return Grab::none;
-    if (p.y >= chordY && p.y < rulerH)
+    if (p.y >= chordY() && p.y < rulerH())
     {
         const int ci = chordAt (p);
         if (chordOut != nullptr) *chordOut = ci;
         if (ci < 0) return Grab::none;
         return edgeOf (chordRect (s.chords()[ci]), p.x, Grab::chord, Grab::chordL, Grab::chordR);
     }
-    if (p.y >= timeH && p.y < chordY)
+    if (p.y >= timeH() && p.y < chordY())
     {
         auto* sec = sectionAt (p);
         if (secOut != nullptr) *secOut = sec;
         return sec != nullptr ? edgeOf (sectionRect (*sec), p.x, Grab::sec, Grab::secL, Grab::secR) : Grab::none;
     }
-    if (p.y < rulerH) return Grab::none;
+    if (p.y < rulerH()) return Grab::none;
     const int row = rowAt ((int) p.y);
     auto* t = s.tracks()[row];
     if (t == nullptr) return Grab::none;
@@ -1639,7 +1639,7 @@ void Arrange::mouseMove (const MouseEvent& e)
         setMouseCursor (MouseCursor::UpDownResizeCursor);
         return;
     }
-    if (e.x < headerW && e.y >= rulerH)
+    if (e.x < headerW && e.y >= rulerH())
     {
         const int r = rowAt (e.y);
         String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu";
@@ -1654,7 +1654,7 @@ void Arrange::mouseMove (const MouseEvent& e)
         setMouseCursor (MouseCursor::NormalCursor);
         return;
     }
-    if (e.y < timeH && e.x >= headerW)
+    if (e.y < timeH() && e.x >= headerW)
     {
         auto lb = loopBar();
         const bool onBar = lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2;
@@ -1664,7 +1664,7 @@ void Arrange::mouseMove (const MouseEvent& e)
                     : "Ruler: click: playhead  |  drag down / up: zoom  |  drag left / right: move  |  ctrl+drag: loop  |  Home: bar 1";
         return;
     }
-    if (tool != select && e.y >= rulerH && e.x >= headerW)
+    if (tool != select && e.y >= rulerH() && e.x >= headerW)
     {
         setMouseCursor (toolCursor (tool));
         tip = toolName (tool) + (tool == range ? "  |  Del: delete, shift+Del: delete and close the gap, ctrl+C: copy, right-click: more"
@@ -1741,7 +1741,7 @@ Rectangle<float> Arrange::sectionRect (te::Clip& c) const
 {
     auto r = c.getEditTimeRange();
     const float x0 = beatToX (beatOf (*s.edit, r.getStart())), x1 = beatToX (beatOf (*s.edit, r.getEnd()));
-    return { x0, (float) timeH, x1 - x0, (float) arrH };
+    return { x0, (float) timeH(), x1 - x0, (float) arrH };
 }
 
 te::Clip* Arrange::sectionAt (Point<float> p) const
@@ -1763,7 +1763,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
             if (gr == Grab::fadeOut) { ac->setFadeOut ({}); repaint(); return; }
         }
     }
-    if (e.x >= headerW && e.y >= chordY && e.y < rulerH)
+    if (e.x >= headerW && e.y >= chordY() && e.y < rulerH())
     {
         if (chordAt (e.position) >= 0) return;
         /* a new chord on the bar under the mouse, up to the next chord (at most a bar) */
@@ -1773,7 +1773,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
         if (len > 0) { s.addChord (start, len); chordMenu (chordAt (e.position)); }
         return;
     }
-    if (e.x >= headerW && e.y >= timeH && e.y < chordY && sectionAt (e.position) == nullptr)
+    if (e.x >= headerW && e.y >= timeH() && e.y < chordY() && sectionAt (e.position) == nullptr)
     {
         /* a new section from the bar under the mouse up to the next section (at most 8 bars) */
         double start = std::floor (xToBeat ((float) e.x) / 4) * 4, len = 32;
@@ -1786,7 +1786,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
         if (len >= 1) s.addSection (start, len);
         return;
     }
-    if (e.x < headerW || e.y < rulerH) return;
+    if (e.x < headerW || e.y < rulerH()) return;
     if (const int r0 = rowAt (e.y); r0 >= 0 && laneH (r0) > 0 && e.y >= laneOf (r0).getY()) return;   /* automation lane: no new clip */
     auto* t = s.tracks()[rowAt (e.y)];
     if (t == nullptr || t == s.beatTrack() || clipAt (e.getPosition(), t) != nullptr) return;
@@ -1803,7 +1803,7 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
         else if (w.deltaY != 0) zoomAround ((float) jmax (headerW, e.x), w.deltaY > 0 ? 1.15f : 1 / 1.15f);
         return;
     }
-    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.y < rulerH)   /* over the ruler: left / right */
+    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.y < rulerH())   /* over the ruler: left / right */
         scrollBeats = jmax (0.0f, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
     else
         scrollY -= (int) (w.deltaY * 200);
@@ -1828,7 +1828,7 @@ bool Arrange::keyPressed (const KeyPress& k)
     if (k == KeyPress::escapeKey && (tool != select || hasRange())) { rangeR0 = rangeR1 = -1; setTool (select); return true; }
     if (! compact && k.getModifiers() == ModifierKeys (ModifierKeys::shiftModifier) && (k.getKeyCode() == 'G' || k.getKeyCode() == 'g' || k.getKeyCode() == 'H' || k.getKeyCode() == 'h'))
     {
-        scaleRows (k.getKeyCode() == 'H' || k.getKeyCode() == 'h' ? 1.2f : 1 / 1.2f, rulerH);   /* shift: the tracks' height */
+        scaleRows (k.getKeyCode() == 'H' || k.getKeyCode() == 'h' ? 1.2f : 1 / 1.2f, rulerH());   /* shift: the tracks' height */
         return true;
     }
     /* zoom like Cubase: G out, H in; Z: the whole song fits (Ableton) */
@@ -3201,7 +3201,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (popOut));
     };
     layout.setItemLayout (0, 120, -1.0, -0.55);
-    layout.setItemLayout (1, 6, 6, 6);
+    layout.setItemLayout (1, 10, 10, 10);
     /* dragging the bar sets one height for every tab (and leaves the big view) */
     /* every start: the lower zone at its small default (a third). A height you drag is kept per tab, for this session
        only - a big BEAT must never make the MIX start big the next time. */
@@ -3743,7 +3743,7 @@ void Arrange::itemDropped (const SourceDetails& d)
 Rectangle<float> Arrange::chordRect (const Session::Chord& c) const
 {
     const float x0 = beatToX (c.start), x1 = beatToX (c.start + c.len);
-    return { x0, (float) chordY, x1 - x0, (float) (rulerH - chordY) };
+    return { x0, (float) chordY(), x1 - x0, (float) (rulerH() - chordY()) };
 }
 
 int Arrange::chordAt (Point<float> p) const
