@@ -62,6 +62,7 @@ void LiveView::recSlot (te::AudioTrack& t, int scene)
     Rec r;
     r.track = t.itemID;
     r.scene = scene;
+    r.slotID = sl->itemID;
     r.step = s.isRack (t);
     r.audio = ! r.step && ! s.isInstrumentTrack (t);
     r.len = recBars() * barOf (*s.edit);
@@ -79,11 +80,12 @@ void LiveView::recSlot (te::AudioTrack& t, int scene)
     else
     {
         /* from a standstill: the song starts, the click counts you in to the next bar */
-        rec.clickMine = ! s.edit->clickTrackEnabled.get();
+        rec.clickMine = true;
+        rec.clickWas = s.edit->clickTrackEnabled.get();
         rec.clickRecOnly = s.edit->clickTrackRecordingOnly.get();
         s.edit->clickTrackEnabled = true;
         s.edit->clickTrackRecordingOnly = false;
-        tr.play (false);
+        s.startPlay();   /* (so STOP knows where PLAY began) */
     }
     rec.since = Time::getMillisecondCounter();
     s.say ("REC into scene " + String (scene + 1) + " of " + t.getName() + (rec.len > 0 ? ": " + String (recBars()) + (recBars() == 1 ? " bar" : " bars") + ", then it loops" : String (": click it again to end it")));
@@ -149,7 +151,7 @@ void LiveView::endRec()
 
 void LiveView::clickBack()
 {
-    if (rec.clickMine) { s.edit->clickTrackEnabled = false; s.edit->clickTrackRecordingOnly = rec.clickRecOnly; rec.clickMine = false; }
+    if (rec.clickMine) { s.edit->clickTrackEnabled = rec.clickWas; s.edit->clickTrackRecordingOnly = rec.clickRecOnly; rec.clickMine = false; }
 }
 
 /* forget it (an audio file on its way is thrown away) */
@@ -158,18 +160,16 @@ void LiveView::dropRec()
     if (rec.scene < 0) return;
     clickBack();
     if (rec.audio)
-        if (auto* t = recTrack())
-            if (auto* sl = slot (*t, rec.scene))
-                for (auto* in : s.edit->getAllInputDevices())
-                    if (in->isRecording (sl->itemID))
-                    {
-                        te::InputDeviceInstance::StopRecordingParameters p;
-                        p.targetsToStop = { sl->itemID };
-                        p.discardRecordings = true;
-                        rec.scene = -1;
-                        [[maybe_unused]] auto res = in->stopRecording (p);
-                        break;
-                    }
+        for (auto* in : s.edit->getAllInputDevices())   /* by the slot's id: its track may be gone already */
+            if (in->isRecording (rec.slotID))
+            {
+                te::InputDeviceInstance::StopRecordingParameters p;
+                p.targetsToStop = { rec.slotID };
+                p.discardRecordings = true;
+                rec.scene = -1;
+                [[maybe_unused]] auto res = in->stopRecording (p);
+                break;
+            }
     rec = {};
     repaint();
 }
@@ -258,7 +258,7 @@ void LiveView::adoptAudio (te::Clip& c, double beats)
     auto* wc = dynamic_cast<te::WaveAudioClip*> (&c);
     if (wc == nullptr) return;
     const double secs = te::AudioFile (s.engine, wc->getCurrentSourceFile()).getLength();
-    c.setName ("Take " + String (rec.scene + 1));
+    if (auto* sl = c.getClipSlot()) c.setName ("Take " + String (sl->getIndex() + 1));
     wc->setUsesProxy (false);
     wc->getLoopInfo().setNumBeats (secs * s.bpm() / 60.0);
     wc->setAutoTempo (true);
@@ -322,6 +322,7 @@ void LiveView::recTick()
                     te::InputDeviceInstance::StopRecordingParameters p;
                     p.targetsToStop = { sl->itemID };
                     p.unloopedTimeToEndRecording = te::TimePosition::fromSeconds (rec.startSec + done / bps);
+                    rec.scene = -1;   /* STOP while the loop was closing: its own callback has nothing left to do */
                     if (auto res = in->stopRecording (p)) for (auto* c : *res) adoptAudio (*c, len);
                     break;
                 }
@@ -482,6 +483,13 @@ void LiveView::padTick()
     const bool here = sf.active.load() && sf.transportCCs.load();   /* a Launchkey is plugged in */
     if (padsBtn.isVisible() != here) { padsBtn.setVisible (here); repaint(); }
     padsOn (here && padsClips && isShowing());
+    if (const int n = sf.handshakes.load(); n != shakeSeen)
+    {
+        /* plugged in again (or only just ready): the layout and all lights once more */
+        shakeSeen = n;
+        lights.fill (-1);
+        if (sf.clipPads.load()) s.toLaunchkey (MidiMessage (0xb6, 0x1d, 0x02));
+    }
     if (! sf.clipPads.load()) return;
     padTrack = jlimit (0, jmax (0, s.tracks().size() - 8), padTrack);
     for (int head = sf.clipHead.load(); padSeen != head;)
@@ -630,8 +638,9 @@ String LiveView::recSelfTest()
         {
             if (mc->getSequence().getNumNotes() != 1) return "not one note, but " + String (mc->getSequence().getNumNotes());
             const double at = mc->getSequence().getNote (0)->getStartBeat().inBeats();
-            const double want = s.autoQuantize() ? std::round (hit / s.autoQuantizeGrid()) * s.autoQuantizeGrid() : hit;
-            if (std::abs (at - want) > 0.15) return "the note is at " + String (at, 3) + ", played at " + String (hit, 3);
+            const double heard = hit - s.midiTimingMs() * 0.001 * s.bpm() / 60.0;   /* the sound card's delay is taken off, as in playedNotes */
+            const double want = s.autoQuantize() ? std::round (heard / s.autoQuantizeGrid()) * s.autoQuantizeGrid() : heard;
+            if (std::abs (at - want) > 0.15) return "the note is at " + String (at, 3) + ", played at " + String (heard, 3);
         }
         else if (auto* stc = dynamic_cast<te::StepClip*> (c))
         {

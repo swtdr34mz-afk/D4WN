@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Fixed: a crash when a track was deleted while it was being bounced in place
+- Fixed: opening another song right after a recording could quantise or move that song's clips
+- Fixed: LIVE gives the metronome back exactly as you had it set after recording into a slot, and STOP at the very end of an audio loop no longer handles the take twice
+- Fixed: a Launchkey plugged in again gets its clip pad lights back
 
 ## 5.9
 - LIVE: record straight into a slot - every empty one has a red dot. Click it (or press its pad): it starts on the bar, records 1, 2, 4 or 8 bars or as long as you like, and loops by itself. Synths, drums and audio inputs; from a standstill the click counts you in
