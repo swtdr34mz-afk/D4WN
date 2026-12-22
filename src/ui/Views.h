@@ -173,7 +173,7 @@ private:
     int scrollY = 0;
     static constexpr int headerW = 210, arrH = 22;
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
-    int timeH() const { return barW() + 26; }
+    int timeH() const { return compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
     int rulerH() const { return chordY() + 22; }
     int chordAt (Point<float>) const;
@@ -310,6 +310,7 @@ private:
     void gridMenu();
     void rulerMenu (double beat);
     double rulerDown = 0, loopA = 0, loopB = 0;
+    bool loopMoves = false;
     int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
     Rectangle<float> loopBar() const
     {

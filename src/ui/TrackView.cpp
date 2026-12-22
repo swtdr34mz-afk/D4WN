@@ -600,15 +600,15 @@ void Arrange::paint (Graphics& g)
     }
     int barStep = 1;
     while (pxPerBeat * 4 * (float) barStep < (barStep == 1 ? 40.0f : 48.0f)) barStep *= barStep == 1 ? 4 : 2;
-    g.setFont (font (11.0f));
+    g.setFont (font (compact ? 11.0f : 13.0f));
     for (int bar = (int) (scrollBeats / 4) / barStep * barStep; beatToX (bar * 4) < (float) getWidth(); bar += barStep)
     {
         const float x = beatToX (bar * 4);
         if (x < headerW) continue;
         g.setColour (DIM);
-        g.drawVerticalLine ((int) x, (float) ruler.getY() + 12, (float) ruler.getBottom());
+        g.drawVerticalLine ((int) x, (float) ruler.getY() + (compact ? 12.0f : 8.0f), (float) ruler.getBottom());
         g.setColour (TEXT.withAlpha (0.8f));
-        g.drawText (String (bar + 1), (int) x + 4, ruler.getY() + 2, 40, 14, Justification::centredLeft);
+        g.drawText (String (bar + 1), (int) x + (compact ? 4 : 6), ruler.getY() + (compact ? 2 : 9), 48, compact ? 14 : 18, Justification::centredLeft);
     }
 
     /* the arranger lane: the song's sections */
@@ -992,9 +992,10 @@ void Arrange::mouseDown (const MouseEvent& e)
     {
         if (e.mods.isPopupMenu()) { rulerMenu (xToBeat ((float) e.x)); return; }
         /* on the loop bar: its edges change it, its middle moves it; a click on it switches the loop on / off */
-        if (auto lb = loopBar(); lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2)
+        if (auto lb = loopBar(); lb.expanded (0, 1).contains (e.position) && lb.getWidth() > 2)
         {
             auto& tr = s.edit->getTransport();
+            loopMoves = false;
             loopGrab = e.position.x < lb.getX() + 7 ? 1 : e.position.x > lb.getRight() - 7 ? 2 : 3;
             loopA = beatOf (*s.edit, tr.getLoopRange().getStart());
             loopB = beatOf (*s.edit, tr.getLoopRange().getEnd());
@@ -1365,6 +1366,12 @@ void Arrange::mouseDrag (const MouseEvent& e)
     if (loopGrab != 0)
     {
         if (e.getDistanceFromDragStart() < 3) return;
+        /* the loop's middle pulled down or up: the same zoom as beside it */
+        if (loopGrab == 3 && ! loopMoves)
+        {
+            if (std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX())) { loopGrab = 0; rulerZoom = true; zoomAnchor = rulerDown; zoomPx = pxPerBeat; mouseDrag (e); return; }
+            loopMoves = true;
+        }
         const double g = s.snapOn() ? jmin (4.0, jmax (0.25, s.gridBeats())) : 0.0625;
         const double d = std::round ((xToBeat ((float) e.x) - rulerDown) / g) * g;
         double a = loopA, b = loopB;
@@ -1382,7 +1389,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         if (e.getDistanceFromDragStart() < 3) return;
         pxPerBeat = jlimit (minPx, maxPx, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
         scrollBeats = (float) jmax (0.0, zoomAnchor - (e.position.x - (float) headerW) / pxPerBeat);
-        repaint();
+        repaint(); syncBars();
         return;
     }
     if (draggingRuler)
@@ -1657,10 +1664,10 @@ void Arrange::mouseMove (const MouseEvent& e)
     if (e.y < timeH() && e.x >= headerW)
     {
         auto lb = loopBar();
-        const bool onBar = lb.expanded (0, 2).contains (e.position) && lb.getWidth() > 2;
+        const bool onBar = lb.expanded (0, 1).contains (e.position) && lb.getWidth() > 2;
         const bool edgeL = onBar && e.position.x < lb.getX() + 7, edgeR = onBar && e.position.x > lb.getRight() - 7;
         setMouseCursor (edgeL || edgeR ? MouseCursor::LeftRightResizeCursor : onBar ? MouseCursor::DraggingHandCursor : MouseCursor::UpDownLeftRightResizeCursor);
-        tip = onBar ? "LOOP: click: on / off  |  drag the middle: move it  |  drag an edge: shorter or longer"
+        tip = onBar ? "LOOP: click: on / off  |  drag it sideways: move it  |  drag an edge: shorter or longer  |  drag down / up: zoom"
                     : "Ruler: click: playhead  |  drag down / up: zoom  |  drag left / right: move  |  ctrl+drag: loop  |  Home: bar 1";
         return;
     }

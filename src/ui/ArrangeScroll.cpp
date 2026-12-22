@@ -280,6 +280,26 @@ String Arrange::scrollSelfTest()
     hBar.mouseDrag (mouse (hBar, end.translated (40, 0), end, left));
     hBar.mouseUp (mouse (hBar, end, end, left));
     if (pxPerBeat >= px || std::abs (scrollBeats - sb) > 0.01f) return "the bar's end does not zoom out";
+    /* the ruler: down zooms into the place in your hand, up out of it - also when it starts on the loop, which stays as it is */
+    for (int onLoop = 0; onLoop < 2; ++onLoop)
+    {
+        auto& tr = s.edit->getTransport();
+        tr.setLoopRange ({ s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (4.0)), s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (12.0)) });
+        const auto loop = tr.getLoopRange(); const bool on = tr.looping.get();
+        pxPerBeat = 22.0f; scrollBeats = 0; syncBars();
+        const Point<float> at (beatToX (8.0), onLoop ? loopBar().getCentreY() : (float) barW() + 15.0f);
+        const double beat = xToBeat (at.x);
+        for (int dir : { 1, -1 })
+        {
+            const float before = pxPerBeat;
+            mouseDown (mouse (*this, at, at, left));
+            mouseDrag (mouse (*this, at.translated (0, 60.0f * (float) dir), at, left));
+            mouseUp (mouse (*this, at.translated (0, 60.0f * (float) dir), at, left));
+            if (dir > 0 ? pxPerBeat <= before * 1.5f : pxPerBeat >= before / 1.5f) return "the ruler does not zoom (" + String (onLoop) + ", " + String (dir) + ")";
+            if (std::abs (xToBeat (at.x) - beat) > 0.02) return "the bar in the hand ran away";
+        }
+        if (tr.getLoopRange() != loop || tr.looping.get() != on) return "zooming on the loop changed it";
+    }
     /* a header's edge: this track only, then with ctrl every one */
     scrollY = 0; syncBars();
     const Point<float> edge (40.0f, (float) rowOf (1).getBottom());
