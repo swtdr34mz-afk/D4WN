@@ -46,6 +46,8 @@ A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and 
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
 built-in kit or one of the SWTD drum machines.
 
+**Moving around in BEAT** is the same as in TRACK: the scroll bar on top goes through the song (drag an end: zoom, double-click: the whole song), the one on the right through the rows. In the ruler: click for the playhead, pull down / up to zoom, left / right to move the song, Ctrl+drag for a new loop. Drag the loop by its ends or its middle, click it to switch it on or off, right-click for the bar menu. Z or Shift+F: the whole song, Home: back to bar 1.
+
 **D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:
 - **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
   LEVEL, PAN, FADE IN / OUT.

@@ -3141,6 +3141,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), m
 {
     addAndMakeVisible (arrange);
     addChildComponent (grid);
+    grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
     addAndMakeVisible (tools);
     arrange.onTool = [this] { tools.repaint(); };
     addAndMakeVisible (zone);

@@ -308,7 +308,9 @@ private:
     Rectangle<float> gridChip() const { return { 72, 4, 64, 19 }; }
     double snapX (float x, bool fine) const { const double b = xToBeat (x); return fine ? b : s.snapBeat (b); }
     void gridMenu();
-    void rulerMenu (double beat);
+public:
+    void rulerMenu (double beat);       /* BEAT's ruler has the same one */
+private:
     double rulerDown = 0, loopA = 0, loopB = 0;
     bool loopMoves = false;
     int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
