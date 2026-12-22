@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- [minor] ASSIST: say what a channel is (vocals, guitar, bass, drums, synth), play the loudest part, and after 8 seconds its EQ, compressor and gate are set. It only touches what is wrong - rumble, mud, a ringing tone, harshness, big jumps in level, noise in the pauses - and leaves a good channel alone
+
+## 6.3
+-  ASSIST: say what a channel is (vocals, guitar, bass, drums, synth), play the loudest part, and after 8 seconds its EQ, compressor and gate are set. It only touches what is wrong - rumble, mud, a ringing tone, harshness, big jumps in level, noise in the pauses - and leaves a good channel alone
 - ASSIST: AMOUNT turns it down or up, BEFORE / AFTER compare at the same loudness, and everything it does is a normal setting you can change by hand
 - MIX: an ASSIST button on every channel switches it on and off - off is exactly the sound from before
 - Fixed: Dawn stuttered while nothing played. She moves smoothly again
