@@ -4811,6 +4811,18 @@ void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)
 {
     auto found = scanPluginFiles (files);
     if (found.isEmpty()) { say ("No plugin found in " + (files.isEmpty() ? String() : files[0].getFileName()) + " (VST3, AU or LV2)"); return; }
+    /* one file with a whole collection in it (Waves' WaveShell, LSP ...): never all of them at once onto the track */
+    std::map<String, int> perFile;
+    for (auto& d : found) ++perFile[d.fileOrIdentifier];
+    String shell; int inShell = 0;
+    for (int i = found.size(); --i >= 0;)
+        if (const int n = perFile[found[i].fileOrIdentifier]; n > 3) { shell = File (found[i].fileOrIdentifier).getFileNameWithoutExtension(); inShell = jmax (inShell, n); found.remove (i); }
+    if (inShell > 0)
+    {
+        say (shell + ": " + String (inShell) + " plugins are in this file - pick them in the list on the right now");
+        changed();
+        if (found.isEmpty()) return;
+    }
     StringArray names;
     for (auto& d : found)
     {
@@ -4827,6 +4839,6 @@ void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)
             if (t != nullptr) addEffect (*t, d);
         }
     }
-    say ("LOADED: " + names.joinIntoString (", ") + "  (only this file was scanned)");
+    if (inShell == 0) say ("LOADED: " + names.joinIntoString (", ") + "  (only this file was scanned)");
     changed();
 }
