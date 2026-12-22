@@ -30,6 +30,17 @@
  * (7D: non-commercial ID, "SWL", version 1; v = 0 no trig, 1..127 a trig with that velocity). hostSteps() makes it,
  * readHostSteps() reads it - without allocating, fit for the audio thread.
  *
+ * THE WHOLE MACHINE (optional, version 1 still): a machine with several patterns and a song adds, after the voices,
+ *   <PATTERN n="0" name="" len="16"><ROW note="36" steps="100,0,.." chance="100,50,.."/> ..</PATTERN>  every pattern in use
+ *   <PART name="INTRO" pattern="0" bars="8" off="36,39"/>                                               the song, in order
+ *           off: the voices that are silent in this part
+ *   details  1: the machine adds its own details (locks, ratchets, swing) to the notes a host plays. dawValue is then the
+ *           value for "a host with this link leads". The host plays a voice's note on MIDI channel n + 1 and so says
+ *           which pattern it means; the step is the place in the song. The host does not hand the playing back
+ *           ("extras" stays 0) and rolls the chances itself.
+ * Host -> machine then:  F0 7D 53 57 4C 02 <n> <note> <len> (<velocity> <chance>) x len F7   one voice of one pattern
+ *                        F0 7D 53 57 4C 03 <from> <to> F7   a pattern with everything in it copied to another
+ *
  * Change it here only (swtd-common), then copy it to every plugin (tools/sync.sh). */
 #pragma once
 #include <juce_data_structures/juce_data_structures.h>
@@ -184,6 +195,98 @@ inline bool readHostSteps (const juce::MidiMessage& m, int& note, int& len, int*
     len = juce::jlimit (0, juce::jmin (maxSteps, n - 7), (int) d[6]);
     for (int i = 0; i < len; ++i) out[i] = d[7 + i];
     return len > 0;
+}
+#endif
+
+/* ------------------------------------------------------------------------------ the whole machine --- */
+struct Row { int note = 36; std::vector<int> steps, chance; bool operator== (const Row& o) const { return note == o.note && steps == o.steps && chance == o.chance; } };
+struct Pattern { int n = 0, length = 16; juce::String name; std::vector<Row> rows; bool empty() const { for (auto& r : rows) for (int v : r.steps) if (v > 0) return false; return true; } };
+struct Part { juce::String name; int pattern = 0, bars = 8; std::vector<int> off; bool operator== (const Part& o) const { return name == o.name && pattern == o.pattern && bars == o.bars && off == o.off; } };
+
+inline juce::String join (const std::vector<int>& v) { juce::StringArray a; for (int x : v) a.add (juce::String (x)); return a.joinIntoString (","); }
+inline std::vector<int> split (const juce::String& t) { std::vector<int> v; for (auto& x : juce::StringArray::fromTokens (t, ",", {})) if (x.isNotEmpty()) v.push_back (x.getIntValue()); return v; }
+
+/* machine side, after write() */
+inline void whole (juce::ValueTree& state, const std::vector<Pattern>& patterns, const std::vector<Part>& parts)
+{
+    auto t = state.getChildWithName (tag);
+    t.setProperty ("details", 1, nullptr);
+    for (auto& p : patterns)
+    {
+        juce::ValueTree c ("PATTERN");
+        c.setProperty ("n", p.n, nullptr); c.setProperty ("name", p.name, nullptr); c.setProperty ("len", p.length, nullptr);
+        for (auto& r : p.rows)
+        {
+            juce::ValueTree w ("ROW");
+            w.setProperty ("note", r.note, nullptr); w.setProperty ("steps", join (r.steps), nullptr); w.setProperty ("chance", join (r.chance), nullptr);
+            c.addChild (w, -1, nullptr);
+        }
+        t.addChild (c, -1, nullptr);
+    }
+    for (auto& p : parts)
+    {
+        juce::ValueTree c ("PART");
+        c.setProperty ("name", p.name, nullptr); c.setProperty ("pattern", p.pattern, nullptr); c.setProperty ("bars", p.bars, nullptr); c.setProperty ("off", join (p.off), nullptr);
+        t.addChild (c, -1, nullptr);
+    }
+}
+
+/* host side */
+inline bool hasDetails (const juce::ValueTree& state) { return (int) state.getChildWithName (tag).getProperty ("details", 0) != 0; }
+inline std::vector<Pattern> readPatterns (const juce::ValueTree& state)
+{
+    std::vector<Pattern> out;
+    for (auto c : state.getChildWithName (tag))
+    {
+        if (! c.hasType ("PATTERN")) continue;
+        Pattern p; p.n = juce::jlimit (0, 15, (int) c["n"]); p.name = c["name"].toString(); p.length = juce::jlimit (1, 64, (int) c.getProperty ("len", 16));
+        for (auto w : c)
+        {
+            Row r; r.note = juce::jlimit (0, 127, (int) w["note"]); r.steps = split (w["steps"].toString()); r.chance = split (w["chance"].toString());
+            r.steps.resize ((size_t) p.length, 0); r.chance.resize ((size_t) p.length, 100);
+            for (auto& v : r.steps) v = juce::jlimit (0, 127, v);
+            for (auto& v : r.chance) v = juce::jlimit (0, 100, v);
+            p.rows.push_back (std::move (r));
+        }
+        out.push_back (std::move (p));
+    }
+    return out;
+}
+inline std::vector<Part> readParts (const juce::ValueTree& state)
+{
+    std::vector<Part> out;
+    for (auto c : state.getChildWithName (tag))
+        if (c.hasType ("PART")) out.push_back ({ c["name"].toString(), juce::jlimit (0, 15, (int) c["pattern"]), juce::jlimit (1, 512, (int) c["bars"]), split (c["off"].toString()) });
+    return out;
+}
+
+#if JUCE_MODULE_AVAILABLE_juce_audio_basics
+inline juce::MidiMessage hostRow (int pattern, const Row& r)
+{
+    const int len = juce::jlimit (1, 64, (int) r.steps.size());
+    std::vector<juce::uint8> d { 0x7D, 0x53, 0x57, 0x4C, 0x02, (juce::uint8) juce::jlimit (0, 15, pattern), (juce::uint8) juce::jlimit (0, 127, r.note), (juce::uint8) len };
+    for (int i = 0; i < len; ++i) { d.push_back ((juce::uint8) juce::jlimit (0, 127, r.steps[(size_t) i])); d.push_back ((juce::uint8) juce::jlimit (0, 100, i < (int) r.chance.size() ? r.chance[(size_t) i] : 100)); }
+    return juce::MidiMessage::createSysExMessage (d.data(), (int) d.size());
+}
+inline juce::MidiMessage hostCopy (int from, int to)
+{
+    const juce::uint8 d[] { 0x7D, 0x53, 0x57, 0x4C, 0x03, (juce::uint8) juce::jlimit (0, 15, from), (juce::uint8) juce::jlimit (0, 15, to) };
+    return juce::MidiMessage::createSysExMessage (d, (int) sizeof (d));
+}
+/* machine side, no allocation: 0 none of these, 2 a row (its len into both arrays), 3 a copy (from: pattern, to: note) */
+inline int readHost (const juce::MidiMessage& m, int& pattern, int& note, int& len, juce::uint8* steps, juce::uint8* chance, int maxSteps)
+{
+    if (! m.isSysEx()) return 0;
+    const auto* d = m.getSysExData();
+    const int n = m.getSysExDataSize();
+    if (n < 7 || d[0] != 0x7D || d[1] != 0x53 || d[2] != 0x57 || d[3] != 0x4C) return 0;
+    pattern = d[5]; note = d[6]; len = 0;
+    if (pattern > 15) return 0;
+    if (d[4] == 3) return note > 15 ? 0 : 3;
+    if (d[4] != 2 || n < 10) return 0;
+    len = juce::jmin (maxSteps, (int) d[7], (n - 8) / 2);
+    for (int i = 0; i < len; ++i) { steps[i] = d[8 + 2 * i]; chance[i] = d[9 + 2 * i]; }
+    return len > 0 ? 2 : 0;
 }
 #endif
 

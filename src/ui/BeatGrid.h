@@ -129,6 +129,7 @@ private:
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;
+    te::StepClip* patternInSight() const;   /* the pattern under the hand's place: the first one on screen */
     void stepMenu (Row, Step);
     void headMenu (Row);
     /* POPULATE: this drum on every so many beats (from "first" on), in every pattern in sight. what: see populateMenu */

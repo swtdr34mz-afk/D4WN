@@ -1222,8 +1222,23 @@ void BeatGrid::stepMenu (Row r, Step q)
     m.addSubMenu ("Chance", ch, q.sc != nullptr);
     m.addSubMenu ("Length", len);
     m.addSubMenu ("Populate " + r.name, fill);
+    if (q.sc != nullptr && s.clipPattern (*q.sc) >= 0)
+    {
+        int same = 0;
+        for (auto* c : s.stepClips()) same += s.clipPattern (*c) == s.clipPattern (*q.sc);
+        m.addSeparator();
+        m.addItem ("Only this part: a pattern of its own", same > 1, false, [me, cid = q.sc->itemID] { if (me != nullptr) for (auto* c : me->s.stepClips()) if (c->itemID == cid) { me->s.ownPattern (*c); break; } });
+        m.addSeparator();
+    }
     if (q.on) m.addItem ("Off", with ([] (BeatGrid& g, const Row& x, Step& st) { g.setOn (x, st, false); }));
     m.showMenuAsync ({});
+}
+
+te::StepClip* BeatGrid::patternInSight() const
+{
+    const double to = beatAt ((float) headW + viewW());
+    for (auto* c : s.stepClips()) if (c->getStartBeat().inBeats() < to && c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats() > scroll + 0.01) return c;
+    return s.stepClip();
 }
 
 void BeatGrid::headMenu (Row r)
@@ -1237,12 +1252,18 @@ void BeatGrid::headMenu (Row r)
             m.addItem (shut ? "Fold every track up" : "Fold every track out", [me, shut] { if (me != nullptr) me->setFolded (nullptr, shut); });
         m.addSeparator();
     }
+    if (r.kind == Row::head && r.t == s.beatTrack() && s.linkHasSong())
+    {
+        const auto name = s.beatInstrument()->getName();
+        m.addItem ("Lay out " + name + "'s song here (replaces the patterns)", [me] { if (me != nullptr) me->s.layOutLinkSong(); });
+        m.addSeparator();
+    }
     drumsMenu (m, r);
     if (r.kind == Row::lane)
     {
         const int ch = r.ch;
         auto pat = [me, ch] (std::function<void (te::StepClip::Pattern&, int)> f) {
-            return [me, ch, f] { if (me == nullptr) return; if (auto* c = me->s.stepClip()) { auto p = c->getPattern (0); f (p, ch); } me->layerDirty = true; me->repaint(); }; };
+            return [me, ch, f] { if (me == nullptr) return; if (auto* c = me->patternInSight()) { auto p = c->getPattern (0); f (p, ch); } me->layerDirty = true; me->repaint(); }; };
         m.addItem ("Randomise", pat ([] (te::StepClip::Pattern& p, int c) { p.randomiseChannel (c); }));
         m.addItem ("Shift left", pat ([] (te::StepClip::Pattern& p, int c) { p.shiftChannel (c, false); }));
         m.addItem ("Shift right", pat ([] (te::StepClip::Pattern& p, int c) { p.shiftChannel (c, true); }));

@@ -1432,12 +1432,71 @@ private:
                     if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (kit, true, found, *f);
                 if (! found.isEmpty())
                 {
+                    if (args.contains ("songlink")) for (int i = 0; i < 8; ++i) v.session.stepClip()->getPattern (0).clearChannel (i);
                     v.session.setBeatInstrument (found[0]);
                     std::printf ("SWTD Link: %d voices", (int) v.session.linkVoices().size());
                     if (v.session.linked()) std::printf (", first %s note %d, %d knobs", v.session.linkVoices()[0].name.toRawUTF8(), v.session.linkVoices()[0].note, v.session.linkVoices()[0].params.size());
                     if (auto* sc = v.session.stepClip()) std::printf (", rack %d lanes: %s/%d, %s/%d", sc->getChannels().size(), sc->getChannels()[0]->name.get().toRawUTF8(), sc->getChannels()[0]->noteNumber.get(), sc->getChannels()[11 % sc->getChannels().size()]->name.get().toRawUTF8(), sc->getChannels()[11 % sc->getChannels().size()]->noteNumber.get());
                     std::printf ("\n");
                     if (args.contains ("rack")) v.showRack();
+                    if (args.contains ("songlink"))   /* self-test: a machine with a song (DICHT): laid out, both ways, its switch. Needs a sound card */
+                    {
+                        auto& se = v.session;
+                        auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                        auto state = [&se] { MemoryBlock mb; dynamic_cast<te::ExternalPlugin*> (se.beatInstrument())->getAudioPluginInstance()->getStateInformation (mb);
+                                             auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()); MemoryBlock in; in.fromBase64Encoding (x->getChildByName ("IComponent")->getAllSubText());
+                                             return ValueTree::fromXml (*AudioProcessor::getXmlFromBinary (in.getData(), (int) in.getSize())); };
+                        auto setProp = [&se, state] (std::function<void (ValueTree&)> f) { auto t = state(); f (t); MemoryBlock d, w; AudioProcessor::copyXmlToBinary (*t.createXml(), d);
+                                             auto* pi = dynamic_cast<te::ExternalPlugin*> (se.beatInstrument())->getAudioPluginInstance(); MemoryBlock mb; pi->getStateInformation (mb); auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+                                             auto* c = x->getChildByName ("IComponent"); c->deleteAllTextElements(); c->addTextElement (d.toBase64Encoding()); AudioProcessor::copyXmlToBinary (*x, w); pi->setStateInformation (w.getData(), (int) w.getSize()); };
+                        wait (600);
+                        auto clips = se.stepClips();
+                        const auto parts = swtd::link::readParts (state());
+                        double end = 0; for (auto* c : clips) end = jmax (end, c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats());
+                        int bars = 0; for (auto& p : parts) bars += p.bars;
+                        std::printf ("songlink: %d parts, %d clips, %d bars, %d sections, mode %s\n", (int) parts.size(), clips.size(), bars, se.sections().size(), state()["dawMode"].toString().toRawUTF8());
+                        expect (parts.size() > 1 && (int) parts.size() == clips.size() && std::abs (end - bars * 4.0) < 0.01, "songlink: the song is in BEAT");
+                        expect (state()["dawMode"].toString() == "2", "songlink: its own sequencer is quiet");
+                        /* a step in BEAT: in the other clips of that pattern and on the machine */
+                        auto has = [] (te::StepClip& c) { const auto o = swtd::link::split (c.state["d4wnOff"].toString()); return std::find (o.begin(), o.end(), 38) == o.end(); };
+                        te::StepClip* a = nullptr; te::StepClip* b = nullptr;
+                        for (auto* x : clips) for (auto* y : clips) if (a == nullptr && x != y && se.clipPattern (*x) == se.clipPattern (*y) && has (*x) && has (*y)) { a = x; b = y; }
+                        for (auto* x : clips) if (a == nullptr && has (*x)) a = x;
+                        if (b == nullptr)   /* the same part once more at the end: a copy keeps the pattern */
+                            if (auto copy = te::duplicateClip (*a)) { copy->setStart (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (end)), false, true); b = dynamic_cast<te::StepClip*> (copy.get()); clips = se.stepClips(); }
+                        const int n = se.clipPattern (*a);
+                        auto machine = [&] (int pat, int note, int st) { for (auto& p : swtd::link::readPatterns (state())) if (p.n == pat) for (auto& r : p.rows) if (r.note == note && st < (int) r.steps.size()) return r.steps[(size_t) st]; return -1; };
+                        const bool was = a->getPattern (0).getNote (1, 3);
+                        a->getPattern (0).setNote (1, 3, ! was); a->getPattern (0).setVelocity (1, 3, 71);
+                        wait (1600);
+                        std::printf ("songlink: pattern %d, step on the machine %d, in the other clip %d\n", n + 1, machine (n, 38, 3), b != nullptr ? (int) b->getPattern (0).getNote (1, 3) : -1);
+                        auto* ctx = se.edit->getCurrentPlaybackContext();
+                        std::printf ("songlink: device %s, context %d, graph %d\n", se.engine.getDeviceManager().deviceManager.getCurrentAudioDevice() != nullptr ? se.engine.getDeviceManager().deviceManager.getCurrentAudioDevice()->getName().toRawUTF8() : "none", ctx != nullptr, ctx != nullptr && ctx->isPlaybackGraphAllocated());
+                        expect (machine (n, 38, 3) == (was ? 0 : 71), "songlink: a step in BEAT is on the machine");
+                        expect (b == nullptr || b->getPattern (0).getNote (1, 3) != was, "songlink: and in the other parts with this pattern");
+                        /* its own pattern: from now on alone, with the machine's details */
+                        if (b != nullptr)
+                        {
+                            se.ownPattern (*b); wait (1000);
+                            const int own = se.clipPattern (*b);
+                            const bool had = b->getPattern (0).getNote (1, 7); b->getPattern (0).setNote (1, 7, ! had); wait (1500);
+                            std::printf ("songlink: own pattern %d: machine %d, the old one %d, the other clip %d\n", own + 1, machine (own, 38, 7), machine (n, 38, 7), (int) a->getPattern (0).getNote (1, 7));
+                            expect (own != n && (machine (own, 38, 7) > 0) == ! had && (machine (n, 38, 7) > 0) == had && a->getPattern (0).getNote (1, 7) == had, "songlink: a pattern of its own");
+                        }
+                        /* it plays: the notes say which pattern */
+                        se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a->getStartBeat().inBeats()))); se.edit->getTransport().looping = false;
+                        se.edit->getTransport().play (false); wait (1500);
+                        std::printf ("songlink: playing pattern %d, the machine is in %d, peak %.2f\n", n + 1, (int) state()["curPat"] + 1, 0.0);
+                        expect ((int) state()["curPat"] == n, "songlink: the machine follows the parts");
+                        se.edit->getTransport().stop (false, false); wait (300);
+                        /* its switch */
+                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "0", nullptr); }); wait (1000);
+                        expect (! se.rackPlays() && a->isMuted() && state()["dawMode"].toString() == "0", "songlink: DAWLESS - the machine plays itself, BEAT is quiet");
+                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "1", nullptr); }); wait (1000);
+                        expect (se.rackPlays() && ! a->isMuted() && state()["dawMode"].toString() == "2", "songlink: DAW - BEAT plays again");
+                        expect (se.stepClips().size() == clips.size(), "songlink: and your arrangement is still there");
+                        std::printf ("songlink: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                    }
                     if (auto* inst = v.session.beatInstrument())
                     {
                         auto params = inst->getAutomatableParameters();
