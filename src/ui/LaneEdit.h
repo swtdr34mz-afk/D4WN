@@ -472,7 +472,7 @@ private:
     CapButton chokeBtn[5] { { "OFF", 751 }, { "1", 752 }, { "2", 753 }, { "3", 754 }, { "4", 755 } };
     CapButton gateBtn { "ONE SHOT", 761 }, dupBtn { "DUPLICATE", 762 }, ownBtn { "OWN TRACK", 763 };
     CapButton machineBtn[kit::NMACHINE] { { "", 781 }, { "", 782 }, { "", 783 }, { "", 784 }, { "", 785 }, { "", 786 }, { "", 787 }, { "", 788 },
-                                          { "", 789 }, { "", 790 }, { "", 791 }, { "", 792 }, { "", 793 }, { "", 794 } };
+                                          { "", 789 }, { "", 790 }, { "", 791 }, { "", 792 }, { "", 793 }, { "", 794 }, { "", 795 }, { "", 796 }, { "", 797 }, { "", 798 } };
     int machine() const { return (int) flag ("machine", 0); }
     /* ERROR KIT: which deeper knobs this voice has, in the order of its SHAPE page */
     Array<int> errorKnobs() const
@@ -494,6 +494,8 @@ private:
         if (which < kit::MCOLOR || which > kit::MCONTOUR) return nullptr;
         static const char* fmd[4] = { "MOD PITCH", "FM AMT", "PITCH DROP", "FM TIME" };
         static const char* phy[4] = { "BRIGHT", "MATERIAL", "MALLET", "BODY" };
+        static const char* ana[4][4] = { { "TONE", "DRIVE", "SNAP", "HOLD" }, { "TONE", "DRIVE", "SNAP", "SKIN" }, { "TONE", "DRIVE", "SNAP", "NOISE" }, { "TONE", "DRIVE", "SWEEP", "SNAP" } };
+        if (kit::isAnalog (m)) return ana[m - kit::M_AKICK][which - kit::MCOLOR];
         if (m == kit::M_FMDRUM) return fmd[which - kit::MCOLOR];
         if (m == kit::M_PHYS) return phy[which - kit::MCOLOR];
         if (! kit::isError (m)) return nullptr;
@@ -505,6 +507,13 @@ private:
     }
     String readFor (int which, float v) const
     {
+        if (kit::isAnalog (machine()))
+        {
+            const int a = machine() - kit::M_AKICK;
+            if (which == kit::MPITCH) { const float f = kit::AnalogVoice::hz (a, v); return f < 1000 ? String (roundToInt (f)) + " Hz" : String (f / 1000, 1) + " kHz"; }
+            if (which == kit::MDECAY) { const float t = kit::AnalogVoice::seconds (a, v); return t < 1 ? String (roundToInt (t * 1000)) + " ms" : String (t, 1) + " s"; }
+            if (which >= kit::MCOLOR && which <= kit::MCONTOUR) return String (roundToInt (v * 100));
+        }
         if (! kit::isError (machine())) return read (which, v);
         const int q = roundToInt (jlimit (0.0f, 1.0f, v) * 127.0f);
         static const char* waves[6] = { "SINE", "TRI", "SAW", "RECT", "NOISE", "PULSE" };

@@ -1,9 +1,14 @@
 # Changes
 
 ## Unreleased
+- [minor] K1T: sound locks. Right-click a step in its panel and every knob you turn counts for that step only (orange) - another pitch, decay or drive on a single hit. Right-click it again and the knobs are the lane's
+- K1T: four new analog-style machines - KICK, SNARE, HAT and NOISE - with a DRIVE that gets dirty without losing the low end, and a ready ANALOG KIT
+- K1T: PITCH, DECAY, TONE and DRIVE are big knobs with their value in them, and the lane's steps sit right in the panel: click or sweep to set them, a light runs along
+- K1T: KITS opens all ready-made kits (ANALOG, ERROR KIT, FM KIT)
+- K1T: a duplicated lane keeps the pan, pitch and knobs of each step, and patterns up to 128 steps have them everywhere
 
 ## 6.3
--  ASSIST: say what a channel is (vocals, guitar, bass, drums, synth), play the loudest part, and after 8 seconds its EQ, compressor and gate are set. It only touches what is wrong - rumble, mud, a ringing tone, harshness, big jumps in level, noise in the pauses - and leaves a good channel alone
+- ASSIST: say what a channel is (vocals, guitar, bass, drums, synth), play the loudest part, and after 8 seconds its EQ, compressor and gate are set. It only touches what is wrong - rumble, mud, a ringing tone, harshness, big jumps in level, noise in the pauses - and leaves a good channel alone
 - ASSIST: AMOUNT turns it down or up, BEFORE / AFTER compare at the same loudness, and everything it does is a normal setting you can change by hand
 - MIX: an ASSIST button on every channel switches it on and off - off is exactly the sound from before
 - Fixed: Dawn stuttered while nothing played. She moves smoothly again

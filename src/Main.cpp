@@ -12,6 +12,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "MasterPlugin.h"
 #include "Monitor.h"
 #include "Po16.h"
+#include <ctime>
 #include "KitPlugin.h"
 #include "Surface.h"
 #include "BinaryData.h"
@@ -990,6 +991,49 @@ private:
                 expect (se.assist->state() == Assistant::State::idle, "assist: the channel is deleted while it listens");
                 std::printf ("assist: ok\n");
             }
+            if (args.contains ("plocks"))   /* K1T: a step's own knobs - set, kept, copied, undone, saved, freed */
+            {
+                bool kitTest (Component&, const String&, int, float); float kitTestValue (Component&, int);
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                auto* k = se.ensureKit();
+                se.beatLane = 0;
+                if (k != nullptr) openPluginWindow (*k);
+                wait (400);
+                expect (kitTest (v, "machine", kit::M_AKICK, 0), "plocks: the panel is open");
+                const int note = se.laneNote (0);
+                expect ((int) k->flag (note, "machine", 0) == kit::M_AKICK && std::abs (k->knob (note, kit::MCOLOR) - 0.45f) < 0.01f, "plocks: an analog machine starts from its own settings");
+                kitTest (v, "right", 6, 0); kitTest (v, "turn", kit::MPITCH, 0.8f);
+                expect (se.stepClip()->getPattern (0).getNote (0, 6), "plocks: a step with its own sound plays");
+                expect (std::abs (kitTestValue (v, kit::MPITCH) - 0.8f) < 0.001f && std::abs (k->knob (note, kit::MPITCH) - 0.42f) < 0.01f, "plocks: the lane's own knob stays");
+                expect (se.kitLocks (0, 6).size() == 1 && se.kitLocks (0, 5).empty() && se.kitLockSteps (0).size() == 1, "plocks: it stands on that step only");
+                Thread::sleep (450);
+                kitTest (v, "turn", kit::MDECAY, 0.1f);
+                expect (se.kitLocks (0, 6).size() == 2, "plocks: a second knob");
+                se.stepBack(); wait (150);
+                expect (se.kitLocks (0, 6).size() == 1, "plocks: undo takes the last one back");
+                se.stepBack (true); wait (150);
+                expect (se.kitLocks (0, 6).size() == 2, "plocks: redo");
+                se.duplicateLane (0); wait (150);
+                expect (se.kitLocks (1, 6).size() == 2, "plocks: a copied lane keeps them");
+                kitTest (v, "free", kit::MPITCH, 0);
+                expect (se.kitLocks (0, 6).size() == 1 && se.kitLocks (1, 6).size() == 2, "plocks: one knob freed");
+                kitTest (v, "right", 6, 0);
+                kitTest (v, "turn", kit::MPITCH, 0.3f);
+                expect (std::abs (k->knob (note, kit::MPITCH) - 0.3f) < 0.001f && se.kitLocks (0, 6).size() == 1, "plocks: no step chosen: the knob is the lane's");
+                se.stepClip()->getPattern (0).setNumNotes (128);
+                wait (100);
+                se.setKitLock (0, 100, kit::GAIN, 0.2f);
+                const File song = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-plocks.d4wn");
+                song.deleteFile();
+                se.saveTo (song); wait (200); expect (song.existsAsFile(), "plocks: saved");
+                expect (se.load (song), "plocks: opened again");
+                wait (300);
+                expect (se.kitLocks (0, 6).size() == 1 && std::abs (se.kitLocks (0, 100)[kit::GAIN] - 0.2f) < 0.001f && se.kitLocks (1, 6).size() == 2, "plocks: they are in the song");
+                song.deleteFile();
+                std::printf ("plocks: ok\n");
+            }
             if (args.contains ("assistlive"))   /* with a sound card: the drums and the synth really play while ASSIST listens */
             {
                 auto& se = v.session;
@@ -1286,8 +1330,39 @@ private:
                 {
                     if (args.contains ("kitsample")) k->setFlag (v.session.laneNote (0), "machine", 0);
                     if (args.contains ("kiterr")) k->setFlag (v.session.laneNote (0), "machine", (int) kit::M_EDRUM);
+                    if (args.contains ("kitanalog"))
+                    {
+                        const float kn[4][6] = { { .42f, .42f, .45f, .3f, .45f, .5f }, { .42f, .4f, .45f, .25f, .4f, .45f }, { .42f, .28f, .45f, .15f, .4f, .35f }, { .55f, .4f, .35f, .2f, .5f, .4f } };
+                        const int lanes[4] = { 0, 1, 3, 2 };
+                        for (int i = 0; i < 4; ++i)
+                        {
+                            const int note = v.session.laneNote (lanes[i]);
+                            k->setFlag (note, "machine", (int) kit::M_AKICK + i);
+                            for (int j = 0; j < 6; ++j) k->setKnob (note, kit::MPITCH + j, kn[i][j]);
+                        }
+                    }
                     v.session.beatLane = 0;
                     openPluginWindow (*k);
+                    if (args.contains ("kit64")) v.session.stepClip()->getPattern (0).setNumNotes (64);
+                    if (args.contains ("kitplay"))   /* with a sound card: the light runs under the steps; how much work is it? */
+                    {
+                        auto cpu = [] { return (double) std::clock() / CLOCKS_PER_SEC; };
+                        MessageManager::getInstance()->runDispatchLoopUntil (4000);
+                        for (int pass = 0; pass < 2; ++pass)
+                        {
+                            if (pass == 1) { v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (500); }
+                            const double c0 = cpu(); MessageManager::getInstance()->runDispatchLoopUntil (4000);
+                            std::printf ("kitplay: %s, %.1f %% of a core\n", pass == 0 ? "resting" : "playing", (cpu() - c0) / 4.0 * 100.0);
+                        }
+                    }
+                    if (args.contains ("kitlocks"))
+                    {
+                        bool kitTest (Component&, const String&, int, float);
+                        MessageManager::getInstance()->runDispatchLoopUntil (300);
+                        kitTest (v, "right", 11, 0); kitTest (v, "turn", kit::MPITCH, 0.6f); kitTest (v, "right", 11, 0);
+                        kitTest (v, "right", 6, 0); kitTest (v, "turn", kit::MPITCH, 0.72f); kitTest (v, "turn", kit::MDECAY, 0.2f); kitTest (v, "turn", kit::MSHAPE, 0.7f);
+                        MessageManager::getInstance()->runDispatchLoopUntil (300);
+                    }
                 }
             if (args.contains ("errshape") || args.contains ("errsound") || args.contains ("errplay"))   /* ERROR KIT: the lane panel of the kick, SHAPE or SOUND page */
             {

@@ -43,6 +43,11 @@ public:
     /* PAN and PITCH per step (K1T): 0..1, 0.5 = the lane's own; kept on the step channel, handed to the kit */
     float stepExtra (int ch, int st, bool pitch) const;
     void setStepExtra (int ch, int st, bool pitch, float v);
+    /* K1T's sound locks: knobs (kit::Knob) with their own value on one step */
+    std::map<int, float> kitLocks (int ch, int st) const;
+    Array<int> kitLockSteps (int ch) const;
+    void setKitLock (int ch, int st, int knob, float value);   /* value < 0: remove it; knob < 0: all of this step */
+    uint32 lastLockEdit = 0;
     void pushStepExtras();
     void pushKeys();                                   /* PUMP on KICK / BEAT learns the rack's hits */
     void duckTo (te::AudioTrack&, int source);         /* QUICK FX: PUMP on, keyed to TEMPO / KICK / BEAT */
@@ -231,6 +236,7 @@ public:
     KitPlugin* kit() const;
     static void applyKitStyle (KitPlugin&, int style);                /* K1T sounds: HOUSE, TECH HOUSE, FUTURE, BIG ROOM, AFRO */
     static const char* kitStyleName (int);
+    static void applyAnalogKit (KitPlugin&);                         /* the analog-style voices on the first eight lanes */
     static void applyErrorKit (KitPlugin&, int which);                /* ERROR KIT (LXR engine): ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH */
     static int numErrorKits();
     static const char* errorKitName (int);
