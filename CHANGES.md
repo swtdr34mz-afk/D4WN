@@ -5,6 +5,8 @@
 - REPEAT off writes every round out, so it sounds the same and each bar is yours to change. The pattern grows along when you make the clip longer
 - A pattern whose left part was cut off shows the steps you hear, in BEAT and in TRACK
 - SETUP > Size of everything: 100 to 200 %, fonts, buttons, menus and all. For laptops and small screens. On a narrow window the top bar keeps TRACK, BEAT, LIVE and MIX readable; what makes room for them is in Ctrl+K
+
+## 7.4
 - FOLLOW is smooth now, in TRACK and in BEAT: the playhead stands still in the middle and the song glides past it, as often as your screen can show it. No more page turning. Scroll by hand and it waits, then swings back. A loop you can see as a whole stays where it is
 - The playhead itself runs smoothly too, with FOLLOW off as well
 - The display on top can count minutes and seconds: right-click the position and pick TIME. It shows how long the song is, too
