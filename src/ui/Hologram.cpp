@@ -82,6 +82,18 @@ void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDire
 
 /* her clips: 'HOLO', count, fps, width, height, x0, x1, y1 (the clips keep the top y1 of their frame), then per clip
    id, pool, frame count and the frame sizes, then the JPEGs (grey: brightness only, the colours come from the still) */
+/* Windows, Linux: next to the program (a .deb puts it in /usr/share/d4wn); Mac: in the app's Resources */
+static File dancePackFile()
+{
+    const auto exe = File::getSpecialLocation (File::currentExecutableFile);
+   #if JUCE_MAC
+    return exe.getParentDirectory().getSiblingFile ("Resources").getChildFile (D4WN_DANCE_PACK);
+   #else
+    const auto beside = exe.getSiblingFile (D4WN_DANCE_PACK);
+    return beside.existsAsFile() ? beside : exe.getParentDirectory().getSiblingFile ("share/d4wn").getChildFile (D4WN_DANCE_PACK);
+   #endif
+}
+
 namespace
 {
     struct ClipPack
@@ -93,15 +105,12 @@ namespace
         {
             static ClipPack p = [] {
                 ClipPack k;
-                /* the pack comes in four pieces (one piece would be too big for a compiler to take in one go) */
-                static juce::MemoryBlock whole;
-                for (auto [ptr, n] : { std::pair<const char*, int> { BinaryData::hologram_clips_1_bin, BinaryData::hologram_clips_1_binSize },
-                                       { BinaryData::hologram_clips_2_bin, BinaryData::hologram_clips_2_binSize },
-                                       { BinaryData::hologram_clips_3_bin, BinaryData::hologram_clips_3_binSize },
-                                       { BinaryData::hologram_clips_4_bin, BinaryData::hologram_clips_4_binSize } })
-                    whole.append (ptr, (size_t) n);
-                const auto* d = (const uint8*) whole.getData();
-                const int size = (int) whole.getSize();
+                /* the clips are a file next to the program (CMakeLists.txt, D4WN_DANCE_PACK), read from the disk as she
+                   dances; without it she just stands still */
+                static std::unique_ptr<juce::MemoryMappedFile> whole;
+                whole = std::make_unique<juce::MemoryMappedFile> (dancePackFile(), juce::MemoryMappedFile::readOnly);
+                const auto* d = (const uint8*) whole->getData();
+                const int size = d != nullptr ? (int) whole->getSize() : 0;
                 if (size < 24 || std::memcmp (d, "HOLO", 4) != 0) return k;
                 auto u16 = [d] (int at) { return (int) (d[at] | (d[at + 1] << 8)); };
                 auto u32 = [d] (int at) { return (int) ((uint32) d[at] | ((uint32) d[at + 1] << 8) | ((uint32) d[at + 2] << 16) | ((uint32) d[at + 3] << 24)); };
@@ -123,6 +132,8 @@ namespace
         }
     };
 }
+
+int Hologram::clipCount() { return (int) ClipPack::get().clips.size(); }
 
 Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {

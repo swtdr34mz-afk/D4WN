@@ -28,8 +28,13 @@ CloseApplications=yes
 [Tasks]
 Name: "desktopicon"; Description: "Desktop icon"; GroupDescription: "Shortcuts:"
 
+[InstallDelete]
+; Dawn's clips of an older version
+Type: files; Name: "{app}\dance-*.pack"
+
 [Files]
 Source: "{#SRC}\D4WN.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SRC}\dance-*.pack"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\D4WN"; Filename: "{app}\D4WN.exe"

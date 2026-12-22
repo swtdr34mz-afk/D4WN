@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Much smaller updates: Dawn's dance clips are a file of their own now, so P0RT4L (2.7 or newer) no longer downloads them again with every update - about 12 MB instead of 62. This one is the last big one
+- The Mac download is less than half the size
+- D4WN needs less memory: the clips stay on the disk until she dances
 
 ## 6.5
 - TRACK: the scroll bar through the song sits on top, above the ruler. The edge below only sizes the two areas now and has a grip you can see

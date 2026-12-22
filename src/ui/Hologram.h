@@ -14,6 +14,7 @@ class Hologram : public Component, private Timer
 public:
     explicit Hologram (Session&);
     ~Hologram() override;
+    static int clipCount();        /* how many dance clips the file next to the program has (0: it is missing) */
     static bool male();            /* the figure: her (default) or him - D4WN either way */
     static bool chosen();          /* asked on the first start already? */
     static void setMale (bool);    /* switches every D4WN on screen at once */
