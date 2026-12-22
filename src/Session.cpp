@@ -877,6 +877,7 @@ int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double 
         const double len = jmax (4.0, std::ceil (end / 4.0 - 1.0e-6) * 4.0);
         const bool multi = parts.size() > 1;
         bool first = true;
+        te::MidiClip* firstClip = nullptr;   /* the KEY EDITOR opens it right away: the notes are there to see */
         for (auto& [key, part] : parts)
         {
             /* the first part goes where it was dropped, every further part gets its own track, all from the same beat */
@@ -888,9 +889,11 @@ int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double 
             clip->setName ((multi ? part.name : f.getFileNameWithoutExtension()).substring (0, 32));
             for (auto& x : part.notes)
                 clip->getSequence().addNote (x.note, te::BeatPosition::fromBeats (x.start), te::BeatDuration::fromBeats (x.len), x.vel, 0, nullptr);
+            if (firstClip == nullptr) firstClip = clip;
             first = false;
         }
-        if (multi) selectTrack (t);
+        if (firstClip != nullptr) selectClip (firstClip);   /* selects its track too */
+        else if (multi) selectTrack (t);
         at += len;   /* several files: one after the other */
         ++n;
     }
