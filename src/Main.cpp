@@ -284,6 +284,7 @@ private:
     {
         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
         {
+            Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);   /* SETUP > Size of everything */
             setUsingNativeTitleBar (true);
             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
@@ -299,7 +300,7 @@ private:
                 glCheck();
             }
             setResizable (true, false);
-            setResizeLimits (1100, 680, 10000, 10000);
+            setResizeLimits (leastW, leastH, 10000, 10000);
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
             auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
             centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
@@ -309,7 +310,7 @@ private:
             {
                 restoreWindowStateFromString (saved);
                 const auto all = Desktop::getInstance().getDisplays().getTotalBounds (true);
-                if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < 1100 || getHeight() < 680)
+                if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < leastW || getHeight() < leastH)
                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
             }
             setVisible (true);
@@ -2365,6 +2366,29 @@ private:
                 v.session.setUiSetting ("posTime", 1);
                 expect (TopBar::clockText (83.46) == "1:23.4" && TopBar::clockText (3605.0) == "1:00:05.0" && TopBar::clockText (-1.0) == "0:00.0", "TIME: the display's text");
                 std::printf ("timeshown: song %s\n", TopBar::clockText (v.session.songSeconds()).toRawUTF8());
+                if (! args.contains ("timestay")) v.session.setUiSetting ("posTime", 0);
+            }
+            if (args.contains ("repeatsteps"))
+            {
+                const String err = v.session.repeatTest();
+                expect (err.isEmpty(), ("REPEAT: " + err).toRawUTF8());
+                std::printf ("repeat: %s\n", err.isEmpty() ? "ok" : err.toRawUTF8());
+            }
+            if (args.contains ("uisize"))   /* 125 %: a window, everything in it bigger, never bigger than the screen */
+            {
+                const Rectangle<int> hd (1920, 1040), small (1366, 728);
+                expect (uiSizeFor (125, hd) == 125 && uiSizeFor (200, hd) == 150 && uiSizeFor (150, small) == 110, "size: what fits a screen");
+                struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("size", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
+                Win win (v);
+                const auto old = win.getBounds();
+                applyUiSize (&win, 125);
+                MessageManager::getInstance()->runDispatchLoopUntil (600);
+                const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay();
+                std::printf ("uisize: %s -> %s on %s\n", old.toString().toRawUTF8(), win.getBounds().toString().toRawUTF8(), d->userArea.toString().toRawUTF8());
+                expect (d->userArea.contains (win.getBounds()), "size: the window is bigger than the screen");
+                applyUiSize (&win, 100);
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                win.clearContentComponent();
             }
             if (args.contains ("clicklit"))   /* CLICK, PRE and REC lit together (the top bar as during a count-in) */
             {

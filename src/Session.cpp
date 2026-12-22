@@ -478,7 +478,7 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
     if (auto k = newKit (true)) t.pluginList.insertPlugin (k, 0, nullptr);
 
     /* the pattern starts empty; only the self-tests get a groove (four on the floor, backbeat, offbeat hats) */
-    if (! starterContent) return;
+    if (! starterContent) { clip->state.setProperty ("d4wnOnce", true, nullptr); fitPatterns(); return; }   /* a click counts for its own bar */
     auto p = clip->getPattern (0);
     for (int s = 0; s < 16; ++s)
     {
@@ -655,7 +655,7 @@ void Session::pushStepExtras()
         for (auto* cl : t->getClips()) if ((sc = dynamic_cast<te::StepClip*> (cl)) != nullptr) break;
         if (k == nullptr || sc == nullptr) continue;
         auto p = sc->getPattern (0);
-        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        const double start = patternStart (*sc);
         k->setStepGrid (start, p.getNoteLength().inBeats(), p.getNumNotes());
         std::vector<kit::StepLock> locks;
         for (auto* chan : sc->getChannels())
@@ -1963,12 +1963,13 @@ void Session::applyLocks()
         curve.clear (nullptr);
         const double eps = 0.001;
         curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (clipStart)), base, 0.0f, nullptr);
-        for (double rep = 0; rep < clipLen - 1e-6; rep += stepLen * nSteps)
+        const double first = patternStart (*clip);
+        for (double rep = 0; first + rep < clipStart + clipLen - 1e-6; rep += stepLen * nSteps)
             for (auto& l : all)
             {
                 if (l.param != ap->paramID) continue;
-                const double b0 = clipStart + rep + l.st * stepLen, b1 = b0 + stepLen;
-                if (b0 >= clipStart + clipLen) continue;
+                const double b0 = first + rep + l.st * stepLen, b1 = b0 + stepLen;
+                if (b0 >= clipStart + clipLen || b0 < clipStart - 1e-6) continue;
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (jmax (clipStart, b0 - eps))), base, 0.0f, nullptr);
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b0)), toVal (l.value), 0.0f, nullptr);
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b1 - eps)), toVal (l.value), 0.0f, nullptr);
@@ -2241,6 +2242,7 @@ bool Session::connectLink (bool importPattern)
     linkPats = swtd::link::readPatterns (state);
     linkParts = swtd::link::readParts (state);
     if (link.empty()) return false;
+    for (auto* c : stepClips()) c->state.removeProperty ("d4wnOnce", nullptr);   /* its patterns are its own: they repeat as they do there */
 
     /* who plays the pattern: the machine's own sequencer (its SEQ view, the default) or D4WN's rack (the machine
        goes to DAW mode). The machine's own setting before D4WN changed it is kept, to give it back. */
@@ -2650,6 +2652,169 @@ Array<te::StepClip*> Session::stepClips() const
     return out;
 }
 
+/* ------------------------------------------------------------------------------------ REPEAT --- */
+int Session::stepsOfClip (te::StepClip& c)
+{
+    const double nl = c.getPattern (0).getNoteLength().inBeats();
+    if (nl < 0.001) return 16;
+    return jlimit (16, 16384, (int) std::ceil ((c.getOffsetInBeats().inBeats() + c.getLengthInBeats().inBeats()) / nl / 16.0 - 1.0e-4) * 16);
+}
+
+/* a clip made longer: its pattern grows along (it never shrinks: made shorter and longer again, the steps are still there).
+   No undo step of its own - it only makes room */
+void Session::fitPatterns()
+{
+    if (edit == nullptr) return;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && ! repeats (*sc))
+                if (const int n = stepsOfClip (*sc); sc->getPattern (0).getNumNotes() < n) sc->getPattern (0).state.setProperty (te::IDs::numNotes, n, nullptr);
+}
+
+bool Session::canRepeat (te::AudioTrack& t) const
+{
+    if (&t == beatTrack() && ! link.empty()) return false;
+    for (auto* c : t.getClips()) if (dynamic_cast<te::StepClip*> (c) != nullptr) return true;
+    return false;
+}
+
+bool Session::repeats (te::AudioTrack& t) const
+{
+    for (auto* c : t.getClips()) if (auto* sc = dynamic_cast<te::StepClip*> (c)) return repeats (*sc);
+    return false;
+}
+
+/* what a lane keeps for each of its steps, beside the steps */
+static void repeatExtras (ValueTree lane, int from, int to, UndoManager* um)
+{
+    for (auto* id : { "d4wnPitch", "d4wnPan" })
+        if (lane.hasProperty (id))
+        {
+            auto a = extras (lane, id);
+            while (a.size() < from) a.add (0.5f);
+            StringArray out;
+            for (int i = 0; i < jmin (to, 128); ++i) out.add (String (a[i % from], 3));
+            lane.setProperty (id, out.joinIntoString (","), um);
+        }
+    if (lane.hasProperty (knobLocksID))
+    {
+        String text;
+        for (auto& [at, v] : knobLocks (lane))
+            for (int st = at.first; at.first < from && st < jmin (to, 128); st += from) text << st << ":" << kit::knobId (at.second) << "=" << String (v, 4) << ";";
+        lane.setProperty (knobLocksID, text, um);
+    }
+}
+
+void Session::setRepeat (te::AudioTrack& t, bool on)
+{
+    auto* um = &edit->getUndoManager();
+    um->beginNewTransaction (on ? "REPEAT on" : "REPEAT off");
+    int len = 0;
+    for (auto* c : t.getClips())
+    {
+        auto* sc = dynamic_cast<te::StepClip*> (c);
+        if (sc == nullptr || repeats (*sc) == on) continue;
+        auto p = sc->getPattern (0);
+        const int n = jmax (1, p.getNumNotes()), all = stepsOfClip (*sc), chans = sc->getChannels().size();
+        if (! on)
+        {
+            /* every round written out: it sounds as before, but each bar is its own now */
+            if (all > n)
+            {
+                p.setNumNotes (all);
+                for (int ch = 0; ch < chans; ++ch)
+                {
+                    auto bits = p.getChannel (ch);
+                    auto vel = p.getVelocities (ch);
+                    auto gate = p.getGates (ch);
+                    auto prob = p.getProbabilities (ch);
+                    for (int i = n; i < all; ++i)
+                    {
+                        bits.setBit (i, bits[i % n]);
+                        if (vel.size() > i % n)  { while (vel.size() <= i) vel.add (te::StepClip::defaultNoteValue); vel.set (i, vel[i % n]); }
+                        if (gate.size() > i % n) { while (gate.size() <= i) gate.add (1.0); gate.set (i, gate[i % n]); }
+                        if (prob.size() > i % n) { while (prob.size() <= i) prob.add (1.0f); prob.set (i, prob[i % n]); }
+                    }
+                    p.setChannel (ch, bits);
+                    if (! vel.isEmpty()) p.setVelocities (ch, vel);
+                    if (! gate.isEmpty()) p.setGates (ch, gate);
+                    if (! prob.isEmpty()) p.setProbabilities (ch, prob);
+                    if (auto* lane = sc->getChannels()[ch]) repeatExtras (lane->state, n, all, um);
+                }
+            }
+            sc->state.setProperty ("d4wnOnce", true, um);
+        }
+        else
+        {
+            /* the shortest round that says the same; else as far as there are steps */
+            const int used = jmin (n, all);
+            auto same = [&] (int round) {
+                for (int ch = 0; ch < chans; ++ch)
+                    for (int i = round; i < used; ++i)
+                        if (p.getNote (ch, i) != p.getNote (ch, i % round) || (p.getNote (ch, i) && p.getVelocity (ch, i) != p.getVelocity (ch, i % round))) return false;
+                return true; };
+            int last = 0;
+            for (int ch = 0; ch < chans; ++ch) last = jmax (last, jmin (used - 1, p.getChannel (ch).getHighestBit()) + 1);
+            int round = 16;
+            while (round < used && ! (round >= last || same (round))) round *= 2;
+            p.setNumNotes (jmin (round, used));
+            sc->state.removeProperty ("d4wnOnce", um);
+        }
+        if (len == 0) len = p.getNumNotes();
+    }
+    if (len > 0) say (on ? "REPEAT on: " + String (jmax (1, len / 16)) + (len < 32 ? " bar runs" : " bars run") + " round and round, the copies are darker"
+                         : String ("REPEAT off: every bar has its own steps"));
+    pushStepExtras();
+    changed();
+}
+
+void Session::setPatternLength (te::StepClip& c, int steps)
+{
+    if (! repeats (c) && steps < stepsOfClip (c)) { c.state.removeProperty ("d4wnOnce", &edit->getUndoManager()); say ("REPEAT is on now: " + String (steps) + " steps run round and round"); }
+    c.getPattern (0).setNumNotes (steps);
+    changed();
+}
+
+String Session::repeatTest()
+{
+    auto* t = beatTrack();
+    auto* c = stepClip();
+    if (t == nullptr || c == nullptr) return "no pattern";
+    auto count = [&] { int n = 0; auto seq = c->generateMidiSequence (te::MidiList::TimeBase::beats); for (auto* e : seq) n += e->message.isNoteOn() ? 1 : 0; return n; };
+    auto& ts = edit->tempoSequence;
+    auto end = [&] (double b) { c->setEnd (ts.toTime (te::BeatPosition::fromBeats (b)), true); fitPatterns(); };
+    c->setStart ({}, false, true); c->setOffset ({}); c->state.setProperty ("d4wnOnce", true, nullptr); end (16);
+    auto p = c->getPattern (0);
+    p.clear();
+    if (p.getNumNotes() < 64) return "the pattern is not as long as its clip: " + String (p.getNumNotes());
+    p.setNumNotes (64);
+    p.setNote (0, 0, true); p.setVelocity (0, 0, 90); p.setNote (0, 18, true);
+    if (count() != 2) return "two steps play " + String (count()) + " times";
+    end (32);
+    if (p.getNumNotes() != 128 || count() != 2) return "made longer, it plays " + String (count());
+    end (16);
+    p.setNumNotes (64); p.setNote (0, 18, false);
+    setRepeat (*t, true);
+    if (p.getNumNotes() != 16 || count() != 4) return "REPEAT on: " + String (p.getNumNotes()) + " steps, " + String (count()) + " hits";
+    setRepeat (*t, false);
+    if (p.getNumNotes() != 64 || count() != 4 || p.getVelocity (0, 48) != 90) return "REPEAT off: " + String (p.getNumNotes()) + " steps, " + String (count()) + " hits";
+    p.setNote (0, 16, false);
+    if (count() != 3) return "one bar changed: " + String (count());
+    setRepeat (*t, true);
+    if (p.getNumNotes() != 64 || count() != 3) return "different bars must all stay: " + String (p.getNumNotes());
+    setRepeat (*t, false);
+    /* cut in bar 3: the right half goes on where the left one stopped */
+    splitClipsAt (8, c);
+    te::StepClip* right = nullptr;
+    for (auto* x : stepClips()) if (x != c && std::abs (x->getStartBeat().inBeats() - 8.0) < 0.01) right = x;
+    if (right == nullptr) return "not cut";
+    if (count() != 1) return "the left half plays " + String (count());
+    c = right;
+    if (count() != 2) return "the right half plays " + String (count());
+    edit->getUndoManager().undo();
+    return {};
+}
+
 te::StepClip* Session::addPattern (te::AudioTrack& t, double start, double beats)
 {
     te::StepClip* like = nullptr;
@@ -2673,6 +2838,8 @@ te::StepClip* Session::addPattern (te::AudioTrack& t, double start, double beats
     n->setName ("Pattern " + String (stepClips().size()));
     n->setStart (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (start)), false, true);
     n->setEnd (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (end)), true);
+    n->setOffset ({});
+    if (! repeats (*n)) n->getPattern (0).setNumNotes (stepsOfClip (*n));
     selectOnly (n);
     changed();
     return n;
@@ -4672,7 +4839,7 @@ void Session::pushKeys()
         for (int st = 0; st < steps; ++st)
             for (int c = 0; c < chans.size(); ++c)
                 if ((g->getSource() == PumpPlugin::beat || c == kickCh) && p.getNote (c, st)) { offs.add (st * len); break; }
-        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        const double start = patternStart (*sc);
         const double end = edit->tempoSequence.toBeats (sc->getPosition().getEnd()).inBeats();
         g->setHits (start, end, steps * len, offs);
     }
@@ -4915,7 +5082,7 @@ bool Session::sliceLoop (const File& f, const std::vector<double>& starts, doubl
     }
     auto p = c->getPattern (0);
     const int steps = jlimit (16, 64, roundToInt (std::ceil (beats * 4.0 / 16.0) * 16.0));
-    if (p.getNumNotes() < steps) p.setNumNotes (steps);
+    if (! repeats (*c)) setPatternLength (*c, steps); else if (p.getNumNotes() < steps) p.setNumNotes (steps);
     const String base = f.getFileNameWithoutExtension().substring (0, 8);
     for (int i = 0; i < n; ++i)
     {
@@ -5003,6 +5170,8 @@ void Session::laneToOwnTrack (int ch)
     if (auto* sc = dynamic_cast<te::StepClip*> (t->insertNewClip (te::TrackItem::Type::step, name, range, nullptr)))
     {
         sc->repeatSequence = true;
+        if (! repeats (*c)) sc->state.setProperty ("d4wnOnce", true, nullptr);
+        sc->setOffset (c->getPosition().getOffset());
         while (sc->getChannels().size() > 1) sc->removeChannel (sc->getChannels().size() - 1);
         auto q = sc->getPattern (0);
         q.setNumNotes (steps);

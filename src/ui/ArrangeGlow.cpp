@@ -38,10 +38,11 @@ void Arrange::eachMark (te::Clip& c, Rectangle<float> r, Rectangle<float> body, 
         const double nl = p.getNoteLength().inBeats(), len = sc->getLengthInBeats().inBeats();
         if (nCh == 0 || nSteps == 0 || nl < 0.001) return;
         const float stepW = (float) nl * pxPerBeat, chH = body.getHeight() / (float) nCh;
-        for (int k = 0; k * nl < len - 1.0e-6; ++k)
+        const double off = sc->getOffsetInBeats().inBeats();   /* cut on the left: it goes on where it was cut */
+        for (int k = jmax (0, (int) std::ceil (off / nl - 1.0e-6)); k * nl - off < len - 1.0e-6; ++k)
             for (int ch = 0; ch < nCh; ++ch)
-                if (p.getNote (ch, k % nSteps))
-                    f (k * nl, nl, { r.getX() + (float) k * stepW + 1, body.getY() + (float) ch * chH, jmax (1.5f, stepW - 2), jmax (1.0f, chH - 1) });
+                if ((k < nSteps || Session::repeats (*sc)) && p.getNote (ch, k % nSteps))
+                    f (k * nl - off, nl, { r.getX() + (float) ((k * nl - off) * pxPerBeat) + 1, body.getY() + (float) ch * chH, jmax (1.5f, stepW - 2), jmax (1.0f, chH - 1) });
     }
 }
 

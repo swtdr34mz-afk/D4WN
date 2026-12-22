@@ -320,6 +320,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             rname << (drums ? " DRUMS" : perc ? " PERC" : " FILL");
             rack->setName (rname);
             const int steps = 16 * bars;
+            sc->state.removeProperty ("d4wnOnce", nullptr);   /* an idea goes round */
             auto p = sc->getPattern (0);
             p.setNumNotes (steps);
             p.clear();

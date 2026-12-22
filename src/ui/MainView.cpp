@@ -882,6 +882,10 @@ void MainView::openPalette()
     add ("EDIT", "Forget the learned controller knobs", "", [this] { session.forgetLearnedKnobs(); });
     add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
+    add ("PLAY", "AUTO Q: recordings snap to the grid, on / off", "", [this] { top.press ("AUTO Q"); });
+    add ("PLAY", "AUTO: write automation while it plays, on / off", "", [this] { top.press ("AUTO"); });
+    add ("PLAY", "KEYS: play with the computer keyboard, on / off", "", [this] { top.press ("KEYS"); });
+    add ("VIEW", "FULL: the whole song", "Shift+F", [this] { top.press ("FULL"); });
     add ("PLAY", "MIDI CAPTURE: the last thing played as a clip", "Ctrl+Shift+R", [this] { top.capture(); });
     add ("EDIT", "Undo", "Ctrl+Z", [this] { session.stepBack(); });
     add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.stepBack (true); });
