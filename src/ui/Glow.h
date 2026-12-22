@@ -51,34 +51,4 @@ inline void trail (Graphics& g, float x, Rectangle<int> area, float len, float p
     for (float y = (float) area.getY(); y < (float) area.getBottom(); y += (float) h / scale)
         g.drawImageTransformed (it->second, AffineTransform::scale (1.0f / scale).translated (left - 1.0f / scale, y));
 }
-
-/* a haze of round lights (centre and radius as parts of the width / height), drawn once per size */
-struct Haze
-{
-    Image im;
-    struct Lamp { float x, y, radius; };
-    void draw (Graphics& g, Rectangle<int> area, float scale, Colour c, float peak, const std::vector<Lamp>& lamps)
-    {
-        const int w = jmax (1, roundToInt ((float) area.getWidth() * scale)), h = jmax (1, roundToInt ((float) area.getHeight() * scale));
-        if (! im.isValid() || im.getWidth() != w || im.getHeight() != h)
-        {
-            im = Image (Image::ARGB, w, h, true, SoftwareImageType());
-            Image::BitmapData d (im, Image::BitmapData::writeOnly);
-            Grain r;
-            for (int y = 0; y < h; ++y)
-                for (int x = 0; x < w; ++x)
-                {
-                    float a = 0;
-                    for (auto& l : lamps)
-                    {
-                        const float dx = ((float) x - l.x * (float) w) / (l.radius * (float) w), dy = ((float) y - l.y * (float) h) / (l.radius * (float) w);
-                        const float q = 1.0f - dx * dx - dy * dy;
-                        if (q > 0) a += peak * q * q;
-                    }
-                    if (a > 0) put (d, x, y, c, a, r);
-                }
-        }
-        g.drawImage (im, area.toFloat(), RectanglePlacement::stretchToFit);
-    }
-};
 }

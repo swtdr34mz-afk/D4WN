@@ -423,31 +423,45 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
 {
     const float y = (float) yOf (r);
     const bool sel = r.t == s.selectedTrack();
+    /* every row is a field of its own: the track's head is the brightest, its drums lie under it, set in a little, and
+       a line closes each of them - it runs on through the steps, so the eye finds the way from the name to its row */
+    {
+        const bool head = r.kind == Row::head;
+        const bool here = r.isSteps() && r.kind == Row::lane && r.t == s.beatTrack() && r.ch == s.beatLane && sel;
+        const float x = head ? 0.0f : 12.0f, w = (float) headW - x, h = (float) r.h;
+        g.setColour (here ? sodium::LIT.withAlpha (0.13f) : sodium::ash (head ? 0.13f : 0.055f)); g.fillRect (x, y, w, h);
+        g.setColour (s.colourOf (*r.t).withAlpha (sel ? 0.95f : 0.55f)); g.fillRect (x, y, 3.0f, h);   /* whose it is: the track's colour */
+        g.setColour (sodium::ash (head ? 0.42f : 0.24f));
+        g.fillRect (x, y + h - 1.0f, w, 1.0f);
+        if (head) g.fillRect (0.0f, y, (float) headW, 1.0f);
+        g.setColour (sodium::ash (head ? 0.30f : 0.13f)); g.fillRect ((float) headW, y + h - 1.0f, (float) (getWidth() - headW), 1.0f);
+        g.setColour (sodium::ash (0.42f)); g.fillRect ((float) headW - 2.0f, y, 1.0f, h);                /* names | steps */
+    }
     if (r.kind == Row::head)
     {
-        if (sel) { g.setColour (sodium::LIT); g.fillRect (0.0f, y + 3, 2.5f, (float) r.h - 6); }
         /* the arrow: down = open, right = folded up */
         Path tri;
-        const float cx = 14.0f, cy = y + (float) r.h * 0.5f;
+        const float cx = 15.0f, cy = y + (float) r.h * 0.5f;
         if (folded (*r.t)) tri.addTriangle (cx - 3.0f, cy - 5.0f, cx - 3.0f, cy + 5.0f, cx + 4.0f, cy);
         else tri.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
         g.setColour (sel ? sodium::LIT : sodium::ash (0.75f)); g.fillPath (tri);
-        print (g, r.name, { 25, y, (float) headW - 78, (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
+        print (g, r.name, { 27, y, (float) headW - 81, (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
     }
     else if (r.isSteps())
     {
         const bool lane = r.kind == Row::lane && r.t == s.beatTrack() && r.ch == s.beatLane && sel;
-        print (g, r.name, { 24, y, (float) headW - 78, (float) r.h }, Justification::centredLeft, 12.5f, lane ? sodium::LIT : sodium::ash (0.85f));
+        print (g, r.name, { 27, y, (float) headW - 81, (float) r.h }, Justification::centredLeft, 12.5f, lane ? sodium::LIT : sodium::ash (0.85f));
     }
-    else if (r.kind == Row::curve) print (g, r.name, { 24, y, (float) headW - 30, (float) r.h }, Justification::centredLeft, 10.0f, sodium::ash (0.6f));
-    else if (auto* p = r.kind == Row::notes ? instrumentOf (*r.t) : nullptr) print (g, p->getName().toUpperCase(), { 24, y, (float) headW - 30, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
-    else if (r.kind == Row::audio) print (g, "AUDIO", { 24, y, (float) headW - 30, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
+    else if (r.kind == Row::curve) print (g, r.name, { 27, y, (float) headW - 33, (float) r.h }, Justification::centredLeft, 10.0f, sodium::ash (0.6f));
+    else if (auto* p = r.kind == Row::notes ? instrumentOf (*r.t) : nullptr) print (g, p->getName().toUpperCase(), { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
+    else if (r.kind == Row::audio) print (g, "AUDIO", { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
     for (int k = 0; k < 2; ++k)
     {
         auto b = button (r, k);
         if (b.isEmpty()) continue;
         const bool on = k == 0 ? (r.kind == Row::head ? r.t->isMuted (false) : laneOff (r)) : r.kind == Row::head && r.t->isSolo (false);
         if (on) { g.setColour (k == 0 ? sodium::ash (0.75f) : sodium::LIT); g.fillRect (b); }
+        else { g.setColour (sodium::ash (0.20f)); g.drawRect (b, 1.0f); }
         print (g, k == 0 ? "M" : "S", b, Justification::centred, 10.5f, on ? sodium::ROOM : sodium::ash (0.5f));
     }
 }
@@ -489,8 +503,8 @@ void BeatGrid::renderLayer (float scale)
     Graphics g (layer);
     g.addTransform (AffineTransform::scale (scale));
     g.fillAll (sodium::ROOM);
-    /* the shimmer of the street below */
-    haze.draw (g, getLocalBounds(), scale, sodium::LIT, 0.075f, { { 0.2f, 0.95f, 0.36f }, { 0.53f, 0.83f, 0.36f }, { 0.86f, 0.95f, 0.36f } });
+    /* the names' side: a panel of its own, down to the bottom */
+    g.setColour (sodium::ash (0.035f)); g.fillRect (0, rulerH, headW, getHeight() - rulerH);
     const double from = jmax (0.0, scroll), to = beatAt ((float) getWidth());
     thumbsLoading = false;
     Graphics::ScopedSaveState all (g);

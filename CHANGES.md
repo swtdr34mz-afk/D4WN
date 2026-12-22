@@ -3,6 +3,7 @@
 ## Unreleased
 - BEAT: the dark steps are easier to see, the first one of every beat clearly so. The light behind the playhead runs out smoothly now, without rings
 - BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
+- BEAT: every track and every drum is a field of its own now, with lines from the name right through its steps
 - BEAT: click a track's name (the little arrow) and all its steps fold in or out - folded, you still see the pattern in small. Shift + click: every track
 - BEAT: drag the edge of the names for more room (then they are written out), ctrl + shift + wheel or shift + G / H makes the rows higher
 - BEAT: a drum machine played by MIDI always shows kick, snare, clap and hats, also while they have no notes; more drums with a right-click
