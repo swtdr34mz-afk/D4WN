@@ -534,6 +534,7 @@ public:
     void changed() { songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
+    uint64 linkRackHash = 0;   // the rack's steps last sent to the machine (or seen when the machine changed)
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */
     /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */
     double countInTo = -1;

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT with a linked drum machine: picking another pattern on the machine no longer copies the rack into it (every pattern ended up the same).
 - Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
 
 ## 6.7

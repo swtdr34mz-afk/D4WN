@@ -2534,12 +2534,16 @@ void Session::pollLink()
             }
         return out;
     };
+    /* what the rack plays, as one number: the rack is only sent to the machine when it changed itself (an edit in
+       D4WN) - not merely because the machine shows another pattern, else every pattern of the machine became a copy */
+    auto rackHash = [&] { uint64 r = 1469598103934665603ull; for (auto& x : v) for (int st : rackSteps (x.note)) r = (r ^ (uint64) (st + 1)) * 1099511628211ull; return r; };
     const auto h = linkStepsHash (v);
     if (h != linkHash)
     {
-        /* the machine changed (steps clicked on its panel): the rack takes it over - unless it is only our own
-           steps coming back */
+        /* the machine changed (steps clicked on its panel, or another pattern picked): the rack takes it over -
+           unless it is only our own steps coming back, or an empty pattern */
         linkHash = h;
+        linkRackHash = rackHash();
         bool any = false, same = true;
         for (auto& x : v)
         {
@@ -2557,6 +2561,9 @@ void Session::pollLink()
        panel, its SEQ view and its running light show the same (SWTD Link host steps) */
     auto* t = beatTrack();
     if (t == nullptr || c == nullptr) return;
+    const auto rh = rackHash();
+    if (rh == linkRackHash) return;
+    linkRackHash = rh;
     static const te::MPESourceID src = te::createUniqueMPESourceID();
     for (auto& x : v)
     {
