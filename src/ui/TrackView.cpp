@@ -90,15 +90,18 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
     setWantsKeyboardFocus (true);
     setupBars();
     s.addChangeListener (this);
+    screen.frame = [this] (double dt) { frame (dt); };
+    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); clock.playing = false; follower.rest(); });
     startTimerHz (30);
 }
 
-Arrange::~Arrange() { allArranges().removeFirstMatchingValue (this); s.removeChangeListener (this); }
+Arrange::~Arrange() { watched.removeListener (this); allArranges().removeFirstMatchingValue (this); s.removeChangeListener (this); }
 
 int Arrange::rowAt (int y) const
 {
     if (y < rulerH()) return -1;
     const int n = s.tracks().size();
+    if (geo) { for (int i = 0; i < (int) geo->rows.size(); ++i) if (y < geo->rows[(size_t) i].bottom) return i; return n; }
     int top = rulerH() - scrollY;
     for (int i = 0; i < n; ++i)
     {
@@ -115,7 +118,7 @@ std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
 {
     std::vector<std::vector<te::Clip*>> lanes;
     auto* t = s.tracks()[i];
-    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return lanes;
+    if (t == nullptr || compact || geo || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return lanes;
     Array<te::Clip*> cs;
     for (auto* c : t->getClips()) cs.add (c);
     std::sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
@@ -137,7 +140,7 @@ std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
 int Arrange::takeH (int i) const
 {
     auto* t = s.tracks()[i];
-    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
+    if (t == nullptr || compact || geo || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
     return jmax (1, (int) takeLanes (i).size()) * takeRowH + 4;
 }
 
@@ -176,7 +179,7 @@ Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
 
 te::FolderTrack* Arrange::groupAt (int y) const
 {
-    if (y < rulerH()) return nullptr;
+    if (geo || y < rulerH()) return nullptr;
     for (auto* g : s.groups()) if (groupRect (*g).contains (headerW / 2, y)) return g;
     return nullptr;
 }
@@ -374,6 +377,7 @@ Rectangle<int> Arrange::addButton() const
 int Arrange::headerButtons (int row) const
 {
     auto* t = s.tracks()[row];
+    if (geo) return 0;   /* BEAT has its own */
     if (compact || t == nullptr) return 2;
     return s.pro() || ! Session::isInstrumentTrack (*t) ? 3 : 2;   /* recording tracks always show R */
 }
@@ -412,14 +416,13 @@ te::Clip* Arrange::clipAt (Point<int> p, te::AudioTrack* t) const
     return nullptr;
 }
 
-void Arrange::paint (Graphics& g)
+/* everything that belongs to a place in the song: the grid, clips, automation, takes. lane: where to draw, all of the
+   view or a strip of it (its left edge is the grid's, scrollBeats says which beat lies there) */
+void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
 {
     using namespace theme;
-    auto window = getTopLevelComponent()->getLocalBounds();
     auto ts = s.tracks();
-    auto* sel = s.selectedTrack();
     auto* selClip = s.selectedClip();
-    auto lane = lanes();
 
     /* the lanes */
     g.setColour (WELL);
@@ -434,7 +437,7 @@ void Arrange::paint (Graphics& g)
             g.setColour (i % 2 ? WELL_HI : WELL);
             g.fillRect (r.withTrimmedLeft (headerW));
             g.setColour (Colour (0x30000000));
-            g.drawHorizontalLine (r.getBottom() - 1, (float) headerW, (float) getWidth());
+            g.drawHorizontalLine (r.getBottom() - 1, (float) headerW, (float) lane.getRight());
         }
         /* the grid (Cubase): bars strong, beats clear, the snap grid faint where there is room for it */
         {
@@ -443,7 +446,7 @@ void Arrange::paint (Graphics& g)
             if (pxPerBeat * 16 < 24) step = 64; else if (pxPerBeat * 4 < 36) step = 16; else if (pxPerBeat < 10) step = 4;
             else if (gb < 1.0 && pxPerBeat * gb >= 9) step = gb;
             const double first = std::floor (scrollBeats / step) * step;
-            for (double b = first; beatToX (b) < (float) getWidth(); b += step)
+            for (double b = first; beatToX (b) < (float) lane.getRight(); b += step)
             {
                 const bool bar = std::fmod (b + 1.0e-9, 4.0) < 1.0e-6, beat = std::fmod (b + 1.0e-9, 1.0) < 1.0e-6;
                 const bool phrase = std::fmod (b + 1.0e-9, 16.0) < 1.0e-6;
@@ -454,7 +457,7 @@ void Arrange::paint (Graphics& g)
             {
                 if (hidden (i)) continue;
                 g.setColour (Colour (0x16ffffff));
-                g.drawHorizontalLine (rowOf (i).getBottom() - 1, (float) headerW, (float) getWidth());
+                g.drawHorizontalLine (rowOf (i).getBottom() - 1, (float) headerW, (float) lane.getRight());
             }
         }
         /* RANGE: the chosen time over the chosen tracks */
@@ -478,7 +481,7 @@ void Arrange::paint (Graphics& g)
             if (rr.isEmpty()) continue;
             const Colour gc = s.groupColour (*gr);
             g.setColour (gc.withAlpha (0.10f)); g.fillRect (rr.withTrimmedLeft (headerW));
-            g.setColour (gc.withAlpha (0.45f)); g.drawHorizontalLine (rr.getBottom() - 1, (float) headerW, (float) getWidth());
+            g.setColour (gc.withAlpha (0.45f)); g.drawHorizontalLine (rr.getBottom() - 1, (float) headerW, (float) lane.getRight());
             if (s.groupClosed (*gr))
             {
                 Array<te::ClipTrack*> subs;
@@ -520,14 +523,14 @@ void Arrange::paint (Graphics& g)
             g.setColour (theme::dark (0xff0a0b0d));
             g.fillRect (lr);
             g.setColour (Colour (0x30000000));
-            g.drawHorizontalLine (lr.getBottom() - 1, (float) headerW, (float) getWidth());
+            g.drawHorizontalLine (lr.getBottom() - 1, (float) headerW, (float) lane.getRight());
             auto* a = autoParam (*ts[i]);
             if (a == nullptr) continue;
             auto in = lr.toFloat().reduced (0, 5);
             const Colour tc = s.colourOf (*ts[i]);
             auto& cv = a->getCurve();
             Path path;
-            for (float x = (float) headerW; x <= (float) getWidth(); x += 3.0f)
+            for (float x = (float) headerW; x <= (float) lane.getRight(); x += 3.0f)
             {
                 const auto tpos = s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, xToBeat (x))));
                 const float v = a->valueRange.convertTo0to1 (cv.getNumPoints() > 0 ? cv.getValueAt (tpos, a->getCurrentValue()) : a->getCurrentValue());
@@ -545,8 +548,6 @@ void Arrange::paint (Graphics& g)
                 g.setColour (tc);
                 g.drawEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f, 1.5f);
             }
-            if (cv.getNumPoints() == 0)
-                print (g, "click: a point  |  drag a point: move  |  right-click a point: delete", lr.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
         }
     }
 
@@ -572,10 +573,52 @@ void Arrange::paint (Graphics& g)
                     g.setColour (plays ? Colours::white : tc.withAlpha (0.35f)); g.drawRect (r, 1.0f);
                     print (g, c->getName(), r.reduced (4, 0), Justification::centredLeft, 10.0f, plays ? theme::dark (0xff050607) : DIM);
                 }
-            if (lanes.size() <= 1)
-                print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, click one to use it", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
         }
     }
+}
+
+/* help in empty lanes: it stays where it is while the song moves */
+void Arrange::paintHints (Graphics& g)
+{
+    using namespace theme;
+    auto ts = s.tracks();
+    Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (lanes());
+    for (int i = 0; i < ts.size(); ++i)
+    {
+        if (laneH (i) > 0)
+            if (auto* a = autoParam (*ts[i]); a != nullptr && a->getCurve().getNumPoints() == 0)
+                print (g, "click: a point  |  drag a point: move  |  right-click a point: delete", laneOf (i).withTrimmedLeft (headerW).toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
+        if (auto a = takeArea (i); ! a.isEmpty() && takeLanes (i).size() <= 1)
+            print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, click one to use it", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
+    }
+}
+
+void Arrange::paint (Graphics& g)
+{
+    using namespace theme;
+    auto window = getTopLevelComponent()->getLocalBounds();
+    auto ts = s.tracks();
+    auto* sel = s.selectedTrack();
+    auto* selClip = s.selectedClip();
+    auto lane = lanes();
+
+    const auto began = Time::getMillisecondCounterHiRes();
+    const bool gliding = clock.playing && ! compact;
+    if (gliding)
+    {
+        /* while the song plays the lanes lie in strips that only move along; every change makes them new */
+        const float scale = jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        scrollBeats = Reel::onPixel (scrollBeats, pxPerBeat, scale);
+        if (changed) { reel.stale(); changed = false; }
+        reel.draw (g, lane, scrollBeats, pxPerBeat, scale, ((int64) scrollY << 32) ^ (int64) lane.getY(), true, OpenGLContext::getContextAttachedTo (*getTopLevelComponent()) != nullptr,
+                   [this, lane] (Graphics& ig, double left, int width) {
+                       const ScopedValueSetter<double> moved (scrollBeats, left);
+                       ig.addTransform (AffineTransform::translation ((float) -lane.getX(), (float) -lane.getY()));
+                       paintLanes (ig, lane.withWidth (width)); });
+    }
+    else paintLanes (g, lane);
+    paintHints (g);
 
     /* the ruler */
     auto ruler = getLocalBounds().withTrimmedLeft (headerW).withTop (barW()).withBottom (timeH());
@@ -786,22 +829,23 @@ void Arrange::paint (Graphics& g)
     }
     paintLive (g);
     paintGlow (g);
-    /* the playhead */
-    const float px = beatToX (s.beatsNow());
+    /* the playhead: in FOLLOW it stands still and the song moves */
+    const float px = headX();
     if (px >= headerW)
     {
         g.setColour (GLOW.withAlpha (0.25f));
         g.fillRect (px - 1.5f, 0.0f, 3.0f, (float) getHeight());
         g.setColour (GLOW.interpolatedWith (Colours::white, 0.4f));
-        g.drawVerticalLine ((int) px, 0, (float) getHeight());
+        if (clock.playing) g.fillRect (px - 0.5f, 0.0f, 1.0f, (float) getHeight()); else g.drawVerticalLine ((int) px, 0, (float) getHeight());
     }
+    screen.painted (Time::getMillisecondCounterHiRes() - began);
 }
 
 /* REC: the take grows on its track while it is played - a red box from where REC started, the notes inside */
 void Arrange::paintLive (Graphics& g)
 {
     if (recFrom < 0) return;
-    const double now = s.beatsNow();
+    const double now = playBeat();
     auto ts = s.tracks();
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (lanes());
@@ -1125,7 +1169,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
-        else if (! compact && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
+        else if (! compact && ! geo && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
         {
             if (auto* p = instrumentOf (*t)) openPluginWindow (*p);
         }
@@ -1160,7 +1204,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                 case zoom:  zoomAt ((float) e.x, e.mods.isAltDown() ? 0.5f : 2.0f); return;
                 case draw:
                     if (hit != nullptr) { s.selectOnly (hit); if (auto* mc = dynamic_cast<te::MidiClip*> (hit)) s.selectClip (mc); return; }
-                    if (t == s.beatTrack()) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
+                    if (t == s.beatTrack() && ! geo) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
                     drawRow = row; drawA = drawB = b; repaint(); return;
                 default: break;
             }
@@ -1394,7 +1438,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
     {
         if (e.getDistanceFromDragStart() < 3) return;
         pxPerBeat = jlimit (minPx, maxPx, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
-        scrollBeats = (float) jmax (0.0, zoomAnchor - (e.position.x - (float) headerW) / pxPerBeat);
+        scrollBeats = jmax (0.0, zoomAnchor - (e.position.x - (float) headerW) / pxPerBeat);
         repaint(); syncBars();
         return;
     }
@@ -1541,6 +1585,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    struct Fit { Session& s; ~Fit() { s.fitPatterns(); } } fit { s };   /* a clip pulled longer: its steps too */
     if (edgeRow >= 0) { edgeRow = -1; return; }
     if (handedOver) { handedOver = false; repaint(); return; }
     if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }
@@ -1550,7 +1595,8 @@ void Arrange::mouseUp (const MouseEvent& e)
         double a = jmin (drawA, drawB), b = jmax (drawA, drawB);
         if (b - a < 1.0e-6) b = a + 4.0;
         if (auto* t = s.tracks()[drawRow])
-            if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
+            if (geo && s.addPattern (*t, a, b - a) != nullptr) {}   /* BEAT: a rack gets a pattern */
+            else if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
             {
                 s.selectOnly (c); s.selectClip (c); s.changed();
             }
@@ -1817,7 +1863,7 @@ void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
         return;
     }
     else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.y < rulerH())   /* over the ruler: left / right */
-        scrollBeats = jmax (0.0f, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
+        scrollBeats = jmax (0.0, scrollBeats - (w.deltaX != 0 ? w.deltaX : w.deltaY) * 200 / pxPerBeat);
     else
         scrollY -= (int) (w.deltaY * 200);
     clampScroll();
@@ -3137,12 +3183,15 @@ static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
 static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mods (s), zone (s)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
     addChildComponent (grid);
+    grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
     addAndMakeVisible (tools);
-    arrange.onTool = [this] { tools.repaint(); };
+    grid.toolNow = [this] { return arrange.tool; };
+    grid.pickTool = [this] (int t) { arrange.setTool (t); };
+    arrange.onTool = [this] { tools.repaint(); grid.repaint(); };
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
@@ -3324,7 +3373,6 @@ void TrackView::setBeat (bool on)
     beatOn = on;
     grid.setVisible (on);
     arrange.setVisible (! on);
-    tools.setVisible (! on);
     if (on) { lowerBefore = lower; setLower (-1); }                  /* the whole height for the steps; a tab opens what you need under them */
     else setLower (lower >= 0 ? lower : lowerBefore);
     resized();
@@ -3334,7 +3382,7 @@ void TrackView::resized()
 {
     if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
-    if (! beatOn) tools.setBounds (r.removeFromTop (34));
+    tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
@@ -3658,7 +3706,10 @@ void InstrumentZone::mouseDrag (const MouseEvent& e)
     if (i < 0 || e.getDistanceFromDragStart() < 6) return;
     if (! dragging)
     {
-        if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
+        /* the whole window carries it, not only TRACK: the devices at the bottom are outside of it */
+        DragAndDropContainer* c = nullptr;
+        for (auto* q = getParentComponent(); q != nullptr; q = q->getParentComponent()) if (auto* k = dynamic_cast<DragAndDropContainer*> (q)) c = k;
+        if (c != nullptr && ! c->isDragAndDropActive())
         {
             dragging = true;
             Image img (Image::ARGB, 120, 98, true);
@@ -3718,6 +3769,12 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
         return &found;
     }
     return nullptr;
+}
+
+const PluginDescription* draggedEffect (Session& s, const String& dragId)
+{
+    bool builtin = false;
+    return dragId.startsWith ("fx:") ? InstrumentZone::fromDragId (s.engine, dragId, builtin) : nullptr;
 }
 
 void Arrange::itemDropped (const SourceDetails& d)

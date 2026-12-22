@@ -36,21 +36,22 @@ int SongBar::partAt (Point<float> p) const
 void SongBar::paint (Graphics& g)
 {
     using namespace theme;
+    const Colour glow = tint.value_or (GLOW);
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x50000000));
     if (vertical) g.drawVerticalLine (0, 0.0f, (float) getHeight()); else g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     const bool full = len >= all - 1.0e-6;
     auto t = thumb();
     const float lit = grab != 0 ? 1.0f : hot == body || hot == endA || hot == endB ? 0.75f : 0.45f;
-    g.setColour (GLOW.withAlpha (full ? 0.08f : 0.10f + 0.18f * lit)); g.fillRoundedRectangle (t, 3.0f);
-    g.setColour (GLOW.withAlpha (full ? 0.20f : 0.35f + 0.5f * lit)); g.drawRoundedRectangle (t.reduced (0.5f), 3.0f, 1.0f);
+    g.setColour (glow.withAlpha (full ? 0.08f : 0.10f + 0.18f * lit)); g.fillRoundedRectangle (t, 3.0f);
+    g.setColour (glow.withAlpha (full ? 0.20f : 0.35f + 0.5f * lit)); g.drawRoundedRectangle (t.reduced (0.5f), 3.0f, 1.0f);
     if (onZoom != nullptr)
         for (int k = 0; k < 2; ++k)
         {
             const int part = k == 0 ? endA : endB;
             auto e = vertical ? (k == 0 ? t.withHeight (4.0f).translated (0, 2) : t.withTop (t.getBottom() - 6.0f).withHeight (4.0f))
                               : (k == 0 ? t.withWidth (3.0f).translated (3, 0) : t.withLeft (t.getRight() - 6.0f).withWidth (3.0f));
-            g.setColour (GLOW.withAlpha (hot == part || grab == part ? 1.0f : 0.55f));
+            g.setColour (glow.withAlpha (hot == part || grab == part ? 1.0f : 0.55f));
             g.fillRect (vertical ? e.reduced (2, 0) : e.reduced (0, 2));
         }
 }
@@ -107,10 +108,10 @@ void Arrange::setupBars()
     addAndMakeVisible (vBar);
     hBar.setTooltip ("Drag: left / right through the song  |  drag an end: zoom  |  double-click: the whole song  |  click beside it: a page further");
     vBar.setTooltip ("Drag: up / down through the tracks  |  shift+G / shift+H: lower or higher tracks");
-    hBar.onScroll = [this] (double b) { scrollBeats = (float) b; repaint(); syncBars(); };
+    hBar.onScroll = [this] (double b) { scrollBeats = b; repaint(); syncBars(); };
     hBar.onZoom = [this] (double b, double len) {
         pxPerBeat = jlimit (minPx, maxPx, (float) (viewW() / jmax (0.01, len)));
-        scrollBeats = (float) jmax (0.0, b);
+        scrollBeats = jmax (0.0, b);
         repaint(); syncBars();
     };
     hBar.onFit = [this] { fitSong(); syncBars(); };
@@ -144,12 +145,12 @@ int Arrange::contentH() const { return blockTop (s.tracks().size()) + scrollY - 
 void Arrange::clampScroll()
 {
     scrollY = jlimit (0, jmax (0, contentH() - viewH()), scrollY);
-    scrollBeats = jmax (0.0f, scrollBeats);
+    scrollBeats = jmax (0.0, scrollBeats);
 }
 
 void Arrange::syncBars()
 {
-    if (compact) return;
+    if (compact || geo) return;
     const int was = scrollY;
     clampScroll();
     if (was != scrollY) repaint();
@@ -164,7 +165,7 @@ void Arrange::zoomAround (float x, float factor)
 {
     const double at = xToBeat (x);
     pxPerBeat = jlimit (minPx, maxPx, pxPerBeat * factor);
-    scrollBeats = (float) jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
+    scrollBeats = jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
     repaint(); syncBars();
 }
 
@@ -177,6 +178,7 @@ void Arrange::zoomKeys (float factor)
 /* ------------------------------------------------------------------------ track heights --- */
 int Arrange::rowH (int i) const
 {
+    if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].h : 40;
     if (compact) return 40;
     auto* t = s.tracks()[i];
     return t != nullptr ? jlimit (minRow, maxRow, (int) t->state.getProperty ("d4wnRowH", (int) normalRow)) : (int) normalRow;
@@ -191,7 +193,7 @@ void Arrange::setRowH (te::AudioTrack& t, int h)
 /* the lower edge of a track's header: drag it (ctrl: every track) */
 int Arrange::rowEdgeAt (Point<float> p) const
 {
-    if (compact || p.x >= (float) headerW || p.y < (float) rulerH() + 4.0f) return -1;
+    if (compact || geo || p.x >= (float) headerW || p.y < (float) rulerH() + 4.0f) return -1;
     for (int i = 0; i < s.tracks().size(); ++i)
         if (! hidden (i) && std::abs (p.y - (float) rowOf (i).getBottom()) <= 4.0f) return i;
     return -1;
@@ -206,7 +208,7 @@ void Arrange::setAllRows (int h)
 /* every track by the same factor, the one at y stays under the mouse */
 void Arrange::scaleRows (float factor, int y)
 {
-    if (compact) return;
+    if (compact || geo) return;
     const int row = jlimit (0, jmax (0, s.tracks().size() - 1), rowAt (jmax (rulerH(), y)));
     const int before = rowTop (row);
     for (int i = 0; i < s.tracks().size(); ++i)
@@ -273,13 +275,13 @@ String Arrange::scrollSelfTest()
     hBar.mouseDrag (mouse (hBar, h.getCentre().translated (60, 0), h.getCentre(), left));
     hBar.mouseUp (mouse (hBar, h.getCentre(), h.getCentre(), left));
     if (scrollBeats <= 0.5f) return "the horizontal bar does not scroll";
-    const float px = pxPerBeat, sb = scrollBeats;
+    const float px = pxPerBeat; const double sb = scrollBeats;
     h = hBar.thumb();
     const Point<float> end (h.getRight() - 3.0f, h.getCentreY());
     hBar.mouseDown (mouse (hBar, end, end, left));
     hBar.mouseDrag (mouse (hBar, end.translated (40, 0), end, left));
     hBar.mouseUp (mouse (hBar, end, end, left));
-    if (pxPerBeat >= px || std::abs (scrollBeats - sb) > 0.01f) return "the bar's end does not zoom out";
+    if (pxPerBeat >= px || std::abs (scrollBeats - sb) > 0.01) return "the bar's end does not zoom out";
     /* the ruler: down zooms into the place in your hand, up out of it - also when it starts on the loop, which stays as it is */
     for (int onLoop = 0; onLoop < 2; ++onLoop)
     {

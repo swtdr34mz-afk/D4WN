@@ -11,6 +11,12 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
+## Soft switching of inserts (22.12.2026)
+- Tracktion switched plugins from one block to the next (and reset them at that moment): every insert clicked. tools/engine_patch.cmake
+  (included by CMakeLists.txt, runs once per engine checkout) changes three engine files: crossfade of 15 ms against the input, after the
+  plugin's latency has passed; no reset while fading out. It stops with an error if an engine update no longer fits.
+- `D4WN --switchtest [plugin.vst3]` listens for clicks: export, standing still, playing (src/SwitchTest.h; runs in CI on Linux).
+
 ## Latest (18.12.2026 morning) - MIDI CAPTURE (merged, PR #7)
 - Discord wish (Batchme): src/MidiCapture.h keeps every live note + CC64 (hook in ChordModePlugin, also pad-mapped notes), Session::captureMidi puts the last phrase (4 s silence = new take) on the selected instrument track: song positions if it ran, else from the playhead's bar (no overlap), empty song guesses BPM (guessBpm). TopBar CAPTURE + Ctrl+Shift+R + palette. tests/capture_test.cpp.
 - Open: release 1.7 (workflow release, version 1.7), then homepage + Discord post. Not tested on real hardware.
@@ -209,3 +215,8 @@ cmake --build build -j
 - 19.12.2026: Dawn live edit + tempo freeze fix released as 2.9 (PR #21). An early release run left an empty release v2.8 without files (this session may not delete releases): delete it by hand on GitHub if wanted. Dawn is seen down to just below the knees (danceArea fit 0.80); clips: tools/bake.py, 396x578, 15 fps, pack in four pieces res/hologram_clips_1..4.bin. Since 22.12.2026 they are no longer compiled in: CMake joins them to dance-<hash>.pack next to the program (Mac: Resources), releases carry D4WN-x.y-update-<W|M|L>-<hash> without it, P0RT4L keeps the installed pack (homepage tools/hub_catalog.py pick_updates).
 - 19.12.2026: IDEA menu released as 3.0 (PR #22): src/Ideas.cpp (18 genres as data: drum rows, bass/chord styles, lead rhythm, kit style, mood, 4AM sound), Session::IdeaChoice, IdeaPanel in TrackView.cpp (choice saved in Documents/D4WN/idea.txt), self-test x ideas (+ ideamenu writes /tmp/ideamenu.png).
 - 20.12.2026: released up to 3.7. NEXT (Mo 21.12., first thing): songs folder settable - SETUP > "Songs folder…" as the default for new songs (Session::songsFolder() is fixed Documents/D4WN today), start screen shows the path under DEFAULT. Then VST/AU "as is" (bug bot reply, homepage + Discord line).
+
+## BEAT mit TRACKs Haenden, DICHT (22.12.2026)
+- `src/ui/BeatHands.cpp`: BEAT leiht sich ein unsichtbares `Arrange` (`geo` = BEATs Geometrie). Clips, Werkzeuge, ARRANGER, CHORDS, + TRACK, Drag & Drop laufen dadurch mit demselben Code wie in TRACK. Neues in TRACK kommt in BEAT meist von selbst mit; `beatgrid` testet beides.
+- SWTD Link mit Song: `syncLinkPatterns`, `layOutLinkSong` in Session.cpp. Clip-Properties `d4wnPat` (Pattern der Maschine), `d4wnOff` (stumme Stimmen des Teils). Noten auf MIDI-Kanal = Pattern + 1. Test: `D4WN_KIT=<DICHT.vst3> ... --shot x.png 0 1600 900 x songlink` mit virtueller Soundkarte.
+- Naechster Schritt: dieselbe Verbindung in die anderen Drum Machines (Maschine schreibt `swtd::link::whole`, versteht `readHost`, ergaenzt Details selbst).

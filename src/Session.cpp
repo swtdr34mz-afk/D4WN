@@ -478,7 +478,7 @@ void Session::setUpBeatTrack (te::AudioTrack& t)
     if (auto k = newKit (true)) t.pluginList.insertPlugin (k, 0, nullptr);
 
     /* the pattern starts empty; only the self-tests get a groove (four on the floor, backbeat, offbeat hats) */
-    if (! starterContent) return;
+    if (! starterContent) { clip->state.setProperty ("d4wnOnce", true, nullptr); fitPatterns(); return; }   /* a click counts for its own bar */
     auto p = clip->getPattern (0);
     for (int s = 0; s < 16; ++s)
     {
@@ -655,7 +655,7 @@ void Session::pushStepExtras()
         for (auto* cl : t->getClips()) if ((sc = dynamic_cast<te::StepClip*> (cl)) != nullptr) break;
         if (k == nullptr || sc == nullptr) continue;
         auto p = sc->getPattern (0);
-        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        const double start = patternStart (*sc);
         k->setStepGrid (start, p.getNoteLength().inBeats(), p.getNumNotes());
         std::vector<kit::StepLock> locks;
         for (auto* chan : sc->getChannels())
@@ -1078,13 +1078,17 @@ static int voicePlace (te::PluginList& l)
     return at;
 }
 
-void Session::addEffect (te::Track& t, const PluginDescription& d)
+void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* before)
 {
+    /* the place that was asked for - never in front of the instrument */
+    int wanted = before != nullptr ? t.pluginList.indexOf (before) : -1;
+    if (wanted >= 0)
+        for (int i = t.pluginList.size(); --i >= wanted;) if (t.pluginList[i]->isSynth()) { wanted = i + 1; break; }
     if (isVoiceTune (d))
     {
         if (auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}))
         {
-            t.pluginList.insertPlugin (p, voicePlace (t.pluginList), nullptr);
+            t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : voicePlace (t.pluginList), nullptr);
             feedVoices();
             say ("STIMMBRUCH: sing - it takes the key from your song");
         }
@@ -1105,7 +1109,7 @@ void Session::addEffect (te::Track& t, const PluginDescription& d)
         int at = t.pluginList.size();
         for (int i = 0; i < t.pluginList.size(); ++i)
             if (dynamic_cast<te::VolumeAndPanPlugin*> (t.pluginList[i]) != nullptr) { at = i; break; }
-        t.pluginList.insertPlugin (p, at, nullptr);
+        t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : at, nullptr);
     }
     changed();
 }
@@ -1509,6 +1513,13 @@ bool Session::isArmed (te::AudioTrack& t) const
 
 double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
 void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
+double Session::songSeconds() const
+{
+    double end = 0;
+    for (auto* t : tracks()) for (auto* c : t->getClips()) end = jmax (end, c->getPosition().getEnd().inSeconds());
+    return end;
+}
+
 double Session::beatsNow() const { return edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats(); }
 
 te::BeatDuration Session::loopLength() const
@@ -1843,14 +1854,20 @@ void Session::setBeatInstrument (const PluginDescription* d)
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
-    if (auto* c = stepClip()) c->setMuted (false);
+    linkPats.clear(); linkParts.clear(); linkDetails = false;
+    if (linkPoll != nullptr) linkPoll->stopTimer();
+    for (auto* c : stepClips())
+    {
+        c->setMuted (false);
+        for (auto* ch : c->getChannels()) ch->channel = te::MidiChannel (1);
+    }
     if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); placeChordMode(); if (hadWindow) p->showWindowExplicitly(); }
     else
     {
         /* the built-in kit again */
         if (auto k = newKit (true)) t->pluginList.insertPlugin (k, 0, nullptr);
         /* back to the built-in kit's lanes */
-        if (auto* c = stepClip())
+        for (auto* c : stepClips())
         {
             while (c->getChannels().size() > 8) c->removeChannel (c->getChannels().size() - 1);
             for (int i = 0; i < c->getChannels().size(); ++i)
@@ -1946,12 +1963,13 @@ void Session::applyLocks()
         curve.clear (nullptr);
         const double eps = 0.001;
         curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (clipStart)), base, 0.0f, nullptr);
-        for (double rep = 0; rep < clipLen - 1e-6; rep += stepLen * nSteps)
+        const double first = patternStart (*clip);
+        for (double rep = 0; first + rep < clipStart + clipLen - 1e-6; rep += stepLen * nSteps)
             for (auto& l : all)
             {
                 if (l.param != ap->paramID) continue;
-                const double b0 = clipStart + rep + l.st * stepLen, b1 = b0 + stepLen;
-                if (b0 >= clipStart + clipLen) continue;
+                const double b0 = first + rep + l.st * stepLen, b1 = b0 + stepLen;
+                if (b0 >= clipStart + clipLen || b0 < clipStart - 1e-6) continue;
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (jmax (clipStart, b0 - eps))), base, 0.0f, nullptr);
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b0)), toVal (l.value), 0.0f, nullptr);
                 curve.addPoint (ts.toTime (te::BeatPosition::fromBeats (b1 - eps)), toVal (l.value), 0.0f, nullptr);
@@ -2220,7 +2238,11 @@ bool Session::connectLink (bool importPattern)
     if (xml == nullptr) return false;
     auto state = ValueTree::fromXml (*xml);
     link = swtd::link::read (state);
+    linkDetails = swtd::link::hasDetails (state);
+    linkPats = swtd::link::readPatterns (state);
+    linkParts = swtd::link::readParts (state);
     if (link.empty()) return false;
+    for (auto* c : stepClips()) c->state.removeProperty ("d4wnOnce", nullptr);   /* its patterns are its own: they repeat as they do there */
 
     /* who plays the pattern: the machine's own sequencer (its SEQ view, the default) or D4WN's rack (the machine
        goes to DAW mode). The machine's own setting before D4WN changed it is kept, to give it back. */
@@ -2232,7 +2254,7 @@ bool Session::connectLink (bool importPattern)
         const Identifier k (key);
         const String want = rack ? swtd::link::dawValue (state)
                                  : bt->state.getProperty ("d4wnLinkDawOrig", state[k].toString() == swtd::link::dawValue (state) ? String ("0") : state[k].toString()).toString();
-        if (rack && ! bt->state.hasProperty ("d4wnLinkDawOrig")) bt->state.setProperty ("d4wnLinkDawOrig", state[k].toString(), nullptr);
+        if (rack && ! bt->state.hasProperty ("d4wnLinkDawOrig")) bt->state.setProperty ("d4wnLinkDawOrig", linkDetails && state[k].toString() == "2" ? String ("0") : state[k].toString(), nullptr);
         if (state[k].toString() != want)
         {
             /* "0" stands for "not DAW" where the machine keeps a word (DAWLESS) */
@@ -2261,12 +2283,30 @@ bool Session::connectLink (bool importPattern)
                 break;
             }
     /* the rack's own pattern stays quiet while the machine plays its own: nothing twice */
-    if (auto* c = stepClip()) c->setMuted (! rack);
+    const auto clips = stepClips();
+    for (auto* c : clips) c->setMuted (! rack);
     if (! rack) importPattern = false;
-    if (importPattern) importLinkPattern();
+    if (rack && linkDetails)
+    {
+        /* its song goes into BEAT when there is nothing of yours yet (or only what was laid out before) */
+        bool any = false;
+        for (auto* c : clips) for (int ch = 0; ch < c->getChannels().size(); ++ch) any = any || ! c->getPattern (0).getChannel (ch).isZero();
+        const auto mark = bt->state["d4wnLaid"].toString();
+        if (! any && (importPattern || (clips.size() <= 1 && mark.isEmpty()))) layOutLinkSong();
+        else
+        {
+            for (auto* c : clips) setUpLinkClip (*c, clipPattern (*c), swtd::link::split (c->state["d4wnOff"].toString()));
+            if (importPattern && any && mark.isEmpty()) say ("BEAT keeps your steps - right-click the track's name in BEAT to lay out " + beatInstrument()->getName() + "'s song instead");
+        }
+    }
+    else if (importPattern)
+    {
+        for (auto* c : clips) setUpLinkClip (*c, -1, {});
+        importLinkPattern();
+    }
     linkHash = linkStepsHash (link);
     if (linkPoll == nullptr) linkPoll = std::make_unique<LinkPoll> (*this);
-    if (rack) linkPoll->startTimer (700); else linkPoll->stopTimer();
+    if (rack || linkDetails) linkPoll->startTimer (linkDetails ? 350 : 700); else linkPoll->stopTimer();
     Logger::writeToLog ("SWTD Link: " + String ((int) link.size()) + " voices");
     changed();
     return true;
@@ -2309,11 +2349,14 @@ int Session::laneNote (int ch) const
 
 void Session::setLaneMuted (int ch, bool m)
 {
-    auto* c = stepClip();
-    auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
-    if (chan == nullptr || laneMuted (ch) == m) return;
-    if (m) { chan->state.setProperty ("d4wnMuteNote", chan->noteNumber.get(), nullptr); chan->noteNumber = 0; }
-    else   { chan->noteNumber = (int) chan->state["d4wnMuteNote"]; chan->state.removeProperty ("d4wnMuteNote", nullptr); }
+    if (laneMuted (ch) == m) return;
+    for (auto* c : stepClips())   /* the whole song, not only its first clip */
+    {
+        auto* chan = c->getChannels()[ch];
+        if (chan == nullptr || chan->state.hasProperty ("d4wnMuteNote") == m) continue;
+        if (m) { chan->state.setProperty ("d4wnMuteNote", chan->noteNumber.get(), nullptr); chan->noteNumber = 0; }
+        else   { chan->noteNumber = (int) chan->state["d4wnMuteNote"]; chan->state.removeProperty ("d4wnMuteNote", nullptr); }
+    }
     changed();
 }
 
@@ -2488,7 +2531,7 @@ float Session::drumsPerBar()
 
 bool Session::isLinkMachine (const String& n)
 {
-    for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R" })
+    for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R", "DICHT", "ENDEGEL" })
         if (n.toUpperCase().contains (m)) return true;
     return false;
 }
@@ -2496,13 +2539,29 @@ bool Session::isLinkMachine (const String& n)
 /* every 1.5 s while a machine is linked: if its pattern changed in its own window, the rack takes it over */
 void Session::pollLink()
 {
-    if (link.empty() || ! rackPlays()) return;
+    if (link.empty() || (! rackPlays() && ! linkDetails)) return;
     auto* inst = instanceOf (beatInstrument());
     if (inst == nullptr) return;
     std::unique_ptr<XmlElement> outer;
     auto xml = pluginXml (*inst, outer);
     if (xml == nullptr) return;
     const auto tree = ValueTree::fromXml (*xml);
+    if (swtd::link::hasDetails (tree))
+    {
+        /* its switch DAWLESS | DAW says who plays */
+        const auto mode = tree[Identifier (swtd::link::dawProperty (tree))].toString();
+        const auto name = beatInstrument()->getName();
+        if (rackPlays() && mode == "0")
+        {
+            beatTrack()->state.setProperty ("d4wnLinkDawOrig", "0", nullptr);
+            setRackPlays (false);
+            say (name + " plays its own patterns now (DAWLESS). DAW on its panel: BEAT plays them again");
+        }
+        else if (! rackPlays() && mode != "0") { setRackPlays (true); say ("BEAT plays " + name + "'s patterns"); }
+        else if (rackPlays()) syncLinkPatterns (tree);
+        return;
+    }
+    if (! rackPlays()) return;
     /* the machine's pattern has locks, conditions ... the rack can't play: the machine plays it itself (once per
        new lock - a user who switches back to the rack keeps it) */
     const int extras = swtd::link::hasExtras (tree) ? 1 : 0;
@@ -2583,13 +2642,405 @@ void Session::setRackPlays (bool rack)
     if (auto* bt = beatTrack()) bt->state.setProperty ("d4wnRackPlays", rack, nullptr);
     linkExtras = rack ? -2 : 0;
     if (beatInstrument() == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr)
-        if (auto* c = stepClip()) c->setMuted (false);
+        for (auto* c : stepClips()) c->setMuted (false);
     connectLink (rack);
     placeChordMode();
     if (link.empty() && rack)
         say ((beatInstrument() != nullptr ? beatInstrument()->getName() : String ("This machine"))
              + " does not share its pattern with D4WN yet - the rack plays its own steps");
     changed();
+}
+
+/* --------------------------------------------------------------- a machine with a song: BEAT leads --- */
+Array<te::StepClip*> Session::stepClips() const
+{
+    Array<te::StepClip*> out;
+    if (auto* t = beatTrack()) for (auto* c : t->getClips()) if (auto* sc = dynamic_cast<te::StepClip*> (c)) out.add (sc);
+    return out;
+}
+
+/* ------------------------------------------------------------------------------------ REPEAT --- */
+int Session::stepsOfClip (te::StepClip& c)
+{
+    const double nl = c.getPattern (0).getNoteLength().inBeats();
+    if (nl < 0.001) return 16;
+    return jlimit (16, 16384, (int) std::ceil ((c.getOffsetInBeats().inBeats() + c.getLengthInBeats().inBeats()) / nl / 16.0 - 1.0e-4) * 16);
+}
+
+/* a clip made longer: its pattern grows along (it never shrinks: made shorter and longer again, the steps are still there).
+   No undo step of its own - it only makes room */
+void Session::fitPatterns()
+{
+    if (edit == nullptr) return;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && ! repeats (*sc))
+                if (const int n = stepsOfClip (*sc); sc->getPattern (0).getNumNotes() < n) sc->getPattern (0).state.setProperty (te::IDs::numNotes, n, nullptr);
+}
+
+bool Session::canRepeat (te::AudioTrack& t) const
+{
+    if (&t == beatTrack() && ! link.empty()) return false;
+    for (auto* c : t.getClips()) if (dynamic_cast<te::StepClip*> (c) != nullptr) return true;
+    return false;
+}
+
+bool Session::repeats (te::AudioTrack& t) const
+{
+    for (auto* c : t.getClips()) if (auto* sc = dynamic_cast<te::StepClip*> (c)) return repeats (*sc);
+    return false;
+}
+
+/* what a lane keeps for each of its steps, beside the steps */
+static void repeatExtras (ValueTree lane, int from, int to, UndoManager* um)
+{
+    for (auto* id : { "d4wnPitch", "d4wnPan" })
+        if (lane.hasProperty (id))
+        {
+            auto a = extras (lane, id);
+            while (a.size() < from) a.add (0.5f);
+            StringArray out;
+            for (int i = 0; i < jmin (to, 128); ++i) out.add (String (a[i % from], 3));
+            lane.setProperty (id, out.joinIntoString (","), um);
+        }
+    if (lane.hasProperty (knobLocksID))
+    {
+        String text;
+        for (auto& [at, v] : knobLocks (lane))
+            for (int st = at.first; at.first < from && st < jmin (to, 128); st += from) text << st << ":" << kit::knobId (at.second) << "=" << String (v, 4) << ";";
+        lane.setProperty (knobLocksID, text, um);
+    }
+}
+
+void Session::setRepeat (te::AudioTrack& t, bool on)
+{
+    auto* um = &edit->getUndoManager();
+    um->beginNewTransaction (on ? "REPEAT on" : "REPEAT off");
+    int len = 0;
+    for (auto* c : t.getClips())
+    {
+        auto* sc = dynamic_cast<te::StepClip*> (c);
+        if (sc == nullptr || repeats (*sc) == on) continue;
+        auto p = sc->getPattern (0);
+        const int n = jmax (1, p.getNumNotes()), all = stepsOfClip (*sc), chans = sc->getChannels().size();
+        if (! on)
+        {
+            /* every round written out: it sounds as before, but each bar is its own now */
+            if (all > n)
+            {
+                p.setNumNotes (all);
+                for (int ch = 0; ch < chans; ++ch)
+                {
+                    auto bits = p.getChannel (ch);
+                    auto vel = p.getVelocities (ch);
+                    auto gate = p.getGates (ch);
+                    auto prob = p.getProbabilities (ch);
+                    for (int i = n; i < all; ++i)
+                    {
+                        bits.setBit (i, bits[i % n]);
+                        if (vel.size() > i % n)  { while (vel.size() <= i) vel.add (te::StepClip::defaultNoteValue); vel.set (i, vel[i % n]); }
+                        if (gate.size() > i % n) { while (gate.size() <= i) gate.add (1.0); gate.set (i, gate[i % n]); }
+                        if (prob.size() > i % n) { while (prob.size() <= i) prob.add (1.0f); prob.set (i, prob[i % n]); }
+                    }
+                    p.setChannel (ch, bits);
+                    if (! vel.isEmpty()) p.setVelocities (ch, vel);
+                    if (! gate.isEmpty()) p.setGates (ch, gate);
+                    if (! prob.isEmpty()) p.setProbabilities (ch, prob);
+                    if (auto* lane = sc->getChannels()[ch]) repeatExtras (lane->state, n, all, um);
+                }
+            }
+            sc->state.setProperty ("d4wnOnce", true, um);
+        }
+        else
+        {
+            /* the shortest round that says the same; else as far as there are steps */
+            const int used = jmin (n, all);
+            auto same = [&] (int round) {
+                for (int ch = 0; ch < chans; ++ch)
+                    for (int i = round; i < used; ++i)
+                        if (p.getNote (ch, i) != p.getNote (ch, i % round) || (p.getNote (ch, i) && p.getVelocity (ch, i) != p.getVelocity (ch, i % round))) return false;
+                return true; };
+            int last = 0;
+            for (int ch = 0; ch < chans; ++ch) last = jmax (last, jmin (used - 1, p.getChannel (ch).getHighestBit()) + 1);
+            int round = 16;
+            while (round < used && ! (round >= last || same (round))) round *= 2;
+            p.setNumNotes (jmin (round, used));
+            sc->state.removeProperty ("d4wnOnce", um);
+        }
+        if (len == 0) len = p.getNumNotes();
+    }
+    if (len > 0) say (on ? "REPEAT on: " + String (jmax (1, len / 16)) + (len < 32 ? " bar runs" : " bars run") + " round and round, the copies are darker"
+                         : String ("REPEAT off: every bar has its own steps"));
+    pushStepExtras();
+    changed();
+}
+
+void Session::setPatternLength (te::StepClip& c, int steps)
+{
+    if (! repeats (c) && steps < stepsOfClip (c)) { c.state.removeProperty ("d4wnOnce", &edit->getUndoManager()); say ("REPEAT is on now: " + String (steps) + " steps run round and round"); }
+    c.getPattern (0).setNumNotes (steps);
+    changed();
+}
+
+String Session::repeatTest()
+{
+    auto* t = beatTrack();
+    auto* c = stepClip();
+    if (t == nullptr || c == nullptr) return "no pattern";
+    auto count = [&] { int n = 0; auto seq = c->generateMidiSequence (te::MidiList::TimeBase::beats); for (auto* e : seq) n += e->message.isNoteOn() ? 1 : 0; return n; };
+    auto& ts = edit->tempoSequence;
+    auto end = [&] (double b) { c->setEnd (ts.toTime (te::BeatPosition::fromBeats (b)), true); fitPatterns(); };
+    c->setStart ({}, false, true); c->setOffset ({}); c->state.setProperty ("d4wnOnce", true, nullptr); end (16);
+    auto p = c->getPattern (0);
+    p.clear();
+    if (p.getNumNotes() < 64) return "the pattern is not as long as its clip: " + String (p.getNumNotes());
+    p.setNumNotes (64);
+    p.setNote (0, 0, true); p.setVelocity (0, 0, 90); p.setNote (0, 18, true);
+    if (count() != 2) return "two steps play " + String (count()) + " times";
+    end (32);
+    if (p.getNumNotes() != 128 || count() != 2) return "made longer, it plays " + String (count());
+    end (16);
+    p.setNumNotes (64); p.setNote (0, 18, false);
+    setRepeat (*t, true);
+    if (p.getNumNotes() != 16 || count() != 4) return "REPEAT on: " + String (p.getNumNotes()) + " steps, " + String (count()) + " hits";
+    setRepeat (*t, false);
+    if (p.getNumNotes() != 64 || count() != 4 || p.getVelocity (0, 48) != 90) return "REPEAT off: " + String (p.getNumNotes()) + " steps, " + String (count()) + " hits";
+    p.setNote (0, 16, false);
+    if (count() != 3) return "one bar changed: " + String (count());
+    setRepeat (*t, true);
+    if (p.getNumNotes() != 64 || count() != 3) return "different bars must all stay: " + String (p.getNumNotes());
+    setRepeat (*t, false);
+    /* cut in bar 3: the right half goes on where the left one stopped */
+    splitClipsAt (8, c);
+    te::StepClip* right = nullptr;
+    for (auto* x : stepClips()) if (x != c && std::abs (x->getStartBeat().inBeats() - 8.0) < 0.01) right = x;
+    if (right == nullptr) return "not cut";
+    if (count() != 1) return "the left half plays " + String (count());
+    c = right;
+    if (count() != 2) return "the right half plays " + String (count());
+    edit->getUndoManager().undo();
+    return {};
+}
+
+te::StepClip* Session::addPattern (te::AudioTrack& t, double start, double beats)
+{
+    te::StepClip* like = nullptr;
+    double end = start + beats;
+    for (auto* c : t.getClips())
+        if (auto* sc = dynamic_cast<te::StepClip*> (c))
+        {
+            const double a = sc->getStartBeat().inBeats(), b = a + sc->getLengthInBeats().inBeats();
+            if (like == nullptr || a <= start) like = sc;
+            if (a <= start + 0.01 && b > start + 0.01) return nullptr;   /* there is one */
+            if (a > start) end = jmin (end, a);
+        }
+    if (like == nullptr || end - start < 0.25) return nullptr;
+    edit->getUndoManager().beginNewTransaction ("New pattern");
+    auto copy = te::duplicateClip (*like);
+    auto* n = dynamic_cast<te::StepClip*> (copy.get());
+    if (n == nullptr) return nullptr;
+    n->getPattern (0).clear();
+    for (auto* id : { "d4wnPat", "d4wnOff" }) n->state.removeProperty (Identifier (id), nullptr);
+    n->state.removeChild (n->state.getChildWithName (locksID), nullptr);
+    n->setName ("Pattern " + String (stepClips().size()));
+    n->setStart (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (start)), false, true);
+    n->setEnd (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (end)), true);
+    n->setOffset ({});
+    if (! repeats (*n)) n->getPattern (0).setNumNotes (stepsOfClip (*n));
+    selectOnly (n);
+    changed();
+    return n;
+}
+
+String Session::arrangementMark() const
+{
+    String m;
+    for (auto* c : stepClips())
+        m << "|" << roundToInt (c->getStartBeat().inBeats() * 4) << "," << roundToInt (c->getLengthInBeats().inBeats() * 4) << "," << c->state["d4wnPat"].toString() << "," << c->state["d4wnOff"].toString();
+    return m;
+}
+
+static int noteOfLane (te::StepClip::Channel& ch) { return ch.state.hasProperty ("d4wnMuteNote") ? (int) ch.state["d4wnMuteNote"] : ch.noteNumber.get(); }
+
+static swtd::link::Row rowOfClip (te::StepClip& c, int ch, int note)
+{
+    swtd::link::Row r; r.note = note;
+    auto p = c.getPattern (0);
+    const auto on = p.getChannel (ch);
+    const auto vel = p.getVelocities (ch);
+    const auto pr = p.getProbabilities (ch);
+    for (int i = 0; i < p.getNumNotes(); ++i)
+    {
+        r.steps.push_back (on[i] ? jlimit (1, 127, i < vel.size() ? vel[i] : 100) : 0);
+        r.chance.push_back (on[i] ? jlimit (0, 100, roundToInt ((i < pr.size() ? pr[i] : 1.0f) * 100.0f)) : 100);
+    }
+    return r;
+}
+
+static void rowToClip (te::StepClip& c, int ch, const swtd::link::Row& r)
+{
+    auto p = c.getPattern (0);
+    const int n = (int) r.steps.size();
+    if (n >= 2 && p.getNumNotes() != n) p.setNumNotes (n);
+    BigInteger on; Array<int> vel; Array<float> pr;
+    for (int i = 0; i < n; ++i) { const int v = r.steps[(size_t) i]; on.setBit (i, v > 0); vel.add (v > 0 ? v : 100); pr.add ((float) r.chance[(size_t) i] / 100.0f); }
+    p.setChannel (ch, on); p.setVelocities (ch, vel); p.setProbabilities (ch, pr);
+}
+
+static const swtd::link::Pattern* patternOf (const std::vector<swtd::link::Pattern>& v, int n) { for (auto& p : v) if (p.n == n) return &p; return nullptr; }
+static swtd::link::Row rowOfPattern (const swtd::link::Pattern* p, int note)
+{
+    if (p != nullptr) for (auto& r : p->rows) if (r.note == note) return r;
+    swtd::link::Row r; r.note = note; r.steps.assign (p != nullptr ? (size_t) p->length : 16u, 0); r.chance.assign (r.steps.size(), 100);
+    return r;
+}
+
+/* the lanes are the machine's voices; the clip's notes go out on the channel that names its pattern */
+void Session::setUpLinkClip (te::StepClip& c, int pattern, const std::vector<int>& off)
+{
+    const int n = jmin (16, (int) link.size());
+    while (c.getChannels().size() < n) c.insertNewChannel (c.getChannels().size());
+    while (c.getChannels().size() > n) c.removeChannel (c.getChannels().size() - 1);
+    for (int i = 0; i < n; ++i)
+        if (auto* ch = c.getChannels()[i])
+        {
+            if (ch->state.hasProperty ("d4wnMuteNote")) ch->state.setProperty ("d4wnMuteNote", link[(size_t) i].note, nullptr); else ch->noteNumber = link[(size_t) i].note;
+            ch->name = link[(size_t) i].name;
+            ch->channel = te::MidiChannel (jlimit (0, 15, pattern) + 1);
+        }
+    if (pattern >= 0) c.state.setProperty ("d4wnPat", pattern, nullptr); else c.state.removeProperty ("d4wnPat", nullptr);
+    if (! off.empty()) c.state.setProperty ("d4wnOff", swtd::link::join (off), nullptr); else c.state.removeProperty ("d4wnOff", nullptr);
+}
+
+void Session::layOutLinkSong()
+{
+    auto* t = beatTrack();
+    if (t == nullptr || link.empty() || linkPats.empty()) return;
+    edit->getUndoManager().beginNewTransaction ("Lay out the machine's song");
+    std::vector<swtd::link::Part> parts = linkParts;
+    if (parts.empty()) parts.push_back ({ "Pattern 1", linkPats.front().n, 4, {} });
+    Array<bool> muted;
+    for (int i = 0; i < (int) link.size(); ++i) muted.add (laneMuted (i));
+    selClip = {}; clipSel.clear();
+    for (auto* c : stepClips()) c->removeFromParent();
+    Array<te::Clip*> ours;
+    for (auto* c : sections()) if ((bool) c->state["d4wnLink"]) ours.add (c);
+    for (auto* c : ours) c->removeFromParent();
+    const bool mark = sections().isEmpty() && ! linkParts.empty();
+    double at = 0, secFrom = 0;
+    for (size_t i = 0; i < parts.size(); ++i)
+    {
+        auto& p = parts[i];
+        const double len = p.bars * 4.0;
+        const te::TimeRange range (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (at)), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (at + len)));
+        if (auto* c = dynamic_cast<te::StepClip*> (t->insertNewClip (te::TrackItem::Type::step, p.name, range, nullptr)))
+        {
+            c->repeatSequence = true;
+            setUpLinkClip (*c, p.pattern, p.off);
+            auto* pat = patternOf (linkPats, p.pattern);
+            for (int ch = 0; ch < c->getChannels().size(); ++ch)
+            {
+                const int note = link[(size_t) ch].note;
+                auto row = rowOfPattern (pat, note);
+                if (std::find (p.off.begin(), p.off.end(), note) != p.off.end()) std::fill (row.steps.begin(), row.steps.end(), 0);
+                rowToClip (*c, ch, row);
+            }
+        }
+        at += len;
+        if (mark && (i + 1 == parts.size() || parts[i + 1].name != p.name))   /* a part whose tracks come and go is one section */
+        {
+            if (auto* sec = addSection (secFrom, at - secFrom)) { sec->setName (p.name); sec->state.setProperty ("d4wnLink", true, nullptr); }
+            secFrom = at;
+        }
+    }
+    for (int i = 0; i < muted.size(); ++i) if (muted[i]) setLaneMuted (i, true);
+    t->state.setProperty ("d4wnLaid", beatInstrument()->getName() + arrangementMark(), nullptr);
+    say (beatInstrument()->getName() + (linkParts.empty() ? String ("'s pattern is in BEAT") : "'s song is in BEAT: " + String (roundToInt (at / 4.0)) + " bars. Change it there or on its panel, both show the same"));
+    changed();
+}
+
+int Session::freeLinkPattern (int start) const
+{
+    for (int k = 0; k < 16; ++k)
+    {
+        const int n = (start + k) % 16;
+        auto* p = patternOf (linkPats, n);
+        bool used = p != nullptr && ! p->empty();
+        for (auto& q : linkParts) used = used || q.pattern == n;
+        for (auto* c : stepClips()) used = used || clipPattern (*c) == n;
+        if (! used) return n;
+    }
+    return -1;
+}
+
+static const te::MPESourceID& linkSource() { static const te::MPESourceID src = te::createUniqueMPESourceID(); return src; }
+
+void Session::ownPattern (te::StepClip& c)
+{
+    auto* t = beatTrack();
+    const int from = clipPattern (c), to = freeLinkPattern (jmax (0, from));
+    if (t == nullptr || from < 0) return;
+    if (to < 0) { say ("All 16 patterns are in use"); return; }
+    edit->getUndoManager().beginNewTransaction ("Its own pattern");
+    t->injectLiveMidiMessage (swtd::link::hostCopy (from, to), linkSource());   /* with its automation and ratchets */
+    setUpLinkClip (c, to, swtd::link::split (c.state["d4wnOff"].toString()));
+    say (c.getName() + " has a pattern of its own now: " + String (to + 1));
+    changed();
+}
+
+void Session::syncLinkPatterns (const ValueTree& machine)
+{
+    auto* t = beatTrack();
+    auto now = swtd::link::readPatterns (machine);
+    auto parts = swtd::link::readParts (machine);
+    if (t == nullptr) return;
+    if (! (parts == linkParts))
+    {
+        const bool untouched = t->state["d4wnLaid"].toString() == beatInstrument()->getName() + arrangementMark();
+        linkParts = parts;
+        if (untouched) { linkPats = now; layOutLinkSong(); return; }
+        say (beatInstrument()->getName() + "'s song changed - BEAT keeps yours. Right-click the track's name in BEAT to lay it out again");
+    }
+    const auto before = linkPats;
+    linkPats = now;
+    auto clips = stepClips();
+    /* a clip that came from D4WN (drawn, an IDEA, another machine's): it gets a pattern that is free */
+    for (auto* c : clips)
+        if (clipPattern (*c) < 0 || c->getChannels().size() != jmin (16, (int) link.size()))
+            if (const int n = clipPattern (*c) >= 0 ? clipPattern (*c) : freeLinkPattern (0); n >= 0) setUpLinkClip (*c, n, swtd::link::split (c->state["d4wnOff"].toString()));
+    bool took = false;
+    for (int n = 0; n < 16; ++n)
+    {
+        Array<te::StepClip*> mine;
+        for (auto* c : clips) if (clipPattern (*c) == n && c->getPattern (0).getNumNotes() <= 64) mine.add (c);
+        if (mine.isEmpty()) continue;
+        auto* is = patternOf (now, n);
+        auto* was = patternOf (before, n);
+        for (int ch = 0; ch < (int) link.size() && ch < 16; ++ch)
+        {
+            const int note = link[(size_t) ch].note;
+            const auto m = rowOfPattern (is, note);
+            Array<te::StepClip*> cs;   /* where this voice plays the pattern (in a part without it the lane is yours) */
+            for (auto* c : mine)
+            {
+                const auto off = swtd::link::split (c->state["d4wnOff"].toString());
+                if (std::find (off.begin(), off.end(), note) == off.end() && c->getChannels()[ch] != nullptr && noteOfLane (*c->getChannels()[ch]) == note) cs.add (c);
+            }
+            if (! (m == rowOfPattern (was, note)))   /* changed on its panel */
+            {
+                for (auto* c : cs) if (! (rowOfClip (*c, ch, note) == m)) { rowToClip (*c, ch, m); took = true; }
+                continue;
+            }
+            for (auto* c : cs)                       /* changed in BEAT: the machine and the other clips follow */
+                if (const auto r = rowOfClip (*c, ch, note); ! (r == m))
+                {
+                    t->injectLiveMidiMessage (swtd::link::hostRow (n, r), linkSource());
+                    for (auto* o : cs) if (o != c && ! (rowOfClip (*o, ch, note) == r)) { rowToClip (*o, ch, r); took = true; }
+                    break;
+                }
+        }
+    }
+    if (took) changed();
 }
 
 /* the rack becomes the machine: one lane per voice, its name and note, its pattern (if it has one) */
@@ -4395,7 +4846,7 @@ void Session::pushKeys()
         for (int st = 0; st < steps; ++st)
             for (int c = 0; c < chans.size(); ++c)
                 if ((g->getSource() == PumpPlugin::beat || c == kickCh) && p.getNote (c, st)) { offs.add (st * len); break; }
-        const double start = edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats();
+        const double start = patternStart (*sc);
         const double end = edit->tempoSequence.toBeats (sc->getPosition().getEnd()).inBeats();
         g->setHits (start, end, steps * len, offs);
     }
@@ -4638,7 +5089,7 @@ bool Session::sliceLoop (const File& f, const std::vector<double>& starts, doubl
     }
     auto p = c->getPattern (0);
     const int steps = jlimit (16, 64, roundToInt (std::ceil (beats * 4.0 / 16.0) * 16.0));
-    if (p.getNumNotes() < steps) p.setNumNotes (steps);
+    if (! repeats (*c)) setPatternLength (*c, steps); else if (p.getNumNotes() < steps) p.setNumNotes (steps);
     const String base = f.getFileNameWithoutExtension().substring (0, 8);
     for (int i = 0; i < n; ++i)
     {
@@ -4726,6 +5177,8 @@ void Session::laneToOwnTrack (int ch)
     if (auto* sc = dynamic_cast<te::StepClip*> (t->insertNewClip (te::TrackItem::Type::step, name, range, nullptr)))
     {
         sc->repeatSequence = true;
+        if (! repeats (*c)) sc->state.setProperty ("d4wnOnce", true, nullptr);
+        sc->setOffset (c->getPosition().getOffset());
         while (sc->getChannels().size() > 1) sc->removeChannel (sc->getChannels().size() - 1);
         auto q = sc->getPattern (0);
         q.setNumNotes (steps);

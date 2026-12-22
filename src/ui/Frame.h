@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The frame around every view (Bitwig's idea, made simpler): on the left the INSPECTOR shows whatever was clicked
- * last (a rack lane, a clip, a track) with a NEXT STEP that does the obvious thing in one click; at the bottom the
- * DEVICES of the selected track, instrument and effects as cards with their knobs. Both stay while the view
- * in the middle changes, so nothing has to be opened and closed all the time. */
+/* The frame around every view: on the left the INSPECTOR shows whatever was clicked last (a rack lane, a clip, a track),
+ * the instrument and effects of its track (DeviceList.h), its sends and its channel, and a NEXT STEP when there is one.
+ * It stays while the view in the middle changes. */
 #pragma once
 #include "LaneEdit.h"
+#include "DeviceList.h"
 #include "../Pump.h"
 #include "Hologram.h"
 #include "AssistCard.h"
@@ -14,9 +14,23 @@
 void openPluginWindow (te::Plugin&);
 
 /* ---------------------------------------------------------------------------------------- INSPECTOR --- */
-class Inspector : public Component, private Timer
+class Inspector : public Component, public DragAndDropTarget, private Timer
 {
 public:
+    /* an effect from the shelf: anywhere on this column, the list shows where it lands */
+    bool isInterestedInDragSource (const SourceDetails& d) override { return listView.isVisible() && d.description.toString().startsWith ("fx:"); }
+    void itemDragEnter (const SourceDetails& d) override { itemDragMove (d); }
+    void itemDragMove (const SourceDetails& d) override
+    {
+        const auto q = listView.getLocalPoint (this, d.localPosition);
+        if (listView.getLocalBounds().contains (q)) listView.autoScroll (q.x, q.y, 24, 8);
+        devices.dragOver (devices.getLocalPoint (this, d.localPosition));
+    }
+    void itemDragExit (const SourceDetails&) override { devices.dragGone(); }
+    void itemDropped (const SourceDetails& d) override { devices.dropped (d.description.toString(), devices.getLocalPoint (this, d.localPosition)); }
+    DeviceList& deviceList() { return devices; }
+    std::function<te::AudioTrack*()> deviceTrack;
+    std::function<te::Plugin*()> openPlugin;   /* what is open in the lower zone */
     std::function<int()> view;                 /* 0 BEAT, 1 TRACK, 2 MIX, ... */
     std::function<void (int)> setView;
     std::function<void (const File&)> openSlicer;
@@ -54,6 +68,17 @@ public:
         inBtn.onClick = [this] { inMenu(); };
         outBtn.onClick = [this] { outMenu(); };
         addChildComponent (holo);
+        addChildComponent (listView);
+        listView.setViewedComponent (&devices, false);
+        listView.setScrollBarsShown (true, false);
+        listView.setScrollBarThickness (6);
+        devices.track = [this] { return deviceTrack ? deviceTrack() : s.selectedTrack(); };
+        devices.openNow = [this] { return openPlugin ? openPlugin() : nullptr; };
+        devices.onAddEffect = [this] { if (onAddEffect) onAddEffect(); };
+        devices.onEditKit = [this] { if (onEditKit) onEditKit(); };
+        devices.onQuickFx = [this] (Component& near) { if (auto* t = devices.track()) quickFx (*t, near); };
+        devices.onHeight = [this] { resized(); };
+        for (auto& b : bars) addChildComponent (b);
         addChildComponent (assistBtn);
         addChildComponent (card);
         assistBtn.setTooltip ("ASSIST: listens to this channel and sets its EQ, compressor and gate - a careful start, off with one click");
@@ -92,20 +117,11 @@ public:
                 auto kb = trackKnobs[i]->getBounds().toFloat();
                 print (g, knobNames[i], kb.withY (kb.getY() - 14).withHeight (12), Justification::centred, 9.0f, DIM);
             }
-        /* ROUTING */
         if (routing)
         {
-            auto ra = routeArea.toFloat();
-            print (g, "ROUTING", ra.withHeight (12), Justification::centredLeft, 9.5f, DIM);
-            g.setColour (LINE);
-            g.drawHorizontalLine (routeArea.getY() + 15, ra.getX() + 62.0f, ra.getRight());
-            const char* labels[4] = { "IN", "OUT", "SENDS", "DUCKS" };
-            for (int i = 0; i < 4; ++i)
-            {
-                auto row = Rectangle<float> (ra.getX(), ra.getY() + 22.0f + (float) i * 32.0f, ra.getWidth(), 28.0f);
-                print (g, labels[i], row.withWidth (52.0f), Justification::centredLeft, 9.5f, DIM);
-                if (i >= 2) print (g, i == 2 ? sendText : duckText, row.withTrimmedLeft (56.0f), Justification::centredLeft, 11.0f, i == 3 && duckText == "-" ? DIM : TEXT);
-            }
+            print (g, "SENDS", Rectangle<float> (r.getX(), (float) sendsY, 100, 14), Justification::centredLeft, 9.5f, DIM);
+            print (g, "CHANNEL", Rectangle<float> (r.getX(), (float) channelY, 100, 14), Justification::centredLeft, 9.5f, DIM);
+            if (duckText.isNotEmpty()) print (g, duckText, Rectangle<float> (r.getX() + 70, (float) channelY, r.getWidth() - 70, 14), Justification::centredRight, 9.5f, WARN);
         }
         /* NEXT STEP */
         if (nextText.isNotEmpty())
@@ -153,16 +169,39 @@ public:
                 nextBtn[i].setBounds (cell);
             }
         }
-        /* the hologram stands in the empty space between the controls and NEXT STEP */
-        int used = top + factRows() * 46 + 40;
-        for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 18);
+        /* then what is on the track, its channel, ASSIST - and she stands in the space that is left */
+        int used = facts.isEmpty() ? top : top + factRows() * 46 + (clipBtn[0].isVisible() ? 44 : 4);
+        for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 12);
+        const bool list = devices.track() != nullptr && mode != Mode::none;
+        const int nBars = routing ? 4 + (bars[4].get ? 1 : 0) : 0, channelH = routing ? 18 + 2 * 22 + 8 + 18 + (nBars - 2) * 22 + 6 + 26 + 12 : 0;
+        listView.setVisible (list);
+        if (list)
+        {
+            auto roomNow = [&] { return nextArea().getY() - 8 - used - channelH - 38; };
+            if (mode == Mode::track && nextText.isNotEmpty() && roomNow() < devices.wantedHeight())   /* a small screen: what is there goes before a tip */
+            {
+                nextText = {};
+                for (auto& b : nextBtn) b.setVisible (false);
+            }
+            const int room = roomNow();
+            devices.setSize (r.getWidth(), jmax (10, devices.wantedHeight()));
+            const int h = jlimit (80, jmax (80, devices.wantedHeight()), room);
+            const bool scrolls = h < devices.wantedHeight();
+            listView.setBounds (r.getX(), used, r.getWidth() + (scrolls ? 9 : 0), h);
+            used += h + 10;
+        }
         inBtn.setVisible (routing); outBtn.setVisible (routing);
+        for (int i = 0; i < 5; ++i) bars[i].setVisible (routing && i < nBars);
         if (routing)
         {
-            routeArea = Rectangle<int> (r.getX(), used - 4, r.getWidth(), 22 + 4 * 32);
-            inBtn.setBounds (routeArea.getX() + 56, routeArea.getY() + 22, routeArea.getWidth() - 56, 28);
-            outBtn.setBounds (routeArea.getX() + 56, routeArea.getY() + 54, routeArea.getWidth() - 56, 28);
-            used = routeArea.getBottom() + 12;
+            sendsY = used; used += 18;
+            for (int i = 0; i < 2; ++i) { bars[i].setBounds (r.getX(), used, r.getWidth(), 22); used += 22; }
+            used += 8; channelY = used; used += 18;
+            for (int i = 2; i < nBars; ++i) { bars[i].setBounds (r.getX(), used, r.getWidth(), 22); used += 22; }
+            used += 6;
+            const int half = (r.getWidth() - 6) / 2;
+            inBtn.setBounds (r.getX(), used, half, 26); outBtn.setBounds (r.getX() + half + 6, used, half, 26);
+            used += 26 + 12;
         }
         /* ASSIST: one button; its card stands where she stands while it is open. On a small screen it takes the room
            of what is above it, and NEXT STEP's if that is not enough */
@@ -189,6 +228,11 @@ private:
     Session& s;
     LanePanel lanes;
     Hologram holo { s };
+    DeviceList devices { s };
+    Viewport listView;
+    SlimBar bars[5];                          /* REVERB, DELAY, VOLUME, PAN, PUMP */
+    int sendsY = 0, channelY = 0;
+    StringArray tipsDone; uint32 tipSince = 0;
     CapButton assistBtn { "ASSIST", 850 };
     AssistCard card { s };
     te::EditItemID assistFor;                 /* the channel whose card is open */
@@ -206,9 +250,8 @@ private:
     CapButton nextBtn[4] { { "", 831 }, { "", 832 }, { "", 833 }, { "", 834 } };
     /* ROUTING of the selected track: where it comes from, where it goes (master or a group), sends, ducking */
     CapButton inBtn { "", 841 }, outBtn { "", 842 };
-    String sendText, duckText;
+    String duckText;
     bool routing = false;
-    Rectangle<int> routeArea;
     void inMenu();
     void quickFx (te::AudioTrack&, Component& near);
     void outMenu();
@@ -223,7 +266,7 @@ private:
         for (auto* n : *s.noteSelection) if (all.contains (n)) out.add (n);
         return out;
     }
-    String title, sub, nextText, sig;
+    String title, sub, nextText, lastTip, sig;
     Colour colour = theme::GLOW;
     Array<std::pair<String, String>> facts;
     int factTop = 74;
@@ -254,6 +297,13 @@ private:
         now << "|" << (s.stepClip() != nullptr ? 1 : 0);
         if (now != sig) { sig = now; rebuild(); }
         else repaint();
+        devices.update();
+        /* a tip for a track stands for a while, then the space is hers again; it does not come back */
+        if (mode == Mode::track && nextText.isNotEmpty() && Time::getMillisecondCounter() - tipSince > 20000 && ! nextArea().contains (getMouseXYRelative()))
+        {
+            tipsDone.addIfNotAlreadyThere (nextText);
+            sig = {};
+        }
     }
 
     void rebuild()
@@ -374,67 +424,56 @@ private:
             title = t->getName().toUpperCase();
             colour = t->getColour();
             te::Plugin* inst = nullptr;
-            int fx = 0;
             for (auto* p : t->pluginList.getPlugins())
             {
                 if (inst == nullptr && p->isSynth()) inst = p;
-                else if (! Session::isHiddenPlugin (*p) && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr) ++fx;
             }
-            sub = inst != nullptr ? inst->getName() : String ("audio track");
-            facts.add ({ "INSTRUMENT", inst != nullptr ? inst->getName().substring (0, 14) : String ("-") });
-            facts.add ({ "EFFECTS", String (fx) });
+            sub = inst != nullptr ? String ("instrument track") : String ("audio track");
             auto* vp = t->getVolumePlugin();
             auto* pump = s.pumpOf (t);
-            Array<te::AutomatableParameter*> ps;
-            if (vp != nullptr) { ps.add (vp->volParam.get()); ps.add (vp->panParam.get()); knobNames.add ("VOLUME"); knobNames.add ("PAN"); }
-            if (pump != nullptr) { ps.add (pump->depth.get()); knobNames.add (pump->getSource() == PumpPlugin::tempo ? String ("PUMP") : "DUCK " + String (PumpPlugin::sourceName (pump->getSource()))); }
-            for (int i = 0; i < ps.size(); ++i)
-            {
-                auto* ap = ps[i];
-                auto* k = trackKnobs[i];
-                k->get = [ap] { return ap->getCurrentNormalisedValue(); };
-                k->set = [ap] (float x) { ap->setNormalisedParameter (x, sendNotification); };
-                k->text = [ap] { return ap->getCurrentValueAsString(); };
-                k->resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
-                k->bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;   /* pan, detune: lit from the middle */
-                k->setVisible (true);
-            }
-            /* ROUTING */
-            routing = true;
-            inBtn.text = Session::isInstrumentTrack (*t) ? String ("ALL KEYBOARDS") : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NO INPUT"));
-            auto* grp = s.groupOf (*t);
-            outBtn.text = grp != nullptr ? "GROUP: " + grp->getName().toUpperCase() : String ("MASTER");
-            outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
-            const int rev = roundToInt (s.sendLevel (*t, 0) * 100.0f), dly = roundToInt (s.sendLevel (*t, 1) * 100.0f);
-            sendText = "REVERB " + String (rev) + "%   DELAY " + String (dly) + "%";
-            auto* sc = s.sidechainOf (*t);
-            duckText = sc != nullptr ? "under " + sc->getName() : String ("-");
             const bool ducked = pump != nullptr && pump->isEnabled();
-            if (ducked && sc == nullptr) duckText = pump->getSource() == PumpPlugin::tempo ? String ("PUMP in tempo") : "to the " + String (PumpPlugin::sourceName (pump->getSource())).toLowerCase();
-            if (! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr)
-                next ("Make room for the kick: this track dips on every kick.", { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
-                                                                                  { "QUICK FX", [this, t] { quickFx (*t, nextBtn[1]); } } });
-            else if (t != s.beatTrack())
-                next (fx == 0 ? "No effects yet - one click does the usual." : "One click: duck, space, echo, dirt, low cut.",
-                      { { "QUICK FX", [this, t] { quickFx (*t, nextBtn[0]); } }, { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
-            else if (fx == 0)
-                next ("No effects on this track yet.", { { "ADD EFFECT", [this] { if (onAddEffect) onAddEffect(); } } });
+            const te::EditItemID id = t->itemID;
+            for (int b = 0; b < 2; ++b)
+            {
+                auto live = [this, id] { return dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); };
+                auto& k = bars[b];
+                k.label = b == 0 ? "REVERB" : "DELAY";
+                k.get = [this, live, b] { auto* a = live(); return a != nullptr ? s.sendLevel (*a, b) : 0.0f; };
+                k.set = [this, live, b] (float v) { if (auto* a = live()) s.setSendLevel (*a, b, v); };
+                k.text = [this, live, b] { auto* a = live(); return String (a != nullptr ? roundToInt (s.sendLevel (*a, b) * 100.0f) : 0) + " %"; };
+                k.resetTo = 0; k.bipolar = false;
+                k.setTooltip (b == 0 ? "How much of this track goes to the REVERB track" : "How much of this track goes to the DELAY track");
+            }
+            auto bar = [this] (SlimBar& k, const String& label, te::AutomatableParameter* ap, const String& tip) {
+                k.label = label;
+                if (ap == nullptr) { k.get = nullptr; k.set = nullptr; k.text = nullptr; return; }
+                te::AutomatableParameter::Ptr p (ap);
+                k.get = [p] { return p->getCurrentNormalisedValue(); };
+                k.set = [p] (float x) { p->setNormalisedParameter (x, sendNotification); };
+                k.text = [p] { return p->getCurrentValueAsString(); };
+                k.resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
+                k.bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;
+                k.setTooltip (tip);
+            };
+            bar (bars[2], "VOLUME", vp != nullptr ? vp->volParam.get() : nullptr, "Drag left / right, shift: finer, double-click: back to 0 dB");
+            bar (bars[3], "PAN", vp != nullptr ? vp->panParam.get() : nullptr, "Drag left / right, double-click: centre");
+            bar (bars[4], pump != nullptr && pump->getSource() != PumpPlugin::tempo ? "DUCK" : "PUMP", ducked ? pump->depth.get() : nullptr, "How deep it dips");
+            /* where it comes from, where it goes */
+            routing = true;
+            inBtn.text = "IN: " + (Session::isInstrumentTrack (*t) ? String ("ALL KEYS") : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NONE")));
+            auto* grp = s.groupOf (*t);
+            outBtn.text = "OUT: " + (grp != nullptr ? grp->getName().toUpperCase() : String ("MASTER"));
+            outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
+            auto* sc = s.sidechainOf (*t);
+            duckText = sc != nullptr ? "DUCKS UNDER " + sc->getName().toUpperCase() : ! ducked ? String() : pump->getSource() == PumpPlugin::tempo ? String ("PUMPS IN TEMPO") : "DUCKS TO THE " + String (PumpPlugin::sourceName (pump->getSource()));
+            const String kickTip = "Make room for the kick: this track dips on every kick.";
+            if (! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr && ! tipsDone.contains (kickTip))
+                next (kickTip, { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
+                                 { "NOT NOW", [this, kickTip] { tipsDone.addIfNotAlreadyThere (kickTip); sig = {}; } } });
         }
         else { title = "NOTHING SELECTED"; sub = "click a track, a clip or a rack lane"; colour = DIM; }
-        /* QUICK FX: always there, whatever is selected - for the track of the clip, the lane or the track */
-        {
-            te::AudioTrack* qt = mode == Mode::lane ? s.beatTrack()
-                               : clip != nullptr ? dynamic_cast<te::AudioTrack*> (clip->getTrack()) : t;
-            bool has = false; int used = 0;
-            for (auto& b : nextBtn) if (b.isVisible()) { ++used; has = has || b.text == "QUICK FX"; }
-            if (qt != nullptr && ! has && used < 4)
-            {
-                if (nextText.isEmpty()) nextText = "One click: duck, space, echo, dirt, low cut.";
-                nextBtn[used].text = "QUICK FX";
-                nextBtn[used].onClick = [this, qt, used] { quickFx (*qt, nextBtn[used]); };
-                nextBtn[used].setVisible (true);
-            }
-        }
+        if (nextText.isNotEmpty() && nextText != lastTip) tipSince = Time::getMillisecondCounter();
+        lastTip = nextText;
         resized();
         repaint();
     }
@@ -456,10 +495,10 @@ public:
         if (t == nullptr) return 1;
         auto* g = s.makeGroup ({ t }, "DRUMS");
         sig = {}; rebuild();
-        const bool inGroup = outBtn.text == "GROUP: DRUMS" && routing;
+        const bool inGroup = outBtn.text == "OUT: DRUMS" && routing;
         s.leaveGroup (*t); s.dropEmptyGroups();
         sig = {}; rebuild();
-        return (g != nullptr && inGroup && outBtn.text == "MASTER") ? 0 : 1;
+        return (g != nullptr && inGroup && outBtn.text == "OUT: MASTER") ? 0 : 1;
     }
     /* the song is about to be replaced: drop every pointer into it */
     void forget()
@@ -469,6 +508,8 @@ public:
         for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto& b : clipBtn) { b.setVisible (false); b.onClick = nullptr; }
+        for (auto& b : bars) { b.setVisible (false); b.get = nullptr; b.set = nullptr; b.text = nullptr; }
+        devices.forget(); listView.setVisible (false);
         sig = "-";
         mode = Mode::none;
     }
@@ -610,228 +651,3 @@ inline void Inspector::outMenu()
         m.addItem (String ("+ ") + name + " group", [this, t, name] { s.makeGroup ({ t }, name); s.dropEmptyGroups(); sig = {}; });
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (outBtn));
 }
-
-/* ---------------------------------------------------------------------------------------- DEVICES --- */
-class DeviceCard : public Component
-{
-public:
-    DeviceCard (Session& se, te::Plugin& pl, Colour c) : s (se), p (&pl), col (c)
-    {
-        for (int i = 0; i < 8; ++i)
-        {
-            auto* k = knobs.add (new ArtKnob (32.0f, (uint32) (900 + i * 13)));
-            addChildComponent (k);
-        }
-        addAndMakeVisible (prev); addAndMakeVisible (nextB);
-        prev.textHeight = nextB.textHeight = 10.0f;
-        prev.onClick = [this] { page = jmax (0, page - 1); bind(); };
-        nextB.onClick = [this] { if ((page + 1) * 8 < params().size()) ++page; bind(); };
-        bind();
-    }
-    std::function<void()> onEditKit;
-    te::Plugin* plugin() const { return p.get(); }
-
-    void paint (Graphics& g) override
-    {
-        using namespace theme;
-        auto r = getLocalBounds().toFloat().reduced (1);
-        g.setColour (WELL);
-        g.fillRoundedRectangle (r, 9);
-        g.setColour (LINE_HI);
-        g.drawRoundedRectangle (r, 9, 1);
-        g.setColour (p != nullptr && p->isEnabled() ? col : DIM);
-        g.fillRoundedRectangle (r.withHeight (3).reduced (8, 0), 1.5f);
-        if (p == nullptr) return;
-        g.fillEllipse (12, 14, 8, 8);
-        print (g, name(), Rectangle<float> (26, 9, r.getWidth() - 90, 18), Justification::centredLeft, 11.0f, p->isEnabled() ? TEXT : DIM);
-        const int np = params().size();
-        if (np > 8) print (g, String (page * 8 + 1) + "-" + String (jmin (np, page * 8 + 8)), Rectangle<float> (r.getRight() - 96, 9, 34, 18), Justification::centredRight, 9.0f, DIM);
-        for (int i = 0; i < knobs.size(); ++i)
-            if (knobs[i]->isVisible())
-            {
-                auto kb = knobs[i]->getBounds().toFloat();
-                print (g, labels[i], kb.withY (kb.getBottom()).withHeight (12).expanded (6, 0), Justification::centred, 8.5f, DIM);
-            }
-        if (dynamic_cast<KitPlugin*> (p.get()) != nullptr)
-            print (g, "Every lane's sound: click a lane in BEAT,\nthe inspector edits it.", r.reduced (14, 40), Justification::centredLeft, 10.5f, TEXT.withAlpha (0.6f), 3);
-        else if (np == 0)
-            print (g, "No knobs to show - click the name to open it", r.reduced (14, 40), Justification::centredLeft, 10.5f, TEXT.withAlpha (0.6f), 2);
-    }
-    void resized() override
-    {
-        prev.setBounds (getWidth() - 58, 8, 24, 20);
-        nextB.setBounds (getWidth() - 30, 8, 24, 20);
-        auto g = getLocalBounds().reduced (10).withTrimmedTop (30);
-        const int cw = g.getWidth() / 4, ch = jmax (40, g.getHeight() / 2);
-        for (int i = 0; i < knobs.size(); ++i)
-            knobs[i]->setBounds (Rectangle<int> (g.getX() + (i % 4) * cw, g.getY() + (i / 4) * ch, cw, ch - 12).withSizeKeepingCentre (40, jmin (40, ch - 12)));
-    }
-    void mouseDown (const MouseEvent& e) override
-    {
-        if (p == nullptr) return;
-        if (e.mods.isPopupMenu() || e.y > 30) { if (e.mods.isPopupMenu()) menu(); return; }
-        if (e.x < 24) { p->setEnabled (! p->isEnabled()); repaint(); return; }
-        if (dynamic_cast<KitPlugin*> (p.get()) != nullptr) { if (onEditKit) onEditKit(); }
-        else openPluginWindow (*p);   /* (4AM: its own panel in the lower zone) */
-    }
-
-private:
-    Session& s;
-    te::Plugin::Ptr p;
-    Colour col;
-    OwnedArray<ArtKnob> knobs;
-    StringArray labels;
-    int page = 0;
-    CapButton prev { "<", 951 }, nextB { ">", 952 };
-
-    String name() const
-    {
-        if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) return "4AM  |  " + fa->presetName().upToFirstOccurrenceOf (" - ", false, false) + "  v";
-        if (dynamic_cast<PumpPlugin*> (p.get()) != nullptr) return "PUMP";
-        return p->getName().toUpperCase();
-    }
-    Array<te::AutomatableParameter*> params() const
-    {
-        Array<te::AutomatableParameter*> out;
-        if (p != nullptr) for (auto* ap : p->getAutomatableParameters()) out.add (ap);
-        return out;
-    }
-    void bind()
-    {
-        auto ps = params();
-        labels.clear();
-        prev.setVisible (ps.size() > 8);
-        nextB.setVisible (ps.size() > 8);
-        for (int i = 0; i < knobs.size(); ++i)
-        {
-            auto* k = knobs[i];
-            auto* ap = page * 8 + i < ps.size() ? ps[page * 8 + i] : nullptr;
-            k->setVisible (ap != nullptr);
-            labels.add (ap != nullptr ? ap->getParameterShortName (9).toUpperCase() : String());
-            if (ap == nullptr) continue;
-            k->get = [ap] { return ap->getCurrentNormalisedValue(); };
-            k->set = [ap] (float x) { ap->setNormalisedParameter (x, sendNotification); };
-            k->text = [ap] { return ap->getCurrentValueAsString().substring (0, 7); };
-            k->resetTo = ap->valueRange.convertTo0to1 (ap->getDefaultValue().value_or (ap->getCurrentValue()));
-            k->bipolar = ap->valueRange.start < 0 && std::abs (ap->valueRange.end + ap->valueRange.start) < 1.0e-4f;
-            k->setTooltip (ap->getParameterName() + "  |  right-click: LEARN a controller knob for it");
-            k->onRightClick = [this, ap] { s.startKnobLearn (p.get(), ap); };
-            k->repaint();
-        }
-        repaint();
-    }
-    void menu()
-    {
-        PopupMenu m;
-        auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack());
-        m.addItem ("Open", [this] { if (dynamic_cast<KitPlugin*> (p.get()) != nullptr) { if (onEditKit) onEditKit(); } else openPluginWindow (*p); });
-        m.addItem (p->isEnabled() ? "Bypass" : "Switch on", [this] { p->setEnabled (! p->isEnabled()); repaint(); });
-        if (auto* fa = dynamic_cast<FourAmPlugin*> (p.get())) m.addItem ("Presets ...", [this, fa] { fa->presetMenu (this); });
-        if (t != nullptr && ! p->isSynth())
-        {
-            const int i = t->pluginList.indexOf (p.get());
-            m.addItem ("Move left", i > 1, false, [t, pp = p, i] { pp->removeFromParent(); t->pluginList.insertPlugin (pp, i - 1, nullptr); });
-            m.addItem ("Move right", true, false, [t, pp = p, i] { pp->removeFromParent(); t->pluginList.insertPlugin (pp, i + 1, nullptr); });
-        }
-        if (t != nullptr)
-        {
-            /* instruments too (one added twice by mistake): the last one leaves the track silent, so it says so */
-            int synths = 0;
-            for (auto* q : t->pluginList.getPlugins()) synths += q->isSynth() ? 1 : 0;
-            m.addSeparator();
-            m.addItem (p->isSynth() && synths <= 1 ? "Remove (the track is silent then)" : "Remove", [this] {
-                auto keep = p;
-                p->deleteFromParent();
-                s.changed();
-            });
-        }
-        m.showMenuAsync ({});
-    }
-};
-
-class DeviceStrip : public Component, private Timer
-{
-public:
-    std::function<void()> onAddEffect, onEditKit;
-    std::function<te::AudioTrack*()> track;   /* whose devices: the selected track (in BEAT: the beat track) */
-    void forget() { cards.clear(); sig = "-"; }   /* the song is about to be replaced */
-    explicit DeviceStrip (Session& se) : s (se)
-    {
-        addAndMakeVisible (view);
-        view.setViewedComponent (&content, false);
-        view.setScrollBarsShown (false, true);
-        content.addAndMakeVisible (add);
-        add.textHeight = 18.0f;
-        add.setTooltip ("Add an effect to this track");
-        add.onClick = [this] { if (onAddEffect) onAddEffect(); };
-        startTimerHz (6);
-    }
-    void paint (Graphics& g) override
-    {
-        using namespace theme;
-        g.fillAll (theme::dark (0xff0f1114));
-        g.setColour (LINE);
-        g.drawHorizontalLine (0, 0, (float) getWidth());
-        Graphics::ScopedSaveState ss (g);
-        g.addTransform (AffineTransform::rotation (-MathConstants<float>::halfPi, 14, (float) getHeight() / 2));
-        auto* t = track ? track() : s.selectedTrack();
-        print (g, (t != nullptr ? t->getName().toUpperCase() : String ("NO TRACK")) + "  DEVICES",
-               Rectangle<float> (14 - (float) getHeight() / 2 + 10, (float) getHeight() / 2 - 8, (float) getHeight() - 20, 16), Justification::centred, 9.5f, DIM);
-    }
-    void resized() override
-    {
-        view.setBounds (getLocalBounds().withTrimmedLeft (28).reduced (0, 8));
-        layout();
-    }
-
-private:
-    Session& s;
-    Viewport view;
-    Component content;
-    OwnedArray<DeviceCard> cards;
-    CapButton add { "+", 961 };
-    String sig;
-
-    static bool shown (te::Plugin& p)
-    {
-        if (dynamic_cast<PumpPlugin*> (&p) != nullptr) return true;
-        if (Session::isHiddenPlugin (p)) return false;
-        return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr;
-    }
-    void timerCallback() override
-    {
-        auto* t = track ? track() : s.selectedTrack();
-        String now = t != nullptr ? t->itemID.toString() : String();
-        if (t != nullptr) for (auto* p : t->pluginList.getPlugins()) if (shown (*p)) now << "|" << p->itemID.toString();
-        if (now != sig) { sig = now; rebuild(); }
-        else if (isVisible()) for (auto* c : cards) c->repaint();   /* knobs follow the controller and automation */
-    }
-    void rebuild()
-    {
-        cards.clear();
-        auto* t = track ? track() : s.selectedTrack();
-        if (t != nullptr)
-            for (auto* p : t->pluginList.getPlugins())
-                if (shown (*p))
-                {
-                    auto* c = cards.add (new DeviceCard (s, *p, p->isSynth() ? t->getColour() : theme::GLOW));
-                    c->onEditKit = [this] { if (onEditKit) onEditKit(); };
-                    content.addAndMakeVisible (c);
-                }
-        layout();
-        repaint();
-    }
-    void layout()
-    {
-        const int h = view.getHeight() - (view.getHorizontalScrollBar().isVisible() ? 8 : 0);
-        int x = 0;
-        for (auto* c : cards)
-        {
-            const int w = c->plugin() != nullptr && c->plugin()->isSynth() ? 300 : 230;
-            c->setBounds (x, 0, w, h);
-            x += w + 8;
-        }
-        add.setBounds (x, 0, 44, h);
-        content.setSize (jmax (view.getWidth(), x + 52), h);
-    }
-};

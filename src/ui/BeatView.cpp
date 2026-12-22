@@ -52,7 +52,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     steps16.isOn = [numSteps] { return numSteps() == 16; };
     steps32.isOn = [numSteps] { return numSteps() == 32; };
     auto setSteps = [this] (int n) {
-        if (auto* c = s.stepClip()) { auto p = c->getPattern (0); p.setNumNotes (n); s.changed(); }
+        if (auto* c = s.stepClip()) s.setPatternLength (*c, n);
     };
     steps16.onClick = [setSteps] { setSteps (16); };
     steps32.onClick = [setSteps] { setSteps (32); };
@@ -1335,7 +1335,7 @@ void DockedPlugin::paint (Graphics& g)
     if (editor == nullptr) theme::print (g, "This instrument has no editor", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)
         theme::print (g, (plugin != nullptr ? plugin->getName().toUpperCase() : String()) + " needs more room (" + String (editor->getWidth()) + " x " + String (editor->getHeight())
-                         + ").\nMake D4WN bigger, hide the INSPECTOR (F7) or DEVICES (F8) - or give it its own window:",
+                         + ").\nMake D4WN bigger, hide the INSPECTOR (F7) - or give it its own window:",
                       getLocalBounds().toFloat().reduced (20).withTrimmedBottom (40), Justification::centred, 14.0f, theme::TEXT.withAlpha (0.7f), 3);
 }
 

@@ -32,6 +32,7 @@ if(NOT DAW_TE_DIR)
     FetchContent_MakeAvailable(tracktion)
     set(DAW_TE_DIR ${tracktion_SOURCE_DIR})
 endif()
+include(tools/engine_patch.cmake)     # soft switching of inserts
 add_subdirectory(${DAW_TE_DIR}/modules/juce juce)
 add_subdirectory(${DAW_TE_DIR}/modules tracktion)
 
@@ -126,6 +127,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/TopBar.cpp
     src/ui/BeatView.cpp
     src/ui/BeatGrid.cpp
+    src/ui/BeatHands.cpp
     src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
@@ -245,7 +247,10 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_plocks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x plocks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_voicetune COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x voicetune WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_dropfx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x dropfx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_tools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x tools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_glide COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x glide WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_repeat COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x repeatsteps uisize WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_groups COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x groups WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_racks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x racks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

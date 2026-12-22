@@ -119,7 +119,7 @@ public:
 
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
-    void addEffect (te::Track&, const PluginDescription&);
+    void addEffect (te::Track&, const PluginDescription&, te::Plugin* before = nullptr);   /* before: that place in the chain, else at its end */
     /* STIMMBRUCH, the voice tuner that is built in: listed with our effects */
     static PluginDescription voiceTuneDesc();
     static bool isVoiceTune (const PluginDescription& d) { return d.pluginFormatName == "D4WN" && d.fileOrIdentifier == "voicetune"; }
@@ -157,6 +157,7 @@ public:
     static String recModeName (int m) { return m == recReplace ? "REPLACE" : m == recStacked ? "STACKED" : m == recOnce ? "ONE TAKE" : "MERGE"; }
     te::AudioTrack* armForRecord();
     static bool starterContent;   /* tests only: new songs get a groove and chords; for users a new song is empty */
+    double songSeconds() const;            /* where the last clip ends */
     int uiSetting (const String& key, int fallback) const;   /* small UI things kept between starts (zone height ...) */
     void setUiSetting (const String& key, int value);   /* nothing armed: the selected track gets armed (its keyboard or input), like Cubase */
     /* R3W1ND: D4WN always keeps the last minutes of every input; this turns them into clips */
@@ -263,6 +264,27 @@ public:
     bool linked() const { return ! link.empty(); }
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
+    /* a machine that hands over all its patterns and its song (DICHT): BEAT leads. The song is laid out once, a clip for
+       every part; a clip knows its pattern (d4wnPat), clips with the same pattern share their steps, and the machine's
+       panel shows the same. What notes cannot carry (automation, ratchets, swing) the machine adds itself. */
+    Array<te::StepClip*> stepClips() const;                           /* BEAT's, in the order of the song */
+    bool linkHasSong() const { return linkDetails && ! linkParts.empty() && rackPlays(); }
+    void layOutLinkSong();
+    void ownPattern (te::StepClip&);                                  /* this clip leaves the others alone from now on */
+    /* REPEAT: a pattern runs round and round in its clip (as it always was), or every bar of the clip has steps of its
+       own (how new songs start). Then the pattern is as long as the clip */
+    static bool repeats (te::StepClip& c) { return ! (bool) c.state.getProperty ("d4wnOnce", false); }
+    bool canRepeat (te::AudioTrack&) const;                    /* there is a pattern, and no linked machine that has its own */
+    bool repeats (te::AudioTrack&) const;
+    void setRepeat (te::AudioTrack&, bool);                    /* nothing sounds different by it, if it can be helped */
+    void setPatternLength (te::StepClip&, int steps);          /* shorter than the clip: then it repeats */
+    void fitPatterns();
+    static int stepsOfClip (te::StepClip&);                    /* how many steps reach to the clip's end, in whole bars */
+    /* where step 1 lies: before the clip's start when its left part was cut off */
+    static double patternStart (te::StepClip& c) { return c.getStartBeat().inBeats() - c.getOffsetInBeats().inBeats(); }
+    String repeatTest();
+    te::StepClip* addPattern (te::AudioTrack&, double start, double beats);   /* an empty pattern on a rack's track, up to the next one */
+    int clipPattern (te::StepClip& c) const { return linkDetails ? (int) c.state.getProperty ("d4wnPat", -1) : -1; }
     void pollLink();
     void syncAutomationMode();
     /* A knob with automation, turned by hand while nothing is written (AUTO off, or stopped): its automation steps
@@ -531,8 +553,15 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
+    void changed() { fitPatterns(); songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
+    std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
+    std::vector<swtd::link::Part> linkParts;
+    bool linkDetails = false;
+    void setUpLinkClip (te::StepClip&, int pattern, const std::vector<int>& off);
+    void syncLinkPatterns (const ValueTree& machine);
+    int freeLinkPattern (int start) const;
+    String arrangementMark() const;              /* BEAT's clips as text: untouched since the song was laid out? */
     int64 linkHash = 0;
     uint64 linkRackHash = 0;   // the rack's steps last sent to the machine (or seen when the machine changed)
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */

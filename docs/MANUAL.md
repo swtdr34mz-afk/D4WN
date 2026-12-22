@@ -14,17 +14,21 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 **Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
 ## THE FRAME
-Two parts stay while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
+One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
   (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
-  HUMANIZE, OCT + / OCT -) or a track (VOLUME, PAN, PUMP). At its bottom **NEXT STEP**
-  offers the obvious next move as a button.
-- **DEVICES** (bottom, F8): the selected track's instrument and effects as cards, eight knobs each (< > for more).
-  Click a card's name: open it; its dot: bypass; right-click: move or remove; **+**: add an effect.
+  HUMANIZE, OCT + / OCT -) or a track. When there is a tip for it, **NEXT STEP** pops up at the bottom
+  with a button that does it.
+- **What is on the track** stands in the INSPECTOR too: the **INSTRUMENT**, and under it its **EFFECTS**. The sound
+  runs through them from top to bottom. Click one: it opens big below, and the open one is lit. The dot in front
+  switches it on and off. Drag one up or down to change the order. **+ EFFECT** adds one, **QUICK FX** has the usual
+  helpers in one click. The effect you clicked shows four knobs right there (< > for more), another click folds
+  them in. Right-click: presets, move, remove.
+- Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
   plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
 
-**LEARN** (key L, SETUP, or right-click a knob in DEVICES): move a knob in the plugin with the mouse, then turn a
+**LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
 The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
 a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** off: D4WN puts the plugin's
@@ -41,6 +45,14 @@ main knobs on them by itself. SETUP: "Forget the learned knobs of this track".
 A step rack like FL Studio: narrow steps, lanes for STEPS, VELOCITY, CHANCE and LENGTH, a step panel on the right
 (click a step) with its knobs and **sound locks** (the instrument's knobs per step). KIT picks the sound: the
 built-in kit or one of the SWTD drum machines.
+
+**Moving around in BEAT** is the same as in TRACK: the scroll bar on top goes through the song (drag an end: zoom, double-click: the whole song), the one on the right through the rows. In the ruler: click for the playhead, pull down / up to zoom, left / right to move the song, Ctrl+drag for a new loop. Drag the loop by its ends or its middle, click it to switch it on or off, right-click for the bar menu. Z or Shift+F: the whole song, Home: back to bar 1.
+
+**Clips in BEAT**: the bar in the row with the track's name is its clips, the parts of your song. Drag one to move it, its edges for the length, Alt+drag for a copy, right-click for the menu. A synth's notes and audio are grabbed in their own row. The **tools** above (keys 1-8), SNAP and the grid are the same as in TRACK; on the steps the pencil paints them on and the eraser off. Double-click an empty place in the bar: a new pattern.
+
+**Tracks in BEAT**: **+ TRACK** is under the last one, instruments, effects and samples can be dragged in from the right. **A** shows or hides a track's automation, **R** arms it for recording. Drag a name up or down to move the track, drag the lower edge of a row to make that track's rows higher (Ctrl: every track). **ARRANGER** and **CHORDS** are on top, as in TRACK.
+
+**DICHT and BEAT**: put DICHT on an empty BEAT track and its whole song is laid out here, part by part, with a section for each in the ARRANGER. BEAT plays it from then on, DICHT's own sequencer is quiet. A step you change in BEAT changes on its panel and the other way round. Parts with the same pattern share their steps; right-click a step and pick **Only this part: a pattern of its own** to split one off. Automation, ratchets and SWING still come from DICHT. Its switch **DAWLESS | DAW** says who plays. Did you have steps in BEAT already? They stay; right-click the track's name to lay out DICHT's song instead.
 
 **D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:
 - **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
@@ -178,6 +190,9 @@ Nothing of the control room ends up in an export: a bounce is always the plain m
 In **BEGINNER** the room is simple: big faders, and four steps - where people will hear the song (Spotify, YouTube,
 club), a traffic light for the loudness (too quiet, good, too loud), **MONO CHECK** and **MY FAVOURITE SONG** to
 compare, then **MASTER IT**.
+
+**Effects by hand**: drag one from EFFECTS on the right onto the INSPECTOR, whatever tab is open. The light shows
+where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
 
 ## STIMMBRUCH
 

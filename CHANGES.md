@@ -2,7 +2,45 @@
 
 ## Unreleased
 - BEAT with a linked drum machine: picking another pattern on the machine no longer copies the rack into it (every pattern ended up the same).
+
+## 7.5
+- BEAT: a step counts for the bar you click now. New songs start that way, so four bars are four bars. REPEAT (the two arrows next to a drum track's A, M and S) lets the first bars run round and round like before, with the copies drawn darker. Old songs stay as they are
+- REPEAT off writes every round out, so it sounds the same and each bar is yours to change. The pattern grows along when you make the clip longer
+- A pattern whose left part was cut off shows the steps you hear, in BEAT and in TRACK
+- SETUP > Size of everything: 100 to 200 %, fonts, buttons, menus and all. For laptops and small screens. On a narrow window the top bar keeps TRACK, BEAT, LIVE and MIX readable; what makes room for them is in Ctrl+K
+
+## 7.4
+- FOLLOW is smooth now, in TRACK and in BEAT: the playhead stands still in the middle and the song glides past it, as often as your screen can show it. No more page turning. Scroll by hand and it waits, then swings back. A loop you can see as a whole stays where it is
+- The playhead itself runs smoothly too, with FOLLOW off as well
+- The display on top can count minutes and seconds: right-click the position and pick TIME. It shows how long the song is, too
+
+## 7.3
+- BEAT is as complete as TRACK now. Every track shows its clips in the row with its name: move, shorten, copy, cut and draw them right there, with the same tools, SNAP and grid
+- BEAT: + TRACK, and drag instruments, effects, samples and clips in. ARRANGER and CHORDS are on top. A shows a track's automation, R arms it, a name dragged up or down moves the track, a row's lower edge makes it higher
+- BEAT and DICHT (1.1 or newer) are one now: its whole song is laid out in BEAT, part by part. Change a step on either side, both show the same. Nothing plays twice any more
+- BEAT: M and S of a drum count for the whole song, not only for its first pattern
+
+## 7.2
+- BEAT moves like TRACK now: a scroll bar for the song on top and one for the rows on the right. Drag them, or drag an end of the top one to zoom
+- BEAT: the ruler is taller and does what TRACK's does. Click for the playhead, hold and pull down or up to zoom, left or right to move the song, Ctrl+drag for a new loop. The loop can be dragged by its ends or its middle, a right-click has the bar menu
+- BEAT: Z, Home and Shift+F, and for a clip you clicked the usual keys: delete, copy, cut, paste, duplicate, split, mute
+
+## 7.1
+- No more clicks when you switch an effect on or off while something plays: every insert, built in or a plugin, now fades over in a few milliseconds
+
+## 7.0
+- Instrument and effects moved to the INSPECTOR on the left, as one list: the instrument on top, its effects under it, in the order the sound runs through them. Click one and it opens big below, the dot switches it on and off, drag it up or down to change the order
+- The strip at the bottom is gone, so there is a lot more room for the arrangement and the plugins
+- The effect you clicked shows its first four knobs right in the list, with the rest one click away
+- Drag an effect from EFFECTS on the right straight into the list, whatever tab is open: a light shows where it lands. The mixer's channels and groups take it too
+- The INSPECTOR has sends for REVERB and DELAY now. NEXT STEP only pops up when there is a tip, then it goes away again
+- A track takes twice as many effects as before
+
+## 6.9
 - Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
+
+## 6.8
+- Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
 
 ## 6.7
 -  STIMMBRUCH: a voice tuner that is built in (EFFECTS, on any track or a single clip). RETUNE goes from a gentle help that leaves your vibrato alone to HARD, straight onto the note

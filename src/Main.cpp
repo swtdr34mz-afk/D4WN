@@ -19,6 +19,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/Hologram.h"
 #include "ui/BugReport.h"
 #include "PluginScan.h"
+#include "SwitchTest.h"
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
@@ -40,7 +41,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon")
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -115,7 +116,7 @@ public:
         {
             explicit Behaviour (bool r) : recover (r) {}
             bool recover;
-            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; return l; }
+            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; l.maxPluginsOnTrack = 32; return l; }
             /* the interface is opened below by D4WN itself, without its inputs until a song needs them (no mic
                question on a Mac) */
             bool autoInitialiseDeviceManager() override { return false; }
@@ -193,6 +194,7 @@ public:
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
+        if (args[0] == "--switchtest") { setApplicationReturnValue (switchtest::run (*engine, args.size() > 1 ? args[1].unquoted() : String())); quit(); return; }
         if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
         {
             int code = 1;
@@ -282,6 +284,7 @@ private:
     {
         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
         {
+            Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);   /* SETUP > Size of everything */
             setUsingNativeTitleBar (true);
             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
@@ -297,7 +300,7 @@ private:
                 glCheck();
             }
             setResizable (true, false);
-            setResizeLimits (1100, 680, 10000, 10000);
+            setResizeLimits (leastW, leastH, 10000, 10000);
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
             auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
             centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
@@ -307,7 +310,7 @@ private:
             {
                 restoreWindowStateFromString (saved);
                 const auto all = Desktop::getInstance().getDisplays().getTotalBounds (true);
-                if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < 1100 || getHeight() < 680)
+                if (getBounds().getIntersection (all).getWidth() < 300 || getWidth() < leastW || getHeight() < leastH)
                     centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
             }
             setVisible (true);
@@ -1057,6 +1060,109 @@ private:
                 wav.deleteFile(); out.deleteFile(); song.deleteFile();
                 std::printf ("voicetune: ok\n");
             }
+            if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the list in the inspector and on a mixer channel; the list itself */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1); wait (300);
+                std::function<Component* (Component&, const std::function<bool (Component&)>&)> seek = [&seek] (Component& c, const std::function<bool (Component&)>& f) -> Component* {
+                    if (f (c)) return &c;
+                    for (auto* x : c.getChildren()) if (auto* r = seek (*x, f)) return r;
+                    return nullptr; };
+                auto* t = se.addAudioTrack(); se.selectTrack (t); wait (400);
+                /* (no window on a desktop here: looked up by hand) */
+                auto up = [&v] (Component& c) { for (auto* q = &c; q != &v; q = q->getParentComponent()) if (q == nullptr || ! q->isVisible()) return false; return true; };
+                std::function<Component* (Component&, Point<int>)> under = [&under, &v] (Component& c, Point<int> q) -> Component* {
+                    if ((&c != &v && ! c.isVisible()) || ! c.getLocalBounds().contains (q)) return nullptr;
+                    for (int i = c.getNumChildComponents(); --i >= 0;) if (auto* r = under (*c.getChildComponent (i), c.getChildComponent (i)->getLocalPoint (&c, q))) return r;
+                    bool own = false, kids = false; c.getInterceptsMouseClicks (own, kids);
+                    return own ? &c : nullptr; };
+                auto* list = dynamic_cast<DeviceList*> (seek (v, [] (Component& c) { return dynamic_cast<DeviceList*> (&c) != nullptr; }));
+                expect (list != nullptr && up (*list), "dropfx: the list is there");
+                auto gap = [&list] (int i) { return Point<int> (60, list->gapY (i) + 4); };
+                /* the same way the mouse finds it: from the whole window, the deepest target under that spot */
+                auto drop = [&] (Component& on, Point<int> at) {
+                    const auto q = v.getLocalPoint (&on, at);
+                    for (auto* c = under (v, q); c != nullptr; c = c->getParentComponent())
+                        if (auto* z = dynamic_cast<DragAndDropTarget*> (c))
+                        {
+                            DragAndDropTarget::SourceDetails d ("fx:" + Session::voiceTuneDesc().createIdentifierString(), &v, c->getLocalPoint (&v, q));
+                            if (! z->isInterestedInDragSource (d)) continue;
+                            z->itemDragEnter (d); z->itemDragMove (d); wait (30);
+                            z->itemDropped (d); wait (400);
+                            return true;
+                        }
+                    return false; };
+                auto fx = [&se] (te::AudioTrack& k) { Array<te::Plugin*> o; for (auto* q : k.pluginList.getPlugins()) if (dynamic_cast<VoiceTunePlugin*> (q) != nullptr) o.add (q); return o; };
+                expect (list->numRows() == 0 && drop (*list, gap (0)) && fx (*t).size() == 1 && list->numRows() == 1, "dropfx: onto the empty list");
+                auto* first = fx (*t)[0];
+                expect (drop (*list, gap (0)) && fx (*t).size() == 2 && fx (*t)[1] == first, "dropfx: in front of the first one");
+                expect (drop (*list, gap (2)) && fx (*t).size() == 3 && fx (*t)[1] == first, "dropfx: at the end");
+                /* a hand on the rows: open, its knobs, on / off, another place, by mouse */
+                auto hand = [&] (Point<int> from, Point<int> to) {
+                    auto src = Desktop::getInstance().getMainMouseSource(); const auto at = Time::getCurrentTime();
+                    auto ev = [&] (Point<int> q, bool moved) { return MouseEvent (src, q.toFloat(), ModifierKeys (ModifierKeys::leftButtonModifier), 0, 0, 0, 0, 0, list, list, at, from.toFloat(), at, 1, moved); };
+                    list->mouseDown (ev (from, false)); if (from != to) list->mouseDrag (ev (to, true)); list->mouseUp (ev (to, from != to)); wait (300); };
+                expect (list->shownKnobs() == 0, "list: folded in");
+                hand (list->rowPoint (1), list->rowPoint (1));
+                expect (list->openNow() == first && list->shownKnobs() == 4, "list: a click opens it below, with four knobs here");
+                hand (list->rowPoint (1), list->rowPoint (1));
+                expect (list->openNow() == first && list->shownKnobs() == 0, "list: once more folds the knobs in");
+                hand (list->rowPoint (1).withX (14), list->rowPoint (1).withX (14));
+                expect (! first->isEnabled(), "list: the dot switches it off");
+                hand (list->rowPoint (1).withX (14), list->rowPoint (1).withX (14));
+                expect (first->isEnabled(), "list: and on");
+                hand (list->rowPoint (1), Point<int> (60, 1));
+                expect (fx (*t)[0] == first && fx (*t).size() == 3 && list->rowPlugin (0) == first, "list: dragged to the top");
+                hand (list->rowPoint (0), Point<int> (60, list->gapY (3) + 10));
+                expect (fx (*t)[2] == first && list->rowPlugin (2) == first, "list: dragged to the end");
+                const auto firstId = first->itemID;
+                se.stepBack(); wait (300);
+                { String o; for (auto* p : fx (*t)) o << (p->itemID == firstId ? "1" : "."); expect (o == "1..", ("list: undo gives " + o).toRawUTF8()); }
+                for (int i = 0; i < 20; ++i) drop (*list, gap (0));
+                expect (fx (*t).size() == 23 && list->getParentComponent()->getHeight() < list->getHeight(), ("list: many of them scroll: " + String (fx (*t).size()) + " effects, " + String (list->getParentComponent()->getHeight()) + " of " + String (list->getHeight())).toRawUTF8());
+                v.lowerTab (TrackView::mixT); wait (200);
+                /* behind an instrument, never in front of it, whatever tab is open above */
+                te::AudioTrack* syn = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) syn = k;
+                expect (syn != nullptr, "dropfx: a synth track");
+                se.selectTrack (syn); wait (400);
+                expect (list->numFx() == 0 && list->numRows() == 1 && drop (*list, Point<int> (60, 1)) && fx (*syn).size() == 1 && syn->pluginList.indexOf (fx (*syn)[0]) > 0, "dropfx: behind the instrument");
+                se.stepBack(); wait (200);
+                expect (fx (*syn).isEmpty(), "dropfx: undo");
+                se.stepBack (true); wait (200);
+                expect (fx (*syn).size() == 1, "dropfx: redo");
+                /* a mixer channel in the lower zone */
+                for (int i = 0; i < 3; ++i) wait (100);
+                auto* ch = seek (v, [&up, &v] (Component& c) { return (&c == &v || up (c)) && dynamic_cast<DragAndDropTarget*> (&c) != nullptr && dynamic_cast<Arrange*> (&c) == nullptr && dynamic_cast<Inspector*> (&c) == nullptr && dynamic_cast<TopBar*> (&c) == nullptr
+                                                               && dynamic_cast<DragAndDropTarget*> (&c)->isInterestedInDragSource ({ "fx:x", &c, {} }); });
+                int all = 0; for (auto* k : se.tracks()) all += fx (*k).size();
+                expect (ch != nullptr && drop (*ch, ch->getLocalBounds().getCentre()), "dropfx: a mixer channel takes it");
+                int now = 0; for (auto* k : se.tracks()) now += fx (*k).size();
+                expect (now == all + 1, "dropfx: on that channel");
+                std::printf ("dropfx: ok\n");
+                if (args.contains ("dropfxshot")) { list->dragOver (gap (0)); }
+            }
+            if (args.contains ("listshot"))   /* the inspector's list with a few effects; listfx: the second one open */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                te::AudioTrack* syn = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) syn = k;
+                if (syn != nullptr)
+                {
+                    se.selectTrack (syn); se.selectClip (nullptr);
+                    for (int i = 0; i < 2; ++i) se.addEffect (*syn, Session::voiceTuneDesc());
+                    for (auto& d : se.swtdEffects()) if (! Session::isVoiceTune (d)) se.addEffect (*syn, d);
+                    wait (500);
+                    te::Plugin* open = nullptr; int n = 0;
+                    for (auto* p : syn->pluginList.getPlugins()) { if (args.contains ("listfx") ? dynamic_cast<VoiceTunePlugin*> (p) != nullptr && ++n == 2 : p->isSynth()) open = p; }
+                    if (open != nullptr) openPluginWindow (*open);
+                    wait (900);
+                    if (args.contains ("listduck")) { se.duckTo (*syn, PumpPlugin::kick); wait (900); }
+                    if (args.contains ("listclip")) { if (syn->getClips().size() > 0) se.selectClip (dynamic_cast<te::MidiClip*> (syn->getClips()[0])); wait (900); }
+                    if (args.contains ("listtip")) wait (21500);   /* the tip has had its time */
+                }
+            }
             if (args.contains ("plocks"))   /* K1T: a step's own knobs - set, kept, copied, undone, saved, freed */
             {
                 bool kitTest (Component&, const String&, int, float); float kitTestValue (Component&, int);
@@ -1327,12 +1433,72 @@ private:
                     if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (kit, true, found, *f);
                 if (! found.isEmpty())
                 {
+                    if (args.contains ("songlink")) for (int i = 0; i < 8; ++i) v.session.stepClip()->getPattern (0).clearChannel (i);
                     v.session.setBeatInstrument (found[0]);
                     std::printf ("SWTD Link: %d voices", (int) v.session.linkVoices().size());
                     if (v.session.linked()) std::printf (", first %s note %d, %d knobs", v.session.linkVoices()[0].name.toRawUTF8(), v.session.linkVoices()[0].note, v.session.linkVoices()[0].params.size());
                     if (auto* sc = v.session.stepClip()) std::printf (", rack %d lanes: %s/%d, %s/%d", sc->getChannels().size(), sc->getChannels()[0]->name.get().toRawUTF8(), sc->getChannels()[0]->noteNumber.get(), sc->getChannels()[11 % sc->getChannels().size()]->name.get().toRawUTF8(), sc->getChannels()[11 % sc->getChannels().size()]->noteNumber.get());
                     std::printf ("\n");
                     if (args.contains ("rack")) v.showRack();
+                    if (args.contains ("songlink"))   /* self-test: a machine with a song (DICHT): laid out, both ways, its switch. Needs a sound card */
+                    {
+                        auto& se = v.session;
+                        auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                        auto state = [&se] { MemoryBlock mb; dynamic_cast<te::ExternalPlugin*> (se.beatInstrument())->getAudioPluginInstance()->getStateInformation (mb);
+                                             auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize()); MemoryBlock in; in.fromBase64Encoding (x->getChildByName ("IComponent")->getAllSubText());
+                                             return ValueTree::fromXml (*AudioProcessor::getXmlFromBinary (in.getData(), (int) in.getSize())); };
+                        auto setProp = [&se, state] (std::function<void (ValueTree&)> f) { auto t = state(); f (t); MemoryBlock d, w; AudioProcessor::copyXmlToBinary (*t.createXml(), d);
+                                             auto* pi = dynamic_cast<te::ExternalPlugin*> (se.beatInstrument())->getAudioPluginInstance(); MemoryBlock mb; pi->getStateInformation (mb); auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+                                             auto* c = x->getChildByName ("IComponent"); c->deleteAllTextElements(); c->addTextElement (d.toBase64Encoding()); AudioProcessor::copyXmlToBinary (*x, w); pi->setStateInformation (w.getData(), (int) w.getSize()); };
+                        wait (600);
+                        auto clips = se.stepClips();
+                        const auto parts = swtd::link::readParts (state());
+                        double end = 0; for (auto* c : clips) end = jmax (end, c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats());
+                        int bars = 0; for (auto& p : parts) bars += p.bars;
+                        std::printf ("songlink: %d parts, %d clips, %d bars, %d sections, mode %s\n", (int) parts.size(), clips.size(), bars, se.sections().size(), state()["dawMode"].toString().toRawUTF8());
+                        expect (parts.size() > 1 && (int) parts.size() == clips.size() && std::abs (end - bars * 4.0) < 0.01, "songlink: the song is in BEAT");
+                        expect (state()["dawMode"].toString() == "2", "songlink: its own sequencer is quiet");
+                        /* a step in BEAT: in the other clips of that pattern and on the machine */
+                        auto has = [] (te::StepClip& c) { const auto o = swtd::link::split (c.state["d4wnOff"].toString()); return std::find (o.begin(), o.end(), 38) == o.end(); };
+                        te::StepClip* a = nullptr; te::StepClip* b = nullptr;
+                        for (auto* x : clips) for (auto* y : clips) if (a == nullptr && x != y && se.clipPattern (*x) == se.clipPattern (*y) && has (*x) && has (*y)) { a = x; b = y; }
+                        for (auto* x : clips) if (a == nullptr && has (*x)) a = x;
+                        if (b == nullptr)   /* the same part once more at the end: a copy keeps the pattern */
+                            if (auto copy = te::duplicateClip (*a)) { copy->setStart (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (end)), false, true); b = dynamic_cast<te::StepClip*> (copy.get()); clips = se.stepClips(); }
+                        const int n = se.clipPattern (*a);
+                        auto machine = [&] (int pat, int note, int st) { for (auto& p : swtd::link::readPatterns (state())) if (p.n == pat) for (auto& r : p.rows) if (r.note == note && st < (int) r.steps.size()) return r.steps[(size_t) st]; return -1; };
+                        const bool was = a->getPattern (0).getNote (1, 3);
+                        a->getPattern (0).setNote (1, 3, ! was); a->getPattern (0).setVelocity (1, 3, 71);
+                        wait (1600);
+                        std::printf ("songlink: pattern %d, step on the machine %d, in the other clip %d\n", n + 1, machine (n, 38, 3), b != nullptr ? (int) b->getPattern (0).getNote (1, 3) : -1);
+                        auto* ctx = se.edit->getCurrentPlaybackContext();
+                        std::printf ("songlink: device %s, context %d, graph %d\n", se.engine.getDeviceManager().deviceManager.getCurrentAudioDevice() != nullptr ? se.engine.getDeviceManager().deviceManager.getCurrentAudioDevice()->getName().toRawUTF8() : "none", ctx != nullptr, ctx != nullptr && ctx->isPlaybackGraphAllocated());
+                        expect (machine (n, 38, 3) == (was ? 0 : 71), "songlink: a step in BEAT is on the machine");
+                        expect (b == nullptr || b->getPattern (0).getNote (1, 3) != was, "songlink: and in the other parts with this pattern");
+                        /* its own pattern: from now on alone, with the machine's details */
+                        if (b != nullptr)
+                        {
+                            se.ownPattern (*b); wait (1000);
+                            const int own = se.clipPattern (*b);
+                            const bool had = b->getPattern (0).getNote (1, 7); b->getPattern (0).setNote (1, 7, ! had); wait (1500);
+                            std::printf ("songlink: own pattern %d: machine %d, the old one %d, the other clip %d\n", own + 1, machine (own, 38, 7), machine (n, 38, 7), (int) a->getPattern (0).getNote (1, 7));
+                            expect (own != n && (machine (own, 38, 7) > 0) == ! had && (machine (n, 38, 7) > 0) == had && a->getPattern (0).getNote (1, 7) == had, "songlink: a pattern of its own");
+                        }
+                        /* it plays: the notes say which pattern */
+                        se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a->getStartBeat().inBeats()))); se.edit->getTransport().looping = false;
+                        se.edit->getTransport().play (false); wait (1500);
+                        std::printf ("songlink: playing pattern %d, the machine is in %d, peak %.2f\n", n + 1, (int) state()["curPat"] + 1, 0.0);
+                        expect ((int) state()["curPat"] == n, "songlink: the machine follows the parts");
+                        se.edit->getTransport().stop (false, false); wait (300);
+                        /* its switch */
+                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "0", nullptr); }); wait (1000);
+                        expect (! se.rackPlays() && a->isMuted() && state()["dawMode"].toString() == "0", "songlink: DAWLESS - the machine plays itself, BEAT is quiet");
+                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "1", nullptr); }); wait (1000);
+                        expect (se.rackPlays() && ! a->isMuted() && state()["dawMode"].toString() == "2", "songlink: DAW - BEAT plays again");
+                        expect (se.stepClips().size() == clips.size(), "songlink: and your arrangement is still there");
+                        std::printf ("songlink: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                        if (args.contains ("beatfull")) v.beatGrid().fitSong();
+                    }
                     if (auto* inst = v.session.beatInstrument())
                     {
                         auto params = inst->getAutomatableParameters();
@@ -1684,7 +1850,7 @@ private:
                 expect (ok && c2 != nullptr && c2->getChannels().size() == 8 && pads == 8 && sounding == 8, "slice + save + open: 8 lanes with sound");
                 expect (k2 != nullptr && std::abs (k2->knob (37, kit::TUNE) - 0.6f) < 0.01f, "a kit knob survives save + open");
                 expect (inLib.existsAsFile(), "the sample is kept in D4WN/Samples");
-                /* a track deleted while the mixer, inspector and devices show it, then the views tick: no crash */
+                /* a track deleted while the mixer and the inspector show it, then the views tick: no crash */
                 if (auto* doomed = v.session.tracks()[1]) { v.session.selectTrack (doomed); v.session.deleteTrack (doomed); }
                 for (int i = 0; i < 5; ++i) { MessageManager::getInstance()->runDispatchLoopUntil (60); v.session.surfaceTick(); }
                 std::printf ("delete: %d tracks left, views alive\n", v.session.tracks().size());
@@ -2144,6 +2310,85 @@ private:
                 const bool midi = ! v.session.engine.getDeviceManager().getMidiInDevices().empty();   /* a machine without any MIDI system has no inputs at all */
                 expect (found || ! midi, "KEYS: the virtual MIDI input D4WN KEYS is there");
                 std::printf ("keys: device %s\n", found ? "found" : "missing");
+            }
+            if (args.contains ("glide"))   /* FOLLOW: the song runs smoothly under a playhead that stands still, in TRACK and in BEAT */
+            {
+                const String err = glideMathTest();
+                expect (err.isEmpty(), ("glide: " + err).toRawUTF8());
+                struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("glide", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
+                Win win (v);
+                auto& se = v.session; auto& tr = se.edit->getTransport(); auto& ts = se.edit->tempoSequence;
+                tr.looping = false; se.setFollow (true);
+                auto* longClip = se.tracks()[0] != nullptr ? se.addClip (*se.tracks()[0], te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (400)) : nullptr;
+                if (longClip != nullptr) for (int i = 0; i < 400; ++i) longClip->getSequence().addNote (48 + i % 12, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.5), 90, 0, nullptr);
+                tr.play (false);
+                MessageManager::getInstance()->runDispatchLoopUntil (6000);   /* the engine is up, its devices are looked through */
+                if (! tr.isPlaying()) tr.play (false);
+                const double e0 = se.beatsNow(); MessageManager::getInstance()->runDispatchLoopUntil (600);
+                const bool runs = se.beatsNow() > e0 + 0.2;          /* no sound card (a build machine): nothing plays, only the maths */
+                std::printf ("glide: %s\n", runs ? "with sound" : "maths ok, no sound card");
+                for (int view : runs ? std::vector<int> { 1, 0 } : std::vector<int>())
+                {
+                    v.setView (view);
+                    if (! tr.isPlaying()) tr.play (false);
+                    tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (120.0)));
+                    MessageManager::getInstance()->runDispatchLoopUntil (2500);
+                    auto left = [&] { return view == 1 ? v.arrangement().viewLeft() : v.beatGrid().viewLeft(); };
+                    auto head = [&] { return view == 1 ? v.arrangement().headPlace() : v.beatGrid().headPlace(); };
+                    auto strips = [&] { return view == 1 ? v.arrangement().stripsDrawn() : v.beatGrid().stripsDrawn(); };
+                    const float h0 = head(); const double l0 = left(), t0 = Time::getMillisecondCounterHiRes(); const int s0 = strips();
+                    float off = 0; double was = l0; int moves = 0; bool back = false;
+                    while (Time::getMillisecondCounterHiRes() - t0 < 4000)
+                    {
+                        MessageManager::getInstance()->runDispatchLoopUntil (2);
+                        off = jmax (off, std::abs (head() - h0));
+                        if (left() < was - 0.06) back = true;   /* a pixel is nothing: it is rounded to them */
+                        if (left() != was) { ++moves; was = left(); }
+                    }
+                    const double secs = (Time::getMillisecondCounterHiRes() - t0) * 0.001;
+                    std::printf ("glide: %s playhead at %.1f, moved %.2f px; %.1f beats in %.1f s, %.0f steps a second; %.1f ms a picture, %d strips drawn\n",
+                                 view == 1 ? "TRACK" : "BEAT", h0, off, left() - l0, secs, moves / secs, view == 1 ? v.arrangement().paintCost() : v.beatGrid().paintCost(), strips() - s0);
+                    expect (tr.isPlaying() && left() > l0 + 2.0, "glide: the song does not move");
+                    expect (off < 0.01f, "glide: the playhead does not stand still");
+                    expect (! back, "glide: the song runs backwards");
+                    if (view == 1 && args.contains ("glidepic"))
+                    {
+                        auto a = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                        tr.stop (false, false); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                        auto b = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                        int k = 0; for (auto* im : { &a, &b }) { const File f = out.getSiblingFile (out.getFileNameWithoutExtension() + (k++ == 0 ? "-run.png" : "-stop.png")); f.deleteFile(); if (auto os = f.createOutputStream()) PNGImageFormat().writeImageToStream (*im, *os); }
+                    }
+                }
+                win.clearContentComponent();
+            }
+            if (args.contains ("timeshown"))   /* the display counts minutes and seconds */
+            {
+                v.session.setUiSetting ("posTime", 1);
+                expect (TopBar::clockText (83.46) == "1:23.4" && TopBar::clockText (3605.0) == "1:00:05.0" && TopBar::clockText (-1.0) == "0:00.0", "TIME: the display's text");
+                std::printf ("timeshown: song %s\n", TopBar::clockText (v.session.songSeconds()).toRawUTF8());
+                if (! args.contains ("timestay")) v.session.setUiSetting ("posTime", 0);
+            }
+            if (args.contains ("repeatsteps"))
+            {
+                const String err = v.session.repeatTest();
+                expect (err.isEmpty(), ("REPEAT: " + err).toRawUTF8());
+                std::printf ("repeat: %s\n", err.isEmpty() ? "ok" : err.toRawUTF8());
+            }
+            if (args.contains ("uisize"))   /* 125 %: a window, everything in it bigger, never bigger than the screen */
+            {
+                const Rectangle<int> hd (1920, 1040), small (1366, 728);
+                expect (uiSizeFor (125, hd) == 125 && uiSizeFor (200, hd) == 150 && uiSizeFor (150, small) == 110, "size: what fits a screen");
+                struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("size", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
+                Win win (v);
+                const auto old = win.getBounds();
+                applyUiSize (&win, 125);
+                MessageManager::getInstance()->runDispatchLoopUntil (600);
+                const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay();
+                std::printf ("uisize: %s -> %s on %s\n", old.toString().toRawUTF8(), win.getBounds().toString().toRawUTF8(), d->userArea.toString().toRawUTF8());
+                expect (d->userArea.contains (win.getBounds()), "size: the window is bigger than the screen");
+                applyUiSize (&win, 100);
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                win.clearContentComponent();
             }
             if (args.contains ("clicklit"))   /* CLICK, PRE and REC lit together (the top bar as during a count-in) */
             {

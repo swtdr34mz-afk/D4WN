@@ -592,20 +592,28 @@ public:
                 if (! c->isDragAndDropActive()) c->startDragging ("track:" + t->itemID.toString(), this);
     }
     Rectangle<float> compArea() const { return compOn.getBounds().getUnion (compType.getBounds()).getUnion (amount.getBounds()).toFloat().expanded (3); }
-    bool isInterestedInDragSource (const SourceDetails& d) override { return t != nullptr && ! compact && d.description.toString().startsWith ("track:") && d.sourceComponent.get() != this; }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return t != nullptr && (isFx (d) || (! compact && d.description.toString().startsWith ("track:") && d.sourceComponent.get() != this)); }
+    static bool isFx (const SourceDetails& d) { return d.description.toString().startsWith ("fx:"); }   /* an effect from the shelf */
     /* dropped on the COMP: sidechain; anywhere else on a strip: the dragged channel moves to this place (Cubase) */
     void itemDragMove (const SourceDetails& d) override
     {
+        if (isFx (d)) { if (! fxHover) { fxHover = true; repaint(); } return; }
         const bool h = compArea().contains (d.localPosition.toFloat());
         const int side = h ? 0 : (d.localPosition.x < getWidth() / 2 ? -1 : 1);
         if (h != dragHover || side != dropSide) { dragHover = h; dropSide = side; repaint(); }
     }
-    void itemDragExit (const SourceDetails&) override { dragHover = false; dropSide = 0; repaint(); }
+    void itemDragExit (const SourceDetails&) override { dragHover = fxHover = false; dropSide = 0; repaint(); }
     void itemDropped (const SourceDetails& d) override
     {
         dragHover = false;
         const int side = dropSide;
         dropSide = 0;
+        if (isFx (d))
+        {
+            fxHover = false; repaint();
+            if (auto* desc = draggedEffect (s, d.description.toString())) { const PluginDescription keep (*desc); s.selectTrack (t); s.addEffect (*t, keep); }
+            return;
+        }
         const auto id = te::EditItemID::fromVar (d.description.toString().fromFirstOccurrenceOf ("track:", false, false));
         if (auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); src != nullptr)
         {
@@ -616,6 +624,7 @@ public:
     }
     void paintOverChildren (Graphics& g) override
     {
+        if (fxHover) { g.setColour (theme::GLOW.withAlpha (0.10f)); g.fillRect (getLocalBounds()); g.setColour (theme::GLOW); g.drawRect (getLocalBounds(), 2); }
         if (dropSide == 0) return;
         const float x = dropSide < 0 ? 1.5f : (float) getWidth() - 1.5f;
         g.setColour (theme::GLOW.withAlpha (0.25f));
@@ -718,7 +727,7 @@ private:
     CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u }, assistBtn { "ASSIST", 905u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
-    bool dragHover = false;
+    bool dragHover = false, fxHover = false;
     int dropSide = 0;   /* -1: lands left of this strip, 1: right of it */
     bool hasSends() const { return t != nullptr && ! Session::isReturnTrack (*t); }
     te::LevelMeasurer::Client client;
@@ -770,9 +779,20 @@ private:
 /* =============================================================================== MixView === */
 /* a VCA: only a fader (relative to its members' own), its name and how many it moves */
 /* a GROUP's channel: the members play through it - fader, pan, M/S, its effects, a meter (Cubase's group channel) */
-class GroupStrip : public Component, public SettableTooltipClient
+class GroupStrip : public Component, public SettableTooltipClient, public DragAndDropTarget
 {
 public:
+    /* an effect from the shelf: on the whole group */
+    bool isInterestedInDragSource (const SourceDetails& d) override { return MixStrip::isFx (d); }
+    void itemDragEnter (const SourceDetails&) override { fxHover = true; repaint(); }
+    void itemDragExit (const SourceDetails&) override { fxHover = false; repaint(); }
+    void itemDropped (const SourceDetails& d) override
+    {
+        fxHover = false; repaint();
+        if (auto* desc = draggedEffect (s, d.description.toString())) { const PluginDescription keep (*desc); s.addEffect (*g, keep); }
+    }
+    void paintOverChildren (Graphics& gr) override { if (fxHover) { gr.setColour (theme::GLOW); gr.drawRect (getLocalBounds(), 2); } }
+    bool fxHover = false;
     GroupStrip (Session& se, Host& h, te::FolderTrack& folder, int index)
         : s (se), host (h), g (&folder), fader ((uint32) (900 + index * 13)), pan (34.0f, (uint32) (950 + index)),
           mute ("M", (uint32) (960 + index)), solo ("S", (uint32) (970 + index))

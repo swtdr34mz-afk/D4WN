@@ -14,6 +14,7 @@
 #include "TrigStrip.h"
 #include "BeatGrid.h"
 #include "SongBar.h"
+#include "Glide.h"
 #include "SearchField.h"
 
 /* shared: what the views need from the window */
@@ -41,6 +42,22 @@ inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().
 inline File noGpuFile() { return d4wnHome().getChildFile ("no-gpu.txt"); }
 inline bool gpuDrawing() { return ! noGpuFile().existsAsFile(); }
 inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { noGpuFile().getParentDirectory().createDirectory(); noGpuFile().replaceWithText ("off\n"); } }
+/* how big everything is drawn, in percent (small screens, laptops): the whole of D4WN, its menus and the plugins in it */
+inline File uiSizeFile() { return d4wnHome().getChildFile ("ui-size.txt"); }
+inline int uiSize() { return jlimit (100, 200, uiSizeFile().existsAsFile() ? uiSizeFile().loadFileAsString().getIntValue() : 100); }
+constexpr int uiSizes[] = { 100, 110, 125, 150, 175, 200 };
+constexpr int leastW = 1100, leastH = 640;               /* below that D4WN's own places run out */
+/* the screen, measured at 100 % */
+inline Rectangle<int> screenAt100 (const Component* on)
+{
+    auto& ds = Desktop::getInstance().getDisplays();
+    auto* d = on != nullptr ? ds.getDisplayForRect (on->getScreenBounds()) : ds.getPrimaryDisplay();
+    return d != nullptr ? (d->userArea.toFloat() * Desktop::getInstance().getGlobalScaleFactor()).toNearestInt() : Rectangle<int> (1920, 1040);
+}
+inline bool uiSizeFits (int percent, Rectangle<int> screen) { return percent <= 100 || (screen.getWidth() * 100 >= leastW * percent && screen.getHeight() * 100 >= leastH * percent); }
+/* the biggest that fits, up to the one asked for: a song machine at home, a laptop on the road */
+inline int uiSizeFor (int wanted, Rectangle<int> screen) { int best = 100; for (int p : uiSizes) if (p <= wanted && uiSizeFits (p, screen)) best = p; return best; }
+void applyUiSize (Component* window, int percent);       /* TopBar.cpp */
 /* the audio guard: this file exists while an audio interface is being opened (the start, the Audio and MIDI window).
    Found at the next start = D4WN died while opening it (an ASIO driver crash): it then starts with the default device. */
 inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.txt"); }
@@ -105,6 +122,11 @@ public:
     void tap();
     void capture();   /* MIDI CAPTURE: the last thing played becomes a clip, the answer shows in the display */
     void typeBpm();
+    /* the display counts bars, or minutes and seconds (right-click it) */
+    static String clockText (double seconds, bool tenths = true);
+    void positionMenu();
+    PopupMenu sizeMenu();
+    void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
@@ -133,10 +155,11 @@ private:
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
-class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
+class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
     String getTooltip() override { return tip; }
+    void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     Arrange (Session&, Host&);
     void mouseMove (const MouseEvent&) override;
     ~Arrange() override;
@@ -152,6 +175,7 @@ public:
     void resized() override;
     String scrollSelfTest();
     void demoRows();
+    double viewLeft() const { return scrollBeats; } float headPlace() const { return headX(); } int stripsDrawn() const { return reel.drawn; } double paintCost() const { return screen.average(); }   /* tests */
     void fitSong();                       /* FULL: the whole song from its start to its end, back at the top */
     static void fitShown();               /* FULL in the top bar: every arrangement on screen */
     void paint (Graphics&) override;
@@ -169,11 +193,16 @@ private:
     int dropRow = -2;
     Session& s;
     Host& host;
-    float pxPerBeat = 22.0f, scrollBeats = 0;
+    float pxPerBeat = 22.0f; double scrollBeats = 0;
     int scrollY = 0;
-    static constexpr int headerW = 210, arrH = 22;
+    /* BEAT borrows these hands: an unseen Arrange with BEAT's own geometry moves, cuts, copies and draws there exactly as here */
+    friend class BeatGrid;
+    struct Borrowed { int timeH = 0, end = 0; struct Row { int y, h, bottom; }; std::vector<Row> rows; };
+    std::optional<Borrowed> geo;
+    static constexpr int arrH = 22;
+    int headerW = 210;
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
-    int timeH() const { return compact ? 26 : barW() + 44; }   /* room to click above the loop */
+    int timeH() const { return geo ? geo->timeH : compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
     int rulerH() const { return chordY() + 22; }
     int chordAt (Point<float>) const;
@@ -206,14 +235,14 @@ private:
     Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH()).withTrimmedRight (barW()); }
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
-    bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
+    bool autoShown (te::AudioTrack& t) const { return ! compact && ! geo && (bool) t.state.getProperty ("d4wnAuto", false); }
     int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
     /* GROUPS: a header row above the first member; a closed group hides its members */
     static constexpr int groupH = 28;
     /* groups can sit inside groups: a track's chain of groups, outermost first */
     Array<te::FolderTrack*> chainOf (int i) const { auto* t = s.tracks()[i]; return t != nullptr ? s.groupChain (*t) : Array<te::FolderTrack*>(); }
     bool groupShown (te::FolderTrack& g) const { for (auto* a : s.groupChain (g)) if (s.groupClosed (*a)) return false; return true; }
-    bool hidden (int i) const { for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
+    bool hidden (int i) const { if (geo) return false; for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
     /* the groups whose header row comes right before track i (it is their first track), outermost first */
     Array<te::FolderTrack*> headsBefore (int i) const
     {
@@ -226,11 +255,12 @@ private:
     int shownHeads (int i) const { int n = 0; for (auto* g : headsBefore (i)) if (groupShown (*g)) ++n; return n; }
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
+        if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].y : geo->end;
         int y = rulerH() - scrollY;
         for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH (j) + laneH (j) + takeH (j); }
         return y;
     }
-    int rowTop (int i) const { return blockTop (i) + shownHeads (i) * groupH; }
+    int rowTop (int i) const { return blockTop (i) + (geo ? 0 : shownHeads (i) * groupH); }
     Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH (i) }; }
     Rectangle<int> groupRect (te::FolderTrack&) const;
     te::FolderTrack* groupAt (int y) const;
@@ -248,7 +278,7 @@ private:
     Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH (i) + laneH (i), getWidth() - headerW, takeH (i) }; }
     te::Clip* takeAt (Point<int>) const;
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
-    Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
+    Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
     void autoMenu (te::AudioTrack&);
     int autoRow = -1, autoPoint = -1;
@@ -308,7 +338,9 @@ private:
     Rectangle<float> gridChip() const { return { 72, 4, 64, 19 }; }
     double snapX (float x, bool fine) const { const double b = xToBeat (x); return fine ? b : s.snapBeat (b); }
     void gridMenu();
-    void rulerMenu (double beat);
+public:
+    void rulerMenu (double beat);       /* BEAT's ruler has the same one */
+private:
     double rulerDown = 0, loopA = 0, loopB = 0;
     bool loopMoves = false;
     int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
@@ -393,19 +425,32 @@ private:
         if (rec && (recFrom < 0 || b < recFrom - 0.01)) { recFrom = b; live.clear(); }   /* new take, or the loop came round */
         if (! rec && recFrom >= 0) { recFrom = -1; live.clear(); repaint(); }
         if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
+        if (geo) return;
         watchAutomation();
         if (isShowing()) syncBars();
+        if (s.edit->getTransport().isPlaying() && ! compact) { screen.backup(); return; }
+        if (clock.playing) { clock.playing = false; follower.rest(); repaint(); }
         if (b == shownBeat) return;
         shownBeat = b;
-        /* FOLLOW (off unless switched on): the view turns the page when the playhead leaves it */
-        if (s.follow() && s.edit->getTransport().isPlaying() && ! compact)
-        {
-            const float x = beatToX (b);
-            if (x > (float) getWidth() - 20 || x < (float) headerW) scrollBeats = (float) jmax (0.0, b - 2.0);
-        }
         repaint();
     }
     void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+    /* ArrangeGlow.cpp: one picture while the song plays, right when the screen wants the next one */
+    Reel reel;
+    SongClock clock; Follow follower;
+    ScreenBeat screen { *this };
+    bool changed = true; uint32 freshAt = 0;
+    ValueTree watched;
+    void frame (double dt);
+    void paintLanes (Graphics&, Rectangle<int> lane);
+    void paintHints (Graphics&);
+    double playBeat() const { return clock.playing ? clock.beat : s.beatsNow(); }
+    float headX() const { return clock.playing && follower.locked ? (float) headerW + std::round (viewW() * 0.5f) : beatToX (playBeat()); }
+    void touched (const ValueTree& v) { if (! v.hasType (te::IDs::TRANSPORT)) changed = true; }
+    void valueTreePropertyChanged (ValueTree& v, const Identifier&) override { touched (v); }
+    void valueTreeChildAdded (ValueTree& v, ValueTree&) override { touched (v); }
+    void valueTreeChildRemoved (ValueTree& v, ValueTree&, int) override { touched (v); }
+    void valueTreeChildOrderChanged (ValueTree& v, int, int) override { touched (v); }
 };
 
 /* ---------------------------------------------------------------------------- piano roll --- */
@@ -1096,6 +1141,7 @@ public:
     void openBig (int which) { showTab (which, false); }   /* never big by itself: the height stays the one you set (or a third) */
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
+    te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
     void closePlugin();
     void setTool (int t) { arrange.setTool (t); }
     Arrange& arrangement() { return arrange; }
@@ -1104,7 +1150,7 @@ public:
 private:
     Session& s_;
     Arrange arrange;
-    BeatGrid grid { s_ };
+    BeatGrid grid;
     bool beatOn = false; int lowerBefore = 0;
     struct Tools : Component, TooltipClient
     {
@@ -1242,10 +1288,9 @@ private:
     MixRoom mixRoom { session, *this };
     RigView rig;
     LiveView live;
-    /* the frame: INSPECTOR left, DEVICES at the bottom - they stay while the view in the middle changes */
+    /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
-    DeviceStrip devices { session };
-    bool inspectorShown = true, devicesShown = true;
+    bool inspectorShown = true;
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
     HelpLine help;
@@ -1285,6 +1330,7 @@ public:
     void exportDialog (bool stems);
     void openPalette();
     void startTour (int from = 0);
+    void lowerTab (int which) { track.setLower (which); }   /* (tests) */
     int routingTest() { return inspector.routingSelfTest(); }
     Inspector& insp() { return inspector; }
     Tour* tourComp() { return tour.get(); }
