@@ -157,6 +157,7 @@ public:
     static String recModeName (int m) { return m == recReplace ? "REPLACE" : m == recStacked ? "STACKED" : m == recOnce ? "ONE TAKE" : "MERGE"; }
     te::AudioTrack* armForRecord();
     static bool starterContent;   /* tests only: new songs get a groove and chords; for users a new song is empty */
+    double songSeconds() const;            /* where the last clip ends */
     int uiSetting (const String& key, int fallback) const;   /* small UI things kept between starts (zone height ...) */
     void setUiSetting (const String& key, int value);   /* nothing armed: the selected track gets armed (its keyboard or input), like Cubase */
     /* R3W1ND: D4WN always keeps the last minutes of every input; this turns them into clips */

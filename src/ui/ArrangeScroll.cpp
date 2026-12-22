@@ -108,10 +108,10 @@ void Arrange::setupBars()
     addAndMakeVisible (vBar);
     hBar.setTooltip ("Drag: left / right through the song  |  drag an end: zoom  |  double-click: the whole song  |  click beside it: a page further");
     vBar.setTooltip ("Drag: up / down through the tracks  |  shift+G / shift+H: lower or higher tracks");
-    hBar.onScroll = [this] (double b) { scrollBeats = (float) b; repaint(); syncBars(); };
+    hBar.onScroll = [this] (double b) { scrollBeats = b; repaint(); syncBars(); };
     hBar.onZoom = [this] (double b, double len) {
         pxPerBeat = jlimit (minPx, maxPx, (float) (viewW() / jmax (0.01, len)));
-        scrollBeats = (float) jmax (0.0, b);
+        scrollBeats = jmax (0.0, b);
         repaint(); syncBars();
     };
     hBar.onFit = [this] { fitSong(); syncBars(); };
@@ -145,7 +145,7 @@ int Arrange::contentH() const { return blockTop (s.tracks().size()) + scrollY - 
 void Arrange::clampScroll()
 {
     scrollY = jlimit (0, jmax (0, contentH() - viewH()), scrollY);
-    scrollBeats = jmax (0.0f, scrollBeats);
+    scrollBeats = jmax (0.0, scrollBeats);
 }
 
 void Arrange::syncBars()
@@ -165,7 +165,7 @@ void Arrange::zoomAround (float x, float factor)
 {
     const double at = xToBeat (x);
     pxPerBeat = jlimit (minPx, maxPx, pxPerBeat * factor);
-    scrollBeats = (float) jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
+    scrollBeats = jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
     repaint(); syncBars();
 }
 
@@ -275,13 +275,13 @@ String Arrange::scrollSelfTest()
     hBar.mouseDrag (mouse (hBar, h.getCentre().translated (60, 0), h.getCentre(), left));
     hBar.mouseUp (mouse (hBar, h.getCentre(), h.getCentre(), left));
     if (scrollBeats <= 0.5f) return "the horizontal bar does not scroll";
-    const float px = pxPerBeat, sb = scrollBeats;
+    const float px = pxPerBeat; const double sb = scrollBeats;
     h = hBar.thumb();
     const Point<float> end (h.getRight() - 3.0f, h.getCentreY());
     hBar.mouseDown (mouse (hBar, end, end, left));
     hBar.mouseDrag (mouse (hBar, end.translated (40, 0), end, left));
     hBar.mouseUp (mouse (hBar, end, end, left));
-    if (pxPerBeat >= px || std::abs (scrollBeats - sb) > 0.01f) return "the bar's end does not zoom out";
+    if (pxPerBeat >= px || std::abs (scrollBeats - sb) > 0.01) return "the bar's end does not zoom out";
     /* the ruler: down zooms into the place in your hand, up out of it - also when it starts on the loop, which stays as it is */
     for (int onLoop = 0; onLoop < 2; ++onLoop)
     {

@@ -1513,6 +1513,13 @@ bool Session::isArmed (te::AudioTrack& t) const
 
 double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
 void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
+double Session::songSeconds() const
+{
+    double end = 0;
+    for (auto* t : tracks()) for (auto* c : t->getClips()) end = jmax (end, c->getPosition().getEnd().inSeconds());
+    return end;
+}
+
 double Session::beatsNow() const { return edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats(); }
 
 te::BeatDuration Session::loopLength() const

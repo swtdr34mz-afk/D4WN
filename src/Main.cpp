@@ -1496,6 +1496,7 @@ private:
                         expect (se.rackPlays() && ! a->isMuted() && state()["dawMode"].toString() == "2", "songlink: DAW - BEAT plays again");
                         expect (se.stepClips().size() == clips.size(), "songlink: and your arrangement is still there");
                         std::printf ("songlink: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                        if (args.contains ("beatfull")) v.beatGrid().fitSong();
                     }
                     if (auto* inst = v.session.beatInstrument())
                     {
@@ -2308,6 +2309,62 @@ private:
                 const bool midi = ! v.session.engine.getDeviceManager().getMidiInDevices().empty();   /* a machine without any MIDI system has no inputs at all */
                 expect (found || ! midi, "KEYS: the virtual MIDI input D4WN KEYS is there");
                 std::printf ("keys: device %s\n", found ? "found" : "missing");
+            }
+            if (args.contains ("glide"))   /* FOLLOW: the song runs smoothly under a playhead that stands still, in TRACK and in BEAT */
+            {
+                const String err = glideMathTest();
+                expect (err.isEmpty(), ("glide: " + err).toRawUTF8());
+                struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("glide", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
+                Win win (v);
+                auto& se = v.session; auto& tr = se.edit->getTransport(); auto& ts = se.edit->tempoSequence;
+                tr.looping = false; se.setFollow (true);
+                auto* longClip = se.tracks()[0] != nullptr ? se.addClip (*se.tracks()[0], te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (400)) : nullptr;
+                if (longClip != nullptr) for (int i = 0; i < 400; ++i) longClip->getSequence().addNote (48 + i % 12, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.5), 90, 0, nullptr);
+                tr.play (false);
+                MessageManager::getInstance()->runDispatchLoopUntil (6000);   /* the engine is up, its devices are looked through */
+                if (! tr.isPlaying()) tr.play (false);
+                const double e0 = se.beatsNow(); MessageManager::getInstance()->runDispatchLoopUntil (600);
+                const bool runs = se.beatsNow() > e0 + 0.2;          /* no sound card (a build machine): nothing plays, only the maths */
+                std::printf ("glide: %s\n", runs ? "with sound" : "maths ok, no sound card");
+                for (int view : runs ? std::vector<int> { 1, 0 } : std::vector<int>())
+                {
+                    v.setView (view);
+                    if (! tr.isPlaying()) tr.play (false);
+                    tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (120.0)));
+                    MessageManager::getInstance()->runDispatchLoopUntil (2500);
+                    auto left = [&] { return view == 1 ? v.arrangement().viewLeft() : v.beatGrid().viewLeft(); };
+                    auto head = [&] { return view == 1 ? v.arrangement().headPlace() : v.beatGrid().headPlace(); };
+                    auto strips = [&] { return view == 1 ? v.arrangement().stripsDrawn() : v.beatGrid().stripsDrawn(); };
+                    const float h0 = head(); const double l0 = left(), t0 = Time::getMillisecondCounterHiRes(); const int s0 = strips();
+                    float off = 0; double was = l0; int moves = 0; bool back = false;
+                    while (Time::getMillisecondCounterHiRes() - t0 < 4000)
+                    {
+                        MessageManager::getInstance()->runDispatchLoopUntil (2);
+                        off = jmax (off, std::abs (head() - h0));
+                        if (left() < was - 0.06) back = true;   /* a pixel is nothing: it is rounded to them */
+                        if (left() != was) { ++moves; was = left(); }
+                    }
+                    const double secs = (Time::getMillisecondCounterHiRes() - t0) * 0.001;
+                    std::printf ("glide: %s playhead at %.1f, moved %.2f px; %.1f beats in %.1f s, %.0f steps a second; %.1f ms a picture, %d strips drawn\n",
+                                 view == 1 ? "TRACK" : "BEAT", h0, off, left() - l0, secs, moves / secs, view == 1 ? v.arrangement().paintCost() : v.beatGrid().paintCost(), strips() - s0);
+                    expect (tr.isPlaying() && left() > l0 + 2.0, "glide: the song does not move");
+                    expect (off < 0.01f, "glide: the playhead does not stand still");
+                    expect (! back, "glide: the song runs backwards");
+                    if (view == 1 && args.contains ("glidepic"))
+                    {
+                        auto a = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                        tr.stop (false, false); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                        auto b = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                        int k = 0; for (auto* im : { &a, &b }) { const File f = out.getSiblingFile (out.getFileNameWithoutExtension() + (k++ == 0 ? "-run.png" : "-stop.png")); f.deleteFile(); if (auto os = f.createOutputStream()) PNGImageFormat().writeImageToStream (*im, *os); }
+                    }
+                }
+                win.clearContentComponent();
+            }
+            if (args.contains ("timeshown"))   /* the display counts minutes and seconds */
+            {
+                v.session.setUiSetting ("posTime", 1);
+                expect (TopBar::clockText (83.46) == "1:23.4" && TopBar::clockText (3605.0) == "1:00:05.0" && TopBar::clockText (-1.0) == "0:00.0", "TIME: the display's text");
+                std::printf ("timeshown: song %s\n", TopBar::clockText (v.session.songSeconds()).toRawUTF8());
             }
             if (args.contains ("clicklit"))   /* CLICK, PRE and REC lit together (the top bar as during a count-in) */
             {

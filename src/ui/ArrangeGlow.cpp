@@ -49,8 +49,8 @@ void Arrange::paintGlow (Graphics& g)
 {
     using namespace theme;
     const bool playing = s.edit->getTransport().isPlaying();
-    const double ph = s.beatsNow(), bps = jmax (0.5, s.bpm() / 60.0);
-    const float x = beatToX (ph);
+    const double ph = playBeat(), bps = jmax (0.5, s.bpm() / 60.0);
+    const float x = headX();
     const float len = playing ? 130.0f : 28.0f;
     if (x > (float) headerW && x < (float) getWidth() + len) glow::trail (g, x, lanes(), len, playing ? 0.34f : 0.12f, GLOW);
     if (! playing) return;
@@ -107,4 +107,77 @@ void Arrange::paintGlow (Graphics& g)
             });
         }
     }
+}
+
+void Arrange::frame (double dt)
+{
+    if (geo || compact || ! isShowing() || s.edit == nullptr || ! s.edit->getTransport().isPlaying()) return;
+    if (watched != s.edit->state)
+    {
+        watched.removeListener (this);
+        watched = s.edit->state;
+        watched.addListener (this);
+        changed = true;
+    }
+    clock.tick (s, dt);
+    if (s.follow())
+    {
+        auto& tr = s.edit->getTransport();
+        const auto lr = tr.getLoopRange();
+        auto& ts = s.edit->tempoSequence;
+        scrollBeats = follower.tick (ScreenBeat::now(), dt, scrollBeats, pxPerBeat, std::round (viewW() * 0.5f) * 2.0, clock.beat, clock.jumped, isMouseButtonDown (true),
+                                     tr.looping.get(), ts.toBeats (lr.getStart()).inBeats(), ts.toBeats (lr.getEnd()).inBeats());
+    }
+    else follower.rest();
+    /* what tells nobody that it looks different (a wave still being read, a knob without a curve): new too, a strip at a time */
+    if (const uint32 now = Time::getMillisecondCounter(); now - freshAt > 200) { freshAt = now; reel.freshen(); }
+    Component::repaint();
+}
+
+String glideMathTest()
+{
+    /* the engine's place in steps of 1024 samples at 48 kHz, a screen with 60 pictures a second */
+    const double dt = 1.0 / 60.0, block = 1024.0 / 48000.0, bps = 2.0;
+    SongClock c; Follow f;
+    double scroll = 0, worst = 0, was = 0; const float px = 40.0f; const double view = 1000.0;
+    c.step (0, -1);
+    for (int i = 1; i <= 60 * 60; ++i)
+    {
+        const double t = i * dt;
+        c.step (std::floor (t / block) * block, dt);
+        const double beat = c.at * bps;
+        scroll = f.tick (t, dt, scroll, px, view, beat, c.jumped, false, false, 0, 0);
+        if (t > 3) worst = jmax (worst, std::abs ((beat - was) - dt * bps) * px);
+        was = beat;
+        if (beat < 12.4 && scroll != 0) return "the song moves before the playhead is in the middle";
+        if (t > 8 && (! f.locked || std::abs ((beat - scroll) * px - view * 0.5) > 0.001)) return "the playhead leaves the middle at " + String (t, 2) + " s";
+    }
+    if (worst > 0.25) return "it runs unevenly: " + String (worst, 3) + " px";
+    /* put elsewhere: it swings back softly, never over, and is there within a second */
+    double t = 60, at = 200.0;
+    double off = 1.0e9;
+    for (int i = 0; i < 60; ++i, t += dt, at += dt * bps)
+    {
+        scroll = f.tick (t, dt, scroll, px, view, at, i == 0, false, false, 0, 0);
+        const double d = std::abs ((at - scroll) * px - view * 0.5);
+        if (d > off + 0.01) return "it swings over";
+        off = d;
+    }
+    if (off > 0.01) return "it does not come back: " + String (off, 2) + " px";
+    /* scrolled by hand: it waits, then comes back */
+    scroll += 30.0;
+    const double held = scroll;
+    for (int i = 0; i < 60; ++i, t += dt, at += dt * bps) scroll = f.tick (t, dt, scroll, px, view, at, false, false, false, 0, 0);
+    if (scroll != held) return "it does not let the hand look around";
+    for (int i = 0; i < 120; ++i, t += dt, at += dt * bps) scroll = f.tick (t, dt, scroll, px, view, at, false, false, false, 0, 0);
+    if (std::abs ((at - dt * bps - scroll) * px - view * 0.5) > 0.01) return "it stays away after the hand";
+    /* a loop in sight as a whole: the view rests */
+    f.rest(); scroll = 0; double lo = 1.0e9, hi = -1;
+    for (int i = 0; i < 600; ++i, t += dt)
+    {
+        scroll = f.tick (t, dt, scroll, px, view, 40.0 + std::fmod (i * dt * bps, 8.0), i > 0 && std::fmod (i * dt * bps, 8.0) < dt * bps, false, true, 40.0, 48.0);
+        if (i > 120) { lo = jmin (lo, scroll); hi = jmax (hi, scroll); }
+    }
+    if (hi - lo > 1.0e-6 || (40.0 - scroll) * px < 0 || (48.0 - scroll) * px > view) return "a loop in sight makes it move";
+    return {};
 }

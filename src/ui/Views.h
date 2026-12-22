@@ -14,6 +14,7 @@
 #include "TrigStrip.h"
 #include "BeatGrid.h"
 #include "SongBar.h"
+#include "Glide.h"
 #include "SearchField.h"
 
 /* shared: what the views need from the window */
@@ -105,6 +106,9 @@ public:
     void tap();
     void capture();   /* MIDI CAPTURE: the last thing played becomes a clip, the answer shows in the display */
     void typeBpm();
+    /* the display counts bars, or minutes and seconds (right-click it) */
+    static String clockText (double seconds, bool tenths = true);
+    void positionMenu();
     std::function<void()> onSaveAs;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
@@ -133,10 +137,11 @@ private:
 };
 
 /* --------------------------------------------------------------------------- arrangement --- */
-class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener
+class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
     String getTooltip() override { return tip; }
+    void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     Arrange (Session&, Host&);
     void mouseMove (const MouseEvent&) override;
     ~Arrange() override;
@@ -152,6 +157,7 @@ public:
     void resized() override;
     String scrollSelfTest();
     void demoRows();
+    double viewLeft() const { return scrollBeats; } float headPlace() const { return headX(); } int stripsDrawn() const { return reel.drawn; } double paintCost() const { return screen.average(); }   /* tests */
     void fitSong();                       /* FULL: the whole song from its start to its end, back at the top */
     static void fitShown();               /* FULL in the top bar: every arrangement on screen */
     void paint (Graphics&) override;
@@ -169,7 +175,7 @@ private:
     int dropRow = -2;
     Session& s;
     Host& host;
-    float pxPerBeat = 22.0f, scrollBeats = 0;
+    float pxPerBeat = 22.0f; double scrollBeats = 0;
     int scrollY = 0;
     /* BEAT borrows these hands: an unseen Arrange with BEAT's own geometry moves, cuts, copies and draws there exactly as here */
     friend class BeatGrid;
@@ -404,17 +410,29 @@ private:
         if (geo) return;
         watchAutomation();
         if (isShowing()) syncBars();
+        if (s.edit->getTransport().isPlaying() && ! compact) { screen.backup(); return; }
+        if (clock.playing) { clock.playing = false; follower.rest(); repaint(); }
         if (b == shownBeat) return;
         shownBeat = b;
-        /* FOLLOW (off unless switched on): the view turns the page when the playhead leaves it */
-        if (s.follow() && s.edit->getTransport().isPlaying() && ! compact)
-        {
-            const float x = beatToX (b);
-            if (x > (float) getWidth() - 20 || x < (float) headerW) scrollBeats = (float) jmax (0.0, b - 2.0);
-        }
         repaint();
     }
     void changeListenerCallback (ChangeBroadcaster*) override { repaint(); }
+    /* ArrangeGlow.cpp: one picture while the song plays, right when the screen wants the next one */
+    Reel reel;
+    SongClock clock; Follow follower;
+    ScreenBeat screen { *this };
+    bool changed = true; uint32 freshAt = 0;
+    ValueTree watched;
+    void frame (double dt);
+    void paintLanes (Graphics&, Rectangle<int> lane);
+    void paintHints (Graphics&);
+    double playBeat() const { return clock.playing ? clock.beat : s.beatsNow(); }
+    float headX() const { return clock.playing && follower.locked ? (float) headerW + std::round (viewW() * 0.5f) : beatToX (playBeat()); }
+    void touched (const ValueTree& v) { if (! v.hasType (te::IDs::TRANSPORT)) changed = true; }
+    void valueTreePropertyChanged (ValueTree& v, const Identifier&) override { touched (v); }
+    void valueTreeChildAdded (ValueTree& v, ValueTree&) override { touched (v); }
+    void valueTreeChildRemoved (ValueTree& v, ValueTree&, int) override { touched (v); }
+    void valueTreeChildOrderChanged (ValueTree& v, int, int) override { touched (v); }
 };
 
 /* ---------------------------------------------------------------------------- piano roll --- */
