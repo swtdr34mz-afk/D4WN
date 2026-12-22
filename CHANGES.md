@@ -3,7 +3,9 @@
 ## Unreleased
 - TRACK: the scroll bar through the song sits on top, above the ruler. The edge below only sizes the two areas now and has a grip you can see
 - TRACK: the ruler is taller, so there is room to click above the loop. Click between two bars, hold and pull down: it zooms into exactly that place, up zooms out - now also when you start on the loop
-- [minor] K1T: sound locks. Right-click a step in its panel and every knob you turn counts for that step only (orange) - another pitch, decay or drive on a single hit. Right-click it again and the knobs are the lane's
+
+## 6.4
+-  K1T: sound locks. Right-click a step in its panel and every knob you turn counts for that step only (orange) - another pitch, decay or drive on a single hit. Right-click it again and the knobs are the lane's
 - K1T: four new analog-style machines - KICK, SNARE, HAT and NOISE - with a DRIVE that gets dirty without losing the low end, and a ready ANALOG KIT
 - K1T: PITCH, DECAY, TONE and DRIVE are big knobs with their value in them, and the lane's steps sit right in the panel: click or sweep to set them, a light runs along
 - K1T: KITS opens all ready-made kits (ANALOG, ERROR KIT, FM KIT)
