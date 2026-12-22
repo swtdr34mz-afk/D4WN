@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- BEAT is easy to read now: light steps on a plain grey, no haze and no glow over them. The first step of every beat stands out, so a four on the floor is easy to place, and the ruler counts the beats
+- BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
+- BEAT: more room for the drums' names, and which machine they belong to. Drag the edge to make it wider, SIZE - / + (or ctrl + shift + wheel) makes the rows lower or higher
+- BEAT: a drum machine played by MIDI always shows kick, snare, clap and hats, also while they have no notes; more drums with a right-click
+- TRACK and BEAT: scroll bars. Drag their ends to zoom, double-click for the whole song
+- TRACK: every track has its own height - drag the lower edge of its header (ctrl: all tracks), shift + G / H or ctrl + shift + wheel. G / H zoom around the playhead
+- Fixed: Space did not stop the song after a click in BEAT, it went into the plugin search instead. Space now plays and stops wherever you clicked
 
 ## 6.1
 - BEAT is a view of its own now: your whole song on one timeline, drums as big steps, synths as notes, audio as waves, automation under its track. Every step is a window at night and its light tells you what it does - the blind is the velocity (drag up / down), a flickering lamp is chance, light reaching into the next window is length

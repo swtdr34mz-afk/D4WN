@@ -481,6 +481,32 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("scrollbars"))   /* TRACK: the scroll bars, the tracks' heights, zoom */
+            {
+                v.setView (1);
+                MessageManager::getInstance()->runDispatchLoopUntil (200);
+                const String err = v.arrangement().scrollSelfTest();
+                expect (err.isEmpty(), ("scrollbars: " + err).toRawUTF8());
+                if (err.isEmpty()) std::printf ("scrollbars: ok\n");
+            }
+            if (args.contains ("focustest"))   /* a click anywhere: Space still starts and stops */
+            {
+                expect (v.focusSelfTest() == 0, "keyboard: a click hands it to a text box");
+                auto& tr = v.session.edit->getTransport();
+                v.setView (0);
+                v.beatGrid().grabKeyboardFocus();
+                for (int k = 0; k < 2; ++k)
+                {
+                    const bool was = tr.isPlaying();
+                    for (Component* c = Component::getCurrentlyFocusedComponent() != nullptr ? Component::getCurrentlyFocusedComponent() : &v; c != nullptr; c = c->getParentComponent())
+                        if (c->keyPressed (KeyPress (KeyPress::spaceKey, 0, ' '))) break;
+                    MessageManager::getInstance()->runDispatchLoopUntil (150);
+                    expect (tr.isPlaying() != was, "BEAT: Space starts and stops");
+                }
+                std::printf ("focustest: ok\n");
+                v.setView (args[2].getIntValue());
+            }
+            if (args.contains ("rowheights")) v.arrangement().demoRows();
             if (args.contains ("beatgrid"))   /* BEAT: the hand on the windows, power cuts, dead windows, MIDI drums */
             {
                 v.setView (0);

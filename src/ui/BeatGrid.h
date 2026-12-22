@@ -1,14 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* BEAT: the whole song as a block of windows at night (the SODIUM look). Drum machines are rows of steps, synths show
+/* BEAT: the whole song as rows of lit windows. Drum machines are rows of steps, synths show
    their notes, audio its wave, automation lies under its track - on one timeline.
    A step is a window and its light says what the step does:
-     velocity  how far the blind is up        chance  a tired lamp that flickers
+     velocity  how high the light stands      chance  the number on it (FLICKER: a tired lamp)
      length    how far the light reaches      mute    a power cut in that row
    A window that plays flares up and glows on for as long as its drum rings. */
 #pragma once
 #include "../Session.h"
 #include "Theme.h"
+#include "SongBar.h"
 
 class BeatGrid : public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
@@ -23,6 +24,8 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    bool keyPressed (const KeyPress&) override;
+    void mouseMove (const MouseEvent&) override;
     String getTooltip() override;
     void fitSong();
     static void fitShown();              /* FULL in the top bar */
@@ -39,7 +42,7 @@ private:
         int ch;                          /* lane: the channel, drumNotes: the note number */
         te::AutomatableParameter* a;
         int y, h;
-        String name;
+        String name, from;               /* what it is, and which machine it belongs to */
         bool isSteps() const { return kind == lane || kind == drumNotes; }
     };
     struct Step
@@ -56,13 +59,23 @@ private:
     ValueTree watched;
     Image layer; float layerScale = 1;
 
-    static constexpr int headW = 138, rulerH = 34;
+    static constexpr int rulerH = 40, minHead = 130, maxHead = 460;
+    int headW = 230;                     /* the tracks' side: drag its edge */
+    float rowZoom = 1.0f;                /* the rows' height: shift + ctrl + wheel, shift + G / H, - and + */
+    void setHeadW (int);
+    void setRowZoom (float, float y);
+    bool onHeadEdge (Point<float> p) const { return std::abs (p.x - (float) headW) <= 4.0f; }
+    SongBar hBar { false }, vBar { true };
+    void syncBars();
+    float viewW() const { return (float) jmax (20, getWidth() - headW - (int) SongBar::thick); }
+    int viewH() const { return jmax (20, getHeight() - rulerH - (int) SongBar::thick); }
+    void zoomAt (float x, float factor);
     float px = 0;                        /* pixels per beat */
     double scroll = 0; int scrollY = 0;
     float xOf (double beat) const { return (float) headW + (float) ((beat - scroll) * px); }
     double beatAt (float x) const { return scroll + (x - (float) headW) / jmax (0.001f, px); }
     int yOf (const Row& r) const { return rulerH + r.y - scrollY; }
-    Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (headW).withTrimmedTop (rulerH); }
+    Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft (headW).withTrimmedTop (rulerH).withTrimmedRight ((int) SongBar::thick).withTrimmedBottom ((int) SongBar::thick); }
 
     void ensure();                       /* rows and listener match the song as it is now */
     void buildRows();
@@ -86,24 +99,29 @@ private:
     void renderLayer (float scale);
     void drawRuler (Graphics&);
     void drawHead (Graphics&, const Row&);
-    void drawOff (Graphics&, Rectangle<float>, bool beat, bool inClip);
+    void drawOff (Graphics&, Rectangle<float>, int step16, bool inClip);
     void drawOn (Graphics&, Rectangle<float>, const Step&, bool hot, float alpha);
     std::map<int64, Image> sprites;
     const Image& sprite (int w, int h, int vel, int look, bool hot);
 
     Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo */
-    Rectangle<float> followChip() const { return { 10, 8, 56, 19 }; }
-    Rectangle<float> flickerChip() const { return { 70, 8, 60, 19 }; }
+    Rectangle<float> followChip() const { return { 10, 9, 58, 22 }; }
+    Rectangle<float> lowerChip() const { return { (float) headW - 60.0f, 9, 24, 22 }; }
+    Rectangle<float> higherChip() const { return lowerChip().translated (28, 0); }
     static bool& flickerOn();
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, point } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, point, head } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;
     void stepMenu (Row, Step);
     void headMenu (Row);
+    /* POPULATE: this drum on every so many beats (from "first" on), in every pattern in sight. what: see populateMenu */
+    void populate (Row, double every, double first);
+    void populateMenu (PopupMenu&, Row);
+    void drumsMenu (PopupMenu&, Row);    /* a machine played by MIDI: which drums have a row */
     void showVel (const Row&, const Step&, float);
 
     double shownBeat = -1;
