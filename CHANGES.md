@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.1
 - No more clicks when you switch an effect on or off while something plays: every insert, built in or a plugin, now fades over in a few milliseconds
 
 ## 7.0
