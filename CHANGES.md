@@ -5,6 +5,13 @@
 - BEAT: mute a drum and its lights go out, solo a track and everyone else sits in the dark; what plays flares up and glows for as long as the drum rings
 - BEAT: ctrl + wheel zooms from two steps to the whole song, FOLLOW turns the page, FLICKER can be switched off; the old step rack is still there as DRUMS
 
+## 5.8
+- Much lighter on the processor: D4WN's hologram took more computing than all the rest of the window together. She looks the same and needs far less now, and behind another window she rests
+- LIVE: a scene started from a standstill begins on every track at the same moment (the first track used to run ahead of the others)
+- LIVE: START - clips and scenes start at once, on the next beat, 2 beats, 1, 2 or 4 bars
+- LIVE: any number of tracks - the columns get narrower, then the mouse wheel scrolls them and the scenes stay in sight. The line in a playing clip shows where that clip really is
+- LIVE: the grid is only drawn again where something changes; the mastering uses less processor time, too
+
 ## 5.7
 - MASTERING is off until you switch it on: it used to work in every song all by itself. New songs go out exactly as you mixed them (only the ear protection stays). MASTER ON / OFF on the MASTERING page, a character, a knob, LISTEN AND MASTER or AUTO LOUDNESS switch it on. Songs you already saved keep their sound
 - Delete an instrument (or its track) and its panel goes with it; drag another one onto the track and the new one's panel opens in place of the old - docked, floating or in its own window

@@ -2223,6 +2223,9 @@ void PianoRoll::paint (Graphics& g)
     auto keys = getLocalBounds().withWidth (keyW).withTrimmedTop (headH).withTrimmedBottom (velH);
     g.setColour (Colour (0xffe9e6dc));
     g.fillRect (keys);
+    {
+    Graphics::ScopedSaveState keysOnly (g);   /* a half-hidden top key does not cover the title */
+    g.reduceClipRegion (keys);
     for (int n = yToNote ((float) keys.getBottom()); n <= yToNote ((float) keys.getY()) + 1; ++n)
     {
         if (! shown (n)) continue;
@@ -2254,6 +2257,7 @@ void PianoRoll::paint (Graphics& g)
             g.setFont (font (10.0f));
             g.drawText ("C" + String (n / 12 - 2), keys.getX() + keyW - 26, (int) y, 22, (int) noteH, Justification::centredRight);
         }
+    }
     }
     g.setColour (Colour (0xb0000000));
     g.drawVerticalLine (keyW - 1, (float) headH, (float) getHeight());
