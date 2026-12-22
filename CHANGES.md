@@ -4,6 +4,8 @@
 - BEAT is a view of its own now: your whole song on one timeline, drums as big steps, synths as notes, audio as waves, automation under its track. Every step is a window at night and its light tells you what it does - the blind is the velocity (drag up / down), a flickering lamp is chance, light reaching into the next window is length
 - BEAT: mute a drum and its lights go out, solo a track and everyone else sits in the dark; what plays flares up and glows for as long as the drum rings
 - BEAT: ctrl + wheel zooms from two steps to the whole song, FOLLOW turns the page, FLICKER can be switched off; the old step rack is still there as DRUMS
+
+## 6.0
 - Fixed: a crash when a track was deleted while it was being bounced in place
 - Fixed: opening another song right after a recording could quantise or move that song's clips
 - Fixed: LIVE gives the metronome back exactly as you had it set after recording into a slot, and STOP at the very end of an audio loop no longer handles the take twice
