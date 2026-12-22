@@ -1120,7 +1120,7 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this] { afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
@@ -2226,7 +2226,8 @@ void Session::countInTick()
             const double b = snapTo;
             snapTo = -1;
             countTimer->stopTimer();
-            Timer::callAfterDelay (400, [this, b] {
+            Timer::callAfterDelay (400, [this, b, ed = edit.get()] {
+                if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its clips stay where they are */
                 /* the engine can file a take that started in the count-in (before 0) a whole count-in too late:
                    every new clip of this take goes back to where REC really punched in, a 16th before the 1 */
                 const auto punch = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b - 0.25));
@@ -3397,6 +3398,7 @@ void Session::bounceInPlace (te::AudioTrack& t)
     const auto name = t.getName();
     renderQueue.push_back ({ p, [this, id, name] (const File& out) {
         auto* src = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id));
+        if (src == nullptr) { say (name + " was deleted meanwhile - the bounce is in the Bounces folder"); return; }
         auto nt = edit->insertNewAudioTrack (Session::after (*src), nullptr);
         if (nt == nullptr) return;
         nt->setName (name + " AUDIO");
@@ -3537,6 +3539,7 @@ void Session::launchkeyHandshake()
             if (on.contains ("daw") || on.contains ("midiout2") || on.contains ("2 (")) daw.add (o);
         }
     auto& to = daw.isEmpty() ? all : daw;
+    surface::Shared::get().handshakes.fetch_add (1);
     StringArray names;
     for (auto* o : to)
     {

@@ -771,9 +771,9 @@ private:
     struct Sync { double mono = 0, beat = 0; };
     struct Rec
     {
-        te::EditItemID track, clip;
+        te::EditItemID track, clip, slotID;
         int scene = -1;                    /* -1: nothing is being recorded */
-        bool audio = false, step = false, began = false, closing = false, filled = false, clickMine = false, clickRecOnly = false;
+        bool audio = false, step = false, began = false, closing = false, filled = false, clickMine = false, clickWas = false, clickRecOnly = false;
         double start = -1, len = 0;        /* len 0: until you click it again */
         double startSec = 0;               /* audio: the same moment on the engine's clock */
         Sync last;
@@ -801,7 +801,7 @@ private:
     CapButton recLenBtn { "REC: 4 BARS", 146 }, padsBtn { "PADS: CLIPS", 147 };
     /* the Launchkey's pads: a window of 8 tracks x 2 scenes */
     bool padsClips = true;
-    int padTrack = 0, padScene = 0, padSeen = 0;
+    int padTrack = 0, padScene = 0, padSeen = 0, shakeSeen = 0;
     std::array<int, 16> lights {};
     static int padColour (Colour);
     std::pair<int, int> padLight (int) const;

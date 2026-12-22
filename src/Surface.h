@@ -127,6 +127,7 @@ struct Shared
     std::atomic<bool> clipPads { false };
     std::array<std::atomic<int>, 64> clipEvents {};
     std::atomic<int> clipHead { 0 };
+    std::atomic<int> handshakes { 0 };                  /* counts up when a Launchkey was (re)connected: its pads start dark, in their own layout */
     void clipEvent (int code) { const int i = clipHead.load(); clipEvents[(size_t) i % clipEvents.size()] = code; clipHead = i + 1; }
     /* audio thread: a note from the DAW port (true = it was a clip pad) */
     bool clipPad (uint32_t src, int note, bool on)

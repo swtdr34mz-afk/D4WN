@@ -264,7 +264,7 @@ void RigView::mouseDown (const MouseEvent& e)
             static const te::MPESourceID src = te::createUniqueMPESourceID();
             const int ch = s.channelOf (*t);
             t->injectLiveMidiMessage (MidiMessage::noteOn (ch, 60, (uint8) 100), src);
-            Timer::callAfterDelay (400, [t, ch] { t->injectLiveMidiMessage (MidiMessage::noteOff (ch, 60), src); });
+            Timer::callAfterDelay (400, [t, ch, keep = te::Track::Ptr (t), ed = s.edit.get()] { if (focusedEdit() == ed) t->injectLiveMidiMessage (MidiMessage::noteOff (ch, 60), src); });
         }
         else if (field (i, 5).contains (e.position)) s.deleteTrack (t);
         repaint();
