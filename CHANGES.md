@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 6.0
 - Fixed: a crash when a track was deleted while it was being bounced in place
 - Fixed: opening another song right after a recording could quantise or move that song's clips
 - Fixed: LIVE gives the metronome back exactly as you had it set after recording into a slot, and STOP at the very end of an audio loop no longer handles the take twice
