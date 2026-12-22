@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 6.5
 - TRACK: the scroll bar through the song sits on top, above the ruler. The edge below only sizes the two areas now and has a grip you can see
 - TRACK: the ruler is taller, so there is room to click above the loop. Click between two bars, hold and pull down: it zooms into exactly that place, up zooms out - now also when you start on the loop
 
