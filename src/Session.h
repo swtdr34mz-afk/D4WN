@@ -334,6 +334,11 @@ public:
     void startPerformance();
     void finishPerformance (int numScenes);                     /* writes the arrangement, arranger sections included */
     bool recordingPerformance() const { return perfOn; }
+    /* a copy of a clip in a LIVE slot, or on a track at a beat; what fits: patterns on drum racks, notes on instruments, audio on audio tracks */
+    Array<te::AudioClipBase*> audioClips() const;
+    te::Clip* copyClipTo (te::Clip&, te::ClipOwner&, double beat);
+    bool clipFits (te::Clip&, te::AudioTrack&);
+    void toLaunchkey (const MidiMessage&);                      /* to its DAW port */
     int clipsToSlots();                                         /* the selected arrangement clips, each into its track's first free live slot */
     te::Clip* mutateClip (te::Clip&, int intoScene);           /* a variation in another slot of the same track */
     void setSceneFlow (int scene, SceneFlow);

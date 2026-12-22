@@ -1223,7 +1223,8 @@ void Arrange::mouseDown (const MouseEvent& e)
         dragClip = c;
         dragOffset = xToBeat ((float) e.x) - beatOf (*s.edit, c->getEditTimeRange().getStart());
         dragStarts.clear();
-        for (auto* x : s.selectedClips()) dragStarts.push_back ({ x, beatOf (*s.edit, x->getEditTimeRange().getStart()) });
+        dragHome.clear();
+        for (auto* x : s.selectedClips()) { dragStarts.push_back ({ x, beatOf (*s.edit, x->getEditTimeRange().getStart()) }); dragHome.push_back (dynamic_cast<te::AudioTrack*> (x->getTrack())); }
         dragCopied = false;
     }
     else
@@ -1315,8 +1316,34 @@ void Arrange::clipMenu()
     m.showMenuAsync ({}, [this] (int r) { if (r >= 100 && r < 112) { for (auto* x : s.selectedClips()) x->setColour (theme::trackColour (r - 100)); s.changed(); } });
 }
 
+/* up to the top bar with a clip: it goes back where it was and a copy travels on, over LIVE and into a slot */
+bool Arrange::dragToLive (const MouseEvent& e)
+{
+    auto* main = findParentComponentOfClass<MainView>();
+    if (main == nullptr || dragClip == nullptr || dragCopied || grab != Grab::clips || e.getEventRelativeTo (main).y > 60) return false;
+    for (size_t i = 0; i < dragStarts.size(); ++i)
+    {
+        auto& [c, b] = dragStarts[i];
+        if (i < dragHome.size() && dragHome[i] != nullptr && c->getTrack() != dragHome[i]) c->moveTo (*dragHome[i]);
+        c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)), false, true);
+    }
+    const String id = "clip:" + dragClip->itemID.toString();
+    Image im (Image::ARGB, 130, 38, true);
+    Graphics g (im);
+    if (auto* t = dynamic_cast<te::AudioTrack*> (dragClip->getTrack())) g.setColour (s.colourOf (*t).withAlpha (0.85f));
+    g.fillPath (theme::chamfer (im.getBounds().toFloat(), 5));
+    theme::print (g, dragClip->getName(), im.getBounds().toFloat().reduced (8, 0), Justification::centredLeft, 11.5f, theme::dark (0xff050607));
+    dragClip = nullptr; dragStarts.clear(); grab = Grab::none;
+    handedOver = true;
+    main->startDragging (id, this, ScaledImage (im));
+    s.say ("Over LIVE, then onto a slot");
+    repaint();
+    return true;
+}
+
 void Arrange::mouseDrag (const MouseEvent& e)
 {
+    if (handedOver || dragToLive (e)) return;
     if (ranging)
     {
         const double b = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
@@ -1522,6 +1549,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (handedOver) { handedOver = false; repaint(); return; }
     if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }
     if (drawRow >= 0)
     {
@@ -3678,6 +3706,20 @@ void Arrange::itemDropped (const SourceDetails& d)
 {
     const int row = rowAt (d.localPosition.y);
     dropRow = -2;
+    if (d.description.toString().startsWith ("clip:"))
+    {
+        /* a clip from LIVE: a copy, where it is dropped */
+        auto* c = LiveView::draggedClip (s, d.description);
+        auto* to = s.tracks()[row];
+        if (c == nullptr || to == nullptr) return;
+        if (! s.clipFits (*c, *to)) { s.say ("That clip cannot play on " + to->getName()); return; }
+        const double at = jmax (0.0, xToBeat ((float) d.localPosition.x));
+        s.edit->getUndoManager().beginNewTransaction ("drag a clip");
+        if (auto* n = s.copyClipTo (*c, *to, s.snapOn() ? s.snapBeat (at) : at)) { to->playSlotClips = false; s.selectOnly (n); }
+        s.changed();
+        repaint();
+        return;
+    }
     bool builtin = false;
     auto* desc = InstrumentZone::fromDragId (s.engine, d.description.toString(), builtin);
     if (desc == nullptr && ! builtin) return;

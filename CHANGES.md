@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- LIVE: record straight into a slot - every empty one has a red dot. Click it (or press its pad): it starts on the bar, records 1, 2, 4 or 8 bars or as long as you like, and loops by itself. Synths, drums and audio inputs; from a standstill the click counts you in
+- LIVE on the Launchkey MK4: its pads are the clips, 8 tracks x 2 scenes, lit in the tracks' colours - playing ones pulse, waiting ones flash. An empty pad records on the selected track and stops any other one, the arrows move the window, the two buttons beside the pads start scenes. PADS switches back to drums
+- LIVE: drag a clip to another slot (ctrl: a copy), or over TRACK at the top into the arrangement - and from the arrangement over LIVE into a slot
+- Fixed: audio recorded into a brand-new song that was never saved stayed silent (D4WN looked for it one folder too high); saving a song into another folder keeps its audio
+- LIVE: a scene no longer changes the track your keyboard plays
 
 ## 5.8
 - Much lighter on the processor: D4WN's hologram took more computing than all the rest of the window together. She looks the same and needs far less now, and behind another window she rests

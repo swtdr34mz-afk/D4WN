@@ -121,6 +121,23 @@ struct Shared
     static bool inList (const std::array<std::atomic<uint32_t>, 6>& l, uint32_t s) { for (auto& x : l) if (x.load() == s) return true; return false; }
     bool dawPort (uint32_t s) const { return s != 0 && (s == source[1].load() || inList (moreDaw, s)); }
     bool from (uint32_t s) const { return s != 0 && (s == source[0].load() || s == source[1].load() || inList (moreMain, s) || inList (moreDaw, s)); }
+    /* LIVE: the Launchkey's pads are the clip grid (its DAW layout: notes 96-103 the upper row, 112-119 the lower one), the
+       two buttons beside them start the rows' scenes, the arrows move the window. Codes: 0-15 pads, 16 / 17 scenes,
+       18 up, 19 down, 20 left, 21 right; a ring the LIVE view reads */
+    std::atomic<bool> clipPads { false };
+    std::array<std::atomic<int>, 64> clipEvents {};
+    std::atomic<int> clipHead { 0 };
+    void clipEvent (int code) { const int i = clipHead.load(); clipEvents[(size_t) i % clipEvents.size()] = code; clipHead = i + 1; }
+    /* audio thread: a note from the DAW port (true = it was a clip pad) */
+    bool clipPad (uint32_t src, int note, bool on)
+    {
+        if (! clipPads.load() || ! active.load() || ! dawPort (src)) return false;
+        const int i = note >= 96 && note < 104 ? note - 96 : note >= 112 && note < 120 ? note - 112 + 8 : -1;
+        if (i < 0) return false;
+        if (on) clipEvent (i);
+        return true;
+    }
+    static int clipButton (int cc) { return cc == 104 ? 16 : cc == 105 ? 17 : cc == 106 ? 18 : cc == 107 ? 19 : cc == 103 ? 20 : cc == 102 ? 21 : -1; }
     std::atomic<int> knobCh { 0 }, padCh { 10 };
     std::array<std::atomic<int>, 8> knobCC {};          /* -1 = not learned yet */
     std::array<std::atomic<int>, 8> knobCC2 {};         /* the same knobs' other CCs, -1 = none */
@@ -157,6 +174,8 @@ struct Shared
         }
         for (size_t i = 0; i < transportMap.size(); ++i)
             if (transportMap[i].load() == ((ch << 8) | cc)) { if (value > 0) transport = (int) i + 1; return true; }
+        if (clipPads.load() && dawPort (src))
+            if (const int b = clipButton (cc); b >= 0) { if (value > 0) clipEvent (b); return true; }
         if (transportCCs.load() && cc >= 115 && cc <= 118) { if (value > 0) transport = cc - 114; return true; }
         /* Launchkey 49 / 61 faders in Volume mode: CC 5-13 on channel 16 of its DAW port */
         if (transportCCs.load() && dawPort (src) && ch == 16 && cc >= 5 && cc <= 13) { faderValue[(size_t) (cc - 5)] = value; return true; }
