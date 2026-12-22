@@ -434,11 +434,9 @@ void Hologram::timerCallback()
         glitchDx = (rnd.nextBool() ? 1.0f : -1.0f) * (3.0f + rnd.nextFloat() * 6.0f);
         glitchAt = now + 5000.0 + rnd.nextFloat() * 9000.0;
     }
-    /* she moves slowly while nothing plays: fewer pictures do. Dancing, glitching and talking keep the full rate, and
-       behind another window she rests */
-    const bool lively = guide || shown.clip >= 0 || now < glitchUntil || now - transStart < 400.0 || line.isNotEmpty();
-    const int hz = ! guide && ! inFront() ? 6 : lively ? 24 : 12;
-    if (getTimerInterval() != 1000 / hz) startTimerHz (hz);
+    /* always the full rate while she is seen: her slow breathing at half of it stuttered (5.9 - 6.2), and a D4WN on
+       the second screen is looked at too */
+    if (getTimerInterval() != 1000 / 24) startTimerHz (24);
     repaint();
 }
 
