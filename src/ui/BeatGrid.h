@@ -12,13 +12,26 @@
 #include "Glow.h"
 #include "SongBar.h"
 
-class BeatGrid : public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
+class Arrange;
+struct Host;
+
+class BeatGrid : public Component, public TooltipClient, public DragAndDropTarget, public FileDragAndDropTarget, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    explicit BeatGrid (Session&);
+    BeatGrid (Session&, Host&);
     ~BeatGrid() override;
     std::function<void (double beat)> onRulerMenu;    /* a right-click in the ruler: TRACK's menu */
     std::function<void()> onEditNotes, onOpenDrums;   /* a double-click on notes: the key editor; the menu's DRUMS */
+    /* TRACK's tools work here too (the bar above is the same): which one is on, and picking one */
+    std::function<int()> toolNow;
+    std::function<void (int)> pickTool;
+    /* dragged in: instruments and effects from the shelf, clips from LIVE, audio, MIDI and plugin files */
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragMove (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
+    bool isInterestedInFileDrag (const StringArray&) override;
+    void filesDropped (const StringArray&, int x, int y) override;
     void paint (Graphics&) override;
     void resized() override;
     void mouseDown (const MouseEvent&) override;
@@ -31,6 +44,7 @@ public:
     String getTooltip() override;
     void fitSong();
     static void fitShown();              /* FULL in the top bar */
+    String handsTest();                  /* BeatHands.cpp: clips, tools, lanes, buttons, heights, dragged in */
     String selfTest();                   /* empty: all good, else what failed */
     int layersDrawn = 0;                 /* tests: how often the still picture was made anew */
     void forget();                       /* the song goes: nothing of it may be kept */
@@ -66,12 +80,13 @@ private:
     ValueTree watched;
     Image layer; float layerScale = 1;
 
-    static constexpr int rulerH = SongBar::thick + 42, minHead = 138, maxHead = 460;
+    static constexpr int timeH = SongBar::thick + 42, chordY = timeH + 22, rulerH = chordY + 22, minHead = 138, maxHead = 460;
     int headW = 230;                     /* the names' side: drag its edge */
     float rowZoom = 1.0f;                /* the rows' height: shift + ctrl + wheel, shift + G / H */
     void setHeadW (int);
     void setRowZoom (float, float y);
-    bool onHeadEdge (Point<float> p) const { return std::abs (p.x - (float) headW) <= 4.0f; }
+    /* on the names' side only: the first step is all yours */
+    bool onHeadEdge (Point<float> p) const { return p.x > (float) headW - 6.0f && p.x <= (float) headW; }
     float viewW() const { return (float) jmax (20, getWidth() - headW - SongBar::thick); }
     int viewH() const { return jmax (20, getHeight() - rulerH); }
     void zoomAt (float x, float factor);
@@ -86,6 +101,33 @@ private:
     double rulerDown = 0, loopA = 0, loopB = 0; float zoomPx = 1; int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 all of it */
     bool clipHand = false;               /* the last click took a clip: Delete, copy ... mean it */
     void dragRuler (const MouseEvent&);
+    /* BeatHands.cpp: TRACK's own hands with BEAT's geometry. A track's clips lie in its strip: the row with its name, or
+       the tall one of a synth or an audio track. Whatever is done there, and in ARRANGER and CHORDS, they do */
+    std::unique_ptr<Arrange> hands;
+    void lend();                          /* the geometry as it is now */
+    void takeBack();                      /* zoomed or scrolled by a tool */
+    bool lentDown (const MouseEvent&, bool toStrip = false);
+    const Row* stripOf (te::AudioTrack&) const;
+    bool isStrip (const Row& r) const { return stripOf (*r.t) == &r; }
+    int tool() const { return toolNow ? toolNow() : 1; }
+    void drawStrip (Graphics&, const Row&, double from, double to);
+    void drawLanes (Graphics&);
+    void drawHands (Graphics&);
+    void enrol(); void leave();           /* FULL finds every BEAT on screen */
+    void rulerDownAt (const MouseEvent&);
+    void switchFlicker();
+    void trackMenu (const Row&);          /* TRACK's menu of a track */
+    void buttonDown (const Row&, int which);
+    void stepDown (const MouseEvent&, const Row&, int index);
+    void stepDrag (const MouseEvent&);
+    void stepUp (const MouseEvent&);
+    String handsTip;
+    bool foldOnUp = false;
+    /* a track's rows higher or lower: drag the lower edge of one of its names (ctrl: every track) */
+    static float heightOf (te::AudioTrack& t) { return jlimit (0.5f, 4.0f, (float) t.state.getProperty ("d4wnBeatH", 1.0f)); }
+    int rowEdgeAt (Point<float>) const;
+    float edgeH = 1.0f, edgeZoom = 1.0f; te::EditItemID edgeTrack; int edgeRow = -1;
+    int seenLoop = 0;
     float xOf (double beat) const { return (float) headW + (float) ((beat - scroll) * px); }
     double beatAt (float x) const { return scroll + (x - (float) headW) / jmax (0.001f, px); }
     int yOf (const Row& r) const { return rulerH + r.y - scrollY; }
@@ -118,17 +160,19 @@ private:
     std::map<int64, Image> sprites;
     const Image& sprite (int w, int h, int vel, int look, bool hot);
 
-    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo */
-    Rectangle<float> followChip() const { return { 10, 20, 56, 19 }; }
-    Rectangle<float> flickerChip() const { return { 70, 20, 60, 19 }; }
+    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo; a track: 2 automation, 3 record */
+    static bool curvesShown (te::AudioTrack& t) { return (bool) t.state.getProperty ("d4wnBeatAuto", true); }
+    void automationMenu (PopupMenu&, te::AudioTrack&);
+    Rectangle<float> flickerChip() const { return { 10, 20, 60, 19 }; }   /* FOLLOW is in the bar above */
     static bool& flickerOn();
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, lent, edge } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;
+    te::StepClip* patternInSight() const;   /* the pattern under the hand's place: the first one on screen */
     void stepMenu (Row, Step);
     void headMenu (Row);
     /* POPULATE: this drum on every so many beats (from "first" on), in every pattern in sight. what: see populateMenu */

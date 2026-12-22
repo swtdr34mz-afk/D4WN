@@ -263,6 +263,15 @@ public:
     bool linked() const { return ! link.empty(); }
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
+    /* a machine that hands over all its patterns and its song (DICHT): BEAT leads. The song is laid out once, a clip for
+       every part; a clip knows its pattern (d4wnPat), clips with the same pattern share their steps, and the machine's
+       panel shows the same. What notes cannot carry (automation, ratchets, swing) the machine adds itself. */
+    Array<te::StepClip*> stepClips() const;                           /* BEAT's, in the order of the song */
+    bool linkHasSong() const { return linkDetails && ! linkParts.empty() && rackPlays(); }
+    void layOutLinkSong();
+    void ownPattern (te::StepClip&);                                  /* this clip leaves the others alone from now on */
+    te::StepClip* addPattern (te::AudioTrack&, double start, double beats);   /* an empty pattern on a rack's track, up to the next one */
+    int clipPattern (te::StepClip& c) const { return linkDetails ? (int) c.state.getProperty ("d4wnPat", -1) : -1; }
     void pollLink();
     void syncAutomationMode();
     /* A knob with automation, turned by hand while nothing is written (AUTO off, or stopped): its automation steps
@@ -533,6 +542,13 @@ public:
 
     void changed() { songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
+    std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
+    std::vector<swtd::link::Part> linkParts;
+    bool linkDetails = false;
+    void setUpLinkClip (te::StepClip&, int pattern, const std::vector<int>& off);
+    void syncLinkPatterns (const ValueTree& machine);
+    int freeLinkPattern (int start) const;
+    String arrangementMark() const;              /* BEAT's clips as text: untouched since the song was laid out? */
     int64 linkHash = 0;
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */
     /* PRE: D4WN's own count-in - the song plays from N beats before, the click on, and REC punches in on the beat */

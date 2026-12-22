@@ -150,7 +150,7 @@ void Arrange::clampScroll()
 
 void Arrange::syncBars()
 {
-    if (compact) return;
+    if (compact || geo) return;
     const int was = scrollY;
     clampScroll();
     if (was != scrollY) repaint();
@@ -178,6 +178,7 @@ void Arrange::zoomKeys (float factor)
 /* ------------------------------------------------------------------------ track heights --- */
 int Arrange::rowH (int i) const
 {
+    if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].h : 40;
     if (compact) return 40;
     auto* t = s.tracks()[i];
     return t != nullptr ? jlimit (minRow, maxRow, (int) t->state.getProperty ("d4wnRowH", (int) normalRow)) : (int) normalRow;
@@ -192,7 +193,7 @@ void Arrange::setRowH (te::AudioTrack& t, int h)
 /* the lower edge of a track's header: drag it (ctrl: every track) */
 int Arrange::rowEdgeAt (Point<float> p) const
 {
-    if (compact || p.x >= (float) headerW || p.y < (float) rulerH() + 4.0f) return -1;
+    if (compact || geo || p.x >= (float) headerW || p.y < (float) rulerH() + 4.0f) return -1;
     for (int i = 0; i < s.tracks().size(); ++i)
         if (! hidden (i) && std::abs (p.y - (float) rowOf (i).getBottom()) <= 4.0f) return i;
     return -1;
@@ -207,7 +208,7 @@ void Arrange::setAllRows (int h)
 /* every track by the same factor, the one at y stays under the mouse */
 void Arrange::scaleRows (float factor, int y)
 {
-    if (compact) return;
+    if (compact || geo) return;
     const int row = jlimit (0, jmax (0, s.tracks().size() - 1), rowAt (jmax (rulerH(), y)));
     const int before = rowTop (row);
     for (int i = 0; i < s.tracks().size(); ++i)
