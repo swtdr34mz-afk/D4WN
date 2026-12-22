@@ -111,6 +111,7 @@ public:
     void mouseExit (const MouseEvent&) override { hover = -1; redraw(); }
 
 private:
+    friend class VoiceView;   /* STIMMBRUCH's panel is drawn with the same pens */
     enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step, Page };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; int id = 0; };
     Session& s;
@@ -503,7 +504,7 @@ private:
         return { { r.getX() + c, r.getY() }, { r.getRight(), r.getY() }, { r.getRight(), r.getBottom() - c }, { r.getRight() - c, r.getBottom() },
                  { r.getX(), r.getBottom() }, { r.getX(), r.getY() + c }, { r.getX() + c, r.getY() } };
     }
-    void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
+    static void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed)
     {
         Random rnd (seed);
         const float a0 = MathConstants<float>::pi * 0.75f, a1 = MathConstants<float>::pi * 2.25f;

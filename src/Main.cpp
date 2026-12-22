@@ -149,6 +149,7 @@ public:
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
+        engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         engine->getPluginManager().createBuiltInType<MonitorPlugin>();
@@ -997,6 +998,65 @@ private:
                 expect (se.assist->state() == Assistant::State::idle, "assist: the channel is deleted while it listens");
                 std::printf ("assist: ok\n");
             }
+            if (args.contains ("voicetune"))   /* STIMMBRUCH: added, its key from the song, its panel, heard, undone, saved, exported in time */
+            {
+                bool voiceClick (Component&, const String&);
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                v.setView (1);
+                auto* t = se.addAudioTrack();
+                const auto d = Session::voiceTuneDesc();
+                bool listed = false; for (auto& x : se.swtdEffects()) listed = listed || Session::isVoiceTune (x);
+                expect (listed, "voicetune: it is in the effect list");
+                bool builtin = false;
+                auto* dragged = InstrumentZone::fromDragId (se.engine, "fx:" + d.createIdentifierString(), builtin);
+                expect (dragged != nullptr && Session::isVoiceTune (*dragged), "voicetune: it can be dragged onto a track");
+                se.addEffect (*t, d);
+                auto find = [&se] { VoiceTunePlugin* f = nullptr; for (auto* x : se.tracks()) for (auto* q : x->pluginList.getPlugins()) if (auto* z = dynamic_cast<VoiceTunePlugin*> (q)) f = z; return f; };
+                auto* p = find();
+                expect (p != nullptr, "voicetune: on the track");
+                /* the song says D minor */
+                se.setChords ({ Session::Chord { 0, 4, 2, 1 }, Session::Chord { 4, 4, 10, 0 }, Session::Chord { 8, 4, 5, 0 }, Session::Chord { 12, 4, 0, 0 } });
+                se.feedVoices();
+                int from = 0; const int key = p->usedKey (&from);
+                expect (from == 1 && (key == 14 || key == 5), "voicetune: the key comes from the song");   /* D minor, or F major: the same notes */
+                openPluginWindow (*p); wait (400);
+                expect (voiceClick (v, "E") && p->getKey() == 4 && voiceClick (v, "MINOR") && p->usedKey() == 16, "voicetune: a key by hand");
+                expect (voiceClick (v, "FULL") && p->getStep (0) == 2 && p->getStep (3) == -7, "voicetune: four voices");
+                wait (500); se.stepBack(); wait (150);
+                expect (p->getStep (3) == voice::OFF || p->getKey() == 4, "voicetune: undo");
+                for (const char* b : { "HARD", "CHOIR", "NATURAL", "DUET", "POP", "LOW", "HIGH", "MID", "FOLLOW CHORDS", "FOLLOW CHORDS", "EVERY NOTE", "AUTO", "MAJOR", "AUTO" }) { expect (voiceClick (v, b), "voicetune: button"); wait (30); }
+                /* a voice a third of a semitone flat (A3 is not quite there) comes out right and in time */
+                voiceClick (v, "HARD"); p->setKey (9); p->setScale (voice::MAJOR);
+                const double sr = 44100, f0 = 220.0 * std::pow (2.0, -0.33 / 12.0);
+                AudioBuffer<float> b (1, (int) sr * 3); b.clear();
+                for (int i = (int) (sr * 0.5); i < (int) (sr * 2.5); ++i) for (int h = 1; h < 12; ++h) b.addSample (0, i, 0.12f / (float) h * (float) std::sin (MathConstants<double>::twoPi * f0 * h * i / sr));
+                const File wav = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-voice.wav"), out = wav.getSiblingFile ("d4wn-voice-out.wav"), song = wav.getSiblingFile ("d4wn-voice.d4wn");
+                wav.deleteFile(); out.deleteFile(); song.deleteFile();
+                { auto os = wav.createOutputStream(); if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+                expect (se.importAudio ({ wav }, t, 0) > 0, "voicetune: a recording on the track");
+                wait (200);
+                t->setSolo (true);
+                se.saveTo (song); wait (200);
+                expect (se.load (song), "voicetune: opened again"); wait (400);
+                p = find();
+                expect (p != nullptr && p->getKey() == 9 && p->par[0]->getCurrentValue() > 0.99f, "voicetune: it is in the song");
+                { auto rp = se.renderParamsFor (out, false, dynamic_cast<te::AudioTrack*> (p->getOwnerTrack())); std::atomic<bool> done { false }; te::Edit::ScopedRenderStatus rs (*se.edit, true);
+                  auto h = te::EditRenderer::render (rp, [&done] (tl::expected<File, std::string> r2) { if (! r2.has_value()) std::printf ("voicetune: %s\n", r2.error().c_str()); done = true; });
+                  for (int i = 0; i < 200 && ! done; ++i) wait (50); }
+                AudioFormatManager fm; fm.registerBasicFormats();
+                std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (out));
+                expect (r != nullptr, "voicetune: rendered");
+                if (r == nullptr) r.reset (fm.createReaderFor (wav));
+                AudioBuffer<float> o (2, (int) r->lengthInSamples); r->read (&o, 0, o.getNumSamples(), 0, true, true);
+                int first = -1; for (int i = 0; i < o.getNumSamples() && first < 0; ++i) if (std::abs (o.getSample (0, i)) > 0.02f) first = i;
+                auto power = [&] (double hz) { double a = 0, c = 0; for (int i = (int) sr; i < (int) (sr * 2); ++i) { const double w = MathConstants<double>::twoPi * hz * i / sr, x = o.getSample (0, i); a += x * std::cos (w); c += x * std::sin (w); } return a * a + c * c; };
+                std::printf ("voicetune: begins at %.1f ms, tuned %.1f dB over flat\n", first / sr * 1000.0, 10.0 * std::log10 (power (220.0) / (power (f0) + 1.0e-9)));
+                expect (std::abs (first / sr - 0.5) < 0.02, "voicetune: in time, its delay is made good");
+                expect (power (220.0) > power (f0) * 10.0, "voicetune: A3 is A3");
+                wav.deleteFile(); out.deleteFile(); song.deleteFile();
+                std::printf ("voicetune: ok\n");
+            }
             if (args.contains ("plocks"))   /* K1T: a step's own knobs - set, kept, copied, undone, saved, freed */
             {
                 bool kitTest (Component&, const String&, int, float); float kitTestValue (Component&, int);
@@ -1332,6 +1392,29 @@ private:
             }
             if (auto kf = SystemStats::getEnvironmentVariable ("D4WN_LXRKIT", {}); kf.isNotEmpty())   /* self-test: an LXR-02 kit loaded */
                 Logger::writeToLog ("LXR kit: " + v.session.importLxrKit (File (kf)));
+            if (args.contains ("voicepanel"))   /* STIMMBRUCH's panel; with a wav (D4WN_VOICE) it has just heard that voice */
+            {
+                auto& se = v.session;
+                auto* t = se.addAudioTrack(); t->setName ("VOCALS"); se.selectTrack (t);
+                se.addEffect (*t, Session::voiceTuneDesc());
+                for (auto* q : t->pluginList.getPlugins())
+                    if (auto* p = dynamic_cast<VoiceTunePlugin*> (q))
+                    {
+                        p->par[0]->setParameter (args.contains ("voicehard") ? 1.0f : 0.6f, sendNotification);
+                        p->setKey (4); if (! args.contains ("voicesolo")) { p->setStep (0, 2); p->setStep (1, -3); }
+                        openPluginWindow (*p);
+                        AudioFormatManager fm; fm.registerBasicFormats();
+                        std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (File (SystemStats::getEnvironmentVariable ("D4WN_VOICE", "/none"))));
+                        if (r != nullptr)
+                        {
+                            AudioBuffer<float> b (1, (int) r->lengthInSamples); r->read (&b, 0, b.getNumSamples(), 0, true, false);
+                            p->engine.prepare (r->sampleRate, 82);
+                            p->engine.set.retune = 0.6f; p->engine.set.key = 4; p->engine.set.scale = 0; p->engine.set.steps[0] = 2; p->engine.set.steps[1] = -3;
+                            for (int i = 0; i + 256 <= b.getNumSamples(); i += 256) p->engine.process (b.getWritePointer (0, i), nullptr, 256);
+                        }
+                        MessageManager::getInstance()->runDispatchLoopUntil (900);
+                    }
+            }
             if (args.contains ("kitpanel") || args.contains ("kiterr") || args.contains ("kitsample"))   /* the K1T's big panel (kiterr: lane 1 on the ERROR KIT's drum) */
                 if (auto* k = v.session.ensureKit())
                 {

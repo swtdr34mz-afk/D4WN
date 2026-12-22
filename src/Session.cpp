@@ -1015,12 +1015,82 @@ Array<PluginDescription> Session::swtdEffects() const
     /* V0LN4 lives in the MIX room (VISUAL button), not in the effect list */
     auto out = pick (engine, true, false);
     out.removeIf ([] (const PluginDescription& d) { return d.name.containsIgnoreCase ("V0LN4") || d.name.containsIgnoreCase ("VOLNA"); });
+    out.add (voiceTuneDesc());
+    std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
     return out;
 }
 Array<PluginDescription> Session::otherEffects() const     { return pick (engine, false, false); }
 
+PluginDescription Session::voiceTuneDesc()
+{
+    PluginDescription d;
+    d.name = d.descriptiveName = "STIMMBRUCH"; d.pluginFormatName = "D4WN"; d.fileOrIdentifier = "voicetune"; d.manufacturerName = "swtdr34mz"; d.category = "Fx|Pitch Shift";
+    d.isInstrument = false; d.uniqueId = d.deprecatedUid = 0x564f4943;
+    return d;
+}
+
+/* the song's key: from the chord lane if there is one, and from every note in it (drums left out) */
+void Session::feedVoices()
+{
+    if (edit == nullptr) return;
+    Array<VoiceTunePlugin*> all;
+    auto look = [&all] (te::PluginList& l) { for (auto* p : l.getPlugins()) if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) all.add (v); };
+    for (auto* t : te::getAudioTracks (*edit))
+    {
+        look (t->pluginList);
+        for (auto* c : t->getClips()) if (auto* l = c->getPluginList()) look (*l);
+    }
+    for (auto* f : te::getTracksOfType<te::FolderTrack> (*edit, true)) look (f->pluginList);
+    look (edit->getMasterPluginList());
+    if (all.isEmpty()) return;
+    std::array<float, 12> h {};
+    std::vector<VoiceTunePlugin::ChordAt> lane;
+    for (auto& c : chords())
+    {
+        VoiceTunePlugin::ChordAt a; a.start = c.start; a.end = c.start + c.len;
+        for (int i : chordmode::intervals (c.quality)) { const auto n = (size_t) (((c.root + i) % 12 + 12) % 12); a.notes[n] = true; h[n] += (float) c.len * 2.0f; }
+        h[(size_t) ((c.root % 12 + 12) % 12)] += (float) c.len;
+        lane.push_back (a);
+    }
+    for (auto* t : te::getAudioTracks (*edit))
+    {
+        if (t == beatTrack()) continue;
+        bool drums = false;
+        for (auto* q : t->pluginList.getPlugins())
+        {
+            if (dynamic_cast<KitPlugin*> (q) != nullptr) drums = true;
+            if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && x->desc.category.containsIgnoreCase ("drum")) drums = true;
+        }
+        if (drums) continue;
+        for (auto* c : t->getClips())
+            if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                for (auto* n : m->getSequence().getNotes()) h[(size_t) (n->getNoteNumber() % 12)] += (float) jmin (4.0, n->getLengthBeats().inBeats());
+    }
+    const int key = voice::keyOf (h);
+    for (auto* v : all) v->setSong (key, lane);
+}
+
+/* the voice tuner sits first: after an instrument and the gate, before EQ, compressor and rooms */
+static int voicePlace (te::PluginList& l)
+{
+    int at = 0;
+    for (int i = 0; i < l.size(); ++i) if (l[i]->isSynth() || dynamic_cast<GatePlugin*> (l[i]) != nullptr || dynamic_cast<ChordModePlugin*> (l[i]) != nullptr) at = i + 1;
+    return at;
+}
+
 void Session::addEffect (te::Track& t, const PluginDescription& d)
 {
+    if (isVoiceTune (d))
+    {
+        if (auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}))
+        {
+            t.pluginList.insertPlugin (p, voicePlace (t.pluginList), nullptr);
+            feedVoices();
+            say ("STIMMBRUCH: sing - it takes the key from your song");
+        }
+        changed();
+        return;
+    }
     /* an instrument (a drum machine) is no effect: never a second one behind the first. On BEAT it takes the
        drum machine's place, anywhere else it is refused with a word */
     if (d.isInstrument)
@@ -1044,6 +1114,15 @@ te::Plugin* Session::addClipEffect (te::Clip& c, const PluginDescription& d)
 {
     auto* list = c.getPluginList();
     if (list == nullptr || d.isInstrument) { say ("CLIP FX: only on audio clips and samples - a MIDI clip gets its own track"); return nullptr; }
+    if (isVoiceTune (d))
+    {
+        auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {});
+        if (p == nullptr) return nullptr;
+        list->insertPlugin (p, 0, nullptr);
+        feedVoices();
+        changed();
+        return p.get();
+    }
     if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
     {
         list->insertPlugin (p, -1, nullptr);
@@ -4275,6 +4354,7 @@ PumpPlugin* Session::ensurePump (te::AudioTrack& t)
 
 void Session::pushKeys()
 {
+    feedVoices();
     auto* sc = stepClip();
     for (auto* t : te::getAudioTracks (*edit))
     {
