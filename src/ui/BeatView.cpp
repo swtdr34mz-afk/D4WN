@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "FourAmView.h"
 #include "KitView.h"
+#include "VoiceView.h"
 #include "Views.h"
 
 using namespace theme;
@@ -1087,6 +1088,7 @@ void DockedPlugin::show (te::Plugin* p)
         if (auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()); t != nullptr && instrumentOf (*t) == p) home = t->itemID;
     if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); placeOwn(); return; }
     if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); placeOwn(); return; }
+    if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) { own = std::make_unique<VoiceView> (*v); placeOwn(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
@@ -1446,3 +1448,11 @@ KitView* findKitView (Component& c)
 }
 bool kitTest (Component& c, const String& what, int a, float v) { if (auto* k = findKitView (c)) { if (what == "right") k->testStep (a, true); else if (what == "left") k->testStep (a, false); else if (what == "free") k->testFree (a); else if (what == "machine") k->testMachine (a); else k->testTurn (a, v); return true; } return false; }
 float kitTestValue (Component& c, int which) { auto* k = findKitView (c); return k != nullptr ? k->testValue (which) : -1.0f; }
+
+/* the self-test presses STIMMBRUCH's buttons by their names */
+bool voiceClick (Component& c, const String& label)
+{
+    if (auto* k = dynamic_cast<VoiceView*> (&c)) return k->testClick (label);
+    for (auto* x : c.getChildren()) if (voiceClick (*x, label)) return true;
+    return false;
+}

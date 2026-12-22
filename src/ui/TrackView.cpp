@@ -25,6 +25,12 @@ void openPluginWindow (te::Plugin& p)
         o.launchAsync();
         return;
     }
+    if (dynamic_cast<VoiceTunePlugin*> (&p) != nullptr)
+    {
+        if (pluginDock() && pluginDock() (p)) return;
+        if (floatPluginHook()) floatPluginHook() (&p);
+        return;
+    }
     if (dynamic_cast<KitPlugin*> (&p) != nullptr) { if (pluginDock()) pluginDock() (p); return; }   /* the KIT's panel lives in the lower zone */
     if (pluginsDocked() && pluginDock() && pluginDock() (p)) return;
     p.showWindowExplicitly();
@@ -3366,7 +3372,7 @@ bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr;
+    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr;
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     plugTab.text = p.getName().toUpperCase();
@@ -3705,6 +3711,7 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
     builtin = id == "inst:builtin";
     if (builtin) return nullptr;
     static PluginDescription found;
+    if (const auto v = Session::voiceTuneDesc(); id.fromFirstOccurrenceOf (":", false, false) == v.createIdentifierString()) { found = v; return &found; }
     if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf (":", false, false)))
     {
         found = *d;

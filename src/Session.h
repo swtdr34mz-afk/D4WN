@@ -15,6 +15,7 @@
 #include "PerformPlugin.h"
 #include "Gate.h"
 #include "Pump.h"
+#include "VoiceTunePlugin.h"
 #include "Surface.h"
 #include "Reference.h"
 class MasterPlugin;
@@ -119,6 +120,10 @@ public:
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
     void addEffect (te::Track&, const PluginDescription&);
+    /* STIMMBRUCH, the voice tuner that is built in: listed with our effects */
+    static PluginDescription voiceTuneDesc();
+    static bool isVoiceTune (const PluginDescription& d) { return d.pluginFormatName == "D4WN" && d.fileOrIdentifier == "voicetune"; }
+    void feedVoices();   /* the song's key and its chords go to every STIMMBRUCH */
     /* CLIP FX: effects on one clip only. An audio clip / sample carries them itself; a MIDI clip sounds through its
        track's instrument, so it moves onto a copy of its track (same instrument, same inserts) - its own chain */
     te::Plugin* addClipEffect (te::Clip&, const PluginDescription&);
@@ -526,7 +531,7 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { songBpm() = bpm(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
+    void changed() { songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     int64 linkHash = 0;
     int linkExtras = -1;   /* the machine's pattern has locks/conditions: 1 yes, 0 no, -1 not seen, -2 the user chose the rack */

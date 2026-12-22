@@ -28,7 +28,7 @@ public:
         body.onSwapped = [this] (te::Plugin& p) {
             auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
             auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-            const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr;
+            const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr;
             if (! ours && (inst == nullptr || ! inst->hasEditor())) { if (onClose) onClose(); return; }
             plugin = &p;
             body.show (&p);
@@ -48,7 +48,7 @@ public:
     /* the size the plugin likes: its editor's own size, our panels at 75 % */
     Point<int> wanted() const
     {
-        if (dynamic_cast<FourAmPlugin*> (plugin.get()) != nullptr || dynamic_cast<KitPlugin*> (plugin.get()) != nullptr)
+        if (dynamic_cast<FourAmPlugin*> (plugin.get()) != nullptr || dynamic_cast<KitPlugin*> (plugin.get()) != nullptr || dynamic_cast<VoiceTunePlugin*> (plugin.get()) != nullptr)
             return { 1200 + 2 * edge, 480 + titleH + edge };
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
             if (auto* inst = ext->getAudioPluginInstance(); inst != nullptr && inst->hasEditor())
