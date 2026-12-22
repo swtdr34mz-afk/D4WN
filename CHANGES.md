@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.4
 - FOLLOW is smooth now, in TRACK and in BEAT: the playhead stands still in the middle and the song glides past it, as often as your screen can show it. No more page turning. Scroll by hand and it waits, then swings back. A loop you can see as a whole stays where it is
 - The playhead itself runs smoothly too, with FOLLOW off as well
 - The display on top can count minutes and seconds: right-click the position and pick TIME. It shows how long the song is, too
