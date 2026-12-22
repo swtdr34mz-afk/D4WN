@@ -12,6 +12,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "MasterPlugin.h"
 #include "Monitor.h"
 #include "Po16.h"
+#include <ctime>
 #include "KitPlugin.h"
 #include "Surface.h"
 #include "BinaryData.h"
@@ -1342,6 +1343,18 @@ private:
                     }
                     v.session.beatLane = 0;
                     openPluginWindow (*k);
+                    if (args.contains ("kit64")) v.session.stepClip()->getPattern (0).setNumNotes (64);
+                    if (args.contains ("kitplay"))   /* with a sound card: the light runs under the steps; how much work is it? */
+                    {
+                        auto cpu = [] { return (double) std::clock() / CLOCKS_PER_SEC; };
+                        MessageManager::getInstance()->runDispatchLoopUntil (4000);
+                        for (int pass = 0; pass < 2; ++pass)
+                        {
+                            if (pass == 1) { v.session.togglePlay(); MessageManager::getInstance()->runDispatchLoopUntil (500); }
+                            const double c0 = cpu(); MessageManager::getInstance()->runDispatchLoopUntil (4000);
+                            std::printf ("kitplay: %s, %.1f %% of a core\n", pass == 0 ? "resting" : "playing", (cpu() - c0) / 4.0 * 100.0);
+                        }
+                    }
                     if (args.contains ("kitlocks"))
                     {
                         bool kitTest (Component&, const String&, int, float);
