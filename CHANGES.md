@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 5.9
 - LIVE: record straight into a slot - every empty one has a red dot. Click it (or press its pad): it starts on the bar, records 1, 2, 4 or 8 bars or as long as you like, and loops by itself. Synths, drums and audio inputs; from a standstill the click counts you in
 - LIVE on the Launchkey MK4: its pads are the clips, 8 tracks x 2 scenes, lit in the tracks' colours - playing ones pulse, waiting ones flash. An empty pad records on the selected track and stops any other one, the arrows move the window, the two buttons beside the pads start scenes. PADS switches back to drums
 - LIVE: drag a clip to another slot (ctrl: a copy), or over TRACK at the top into the arrangement - and from the arrangement over LIVE into a slot
