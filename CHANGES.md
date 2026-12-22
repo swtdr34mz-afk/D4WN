@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 7.5
 - BEAT: a step counts for the bar you click now. New songs start that way, so four bars are four bars. REPEAT (the two arrows next to a drum track's A, M and S) lets the first bars run round and round like before, with the copies drawn darker. Old songs stay as they are
 - REPEAT off writes every round out, so it sounds the same and each bar is yours to change. The pattern grows along when you make the clip longer
 - A pattern whose left part was cut off shows the steps you hear, in BEAT and in TRACK
