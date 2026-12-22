@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Loop recording: the takes stay on their own track as lanes (they spilled into the next tracks) and the crash right after recording is gone
 
 ## 6.8
 - Plugin scan: no more crash on the Mac when the scan ended or ran on several threads while a plugin was still being checked
