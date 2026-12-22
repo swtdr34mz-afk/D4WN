@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A file with a whole collection in it (like Waves' WaveShell) dropped on a track no longer loads every plugin at once: they are added to the list, pick the one you want there
 - BEAT is easy to read now: light steps on a plain grey, no haze and no glow over them. The first step of every beat stands out, so a four on the floor is easy to place, and the ruler counts the beats
 - BEAT: right-click a drum - POPULATE it with one click: every 1/4, 1/8 or 1/16, offbeat, on 2 and 4, every bar, or clear
 - BEAT: more room for the drums' names, and which machine they belong to. Drag the edge to make it wider, SIZE - / + (or ctrl + shift + wheel) makes the rows lower or higher

@@ -1201,6 +1201,81 @@ private:
                     for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
                     expect (on, "CONTROL ROOM sits on the master");
                 }
+            if (args.contains ("foreign"))   /* other makers' plugins (a file or a folder after the word): found, loaded, window opened, kept by the song */
+            {
+                auto& se = v.session;
+                const File at (args[args.indexOf ("foreign") + 1]);
+                auto files = at.isDirectory() && ! Session::isPluginFile (at) ? at.findChildFiles (File::findFilesAndDirectories, false, "*.vst3") : Array<File> { at };
+                files.sort();
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                const int step = jmax (1, SystemStats::getEnvironmentVariable ("D4WN_FOREIGN_STEP", "1").getIntValue());   /* of a big collection only every n-th */
+                int tried = 0, failed = 0;
+                for (auto& f : files)
+                {
+                    const auto t0 = Time::getMillisecondCounterHiRes();
+                    auto found = se.scanPluginFiles ({ f });
+                    const double scanMs = Time::getMillisecondCounterHiRes() - t0;
+                    if (found.isEmpty()) { ++failed; std::printf ("foreign: %s: NOTHING FOUND\n", f.getFileName().toRawUTF8()); continue; }
+                    if (found.size() > 3)
+                    {
+                        auto* onto = se.addAudioTrack();
+                        const int had = onto->pluginList.size();
+                        se.usePluginFiles ({ f }, onto);
+                        expect (onto->pluginList.size() == had, "a file full of plugins is not loaded as a whole");
+                        se.deleteTrack (onto);
+                    }
+                    for (int k = 0; k < found.size(); k += found.size() > 3 ? step : 1)
+                    {
+                        const auto d = found[k];
+                        ++tried;
+                        const auto t1 = Time::getMillisecondCounterHiRes();
+                        auto* t = d.isInstrument ? se.addTrack (&d) : se.addAudioTrack();
+                        if (! d.isInstrument) se.addEffect (*t, d);
+                        wait (60);
+                        te::ExternalPlugin* p = nullptr;
+                        for (auto* q : t->pluginList) if (auto* x = dynamic_cast<te::ExternalPlugin*> (q)) p = x;
+                        const double loadMs = Time::getMillisecondCounterHiRes() - t1;
+                        String bad;
+                        int w = 0, h = 0, params = 0;
+                        if (p == nullptr || p->getAudioPluginInstance() == nullptr) bad = "NOT LOADED";
+                        else
+                        {
+                            auto* inst = p->getAudioPluginInstance();
+                            params = inst->getParameters().size();
+                            if (inst->hasEditor())
+                            {
+                                if (auto* ed = inst->createEditorIfNeeded())
+                                {
+                                    ed->addToDesktop (0); ed->setVisible (true);
+                                    wait (120);
+                                    w = ed->getWidth(); h = ed->getHeight();
+                                    if (w < 20 || h < 20) bad = "EMPTY WINDOW";
+                                    std::unique_ptr<Component> gone (ed);
+                                }
+                                else bad = "NO WINDOW";
+                            }
+                            /* its settings come back: change some, take the state, change again, put the state back */
+                            float want = 0; AudioProcessorParameter* one = nullptr;
+                            for (auto* q : inst->getParameters()) if (one == nullptr && q->isAutomatable() && ! q->isBoolean() && ! q->isDiscrete()) one = q;
+                            if (one != nullptr && bad.isEmpty())
+                            {
+                                one->setValueNotifyingHost (0.3f); wait (40); want = one->getValue();
+                                MemoryBlock mb; inst->getStateInformation (mb);
+                                one->setValueNotifyingHost (0.8f); wait (40);
+                                inst->setStateInformation (mb.getData(), (int) mb.getSize()); wait (60);
+                                if (std::abs (one->getValue() - want) > 0.02f) bad = "STATE: " + one->getName (20) + " is " + String (one->getValue(), 2) + ", saved " + String (want, 2);
+                            }
+                        }
+                        failed += bad.isNotEmpty();
+                        std::printf ("foreign: %-34s %-10s %4d params  %4d x %-4d  scan %4.0f  load %4.0f ms  %s\n", d.name.substring (0, 34).toRawUTF8(), d.isInstrument ? "instrument" : "effect",
+                                     params, w, h, scanMs, loadMs, bad.isEmpty() ? "ok" : bad.toRawUTF8());
+                        std::fflush (stdout);
+                        se.deleteTrack (t);
+                        wait (30);
+                    }
+                }
+                std::printf ("foreign: %d plugins, %d failed\n", tried, failed);
+            }
             if (args.contains ("plugfile"))
             {
                 /* one plugin file, no folder scan: it lands on a new track */
