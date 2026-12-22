@@ -36,21 +36,22 @@ int SongBar::partAt (Point<float> p) const
 void SongBar::paint (Graphics& g)
 {
     using namespace theme;
+    const Colour glow = tint.value_or (GLOW);
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x50000000));
     if (vertical) g.drawVerticalLine (0, 0.0f, (float) getHeight()); else g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     const bool full = len >= all - 1.0e-6;
     auto t = thumb();
     const float lit = grab != 0 ? 1.0f : hot == body || hot == endA || hot == endB ? 0.75f : 0.45f;
-    g.setColour (GLOW.withAlpha (full ? 0.08f : 0.10f + 0.18f * lit)); g.fillRoundedRectangle (t, 3.0f);
-    g.setColour (GLOW.withAlpha (full ? 0.20f : 0.35f + 0.5f * lit)); g.drawRoundedRectangle (t.reduced (0.5f), 3.0f, 1.0f);
+    g.setColour (glow.withAlpha (full ? 0.08f : 0.10f + 0.18f * lit)); g.fillRoundedRectangle (t, 3.0f);
+    g.setColour (glow.withAlpha (full ? 0.20f : 0.35f + 0.5f * lit)); g.drawRoundedRectangle (t.reduced (0.5f), 3.0f, 1.0f);
     if (onZoom != nullptr)
         for (int k = 0; k < 2; ++k)
         {
             const int part = k == 0 ? endA : endB;
             auto e = vertical ? (k == 0 ? t.withHeight (4.0f).translated (0, 2) : t.withTop (t.getBottom() - 6.0f).withHeight (4.0f))
                               : (k == 0 ? t.withWidth (3.0f).translated (3, 0) : t.withLeft (t.getRight() - 6.0f).withWidth (3.0f));
-            g.setColour (GLOW.withAlpha (hot == part || grab == part ? 1.0f : 0.55f));
+            g.setColour (glow.withAlpha (hot == part || grab == part ? 1.0f : 0.55f));
             g.fillRect (vertical ? e.reduced (2, 0) : e.reduced (0, 2));
         }
 }

@@ -18,6 +18,7 @@ public:
     double total() const { return all; }
     Rectangle<float> thumb() const;
     static constexpr int thick = 13;
+    std::optional<Colour> tint;                              /* BEAT's amber; else the theme's glow */
     void paint (Graphics&) override;
     void mouseMove (const MouseEvent&) override;
     void mouseEnter (const MouseEvent& e) override { mouseMove (e); }

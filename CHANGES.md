@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- BEAT moves like TRACK now: a scroll bar for the song on top and one for the rows on the right. Drag them, or drag an end of the top one to zoom
+- BEAT: the ruler is taller and does what TRACK's does. Click for the playhead, hold and pull down or up to zoom, left or right to move the song, Ctrl+drag for a new loop. The loop can be dragged by its ends or its middle, a right-click has the bar menu
+- BEAT: Z, Home and Shift+F, and for a clip you clicked the usual keys: delete, copy, cut, paste, duplicate, split, mute
 
 ## 7.1
 - No more clicks when you switch an effect on or off while something plays: every insert, built in or a plugin, now fades over in a few milliseconds

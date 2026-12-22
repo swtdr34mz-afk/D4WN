@@ -10,12 +10,14 @@
 #include "../Session.h"
 #include "Theme.h"
 #include "Glow.h"
+#include "SongBar.h"
 
 class BeatGrid : public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
     explicit BeatGrid (Session&);
     ~BeatGrid() override;
+    std::function<void (double beat)> onRulerMenu;    /* a right-click in the ruler: TRACK's menu */
     std::function<void()> onEditNotes, onOpenDrums;   /* a double-click on notes: the key editor; the menu's DRUMS */
     void paint (Graphics&) override;
     void resized() override;
@@ -64,17 +66,26 @@ private:
     ValueTree watched;
     Image layer; float layerScale = 1;
 
-    static constexpr int rulerH = 34, minHead = 138, maxHead = 460;
+    static constexpr int rulerH = SongBar::thick + 42, minHead = 138, maxHead = 460;
     int headW = 230;                     /* the names' side: drag its edge */
     float rowZoom = 1.0f;                /* the rows' height: shift + ctrl + wheel, shift + G / H */
     void setHeadW (int);
     void setRowZoom (float, float y);
     bool onHeadEdge (Point<float> p) const { return std::abs (p.x - (float) headW) <= 4.0f; }
-    float viewW() const { return (float) jmax (20, getWidth() - headW - 6); }
+    float viewW() const { return (float) jmax (20, getWidth() - headW - SongBar::thick); }
     int viewH() const { return jmax (20, getHeight() - rulerH); }
     void zoomAt (float x, float factor);
     float px = 0;                        /* pixels per beat */
     double scroll = 0; int scrollY = 0;
+    /* the same hands as in TRACK: scroll bars above the ruler and on the right, zoom and loop in the ruler */
+    static constexpr float minPx = 0.5f, maxPx = 400.0f;
+    SongBar hBar { false }, vBar { true };
+    void setupBars();
+    void syncBars();
+    Rectangle<float> loopBar() const;
+    double rulerDown = 0, loopA = 0, loopB = 0; float zoomPx = 1; int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 all of it */
+    bool clipHand = false;               /* the last click took a clip: Delete, copy ... mean it */
+    void dragRuler (const MouseEvent&);
     float xOf (double beat) const { return (float) headW + (float) ((beat - scroll) * px); }
     double beatAt (float x) const { return scroll + (x - (float) headW) / jmax (0.001f, px); }
     int yOf (const Row& r) const { return rulerH + r.y - scrollY; }
@@ -108,13 +119,13 @@ private:
     const Image& sprite (int w, int h, int vel, int look, bool hot);
 
     Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo */
-    Rectangle<float> followChip() const { return { 10, 8, 56, 19 }; }
-    Rectangle<float> flickerChip() const { return { 70, 8, 60, 19 }; }
+    Rectangle<float> followChip() const { return { 10, 20, 56, 19 }; }
+    Rectangle<float> flickerChip() const { return { 70, 20, 60, 19 }; }
     static bool& flickerOn();
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, point, head } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;

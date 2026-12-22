@@ -31,6 +31,7 @@ BeatGrid::BeatGrid (Session& se) : s (se)
     s.addChangeListener (this);
     s.beforeSongChange.push_back ([this] { forget(); });
     allGrids().add (this);
+    setupBars();
     startTimerHz (30);
 }
 
@@ -108,7 +109,7 @@ void BeatGrid::ensure()
         dirty = layerDirty = true;
     }
     if (px <= 0 && getWidth() > headW + 40) px = viewW() / 8.0f;   /* two bars to start with: big windows */
-    if (dirty) { buildRows(); dirty = false; }
+    if (dirty) { buildRows(); dirty = false; syncBars(); }
 }
 
 void BeatGrid::buildRows()
@@ -299,7 +300,7 @@ double BeatGrid::songEnd() const
 void BeatGrid::fitSong()
 {
     scroll = 0; scrollY = 0;
-    px = jmax (0.5f, (float) (getWidth() - headW - 6) / (float) songEnd());
+    px = jlimit (minPx, maxPx, viewW() / (float) songEnd());
     layerDirty = true;
     repaint();
 }
@@ -477,20 +478,20 @@ void BeatGrid::drawRuler (Graphics& g)
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (headW, 0, getWidth() - headW, rulerH);
     auto& tr = s.edit->getTransport();
-    if (tr.looping.get())
+    if (const auto lb = loopBar(); lb.getWidth() > 1.0f)
     {
-        const auto lr = tr.getLoopRange();
-        const float x0 = xOf (s.edit->tempoSequence.toBeats (lr.getStart()).inBeats()), x1 = xOf (s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats());
-        g.setColour (sodium::LIT.withAlpha (0.55f)); g.fillRect (x0, (float) rulerH - 3.0f, x1 - x0, 2.0f);
+        const bool on = tr.looping.get();
+        g.setColour (on ? sodium::LIT.withAlpha (0.55f) : sodium::ash (0.16f)); g.fillRect (lb);
+        g.setColour (on ? sodium::HOT : sodium::ash (0.4f)); g.fillRect (lb.withWidth (3.0f)); g.fillRect (lb.withLeft (lb.getRight() - 3.0f));
     }
     int every = 1;
     while (px * 4.0f * (float) every < 44.0f) every *= 2;
     for (int bar = jmax (0, (int) (scroll / 4.0)); xOf (bar * 4.0) < (float) getWidth(); ++bar)
     {
         const float x = xOf (bar * 4.0);
-        if (bar % every == 0) print (g, String (bar + 1).paddedLeft ('0', 3), { x + 3, 7, 60, 16 }, Justification::centredLeft, 12.5f, sodium::ash (0.9f));
-        g.setColour (sodium::ash (bar % every == 0 ? 0.55f : 0.25f)); g.fillRect (x, 24.0f, 1.0f, 7.0f);
-        if (px > 14.0f) for (int q = 1; q < 4; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (bar * 4.0 + q), 27.0f, 1.0f, 4.0f); }
+        if (bar % every == 0) print (g, String (bar + 1).paddedLeft ('0', 3), { x + 3, (float) SongBar::thick + 5, 60, 16 }, Justification::centredLeft, 12.5f, sodium::ash (0.9f));
+        g.setColour (sodium::ash (bar % every == 0 ? 0.55f : 0.25f)); g.fillRect (x, (float) SongBar::thick + 6, 1.0f, 24.0f);
+        if (px > 14.0f) for (int q = 1; q < 4; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (bar * 4.0 + q), (float) SongBar::thick + 24, 1.0f, 6.0f); }
     }
 }
 
@@ -703,7 +704,78 @@ void BeatGrid::paint (Graphics& g)
         print (g, "Nobody home yet.\nClick here for a drum rack, or pick an instrument on the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
 }
 
-void BeatGrid::resized() { px = px > 0 && getWidth() > headW + 40 ? px : 0; dirty = layerDirty = true; }
+void BeatGrid::resized()
+{
+    const int k = SongBar::thick;
+    hBar.setBounds (headW, 0, jmax (0, getWidth() - headW - k), k);
+    vBar.setBounds (getWidth() - k, rulerH, k, jmax (0, getHeight() - rulerH));
+    px = px > 0 && getWidth() > headW + 40 ? px : 0; dirty = layerDirty = true;
+    syncBars();
+}
+
+/* ------------------------------------------------------------------------- TRACK's hands in BEAT --- */
+void BeatGrid::setupBars()
+{
+    for (auto* b : { &hBar, &vBar }) { addAndMakeVisible (b); b->tint = sodium::LIT; }
+    hBar.setTooltip ("Drag: left / right through the song  |  drag an end: zoom  |  double-click: the whole song  |  click beside it: a page further");
+    vBar.setTooltip ("Drag: up / down through the rows  |  shift+G / shift+H: lower or higher rows");
+    auto moved = [this] { layerDirty = true; repaint(); syncBars(); };
+    hBar.onScroll = [this, moved] (double b) { scroll = jmax (0.0, b); moved(); };
+    hBar.onZoom = [this, moved] (double b, double len) { px = jlimit (minPx, maxPx, viewW() / (float) jmax (0.01, len)); scroll = jmax (0.0, b); moved(); };
+    hBar.onFit = [this] { fitSong(); syncBars(); };
+    vBar.onScroll = [this, moved] (double y) { scrollY = (int) y; moved(); };
+}
+
+void BeatGrid::syncBars()
+{
+    const bool there = s.edit != nullptr && px > 0 && ! rows.empty();
+    hBar.setVisible (there); vBar.setVisible (there);
+    if (! there) return;
+    if (const int y = jlimit (0, jmax (0, contentH - viewH()), scrollY); y != scrollY) { scrollY = y; layerDirty = true; repaint(); }
+    const double seen = viewW() / px;
+    hBar.set (jmax (songEnd() + 64.0, 128.0, scroll + seen), scroll, seen);   /* room after the last clip to go on, as in TRACK */
+    vBar.set (jmax (contentH, viewH()), scrollY, viewH());
+}
+
+Rectangle<float> BeatGrid::loopBar() const
+{
+    const auto lr = s.edit->getTransport().getLoopRange();
+    const float x0 = xOf (s.edit->tempoSequence.toBeats (lr.getStart()).inBeats()), x1 = xOf (s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats());
+    return { x0, (float) rulerH - 11.0f, jmax (0.0f, x1 - x0), 9.0f };
+}
+
+/* down zooms in, up zooms out, left / right pulls the song along; ctrl: a new loop; the loop by its edges or whole */
+void BeatGrid::dragRuler (const MouseEvent& e)
+{
+    if (e.getDistanceFromDragStart() < 3) return;
+    auto& tr = s.edit->getTransport();
+    auto setLoop = [&] (double a, double b) {
+        tr.setLoopRange ({ s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, a))), s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) });
+        tr.looping = true; };
+    if (hand == Hand::loop && loopGrab == 3 && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX())) hand = Hand::ruler;
+    else if (hand == Hand::loop && loopGrab == 3) loopGrab = 4;   /* it moves now, whatever the hand does next */
+    if (hand == Hand::ruler)
+    {
+        px = jlimit (minPx, maxPx, zoomPx * std::exp ((float) e.getDistanceFromDragStartY() * 0.012f));
+        scroll = jmax (0.0, rulerDown - (double) ((e.position.x - (float) headW) / px));
+        layerDirty = true;
+    }
+    else if (hand == Hand::loop)
+    {
+        const double g = s.snapOn() ? jmin (4.0, jmax (0.25, s.gridBeats())) : 0.0625, d = std::round ((beatAt (e.position.x) - rulerDown) / g) * g;
+        if (loopGrab == 1) setLoop (jmin (loopB - g, jmax (0.0, loopA + d)), loopB);
+        else if (loopGrab == 2) setLoop (loopA, jmax (loopA + g, loopB + d));
+        else { const double dd = jmax (-loopA, d); setLoop (loopA + dd, loopB + dd); }
+    }
+    else
+    {
+        const double g = s.snapOn() ? jmax (1.0, s.gridBeats()) : 0.25;
+        double a = std::round (rulerDown / g) * g, b = std::round (beatAt (e.position.x) / g) * g;
+        if (b < a) std::swap (a, b);
+        if (b - a >= g) setLoop (a, b);
+    }
+    syncBars(); repaint();
+}
 
 void BeatGrid::setHeadW (int w)
 {
@@ -732,7 +804,7 @@ void BeatGrid::setRowZoom (float z, float y)
 void BeatGrid::zoomAt (float x, float factor)
 {
     const double at = beatAt (x);
-    px = jlimit (0.5f, 400.0f, px * factor);
+    px = jlimit (minPx, maxPx, px * factor);
     scroll = jmax (0.0, at - (x - (float) headW) / px);
     layerDirty = true; repaint();
 }
@@ -741,6 +813,25 @@ bool BeatGrid::keyPressed (const KeyPress& k)
 {
     const int c = CharacterFunctions::toLowerCase ((juce_wchar) k.getKeyCode());
     const bool shift = k.getModifiers() == ModifierKeys (ModifierKeys::shiftModifier);
+    if (! s.computerKeys)
+    {
+        const auto move = [this] { layerDirty = true; repaint(); syncBars(); return true; };
+        if (shift && c == 'f') { fitSong(); return move(); }
+        if (k == KeyPress ('z', 0, 0)) { fitSong(); return move(); }
+        if (k == KeyPress::homeKey) { scroll = 0; s.edit->getTransport().setPosition (te::TimePosition()); return move(); }
+        /* the clip a click took (notes, audio), with TRACK's keys; never one that was picked somewhere else */
+        if (cmdKey (k, 'v')) { s.pasteClips(); return true; }
+        if (clipHand)
+        {
+            if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.deleteClips(); clipHand = false; return true; }
+            if (cmdKey (k, 'c')) { s.copyClips(); return true; }
+            if (cmdKey (k, 'x')) { s.cutClips(); clipHand = false; return true; }
+            if (cmdKey (k, 'd')) { s.duplicateClips (1); return true; }
+            if (k == KeyPress ('m', ModifierKeys::shiftModifier, 0)) { s.muteClips(); return true; }
+            if (k == KeyPress ('x', ModifierKeys::altModifier, 0)) { s.splitClipsAtPlayhead(); return true; }
+            if (k == KeyPress::escapeKey) { s.selectOnly (nullptr); clipHand = false; return true; }
+        }
+    }
     if (s.computerKeys || (c != 'g' && c != 'h') || (k.getModifiers().isAnyModifierKeyDown() && ! shift)) return false;   /* Space and all the rest: MainView */
     if (shift) setRowZoom (rowZoom * (c == 'h' ? 1.2f : 1 / 1.2f), (float) rulerH);
     else
@@ -753,19 +844,25 @@ bool BeatGrid::keyPressed (const KeyPress& k)
 
 void BeatGrid::mouseMove (const MouseEvent& e)
 {
-    setMouseCursor (onHeadEdge (e.position) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+    const auto p = e.position;
+    bool side = onHeadEdge (p);
+    if (s.edit != nullptr && ! side && p.x > (float) headW)
+        if (const auto lb = loopBar(); lb.getWidth() > 2 && lb.expanded (0, 1).contains (p)) side = p.x < lb.getX() + 7 || p.x > lb.getRight() - 7;
+    setMouseCursor (side ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
 }
 
 void BeatGrid::timerCallback()
 {
     if (! isShowing() || s.edit == nullptr) return;
+    if (dirty) ensure();
+    syncBars();
     const uint32 now = Time::getMillisecondCounter();
     const bool playing = s.edit->getTransport().isPlaying();
     const double b = s.beatsNow();
     if (playing && s.follow() && hand == Hand::none)
     {
         const float x = xOf (b);
-        if (x > (float) getWidth() - 12.0f || x < (float) headW) { scroll = jmax (0.0, std::floor (b / 4.0) * 4.0); layerDirty = true; }   /* the page turns on the bar */
+        if (x > (float) headW + viewW() - 6.0f || x < (float) headW) { scroll = jmax (0.0, std::floor (b / 4.0) * 4.0); layerDirty = true; }   /* the page turns on the bar */
     }
     if (thumbsLoading) layerDirty = true;
     if (playing || playing != wasPlaying || b != shownBeat || layerDirty || dirty || lampsMoving (now)) repaint();
@@ -779,7 +876,8 @@ String BeatGrid::getTooltip()
     if (followChip().contains (p)) return "FOLLOW: the view turns the page with the playhead";
     if (flickerChip().contains (p)) return "FLICKER: steps with a chance below 100 % flicker while the song plays";
     if (onHeadEdge (p)) return "Drag: more or less room for the names";
-    if (p.y < (float) rulerH) return "Click: the playhead goes there  |  ctrl + wheel, G / H: zoom  |  ctrl + shift + wheel: row height  |  shift + wheel: sideways";
+    if (p.y < (float) rulerH) return s.edit != nullptr && p.x >= (float) headW && loopBar().expanded (0, 1).contains (p) ? "The loop: drag its ends or its middle, a click switches it on / off  |  right-click: more"
+                                                    : "Click: the playhead goes there  |  drag down / up: zoom in / out, left / right: move the song  |  ctrl + drag: a new loop  |  right-click: more";
     for (auto& r : rows)
     {
         if (p.y < (float) yOf (r) || p.y >= (float) (yOf (r) + r.h)) continue;
@@ -802,14 +900,31 @@ void BeatGrid::mouseDown (const MouseEvent& e)
 {
     if (isShowing()) grabKeyboardFocus();
     ensure();
-    hand = Hand::none;
+    hand = Hand::none; clipHand = false;
     if (s.edit == nullptr) return;
     const auto p = e.position;
     if (onHeadEdge (p) && ! e.mods.isPopupMenu()) { hand = Hand::head; return; }
     if (rows.empty()) { if (p.y > (float) rulerH) { s.addBeatTrack(); s.changed(); } return; }
     if (followChip().contains (p)) { s.setFollow (! s.follow()); repaint(); return; }
     if (flickerChip().contains (p)) { flickerOn() = ! flickerOn(); flickerFile().getParentDirectory().createDirectory(); flickerFile().replaceWithText (flickerOn() ? "1" : "0"); repaint(); return; }
-    if (p.y < (float) rulerH) { if (p.x >= (float) headW) { hand = Hand::ruler; mouseDrag (e); } return; }
+    if (p.y < (float) rulerH) 
+    {
+        if (p.x < (float) headW) return;
+        if (e.mods.isPopupMenu()) { if (onRulerMenu) onRulerMenu (jmax (0.0, beatAt (p.x))); return; }
+        rulerDown = beatAt (p.x); zoomPx = px;
+        if (const auto lb = loopBar(); lb.getWidth() > 2 && lb.expanded (0, 1).contains (p))
+        {
+            const auto lr = s.edit->getTransport().getLoopRange();
+            loopGrab = p.x < lb.getX() + 7 ? 1 : p.x > lb.getRight() - 7 ? 2 : 3;
+            loopA = s.edit->tempoSequence.toBeats (lr.getStart()).inBeats(); loopB = s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats();
+            hand = Hand::loop;
+            return;
+        }
+        hand = e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown() ? Hand::newLoop : Hand::ruler;
+        s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, s.snapBeat (jmax (0.0, rulerDown))))));
+        repaint();
+        return;
+    }
     auto* hit = rowAt (p.y);
     if (hit == nullptr) return;
     const Row r = *hit;   /* a copy: selecting a track rebuilds the rows */
@@ -901,6 +1016,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
         {
             if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
             else s.selectOnly (c);
+            clipHand = true;
             layerDirty = true; repaint();
             return;
         }
@@ -911,12 +1027,7 @@ void BeatGrid::mouseDrag (const MouseEvent& e)
     if (s.edit == nullptr) return;
     const auto p = e.position;
     if (hand == Hand::head) { setHeadW (roundToInt (p.x)); return; }
-    if (hand == Hand::ruler)
-    {
-        s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, s.snapBeat (jmax (0.0, beatAt (p.x)))))));
-        repaint();
-        return;
-    }
+    if (hand == Hand::ruler || hand == Hand::loop || hand == Hand::newLoop) { dragRuler (e); return; }
     ensure();
     if (! isPositiveAndBelow (handRow, (int) rows.size())) return;
     const Row r = rows[(size_t) handRow];
@@ -953,8 +1064,9 @@ void BeatGrid::mouseDrag (const MouseEvent& e)
     repaint();
 }
 
-void BeatGrid::mouseUp (const MouseEvent&)
+void BeatGrid::mouseUp (const MouseEvent& e)
 {
+    if (hand == Hand::loop && s.edit != nullptr && e.getDistanceFromDragStart() < 3) { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); }
     if (hand == Hand::pending && wasOn && s.edit != nullptr)   /* only a click: the light goes out */
     {
         ensure();
@@ -981,7 +1093,7 @@ void BeatGrid::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
         else zoomAt (jmax ((float) headW, e.position.x), std::pow (2.0f, d * 1.6f));   /* what is under the mouse stays there */
         return;
     }
-    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+    else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY) || e.position.y < (float) rulerH)   /* over the ruler: left / right, as in TRACK */
         scroll = jmax (0.0, scroll - (double) ((std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY) * 260.0f / px));
     else scrollY = jlimit (0, jmax (0, contentH - viewH()), scrollY - roundToInt (w.deltaY * 220.0f));
     layerDirty = true;
@@ -1235,6 +1347,53 @@ String BeatGrid::selfTest()
         setRowZoom (z * 1.25f, 0); ensure();
         if (rows[(size_t) li].h <= h0) return "the zoom does not make the rows higher";
         setRowZoom (z, 0); ensure();
+    }
+    /* TRACK's hands: the bars, zoom and loop in the ruler */
+    {
+        const float px0 = px; auto& tr = s.edit->getTransport();
+        px = 40.0f; scroll = 0; syncBars();
+        auto on = [&] (SongBar& b, Point<float> at, Point<float> down) { return MouseEvent (src, at, ModifierKeys (ModifierKeys::leftButtonModifier), 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &b, &b, Time(), down, Time(), 1, at != down); };
+        auto pull = [&] (SongBar& b, Point<float> from, Point<float> by) { b.mouseDown (on (b, from, from)); b.mouseDrag (on (b, from + by, from)); b.mouseUp (on (b, from + by, from)); };
+        if (hBar.getWidth() < 100 || vBar.getHeight() < 100) return "no scroll bars";
+        pull (hBar, hBar.thumb().getCentre(), { 80, 0 });
+        if (scroll <= 1.0) return "the bar on top does not go right";
+        pull (hBar, hBar.thumb().getCentre(), { 4000, 0 });
+        if (beatAt ((float) headW + viewW()) < songEnd()) return "the bar on top does not reach the song's end";
+        scroll = 0; syncBars();
+        pull (hBar, { hBar.thumb().getRight() - 3.0f, 6.0f }, { 60, 0 });
+        if (px >= 40.0f || scroll > 0.01) return "the bar's end does not zoom out";
+        const float z = rowZoom;
+        setRowZoom (4.0f, 0); syncBars();
+        if (contentH > viewH()) { pull (vBar, vBar.thumb().getCentre(), { 0, 4000 }); if (scrollY != contentH - viewH()) return "the bar on the right does not reach the last row"; }
+        scrollY = 0; setRowZoom (z, 0); ensure();
+        const auto loop = tr.getLoopRange(); const bool looped = tr.looping.get();
+        px = 40.0f; scroll = 0;
+        const Point<float> q (xOf (10.0), (float) SongBar::thick + 8.0f);
+        for (float dir : { 1.0f, -1.0f })
+        {
+            const float before = px;
+            mouseDown (ev (q, q)); mouseDrag (ev (q.translated (0, 60 * dir), q)); mouseUp (ev (q.translated (0, 60 * dir), q));
+            if (dir > 0 ? px < before * 1.5f : px > before / 1.5f) return "the ruler does not zoom";
+            if (std::abs (beatAt (q.x) - 10.0) > 0.05) return "the bar in the hand ran away";
+        }
+        if (tr.getLoopRange() != loop) return "zooming changed the loop";
+        px = 40.0f; scroll = 0;
+        auto beats = [&] { const auto lr = tr.getLoopRange(); return String (s.edit->tempoSequence.toBeats (lr.getStart()).inBeats(), 2) + "-" + String (s.edit->tempoSequence.toBeats (lr.getEnd()).inBeats(), 2); };
+        const Point<float> a4 (xOf (4.0), q.y), b12 (xOf (12.0), q.y);
+        const int ctrl = ModifierKeys::leftButtonModifier | ModifierKeys::ctrlModifier;
+        mouseDown (ev (a4, a4, ctrl)); mouseDrag (ev (b12, a4, ctrl)); mouseUp (ev (b12, a4, ctrl));
+        if (beats() != "4.00-12.00" || ! tr.looping.get()) return "ctrl + drag draws no loop: " + beats();
+        const Point<float> r1 (loopBar().getRight() - 3.0f, loopBar().getCentreY());
+        mouseDown (ev (r1, r1)); mouseDrag (ev (r1.translated (160, 0), r1)); mouseUp (ev (r1.translated (160, 0), r1));
+        if (beats() != "4.00-16.00") return "the loop's end: " + beats();
+        const auto c1 = loopBar().getCentre();
+        mouseDown (ev (c1, c1)); mouseDrag (ev (c1.translated (160, 0), c1)); mouseUp (ev (c1.translated (160, 0), c1));
+        if (beats() != "8.00-20.00") return "the loop does not move: " + beats();
+        const auto c2 = loopBar().getCentre();
+        mouseDown (ev (c2, c2)); mouseUp (ev (c2, c2));
+        if (tr.looping.get()) return "a click does not switch the loop off";
+        tr.setLoopRange (loop); tr.looping = looped;
+        px = px0; scroll = 0; layerDirty = true; syncBars();
     }
     /* a dead window: the pattern moves in */
     const double end = songEnd();
