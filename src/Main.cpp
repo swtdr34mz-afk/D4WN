@@ -481,6 +481,44 @@ private:
                     std::printf ("perf: clips %d -> %d, sections %d, mutate %s\n", before, synth->getClips().size(), v.session.sections().size(), mut != nullptr ? "ok" : "none");
                     v.session.edit->getTransport().setPosition (te::TimePosition());
                 }
+            if (args.contains ("uiload"))   /* how much of one processor core each view takes, resting and playing (a real window, drawn in software) */
+            {
+                struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("uiload", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
+                Win win (v);
+                Hologram::alwaysInFront = ! args.contains ("behind");
+                auto cpu = [] { return 1000.0 * (double) std::clock() / CLOCKS_PER_SEC; };
+                auto& tr = v.session.edit->getTransport();
+                for (bool play : { false, true })
+                    for (int view : { 1, 0, 4, 2 })
+                    {
+                        if (args.contains ("mixonly") && (view != 2 || play)) continue;
+                        v.setView (view);
+                        if (play) tr.play (false); else tr.stop (false, false);
+                        MessageManager::getInstance()->runDispatchLoopUntil (900);
+                        const double c0 = cpu(), t0 = Time::getMillisecondCounterHiRes();
+                        MessageManager::getInstance()->runDispatchLoopUntil (args.contains ("mixonly") ? 12000 : 3000);
+                        const double pc = 100.0 * (cpu() - c0) / (Time::getMillisecondCounterHiRes() - t0);
+                        const char* names[] = { "BEAT", "TRACK", "MIX", "RIG", "LIVE" };
+                        std::printf ("uiload: %-5s %-7s %5.1f %%\n", names[view], play ? "playing" : "resting", pc);
+                        std::fflush (stdout);
+                    }
+                tr.stop (false, false);
+                win.clearContentComponent();
+            }
+            if (args.contains ("livegrid"))
+            {
+                v.setView (4);
+                std::function<LiveView* (Component*)> find = [&find] (Component* c) -> LiveView* {
+                    if (auto* l = dynamic_cast<LiveView*> (c)) return l;
+                    for (auto* ch : c->getChildren()) if (auto* l = find (ch)) return l;
+                    return nullptr;
+                };
+                auto* l = find (&v);
+                const String fail = l != nullptr ? l->selfTest() : String ("no LIVE view");
+                expect (fail.isEmpty(), ("LIVE: " + fail).toRawUTF8());
+                std::printf ("livegrid: %s\n", fail.isEmpty() ? "ok" : fail.toRawUTF8());
+                if (! args.contains ("livestay")) v.setView (args[2].getIntValue());
+            }
             if (args.contains ("panelgone"))   /* an instrument deleted or swapped: its panel must not stay behind */
             {
                 auto& se = v.session;

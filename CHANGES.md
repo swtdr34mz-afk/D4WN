@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- Much lighter on the processor: D4WN's hologram took more computing than all the rest of the window together. She looks the same and needs far less now, and behind another window she rests
+- LIVE: a scene started from a standstill begins on every track at the same moment (the first track used to run ahead of the others)
+- LIVE: START - clips and scenes start at once, on the next beat, 2 beats, 1, 2 or 4 bars
+- LIVE: any number of tracks - the columns get narrower, then the mouse wheel scrolls them and the scenes stay in sight. The line in a playing clip shows where that clip really is
+- LIVE: the grid is only drawn again where something changes; the mastering uses less processor time, too
 
 ## 5.7
 - MASTERING is off until you switch it on: it used to work in every song all by itself. New songs go out exactly as you mixed them (only the ear protection stays). MASTER ON / OFF on the MASTERING page, a character, a knob, LISTEN AND MASTER or AUTO LOUDNESS switch it on. Songs you already saved keep their sound

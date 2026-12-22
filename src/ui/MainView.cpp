@@ -110,6 +110,9 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onView = [this] (int v) { setView (v); };
     neon.tick = [this] {
         if (! isShowing()) return;
+        static bool odd = false;
+        odd = ! odd;
+        if (odd && theme::flickerSeed() == 0 && ! session.edit->getTransport().isPlaying()) return;   /* the slow breathing at rest needs only half the pictures */
         const double now = Time::getMillisecondCounterHiRes();
         /* on the beat while playing (a soft throb that fades over the beat), slow breathing at rest */
         float b;
