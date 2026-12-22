@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- BEAT is as complete as TRACK now. Every track shows its clips in the row with its name: move, shorten, copy, cut and draw them right there, with the same tools, SNAP and grid
+- BEAT: + TRACK, and drag instruments, effects, samples and clips in. ARRANGER and CHORDS are on top. A shows a track's automation, R arms it, a name dragged up or down moves the track, a row's lower edge makes it higher
+- BEAT and DICHT (1.1 or newer) are one now: its whole song is laid out in BEAT, part by part. Change a step on either side, both show the same. Nothing plays twice any more
+- BEAT: M and S of a drum count for the whole song, not only for its first pattern
 
 ## 7.2
 - BEAT moves like TRACK now: a scroll bar for the song on top and one for the rows on the right. Drag them, or drag an end of the top one to zoom

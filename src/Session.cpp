@@ -2643,6 +2643,34 @@ Array<te::StepClip*> Session::stepClips() const
     return out;
 }
 
+te::StepClip* Session::addPattern (te::AudioTrack& t, double start, double beats)
+{
+    te::StepClip* like = nullptr;
+    double end = start + beats;
+    for (auto* c : t.getClips())
+        if (auto* sc = dynamic_cast<te::StepClip*> (c))
+        {
+            const double a = sc->getStartBeat().inBeats(), b = a + sc->getLengthInBeats().inBeats();
+            if (like == nullptr || a <= start) like = sc;
+            if (a <= start + 0.01 && b > start + 0.01) return nullptr;   /* there is one */
+            if (a > start) end = jmin (end, a);
+        }
+    if (like == nullptr || end - start < 0.25) return nullptr;
+    edit->getUndoManager().beginNewTransaction ("New pattern");
+    auto copy = te::duplicateClip (*like);
+    auto* n = dynamic_cast<te::StepClip*> (copy.get());
+    if (n == nullptr) return nullptr;
+    n->getPattern (0).clear();
+    for (auto* id : { "d4wnPat", "d4wnOff" }) n->state.removeProperty (Identifier (id), nullptr);
+    n->state.removeChild (n->state.getChildWithName (locksID), nullptr);
+    n->setName ("Pattern " + String (stepClips().size()));
+    n->setStart (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (start)), false, true);
+    n->setEnd (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (end)), true);
+    selectOnly (n);
+    changed();
+    return n;
+}
+
 String Session::arrangementMark() const
 {
     String m;

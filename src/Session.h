@@ -270,6 +270,7 @@ public:
     bool linkHasSong() const { return linkDetails && ! linkParts.empty() && rackPlays(); }
     void layOutLinkSong();
     void ownPattern (te::StepClip&);                                  /* this clip leaves the others alone from now on */
+    te::StepClip* addPattern (te::AudioTrack&, double start, double beats);   /* an empty pattern on a rack's track, up to the next one */
     int clipPattern (te::StepClip& c) const { return linkDetails ? (int) c.state.getProperty ("d4wnPat", -1) : -1; }
     void pollLink();
     void syncAutomationMode();

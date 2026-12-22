@@ -171,9 +171,14 @@ private:
     Host& host;
     float pxPerBeat = 22.0f, scrollBeats = 0;
     int scrollY = 0;
-    static constexpr int headerW = 210, arrH = 22;
+    /* BEAT borrows these hands: an unseen Arrange with BEAT's own geometry moves, cuts, copies and draws there exactly as here */
+    friend class BeatGrid;
+    struct Borrowed { int timeH = 0, end = 0; struct Row { int y, h, bottom; }; std::vector<Row> rows; };
+    std::optional<Borrowed> geo;
+    static constexpr int arrH = 22;
+    int headerW = 210;
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
-    int timeH() const { return compact ? 26 : barW() + 44; }   /* room to click above the loop */
+    int timeH() const { return geo ? geo->timeH : compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
     int rulerH() const { return chordY() + 22; }
     int chordAt (Point<float>) const;
@@ -206,14 +211,14 @@ private:
     Rectangle<int> lanes() const { return getLocalBounds().withTrimmedLeft (headerW).withTrimmedTop (rulerH()).withTrimmedRight (barW()); }
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
-    bool autoShown (te::AudioTrack& t) const { return ! compact && (bool) t.state.getProperty ("d4wnAuto", false); }
+    bool autoShown (te::AudioTrack& t) const { return ! compact && ! geo && (bool) t.state.getProperty ("d4wnAuto", false); }
     int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
     /* GROUPS: a header row above the first member; a closed group hides its members */
     static constexpr int groupH = 28;
     /* groups can sit inside groups: a track's chain of groups, outermost first */
     Array<te::FolderTrack*> chainOf (int i) const { auto* t = s.tracks()[i]; return t != nullptr ? s.groupChain (*t) : Array<te::FolderTrack*>(); }
     bool groupShown (te::FolderTrack& g) const { for (auto* a : s.groupChain (g)) if (s.groupClosed (*a)) return false; return true; }
-    bool hidden (int i) const { for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
+    bool hidden (int i) const { if (geo) return false; for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
     /* the groups whose header row comes right before track i (it is their first track), outermost first */
     Array<te::FolderTrack*> headsBefore (int i) const
     {
@@ -226,11 +231,12 @@ private:
     int shownHeads (int i) const { int n = 0; for (auto* g : headsBefore (i)) if (groupShown (*g)) ++n; return n; }
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
+        if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].y : geo->end;
         int y = rulerH() - scrollY;
         for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH (j) + laneH (j) + takeH (j); }
         return y;
     }
-    int rowTop (int i) const { return blockTop (i) + shownHeads (i) * groupH; }
+    int rowTop (int i) const { return blockTop (i) + (geo ? 0 : shownHeads (i) * groupH); }
     Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH (i) }; }
     Rectangle<int> groupRect (te::FolderTrack&) const;
     te::FolderTrack* groupAt (int y) const;
@@ -248,7 +254,7 @@ private:
     Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH (i) + laneH (i), getWidth() - headerW, takeH (i) }; }
     te::Clip* takeAt (Point<int>) const;
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
-    Rectangle<float> autoChip (int i) const { auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
+    Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
     void autoMenu (te::AudioTrack&);
     int autoRow = -1, autoPoint = -1;
@@ -395,6 +401,7 @@ private:
         if (rec && (recFrom < 0 || b < recFrom - 0.01)) { recFrom = b; live.clear(); }   /* new take, or the loop came round */
         if (! rec && recFrom >= 0) { recFrom = -1; live.clear(); repaint(); }
         if (noteUntil != 0 && Time::getMillisecondCounter() > noteUntil) { noteUntil = 0; repaint(); }
+        if (geo) return;
         watchAutomation();
         if (isShowing()) syncBars();
         if (b == shownBeat) return;
@@ -1107,7 +1114,7 @@ public:
 private:
     Session& s_;
     Arrange arrange;
-    BeatGrid grid { s_ };
+    BeatGrid grid;
     bool beatOn = false; int lowerBefore = 0;
     struct Tools : Component, TooltipClient
     {

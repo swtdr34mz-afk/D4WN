@@ -99,6 +99,7 @@ int Arrange::rowAt (int y) const
 {
     if (y < rulerH()) return -1;
     const int n = s.tracks().size();
+    if (geo) { for (int i = 0; i < (int) geo->rows.size(); ++i) if (y < geo->rows[(size_t) i].bottom) return i; return n; }
     int top = rulerH() - scrollY;
     for (int i = 0; i < n; ++i)
     {
@@ -115,7 +116,7 @@ std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
 {
     std::vector<std::vector<te::Clip*>> lanes;
     auto* t = s.tracks()[i];
-    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return lanes;
+    if (t == nullptr || compact || geo || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return lanes;
     Array<te::Clip*> cs;
     for (auto* c : t->getClips()) cs.add (c);
     std::sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
@@ -137,7 +138,7 @@ std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
 int Arrange::takeH (int i) const
 {
     auto* t = s.tracks()[i];
-    if (t == nullptr || compact || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
+    if (t == nullptr || compact || geo || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
     return jmax (1, (int) takeLanes (i).size()) * takeRowH + 4;
 }
 
@@ -176,7 +177,7 @@ Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
 
 te::FolderTrack* Arrange::groupAt (int y) const
 {
-    if (y < rulerH()) return nullptr;
+    if (geo || y < rulerH()) return nullptr;
     for (auto* g : s.groups()) if (groupRect (*g).contains (headerW / 2, y)) return g;
     return nullptr;
 }
@@ -374,6 +375,7 @@ Rectangle<int> Arrange::addButton() const
 int Arrange::headerButtons (int row) const
 {
     auto* t = s.tracks()[row];
+    if (geo) return 0;   /* BEAT has its own */
     if (compact || t == nullptr) return 2;
     return s.pro() || ! Session::isInstrumentTrack (*t) ? 3 : 2;   /* recording tracks always show R */
 }
@@ -1125,7 +1127,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
-        else if (! compact && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
+        else if (! compact && ! geo && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
         {
             if (auto* p = instrumentOf (*t)) openPluginWindow (*p);
         }
@@ -1160,7 +1162,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                 case zoom:  zoomAt ((float) e.x, e.mods.isAltDown() ? 0.5f : 2.0f); return;
                 case draw:
                     if (hit != nullptr) { s.selectOnly (hit); if (auto* mc = dynamic_cast<te::MidiClip*> (hit)) s.selectClip (mc); return; }
-                    if (t == s.beatTrack()) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
+                    if (t == s.beatTrack() && ! geo) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
                     drawRow = row; drawA = drawB = b; repaint(); return;
                 default: break;
             }
@@ -1550,7 +1552,8 @@ void Arrange::mouseUp (const MouseEvent& e)
         double a = jmin (drawA, drawB), b = jmax (drawA, drawB);
         if (b - a < 1.0e-6) b = a + 4.0;
         if (auto* t = s.tracks()[drawRow])
-            if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
+            if (geo && s.addPattern (*t, a, b - a) != nullptr) {}   /* BEAT: a rack gets a pattern */
+            else if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
             {
                 s.selectOnly (c); s.selectClip (c); s.changed();
             }
@@ -3137,13 +3140,15 @@ static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
 static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), keys (s), mods (s), zone (s)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s)
 {
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
     addAndMakeVisible (tools);
-    arrange.onTool = [this] { tools.repaint(); };
+    grid.toolNow = [this] { return arrange.tool; };
+    grid.pickTool = [this] (int t) { arrange.setTool (t); };
+    arrange.onTool = [this] { tools.repaint(); grid.repaint(); };
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
@@ -3325,7 +3330,6 @@ void TrackView::setBeat (bool on)
     beatOn = on;
     grid.setVisible (on);
     arrange.setVisible (! on);
-    tools.setVisible (! on);
     if (on) { lowerBefore = lower; setLower (-1); }                  /* the whole height for the steps; a tab opens what you need under them */
     else setLower (lower >= 0 ? lower : lowerBefore);
     resized();
@@ -3335,7 +3339,7 @@ void TrackView::resized()
 {
     if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
-    if (! beatOn) tools.setBounds (r.removeFromTop (34));
+    tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })

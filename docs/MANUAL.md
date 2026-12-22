@@ -48,6 +48,12 @@ built-in kit or one of the SWTD drum machines.
 
 **Moving around in BEAT** is the same as in TRACK: the scroll bar on top goes through the song (drag an end: zoom, double-click: the whole song), the one on the right through the rows. In the ruler: click for the playhead, pull down / up to zoom, left / right to move the song, Ctrl+drag for a new loop. Drag the loop by its ends or its middle, click it to switch it on or off, right-click for the bar menu. Z or Shift+F: the whole song, Home: back to bar 1.
 
+**Clips in BEAT**: the bar in the row with the track's name is its clips, the parts of your song. Drag one to move it, its edges for the length, Alt+drag for a copy, right-click for the menu. A synth's notes and audio are grabbed in their own row. The **tools** above (keys 1-8), SNAP and the grid are the same as in TRACK; on the steps the pencil paints them on and the eraser off. Double-click an empty place in the bar: a new pattern.
+
+**Tracks in BEAT**: **+ TRACK** is under the last one, instruments, effects and samples can be dragged in from the right. **A** shows or hides a track's automation, **R** arms it for recording. Drag a name up or down to move the track, drag the lower edge of a row to make that track's rows higher (Ctrl: every track). **ARRANGER** and **CHORDS** are on top, as in TRACK.
+
+**DICHT and BEAT**: put DICHT on an empty BEAT track and its whole song is laid out here, part by part, with a section for each in the ARRANGER. BEAT plays it from then on, DICHT's own sequencer is quiet. A step you change in BEAT changes on its panel and the other way round. Parts with the same pattern share their steps; right-click a step and pick **Only this part: a pattern of its own** to split one off. Automation, ratchets and SWING still come from DICHT. Its switch **DAWLESS | DAW** says who plays. Did you have steps in BEAT already? They stay; right-click the track's name to lay out DICHT's song instead.
+
 **D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:
 - **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
   LEVEL, PAN, FADE IN / OUT.
