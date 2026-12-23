@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 8.4
 - Fixed: a drum machine or synth that moves its own knobs while the song plays (its sequencer, a new pattern or kit) no longer overwrites your automation or switches it off. Your curve wins, AUTO writes only what your hand does, and the lane opened with A stays on the knob you picked. Thanks to BUSHRADIO
 - Fixed: OPEN MASTERING in the MIX view was missing when the window was not tall enough, on most MacBooks. It is always there now
 - Fixed: in LIVE the KEY EDITOR covered the PERFORM and MUTATE pads in a low window. Rows and pads get flatter now
