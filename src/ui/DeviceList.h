@@ -72,7 +72,7 @@ public:
     std::function<void()> onAddEffect, onEditKit, onHeight;
     std::function<void (Component&)> onQuickFx;
 
-    void forget() { rows.clear(); openId = {}; sig = "-"; bind(); }   /* the song is about to be replaced */
+    void forget() { rows.clear(); notes.clear(); openId = {}; sig = "-"; bind(); }   /* the song is about to be replaced */
 
     /* called by the inspector, a few times a second */
     void update()
@@ -80,7 +80,8 @@ public:
         auto* t = target();
         auto* o = openNow ? openNow() : nullptr;
         String now = t != nullptr ? t->itemID.toString() : String();
-        if (t != nullptr) for (auto* p : t->pluginList.getPlugins()) if (shown (*p)) now << "|" << p->itemID.toString();
+        if (t != nullptr) for (auto* p : t->pluginList.getPlugins()) if (shown (*p) || dynamic_cast<NoteFxPlugin*> (p) != nullptr) now << "|" << p->itemID.toString() << (p->isEnabled() ? "" : "x");
+        if (t != nullptr && s.takesNoteFx (*t)) now << "n";
         if (o != lastOpen) { lastOpen = o; if (o != nullptr && ! o->isSynth()) openId = o->itemID; page = 0; now << "!"; }
         if (now != sig) { sig = now; rebuild(); }
     }
@@ -104,7 +105,8 @@ public:
         using namespace theme;
         if (target() == nullptr) return;
         auto* open = openNow ? openNow() : nullptr;
-        if (firstFx() > 0) print (g, "INSTRUMENT", Rectangle<float> (0, 0, (float) getWidth(), 14), Justification::centredLeft, 9.5f, DIM);
+        paintNotes (g, open);
+        if (firstFx() > 0) print (g, "INSTRUMENT", Rectangle<float> (0, (float) instHead, (float) getWidth(), 14), Justification::centredLeft, 9.5f, DIM);
         print (g, "EFFECTS", Rectangle<float> (0, (float) fxHead, 80, 14), Justification::centredLeft, 9.5f, DIM);
         print (g, "QUICK FX", quick().toFloat(), Justification::centredRight, 9.5f, hot == hotQuick ? TEXT : GLOW.withAlpha (0.85f));
         for (int i = 0; i < (int) rows.size(); ++i)
@@ -152,7 +154,8 @@ public:
 
     void mouseDown (const MouseEvent& e) override
     {
-        pressed = -1; moving = -1;
+        pressed = -1; moving = -1; notePressed = -1; noteGap = -1;
+        if (noteDown (e)) return;
         if (quick().contains (e.getPosition()) && target() != nullptr) { if (onQuickFx) onQuickFx (*this); return; }
         if (addRow.contains (e.getPosition()) && target() != nullptr) { if (onAddEffect) onAddEffect(); return; }
         const int i = rowAt (e.getPosition());
@@ -166,6 +169,7 @@ public:
     }
     void mouseDrag (const MouseEvent& e) override
     {
+        if (notePressed >= 0) { if (std::abs (e.getDistanceFromDragStartY()) >= 5) { noteGap = noteGapAt (e.y); setMouseCursor (MouseCursor::DraggingHandCursor); repaint(); } return; }
         if (pressed < 0 || pressed >= (int) rows.size() || rows[(size_t) pressed].p->isSynth() || std::abs (e.getDistanceFromDragStartY()) < 5) return;
         moving = pressed;
         setMouseCursor (MouseCursor::DraggingHandCursor);
@@ -175,6 +179,7 @@ public:
     }
     void mouseUp (const MouseEvent& e) override
     {
+        if (notePressed >= 0) { noteUp(); return; }
         const int i = pressed, m = moving;
         pressed = moving = -1;
         setMouseCursor (MouseCursor::NormalCursor);
@@ -183,11 +188,14 @@ public:
     }
     void mouseMove (const MouseEvent& e) override
     {
-        const int h = quick().contains (e.getPosition()) ? (int) hotQuick : addRow.contains (e.getPosition()) ? (int) hotAdd : rowAt (e.getPosition());
+        const int h = noteAdd().contains (e.getPosition()) ? (int) hotNoteAdd : noteClip().contains (e.getPosition()) ? (int) hotNoteClip : noteAt (e.getPosition()) >= 0 ? (int) hotNote + noteAt (e.getPosition())
+                    : quick().contains (e.getPosition()) ? (int) hotQuick : addRow.contains (e.getPosition()) ? (int) hotAdd : rowAt (e.getPosition());
         if (h == hot) return;
         hot = h;
-        setTooltip (h == hotQuick ? "One click: duck, space, echo, dirt, low cut" : h == hotAdd ? "Add an effect at the end - or drag one from EFFECTS on the right to where you want it"
-                    : h >= 0 && rows[(size_t) h].p->isSynth() ? "Click: open it below  |  the dot: on / off  |  right-click: more"
+        setTooltip (h == hotNoteAdd ? "NOTE FX sit in front of the instrument and change the notes: ARP, SCALE, NOTE ECHO, HUMANIZE, T0X1C" : h == hotNoteClip ? "Writes what the NOTE FX play into the clip as normal notes and switches them off. Undo brings it back"
+                    : h >= hotNote ? "Click: open it below  |  the dot: on / off  |  drag it up or down: another order  |  right-click: more"
+                    : h == hotQuick ? "One click: duck, space, echo, dirt, low cut" : h == hotAdd ? "Add an effect at the end - or drag one from EFFECTS on the right to where you want it"
+                    : h >= 0 && h < (int) rows.size() && rows[(size_t) h].p->isSynth() ? "Click: open it below  |  the dot: on / off  |  right-click: more"
                     : h >= 0 ? "Click: open it below  |  the dot: on / off  |  drag it up or down: another place in the chain  |  right-click: more" : "");
         repaint();
     }
@@ -234,13 +242,105 @@ private:
     std::vector<Row> rows;
     Rectangle<int> addRow;
     int fxHead = 0, bottom = 60, hot = -1, pressed = -1, moving = -1, dropGap = -1, page = 0;
-    enum { hotAdd = 1000, hotQuick = 1001 };
+    enum { hotAdd = 1000, hotQuick = 1001, hotNoteAdd = 1002, hotNoteClip = 1003, hotNote = 2000 };
     te::EditItemID openId;           /* the effect whose knobs are out */
     te::Plugin* lastOpen = nullptr;  /* (only compared) */
     String sig;
     OwnedArray<ArtKnob> knobs;
     StringArray labels;
     CapButton prev { "<", 951 }, nextB { ">", 952 };
+
+    /* ------------------------------------------------------------------------------------ NOTE FX --- */
+    std::vector<Row> notes;
+    bool takesNotes = false;
+    int instHead = 0, notePressed = -1, noteGap = -1;
+    Rectangle<int> noteAdd() const { return takesNotes ? Rectangle<int> (getWidth() - 44, -3, 44, 20) : Rectangle<int>(); }
+    Rectangle<int> noteClip() const { return takesNotes && ! notes.empty() ? Rectangle<int> (getWidth() - 112, -3, 62, 20) : Rectangle<int>(); }
+    int noteAt (Point<int> q) const { for (int i = 0; i < (int) notes.size(); ++i) if (notes[(size_t) i].r.contains (q)) return i; return -1; }
+    int noteGapAt (int y) const { for (int i = 0; i < (int) notes.size(); ++i) if (y < notes[(size_t) i].r.getCentreY()) return i; return (int) notes.size(); }
+    void paintNotes (Graphics& g, te::Plugin* open)
+    {
+        using namespace theme;
+        if (! takesNotes) return;
+        print (g, "NOTE FX", Rectangle<float> (0, 0, 80, 14), Justification::centredLeft, 9.5f, DIM);
+        print (g, "+ ADD", noteAdd().toFloat(), Justification::centredRight, 9.5f, hot == hotNoteAdd ? TEXT : GLOW.withAlpha (0.85f));
+        if (! notes.empty()) print (g, "TO CLIP", noteClip().toFloat(), Justification::centredRight, 9.5f, hot == hotNoteClip ? TEXT : Colour (0xffffb454).withAlpha (0.9f));
+        for (int i = 0; i < (int) notes.size(); ++i)
+        {
+            auto& w = notes[(size_t) i];
+            const bool lit = w.p.get() == open, on = w.p->isEnabled(), h = hot == hotNote + i;
+            const auto r = w.r.toFloat().reduced (0.5f);
+            if (lit) { g.setColour (GLOW.withAlpha (0.08f)); g.fillRoundedRectangle (r.expanded (2), 7); }
+            g.setColour (lit ? theme::dark (0xff062029) : WELL); g.fillRoundedRectangle (r, 5);
+            if (h || (notePressed == i && noteGap >= 0)) { g.setColour (GLOW.withAlpha (notePressed == i ? 0.18f : 0.05f)); g.fillRoundedRectangle (r, 5); }
+            g.setColour (lit ? GLOW : LINE_HI); g.drawRoundedRectangle (r, 5, 1);
+            const float cy = r.getCentreY();
+            if (on) { g.setColour (GLOW.withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (14, 14).withCentre ({ 14, cy })); g.setColour (GLOW); g.fillEllipse (Rectangle<float> (8, 8).withCentre ({ 14, cy })); }
+            else { g.setColour (DIM); g.drawEllipse (Rectangle<float> (7, 7).withCentre ({ 14, cy }), 1.3f); }
+            print (g, w.p->getName(), r.withTrimmedLeft (28).withTrimmedRight (60), Justification::centredLeft, 12.0f, on ? TEXT : DIM);
+            if (! on) print (g, "off", r.withTrimmedRight (26), Justification::centredRight, 10.0f, DIM);
+            g.setColour (lit || h ? GLOW.withAlpha (0.8f) : DIM.withAlpha (0.55f));
+            for (int k = 0; k < 6; ++k) g.fillEllipse (r.getRight() - 16.0f + (float) (k % 2) * 4.5f, cy - 6.0f + (float) (k / 2) * 4.5f, 2, 2);
+        }
+        if (noteGap >= 0 && notePressed >= 0)
+        {
+            const float y = (noteGap < (int) notes.size() ? (float) notes[(size_t) noteGap].r.getY() : (float) notes.back().r.getBottom() + 4.0f) - 2.0f;
+            g.setColour (GLOW.withAlpha (0.25f)); g.fillRoundedRectangle (0, y - 4, (float) getWidth(), 8, 4); g.setColour (GLOW); g.fillRoundedRectangle (0, y - 1.5f, (float) getWidth(), 3, 1.5f);
+        }
+    }
+    bool noteDown (const MouseEvent& e)
+    {
+        if (noteAdd().contains (e.getPosition()))
+        {
+            PopupMenu m;
+            static const char* what[] = { "ARP  -  a chord becomes a pattern", "SCALE  -  no wrong notes", "NOTE ECHO  -  notes that come back", "HUMANIZE  -  less like a machine", "T0X1C  -  sixteen steps from one key" };
+            SafePointer<DeviceList> safe (this);
+            for (int k = 0; k < notefx::numKinds; ++k) m.addItem (what[k], [safe, k] { if (safe != nullptr) if (auto* t = safe->target()) if (auto* n = safe->s.addNoteFx (*t, k)) openPluginWindow (*n); });
+            m.showMenuAsync ({});
+            return true;
+        }
+        if (noteClip().contains (e.getPosition())) { if (auto* t = target()) s.noteFxToClip (*t); return true; }
+        const int i = noteAt (e.getPosition());
+        if (i < 0) return false;
+        auto p = notes[(size_t) i].p;
+        SafePointer<DeviceList> safe (this);
+        if (e.mods.isPopupMenu())
+        {
+            PopupMenu m;
+            m.addItem ("Open", [p] { openPluginWindow (*p); });
+            m.addItem (p->isEnabled() ? "Switch off" : "Switch on", [safe, p] { p->setEnabled (! p->isEnabled()); if (safe != nullptr) safe->repaint(); });
+            m.addItem ("Move up", i > 0, false, [safe, i] { if (safe != nullptr) safe->moveNote (i, i - 1); });
+            m.addItem ("Move down", i < (int) notes.size() - 1, false, [safe, i] { if (safe != nullptr) safe->moveNote (i, i + 2); });
+            m.addSeparator();
+            m.addItem ("Remove", [safe, p] { p->setEnabled (false); if (safe != nullptr) { safe->s.edit->getUndoManager().beginNewTransaction ("Remove note fx"); p->deleteFromParent(); safe->s.changed(); safe->update(); } });
+            m.showMenuAsync ({});
+            return true;
+        }
+        if (e.x < 26) { p->setEnabled (! p->isEnabled()); repaint(); return true; }
+        notePressed = i;
+        return true;
+    }
+    void noteUp()
+    {
+        const int i = notePressed, to = noteGap;
+        notePressed = noteGap = -1;
+        setMouseCursor (MouseCursor::NormalCursor);
+        repaint();
+        if (i < 0 || i >= (int) notes.size()) return;
+        if (to >= 0) moveNote (i, to); else openPluginWindow (*notes[(size_t) i].p);
+    }
+    void moveNote (int i, int gap)
+    {
+        auto* t = target();
+        if (t == nullptr || i < 0 || i >= (int) notes.size() || gap == i || gap == i + 1) return;
+        auto p = notes[(size_t) i].p;
+        te::Plugin::Ptr b = gap < (int) notes.size() ? notes[(size_t) gap].p : nullptr;
+        s.edit->getUndoManager().beginNewTransaction ("Move note fx");
+        p->removeFromParent();
+        t->pluginList.insertPlugin (p, b != nullptr ? t->pluginList.indexOf (b.get()) : Session::noteFxEnd (t->pluginList), nullptr);
+        s.changed();
+        update();
+    }
 
     te::AudioTrack* target() const { return track ? track() : s.selectedTrack(); }
     static bool shown (te::Plugin& p)
@@ -273,9 +373,11 @@ private:
     }
     void rebuild()
     {
-        rows.clear();
+        rows.clear(); notes.clear(); takesNotes = false;
         if (auto* t = target())
         {
+            takesNotes = s.takesNoteFx (*t);
+            for (auto* n : Session::noteFx (*t)) notes.push_back ({ n, {} });
             for (auto* p : t->pluginList.getPlugins()) if (p->isSynth() && shown (*p)) rows.push_back ({ p, {} });
             for (auto* p : t->pluginList.getPlugins()) if (! p->isSynth() && shown (*p)) rows.push_back ({ p, {} });
         }
@@ -289,6 +391,13 @@ private:
     {
         const int w = getWidth(), big = wide();
         int y = 0;
+        if (takesNotes)
+        {
+            y += 18;
+            for (auto& n : notes) { n.r = { 0, y, w, 26 }; y += 30; }
+            y += notes.empty() ? 2 : 8;
+        }
+        instHead = y;
         if (firstFx() > 0) y += 18;
         for (size_t i = 0; i < firstFx(); ++i) { rows[i].r = { 0, y, w, 40 }; y += 44; }
         if (firstFx() > 0) y += 8;

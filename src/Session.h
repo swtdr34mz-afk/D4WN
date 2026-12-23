@@ -16,6 +16,7 @@
 #include "Gate.h"
 #include "Pump.h"
 #include "VoiceTunePlugin.h"
+#include "NoteFxPlugin.h"
 #include "Surface.h"
 #include "Reference.h"
 class MasterPlugin;
@@ -190,6 +191,10 @@ public:
     StringArray autosaved;   /* the autosave files written in this session */
     bool restoreAutosave (const File&);
     bool load (const File&);
+    /* PACK SONG (SongPack.cpp): one file with the song, its audio and the presets of its SWTD plugins; load() opens it */
+    bool packSong (const File& to, bool presets);
+    File unpackSong (const File& pack);
+    String whatIsMissing();
     void newSong();
     void retireSong();   /* stop the song and close its automation writing, before it is freed */
     static File songsFolder();
@@ -536,6 +541,14 @@ public:
     void setFollow (bool on) { if (edit != nullptr) edit->state.setProperty ("d4wnFollow", on, nullptr); }
     /* TRACK PRESETS (Bitwig): a track's instrument, effects, mixer and colour, without its clips */
     static File trackPresetFolder() { return d4wnHome().getChildFile ("Track Presets"); }
+    /* NOTE FX: devices in front of the instrument (NoteFx.h) */
+    static PluginDescription noteFxDesc (int kind);
+    static int noteFxKind (const PluginDescription&);   /* -1: something else */
+    static int noteFxEnd (te::PluginList&);
+    static Array<NoteFxPlugin*> noteFx (te::AudioTrack&);
+    bool takesNoteFx (te::AudioTrack&) const;
+    NoteFxPlugin* addNoteFx (te::AudioTrack&, int kind);
+    bool noteFxToClip (te::AudioTrack&);
     bool saveTrackPreset (te::AudioTrack&, const String& name);
     te::AudioTrack* loadTrackPreset (const File&);
     /* SONG TIME MACHINE: the saved versions of this song, newest first; going back keeps the song's own file */

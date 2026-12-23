@@ -178,10 +178,11 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.chordsShown = [this] { return top.view == 1 && track.lowerTab() == TrackView::chordsT; };
     top.onSave = [this] { saveSong (false); };
     top.onSaveAs = [this] { saveSong (true); };
+    top.onPack = [this] (bool presets) { packDialog (presets); };
     top.onExport = [this] (bool stems) { exportDialog (stems); };
     top.onRestore = [this] (const File& v) { whenSaved ([this, v] { session.restoreVersion (v); }); };
     top.onOpen = [this] { whenSaved ([this] {
-        chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
+        chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn;*.d4wnpack");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
             if (f.getResult().existsAsFile()) session.load (f.getResult());
         });
@@ -374,7 +375,7 @@ public:
             community[i].onClick = [i] { URL (urls[i]).launchInDefaultBrowser(); };
         }
         openBtn.onClick = [this] {
-            chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
+            chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn;*.d4wnpack");
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
                 if (f.getResult().existsAsFile()) openSong (f.getResult()); });
         };
@@ -730,6 +731,14 @@ void MainView::saveSong (bool askName, std::function<void()> then)
                           });
 }
 
+void MainView::packDialog (bool presets)
+{
+    const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
+    chooser = std::make_unique<FileChooser> ("Pack the song", File::getSpecialLocation (File::userDesktopDirectory).getChildFile (name + ".d4wnpack"), "*.d4wnpack");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [this, presets] (const FileChooser& f) { if (f.getResult() != File()) session.packSong (f.getResult().withFileExtension ("d4wnpack"), presets); });
+}
+
 void MainView::exportDialog (bool stems)
 {
     const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
@@ -905,6 +914,7 @@ void MainView::openPalette()
     for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
     for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
     add ("INSTRUMENT", "New track: 4AM", "", [this] { openNew (session.addTrack (nullptr)); });
+    for (int k = 0; k < notefx::numKinds; ++k) add ("NOTE FX", String ("In front of the synth: ") + notefx::kindName (k), "", [this, k] { if (auto* t = session.selectedTrack()) if (auto* n = session.addNoteFx (*t, k)) openPluginWindow (*n); });
     for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     add ("SETUP", "Audio and MIDI", "", [this] { audioSettings(); });

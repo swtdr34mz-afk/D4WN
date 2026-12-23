@@ -41,6 +41,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
         { "DROHNE", desk, 0xff191b1f, 0xffb388ff }, { "SOLARIUM", desk, 0xff1e1f22, 0xffffb300 },
         { "FIKH", desk, 0xff0d0d0f, 0xffff1a1a }, { "BA-55", desk, 0xffd9d9d9, 0xffff3b30 },
         { "FR4NKY", patch, 0xff1d2a1d, 0xff7cff4f }, { "4AM", desk, 0xff23262b, 0xff00d4ff },
+        { "T0X1C", patch, 0xff0b0c0d, 0xffc6f432 },
         { "NACHTEULE", keys, 0xff1a1714, 0xffffb454 }, { "HEULSUSE", keys, 0xff1b1e26, 0xff8fb7ff },
         { "GRAIN PIANO", keys, 0xff17191d, 0xffffe2a8 }, { "PUSTEKUCHEN", desk, 0xff1d2420, 0xff8ee6b0 },
         { "BLECHLE", desk, 0xff241e12, 0xffffc53d }, { "GELSCHLAG", keys, 0xff101012, 0xfff2ead8 },

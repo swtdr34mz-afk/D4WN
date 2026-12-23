@@ -118,6 +118,7 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/SongPack.cpp
     src/Assist.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
@@ -227,9 +228,17 @@ target_compile_features(KitTest PRIVATE cxx_std_20)
 target_link_libraries(KitTest PRIVATE juce::juce_audio_basics D4wnLxr)
 target_compile_definitions(KitTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 add_test(NAME kit COMMAND KitTest)
+add_executable(BridgeTest tests/statebridge_test.cpp)
+target_compile_features(BridgeTest PRIVATE cxx_std_20)
+target_link_libraries(BridgeTest PRIVATE juce::juce_core)
+target_compile_definitions(BridgeTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+add_test(NAME statebridge COMMAND BridgeTest)
 add_executable(VoiceTest tests/voice_test.cpp)
 target_compile_features(VoiceTest PRIVATE cxx_std_20)
 add_test(NAME voice COMMAND VoiceTest)
+add_executable(NoteFxTest tests/notefx_test.cpp)
+target_compile_features(NoteFxTest PRIVATE cxx_std_20)
+add_test(NAME notefx COMMAND NoteFxTest)
 add_executable(AssistTest tests/assist_test.cpp)
 target_compile_features(AssistTest PRIVATE cxx_std_20)
 add_test(NAME assist COMMAND AssistTest)
@@ -248,6 +257,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_plocks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x plocks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_voicetune COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x voicetune WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_dropfx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x dropfx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_notefx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x notefx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_tools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x tools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_glide COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x glide WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_repeat COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x repeatsteps uisize WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

@@ -177,7 +177,7 @@ public:
             if (! f.existsAsFile() && c["file"].toString().isNotEmpty())
             {
                 /* moved to another computer or the file is gone: look in the D4WN samples by name */
-                auto there = samplesFolder().getChildFile (f.getFileName());
+                auto there = samplesFolder().getChildFile (c["file"].toString().replaceCharacter ('\\', '/').fromLastOccurrenceOf ("/", false, false));   /* (a path of another system too) */
                 if (there.existsAsFile()) { c.setProperty ("file", there.getFullPathName(), nullptr); f = there; }
                 else ++missing;
             }

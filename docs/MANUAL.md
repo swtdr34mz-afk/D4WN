@@ -148,6 +148,21 @@ Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, *
 **KEYS** (the note played). **+ TARGET** picks any knob on the track - synth, effects, EQ, compressor, volume - each
 with its own amount (left of the middle: the other way). In the song and in the export.
 
+## NOTE FX
+Devices that sit **in front of** the instrument and change the notes before it plays them (other programs call them MIDI effects). In the INSPECTOR above INSTRUMENT: **+ ADD**, or click one on the shelf under **FX**. They run from top to bottom: ARP into NOTE ECHO is something else than NOTE ECHO into ARP. Drag them to change that, the dot switches one off. They work on every track with an instrument and on hardware tracks, not on BEAT.
+
+| | |
+|---|---|
+| ARP | Hold a chord, it plays the notes one after another. **RATE**, **GATE** (length), **OCTAVES**, **SWING**, **CHANCE**, **ACCENT**, eight orders. **HOLD** keeps playing after you let go |
+| SCALE | Wrong notes go to the nearest right one, or stay silent. **MOVE** shifts everything note by note of the key |
+| NOTE ECHO | Every note comes back, quieter each time. **PITCH** lets the repeats climb or fall, in the key |
+| HUMANIZE | Notes come a little late, louder or softer, shorter |
+| T0X1C | Sixteen steps that climb from the lowest key you hold. **KEY**: the rows are the notes of the key. **CHORD**: the notes of your chord. NOTES, VEL, GATE, CHANCE, RATCHET and ACCUM are drawn into the grid (right-click: back to normal). **VARIATION** changes a few steps every round, **FREE** runs without a key |
+
+**KEY: AUTO** takes the key from your song. Everything random is the same every time you play it, so the export sounds like what you heard.
+
+**TO CLIP** writes what you hear into the clip as normal notes (the selected clip, or all of the track) and switches the NOTE FX off. Undo brings both back.
+
 ## CHORD MODE (F6)
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
 TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or
@@ -202,6 +217,9 @@ The voice tuner that is built in: FX on the right, on an audio track or a clip. 
 EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN AND MASTER** listens to your mix
 and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
 loudness. **PHONE**: hear the mix on your phone (STR34M1X).
+
+## To another computer
+A song keeps the sound of every plugin, also when you never saved it as a preset. Recordings and samples are files of their own, so send a pack: **FILE > Pack song for another computer** makes one file (.d4wnpack) with the song, its recordings and samples and, if you want, the presets you saved in its SWTD plugins. On the other computer: **FILE > Open**. It unpacks into a folder in your songs folder and never overwrites a preset you have. The plugins themselves have to be installed there, P0RT4L does that. Windows, Mac and Linux, VST3 and AU: it does not matter which.
 
 ## Export
 FILE > Export song: a mastered WAV. Export stems: one WAV per track (32-bit float, nothing clips).

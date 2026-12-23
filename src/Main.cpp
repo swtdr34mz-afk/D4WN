@@ -1,9 +1,11 @@
+#include <set>
 #include <exception>
 bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
 #include "ui/Views.h"
+#include "StateBridge.h"
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
 #include "ui/SampleBrowser.h"
@@ -20,6 +22,8 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/BugReport.h"
 #include "PluginScan.h"
 #include "SwitchTest.h"
+
+namespace tracktion { inline namespace engine { extern std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge; } }   /* tools/engine_patch.cmake */
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
@@ -151,6 +155,8 @@ public:
         engine->getPluginManager().createBuiltInType<GatePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
+        te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
+        engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         engine->getPluginManager().createBuiltInType<MonitorPlugin>();
@@ -1425,6 +1431,60 @@ private:
             }
             if (args.contains ("sends"))
                 if (auto* synth = v.session.tracks()[1]) { v.session.setSendLevel (*synth, 0, 0.7f); v.session.setSendLevel (*synth, 1, 0.5f); if (auto* b = v.session.beatTrack()) v.session.setSidechain (*synth, b); }
+            /* self-test: a song goes to another computer. D4WN_MOVE=make:<song> with D4WN_MOVER=<vst3> turns the plugin's knobs, saves a preset-like
+               state and the song; D4WN_MOVE=open:<song> (another home, the plugin elsewhere) opens it and compares every knob */
+            if (const auto mv = SystemStats::getEnvironmentVariable ("D4WN_MOVE", {}); mv.isNotEmpty())
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                const File vst (SystemStats::getEnvironmentVariable ("D4WN_MOVER", {})), song (mv.fromFirstOccurrenceOf (":", false, false)), list = song.withFileExtension ("knobs");
+                auto& pm = engine->getPluginManager();
+                OwnedArray<PluginDescription> found;
+                for (auto* f : pm.pluginFormatManager.getFormats()) if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (vst.getFullPathName(), true, found, *f);
+                auto instance = [] (Session& ss) -> AudioPluginInstance* { for (auto* t : ss.tracks()) for (auto* p : t->pluginList.getPlugins()) if (auto* e = dynamic_cast<te::ExternalPlugin*> (p)) if (auto* i = e->getAudioPluginInstance()) return i; return nullptr; };
+                auto knobs = [&] (AudioPluginInstance& i) { StringArray l; for (auto* q : i.getParameters()) if (! q->getName (60).startsWith ("MIDI CC")) l.add (q->getName (60) + " \"" + q->getText (q->getValue(), 60) + "\" =" + String (q->getValue(), 5)); return l; };
+                if (found.isEmpty()) std::printf ("move: nothing found in %s\n", vst.getFullPathName().toRawUTF8());
+                else if (mv.startsWith ("make:"))
+                {
+                    se.addTrack (found[0]); wait (1500);
+                    if (auto* i = instance (se))
+                    {
+                        Random r (7);
+                        std::printf ("move: %s, %d programs, now %d %s, %d knobs\n", found[0]->name.toRawUTF8(), i->getNumPrograms(), i->getCurrentProgram(), i->getProgramName (i->getCurrentProgram()).toRawUTF8(), i->getParameters().size());
+                        if (const auto pr = SystemStats::getEnvironmentVariable ("D4WN_PROGRAM", {}); pr.isNotEmpty()) { i->setCurrentProgram (pr.getIntValue()); wait (400); }
+                        if (args.contains ("turn")) for (auto* q : i->getParameters()) if (! q->getName (60).containsIgnoreCase ("program") && r.nextFloat() < 0.4f) q->setValueNotifyingHost (r.nextFloat());
+                        wait (900);
+                        se.saveTo (song); const bool ok = song.existsAsFile();
+                        list.replaceWithText (knobs (*i).joinIntoString ("\n"));
+                        std::printf ("move: saved %d\n", (int) ok);
+                        /* and as a pack, with a recording and a K1T sample that only this computer has */
+                        if (args.contains ("pack"))
+                        {
+                            const File wav = song.getSiblingFile ("only here.wav");
+                            { WavAudioFormat w; std::unique_ptr<OutputStream> os (wav.createOutputStream()); AudioBuffer<float> b (1, 48000); for (int q = 0; q < 48000; ++q) b.setSample (0, q, 0.3f * std::sin ((float) q * 0.05f)); if (auto wr = std::unique_ptr<AudioFormatWriter> (w.createWriterFor (os.get(), 48000, 1, 16, {}, 0))) { os.release(); wr->writeFromAudioSampleBuffer (b, 0, 48000); } }
+                            auto* at = se.addAudioTrack(); at->insertWaveClip ("only here", wav, { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+                            se.saveTo (song);
+                            std::printf ("move: packed %d, %d KB\n", (int) se.packSong (song.withFileExtension ("d4wnpack"), true), (int) (song.withFileExtension ("d4wnpack").getSize() / 1024));
+                            wav.deleteFile();
+                        }
+                    }
+                }
+                else
+                {
+                    const bool ok = se.load (args.contains ("pack") ? song.withFileExtension ("d4wnpack") : song); wait (2500);
+                    std::printf ("move: opened %s | missing: %s\n", se.file.getFullPathName().toRawUTF8(), se.whatIsMissing().toRawUTF8());
+                    for (auto* a : se.audioClips()) std::printf ("move: audio %s %d\n", a->getSourceFileReference().getFile().getFullPathName().toRawUTF8(), (int) a->getSourceFileReference().getFile().existsAsFile());
+                    auto* i = instance (se);
+                    if (! ok || i == nullptr) std::printf ("move: FAILED to open (%d) or no plugin\n", (int) ok);
+                    else
+                    {
+                        const auto was = StringArray::fromLines (list.loadFileAsString()), now = knobs (*i);
+                        int off = 0; for (int k = 0; k < jmin (was.size(), now.size()); ++k)
+                            if (was[k].upToLastOccurrenceOf ("=", false, false) != now[k].upToLastOccurrenceOf ("=", false, false) && std::abs (was[k].fromLastOccurrenceOf ("=", false, false).getFloatValue() - now[k].fromLastOccurrenceOf ("=", false, false).getFloatValue()) > 0.004f) { if (++off <= 6) std::printf ("  %s -> %s\n", was[k].toRawUTF8(), now[k].toRawUTF8()); }
+                        std::printf ("move: %s %d of %d knobs differ, program %d %s\n", off == 0 && was.size() == now.size() ? "ok," : "FAILED,", off, now.size(), i->getCurrentProgram(), i->getProgramName (i->getCurrentProgram()).toRawUTF8());
+                    }
+                }
+            }
             if (auto kit = SystemStats::getEnvironmentVariable ("D4WN_KIT", {}); kit.isNotEmpty())
             {
                 auto& pm = engine->getPluginManager();
@@ -1797,6 +1857,62 @@ private:
                             cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
                     }
                 }
+            if (args.contains ("notefx"))   /* self-test: NOTE FX in front of the synth, their order, TO CLIP, undo, another instrument, playing */
+            {
+                bool noteFxTest (Component&, const String&, int, int);
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& se = v.session;
+                v.setView (1);
+                te::AudioTrack* t = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) t = k;
+                expect (t != nullptr, "notefx: a synth track");
+                se.selectTrack (t); se.selectClip (nullptr); wait (300);
+                expect (se.beatTrack() == nullptr || (! se.takesNoteFx (*se.beatTrack()) && se.addNoteFx (*se.beatTrack(), 0) == nullptr), "notefx: BEAT takes none");
+                te::MidiClip* clip = nullptr; for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) clip = m;
+                expect (clip != nullptr && clip->getSequence().getNumNotes() > 0, "notefx: a clip with chords");
+                const int before = clip->getSequence().getNumNotes();
+                auto* arp = se.addNoteFx (*t, notefx::ARP); auto* echo = se.addNoteFx (*t, notefx::ECHO);
+                auto inst = [&] { for (int i = 0; i < t->pluginList.size(); ++i) if (t->pluginList[i]->isSynth()) return i; return -1; };
+                expect (arp != nullptr && echo != nullptr && t->pluginList.indexOf (arp) < t->pluginList.indexOf (echo) && t->pluginList.indexOf (echo) < inst(), "notefx: in front of the synth, in order");
+                se.setInstrument (*t, nullptr); wait (300);
+                expect (Session::noteFx (*t).size() == 2 && t->pluginList.indexOf (echo) < inst(), "notefx: another instrument goes behind them");
+                echo->setEnabled (false);
+                /* playing: the arp walks (needs a sound card) */
+                if (args.contains ("notefxplay"))
+                {
+                    wait (6000);
+                    auto& tr = se.edit->getTransport(); tr.setPosition (te::TimePosition()); tr.play (false);
+                    std::set<int> seen; for (int i = 0; i < 60; ++i) { wait (30); if (arp->heldNow.load() > 0) seen.insert (arp->stepNow.load()); }
+                    tr.stop (false, false); wait (400);
+                    std::printf ("notefx: %d steps seen while playing, %d keys held after stop\n", (int) seen.size(), arp->heldNow.load());
+                    expect (seen.size() > 5 && arp->heldNow.load() == 0, "notefx: plays with the song");
+                }
+                expect (se.noteFxToClip (*t), "notefx: to clip"); wait (200);
+                const int made = clip->getSequence().getNumNotes();
+                bool grid = true; for (auto* n : clip->getSequence().getNotes()) { const double b = n->getStartBeat().inBeats() * 4.0; grid = grid && std::abs (b - std::round (b)) < 0.001 && n->getLengthBeats().inBeats() < 0.2; }
+                std::printf ("notefx: %d notes in, %d out\n", before, made);
+                expect (made >= 50 && grid && ! arp->isEnabled(), "notefx: sixteenths in the clip, the ARP is off");
+                se.stepBack(); wait (300);
+                expect (clip->getSequence().getNumNotes() == before && arp->isEnabled(), "notefx: one undo brings all of it back");
+                auto* tx = se.addNoteFx (*t, notefx::TOXIC);
+                openPluginWindow (*tx); wait (400);
+                expect (noteFxTest (v, "CLEAR", 0, 0) && ! tx->steps()[0].on, "notefx: T0X1C clear");
+                expect (noteFxTest (v, "step", 3, 5) && tx->steps()[3].on && tx->steps()[3].row == 5, "notefx: T0X1C a step by hand");
+                expect (noteFxTest (v, "RANDOM", 0, 0) && noteFxTest (v, "MUTATE", 0, 0) && noteFxTest (v, ">", 0, 0), "notefx: T0X1C buttons");
+                /* saved and read again */
+                auto st = tx->state.createCopy(); const auto steps = tx->steps(); tx->setSteps ({}); tx->restorePluginStateFromValueTree (st);
+                expect (tx->steps() == steps, "notefx: its steps are saved");
+                std::printf ("notefx: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                for (int k = 0; k < notefx::numKinds; ++k) if (args.contains ("nfx" + String (k)))
+                {
+                    for (auto* n : Session::noteFx (*t)) n->deleteFromParent();
+                    if (k != 0) se.addNoteFx (*t, 0);
+                    auto* n = se.addNoteFx (*t, k);
+                    if (k == 4) { auto x = notefx::randomSteps (11); n->setSteps (x); }
+                    if (k == 2) n->par[3]->setParameter (3.0f, sendNotification);
+                    openPluginWindow (*n); wait (700);
+                    if (args.contains ("nfxlane")) { noteFxTest (v, "VEL", 0, 0); wait (200); }
+                }
+            }
             if (args.contains ("shelves"))   /* self-test: SYNTH, INSTR, DRUM, FX - who stands where (a few plugins made up) */
             {
                 auto& list = v.session.engine.getPluginManager().knownPluginList;

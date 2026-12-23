@@ -128,6 +128,7 @@ public:
     PopupMenu sizeMenu();
     void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
+    std::function<void (bool presets)> onPack;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
 private:
@@ -1332,6 +1333,7 @@ public:
     void saveSong (bool askName, std::function<void()> then = {});
     void whenSaved (std::function<void()> then);
     void offerRestore();
+    void packDialog (bool presets);
     void exportDialog (bool stems);
     void openPalette();
     void startTour (int from = 0);
