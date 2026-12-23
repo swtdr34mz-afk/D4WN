@@ -290,15 +290,22 @@ public:
     /* A knob with automation, turned by hand while nothing is written (AUTO off, or stopped): its automation steps
        aside (the curve is bypassed) and the knob stays where you put it - as in other DAWs. Writing into it (AUTO on,
        playing) or "automation back on" (right-click AUTO) brings it back. */
-    struct AutoOverride : te::ParameterChangeHandler::Listener
+    struct AutoOverride : te::ParameterChangeHandler::Listener, private Timer
     {
         Session& s;
         explicit AutoOverride (Session& ss) : s (ss) {}
         void pluginParameterChanged (te::AutomatableParameter&, bool isFollowingAutomation) override;
+        /* A on, a knob touched: its lane shows. Collected for a moment: a preset moves many knobs, that is no touch */
+        struct Touch { te::EditItemID track, plugin; String param; };
+        std::vector<Touch> touches;
+        void touched (te::AutomatableParameter&);
+        void timerCallback() override;
     };
     AutoOverride autoOverride { *this };
     te::Edit* overrideOn = nullptr;               /* the edit the listener is attached to */
     void attachAutoOverride();
+    static bool autoOn (te::AudioTrack&);                       /* A: its automation is shown (TRACK or BEAT) */
+    static te::AutomatableParameter* laneParam (te::AudioTrack&);   /* the knob picked or last touched, or none */
     int overriddenCount() const;                  /* knobs whose automation stepped aside */
     void reenableAutomation();                                        /* AUTO: tracks write, else they read */
     void previewLane (int ch);

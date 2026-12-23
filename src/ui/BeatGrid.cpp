@@ -131,9 +131,14 @@ void BeatGrid::buildRows()
         else if (! anyMidi && ! anyAudio) anyMidi = Session::isInstrumentTrack (*t);   /* an empty synth: a row to look at, not a hole */
         if (anyMidi) add (Row::notes, t, -1, nullptr, tall, {});
         if (anyAudio) add (Row::audio, t, -1, nullptr, roundToInt (64.0f * mine), {});
+        /* what has automation, and the knob touched last (none yet: the volume, as in TRACK) */
+        const bool autoIsOn = curvesShown (*t) && Session::autoOn (*t);
+        auto* touchedOne = autoIsOn ? Session::laneParam (*t) : nullptr;
+        if (touchedOne == nullptr && (bool) t->state.getProperty ("d4wnAuto", false))
+            if (auto* vp = t->getVolumePlugin()) touchedOne = vp->volParam.get();
         if (curvesShown (*t)) for (auto* p : t->pluginList.getPlugins())
             for (auto* a : p->getAutomatableParameters())
-                if (a->getCurve().getNumPoints() > 0) add (Row::curve, t, -1, a, 36, a->getParameterShortName (12).toUpperCase());
+                if (a->getCurve().getNumPoints() > 0 || (a == touchedOne && autoIsOn)) add (Row::curve, t, -1, a, 36, a->getParameterShortName (12).toUpperCase());
         y += 8;
     }
     contentH = y + 48;   /* + TRACK */
@@ -589,8 +594,9 @@ void BeatGrid::renderSong (Graphics& g, double left, int width)
             Path p;
             for (float x = (float) headW - 6.0f; x <= (float) (headW + width) + 6.0f; x += 3.0f)
             {
-                const float v = r.a->valueRange.convertTo0to1 (cv.getValueAt (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beatAt (x)))), r.a->getCurrentValue()));
-                if (p.isEmpty()) p.startNewSubPath (x, top + hh * (1 - v)); else p.lineTo (x, top + hh * (1 - v));
+                const float v = r.a->valueRange.convertTo0to1 (cv.getNumPoints() == 0 ? r.a->getCurrentValue()
+                                                                                            : cv.getValueAt (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beatAt (x)))), r.a->getCurrentValue()));
+                if (x < (float) headW - 5.0f) p.startNewSubPath (x, top + hh * (1 - v)); else p.lineTo (x, top + hh * (1 - v));
             }
             g.setColour (sodium::ASH.withAlpha (0.6f));
             g.strokePath (p, PathStrokeType (1.2f));
@@ -857,6 +863,11 @@ void BeatGrid::timerCallback()
         const int now2 = roundToInt (lr.getStart().inSeconds() * 1000.0) * 31 + roundToInt (lr.getEnd().inSeconds() * 1000.0) * 7 + (tr.looping.get() ? 1 : 0);
         if (now2 != seenLoop) { seenLoop = now2; repaint(); }
     }
+    {   /* a lane still empty shows where its knob stands */
+        float sum = 0;
+        for (auto& r : rows) if (r.kind == Row::curve && r.a->getCurve().getNumPoints() == 0) sum += r.a->getCurrentValue() + 1.0f;
+        if (sum != seenKnobs) { seenKnobs = sum; layerDirty = true; }
+    }
     if (thumbsLoading) layerDirty = true;
     if (playing != wasPlaying || (! playing && b != shownBeat) || layerDirty || dirty || lampsMoving (now)) repaint();
     shownBeat = b; wasPlaying = playing;
@@ -876,7 +887,7 @@ String BeatGrid::getTooltip()
         if (p.y < (float) yOf (r) || p.y >= (float) (yOf (r) + r.h)) continue;
         if (button (r, 0).contains (p)) return "MUTE: the lights go out";
         if (button (r, 1).contains (p)) return r.kind == Row::head ? "SOLO: everyone else sits in the dark" : "SOLO this drum in its rack";
-        if (button (r, 2).contains (p)) return "A: this track's automation, shown or hidden (none yet: pick a knob)";
+        if (button (r, 2).contains (p)) return "A: this track's automation, shown or hidden. While it is on, turn any knob: its lane shows up  |  right-click the name: pick a knob";
         if (button (r, 4).contains (p)) return s.repeats (*r.t) ? "REPEAT is on: the pattern runs round and round, a step counts for every round (the copies are darker). Click: every bar gets its own steps"
                                                                 : "REPEAT is off: a step counts for its own bar only. Click: the first bars run round and round";
         if (button (r, 3).contains (p)) return "R: record - this track records when you press REC";

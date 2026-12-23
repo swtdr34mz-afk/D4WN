@@ -298,8 +298,16 @@ void BeatGrid::buttonDown (const Row& r, int k)
     {
         bool any = false;
         for (auto* p : r.t->pluginList.getPlugins()) for (auto* a : p->getAutomatableParameters()) any = any || a->getCurve().getNumPoints() > 0;
-        if (any) r.t->state.setProperty ("d4wnBeatAuto", ! curvesShown (*r.t), nullptr);
-        else { r.t->state.removeProperty ("d4wnBeatAuto", nullptr); PopupMenu m; m.addSectionHeader ("AUTOMATE"); automationMenu (m, *r.t); m.showMenuAsync ({}); }
+        if (curvesShown (*r.t) && Session::autoOn (*r.t))
+        {
+            if (any) r.t->state.setProperty ("d4wnBeatAuto", false, nullptr);
+            else r.t->state.setProperty ("d4wnAuto", false, nullptr);
+        }
+        else
+        {
+            r.t->state.removeProperty ("d4wnBeatAuto", nullptr);
+            if (! Session::autoOn (*r.t)) { r.t->state.setProperty ("d4wnAuto", true, nullptr); s.say ("A is on: turn a knob of this track, its automation lane shows up"); }
+        }
     }
     dirty = layerDirty = true; repaint();
 }

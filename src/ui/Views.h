@@ -1233,6 +1233,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
+    static inline int hintForced = 0;   /* (a picture of the zoom hint: no mouse there) */
     MainView (te::Engine&);
     bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
     void filesDropped (const StringArray& files, int, int) override { Array<File> fs; for (auto& f : files) fs.add (File (f)); session.usePluginFiles (fs, nullptr); }
@@ -1294,7 +1295,7 @@ private:
     Inspector inspector { session };
     bool inspectorShown = true;
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
-    struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; };
+    struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; int zoomHere = 0; /* 1 the key editor, 2 TRACK / BEAT */ };
     HelpLine help;
     ChordBar chordBar { session };
     bool chordBarShown = false;

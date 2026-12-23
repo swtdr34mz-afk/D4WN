@@ -52,7 +52,7 @@ built-in kit or one of the SWTD drum machines.
 
 **Tracks in BEAT**: **+ TRACK** is under the last one, instruments, effects and samples can be dragged in from the right. **A** shows or hides a track's automation, **R** arms it for recording. Drag a name up or down to move the track, drag the lower edge of a row to make that track's rows higher (Ctrl: every track). **ARRANGER** and **CHORDS** are on top, as in TRACK.
 
-**DICHT and BEAT**: put DICHT on an empty BEAT track and its whole song is laid out here, part by part, with a section for each in the ARRANGER. BEAT plays it from then on, DICHT's own sequencer is quiet. A step you change in BEAT changes on its panel and the other way round. Parts with the same pattern share their steps; right-click a step and pick **Only this part: a pattern of its own** to split one off. Automation, ratchets and SWING still come from DICHT. Its switch **DAWLESS | DAW** says who plays. Did you have steps in BEAT already? They stay; right-click the track's name to lay out DICHT's song instead.
+**DICHT and BEAT**: put DICHT on an empty BEAT track and its whole song is laid out here, part by part, with a section for each in the ARRANGER. BEAT plays it from then on, DICHT's own sequencer is quiet. A step you change in BEAT changes on its panel and the other way round. Parts with the same pattern share their steps; right-click a step and pick **Only this part: a pattern of its own** to split one off. Automation, ratchets and SWING still come from DICHT. Its switch **DAWLESS | DAW** says who plays. Did you have steps in BEAT already? They stay; right-click the track's name to lay out DICHT's song instead. ENDEGELÄNDE (from its 2.4) works the same way.
 
 **D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:
 - **SAMPLE**: the waveform with start and end (drag them), LOAD, REVERSE, NORMALIZE, FIT TO TEMPO, TUNE, FINE,
@@ -139,7 +139,7 @@ right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTR
 Key editor: **F** folds it to the pitches the clip uses, **I** is step input (play notes in one grid step at a time, right arrow = rest). Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 
 ## Automation
-**A** on a track header opens its automation lane. Click the name to pick a knob (volume, pan, any plugin knob). Click: a point, drag: move it, right-click: delete it. Shift: without the grid.
+**A** on a track header opens its automation lane. While it is on, turn any knob of that track and its lane shows up at once, in TRACK and in BEAT. Or click the name to pick a knob (volume, pan, any plugin knob). Click: a point, drag: move it, right-click: delete it. Shift: without the grid.
 
 Ruler (like Cubase): click puts the playhead there; drag down to zoom in, up to zoom out, left / right to move the song (the bar you grabbed stays under the mouse); the mouse wheel over the ruler moves left / right; **Ctrl+drag** draws a new loop range; right-click inserts or deletes bars. **Home**: back to bar 1. **G / H / Z**: zoom out, in, fit.
 

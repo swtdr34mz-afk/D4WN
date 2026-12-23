@@ -221,11 +221,7 @@ void Arrange::groupMenu (te::FolderTrack& g)
 /* the knob a track's automation lane shows: chosen on the lane's name, volume until then */
 te::AutomatableParameter* Arrange::autoParam (te::AudioTrack& t) const
 {
-    const auto plug = t.state.getProperty ("d4wnAutoPlug").toString(), pid = t.state.getProperty ("d4wnAutoParam").toString();
-    if (pid.isNotEmpty())
-        for (auto* p : t.pluginList.getPlugins())
-            if (p->itemID.toString() == plug)
-                for (auto* a : p->getAutomatableParameters()) if (a->paramID == pid) return a;
+    if (auto* a = Session::laneParam (t)) return a;
     if (auto* vp = t.getVolumePlugin()) return vp->volParam.get();
     return nullptr;
 }
