@@ -3443,22 +3443,27 @@ void TrackView::resized()
     tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
+    zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (6);
+    /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
+    const int plugW = jmin (200, 30 + (int) plugTab.text.length() * 8);
+    const int need = 4 * 74 + 4 * 88 + 8 * 4 + 8 + (po16Tab.isVisible() ? 68 : 0) + (! plugTab.isVisible() ? 0 : plugW + 6 + 110 + 4 + 110);
+    const float give = jlimit (0.6f, 1.0f, (float) tabs.getWidth() / (float) need);
+    auto wide = [give] (int w) { return roundToInt ((float) w * give); };
     for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
     {
-        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? 88 : 74));
+        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? wide (88) : wide (74)));
         tabs.removeFromLeft (4);
     }
-    if (po16Tab.isVisible()) { po16Tab.setBounds (tabs.removeFromLeft (64)); tabs.removeFromLeft (4); }
+    if (po16Tab.isVisible()) { po16Tab.setBounds (tabs.removeFromLeft (wide (64))); tabs.removeFromLeft (4); }
     tabs.removeFromLeft (8);
-    plugTab.setBounds (tabs.removeFromLeft (jmin (200, 30 + (int) plugTab.text.length() * 8)));
+    plugTab.setBounds (tabs.removeFromLeft (wide (plugW)));
     tabs.removeFromLeft (6);
     {
-        auto pb = tabs.removeFromLeft (110);
+        auto pb = tabs.removeFromLeft (wide (110));
         popOut.setBounds (pb);
         tabs.removeFromLeft (4);
-        sizeBtn.setBounds (tabs.removeFromLeft (110));
+        sizeBtn.setBounds (tabs.removeFromLeft (wide (110)));
     }
-    zoneTab.setBounds (tabs.removeFromRight (110));
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { upper.setBounds (r); return; }
     auto* lc = lowerComp (lower);

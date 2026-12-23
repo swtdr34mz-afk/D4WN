@@ -192,7 +192,7 @@ void print (Graphics& g, const String& s, Rectangle<float> r, Justification j, f
 {
     g.setFont (font (h * 1.08f, true));
     g.setColour (c);
-    g.drawFittedText (s, r.toNearestInt(), j, lines, 0.9f);
+    g.drawFittedText (keys (s), r.toNearestInt(), j, lines, 0.9f);
 }
 
 void makerTag (Graphics& g, Rectangle<float> r)

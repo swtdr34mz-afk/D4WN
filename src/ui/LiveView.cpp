@@ -82,24 +82,27 @@ LiveView::~LiveView() { surface::Shared::get().clipPads = false; s.removeChangeL
 
 void LiveView::resized()
 {
-    const int gridBottom = (int) stopCell (0).getBottom() + 14 + 2 * padH + 8 + 10;
-    editor.setBounds (getLocalBounds().withTop (jmin (gridBottom, getHeight() - 160)));
+    const int gridBottom = (int) stopCell (0).getBottom() + 14 + 2 * padHeight() + 8 + 10;
+    editor.setBounds (getLocalBounds().withTop (jmin (gridBottom, getHeight() - editorLeast)));
     auto r = getLocalBounds().reduced (12, 10).removeFromTop (34);
-    backToArr.setBounds (r.removeFromRight (getWidth() < 1350 ? 150 : 220));   /* a small screen: everything stays right of the title */
+    /* the smallest window: the buttons give a little, so LIVE and the morph fader keep their place */
+    const float give = jlimit (0.7f, 1.0f, ((float) getWidth() - 24.0f - 100.0f - 60.0f) / 844.0f);
+    auto wide = [give] (int w) { return roundToInt ((float) w * give); };
+    backToArr.setBounds (r.removeFromRight (getWidth() < 1350 ? wide (150) : 220));   /* a small screen: everything stays right of the title */
     r.removeFromRight (6);
-    stopAll.setBounds (r.removeFromRight (110));
+    stopAll.setBounds (r.removeFromRight (wide (110)));
     r.removeFromRight (6);
-    capture.setBounds (r.removeFromRight (90));
+    capture.setBounds (r.removeFromRight (wide (90)));
     r.removeFromRight (6);
-    recSong.setBounds (r.removeFromRight (100));
+    recSong.setBounds (r.removeFromRight (wide (100)));
     r.removeFromRight (18);
-    startBtn.setBounds (r.removeFromRight (120));
+    startBtn.setBounds (r.removeFromRight (wide (120)));
     r.removeFromRight (6);
-    glideBtn.setBounds (r.removeFromRight (120));
+    glideBtn.setBounds (r.removeFromRight (wide (120)));
     r.removeFromRight (6);
-    morphB.setBounds (r.removeFromRight (56));
-    morph.setBounds (r.removeFromRight (jlimit (50, 220, r.getWidth() - 56 - 100)).reduced (4, 6));
-    morphA.setBounds (r.removeFromRight (56));
+    morphB.setBounds (r.removeFromRight (wide (56)));
+    morph.setBounds (r.removeFromRight (jlimit (50, 220, r.getWidth() - wide (56) - 80)).reduced (4, 6));
+    morphA.setBounds (r.removeFromRight (wide (56)));
     placeSideButtons();
 }
 
@@ -130,7 +133,7 @@ void LiveView::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 Rectangle<float> LiveView::cell (int track, int scene) const
 {
     const float x0 = 12.0f - (float) jmin (scrollX, maxScroll()), y0 = 10.0f + 34 + 10 + headH;
-    return { x0 + (float) (track * colW()), y0 + (float) scene * rowH, (float) colW() - 6, (float) rowH - 6 };
+    return { x0 + (float) (track * colW()), y0 + (float) scene * rowHeight(), (float) colW() - 6, (float) rowHeight() - 6 };
 }
 
 Rectangle<float> LiveView::stopCell (int track) const { return cell (track, numScenes).withHeight (24); }
@@ -145,9 +148,9 @@ Rectangle<float> LiveView::sceneBtn (int scene) const
 /* the PERFORM pads, under the grid: hold to play */
 Rectangle<float> LiveView::pad (int i) const
 {
-    const float y = stopCell (0).getBottom() + 14 + (float) (i / 6) * (padH + 8);   /* two rows: the classics, then MUTATE */
+    const float y = stopCell (0).getBottom() + 14 + (float) (i / 6) * (padHeight() + 8);   /* two rows: the classics, then MUTATE */
     const float w = jmin (140.0f, ((float) getWidth() - 24) / 6.0f);
-    return { 12.0f + (float) (i % 6) * w, y, w - 8, (float) padH };
+    return { 12.0f + (float) (i % 6) * w, y, w - 8, (float) padHeight() };
 }
 
 te::ClipSlot* LiveView::slot (te::AudioTrack& t, int scene) const
@@ -388,8 +391,9 @@ void LiveView::paint (Graphics& g)
             g.fillRoundedRectangle (r, 8);
             g.setColour (on ? WARN : Colour (0x22ffffff));
             g.drawRoundedRectangle (r.reduced (0.5f), 8, on ? 2.0f : 1.0f);
-            print (g, names[i], r.withTrimmedBottom (r.getHeight() * 0.4f).translated (0, 4), Justification::centred, 13.0f, on ? Colours::white : TEXT);
             const int code = chordmode::Shared::get().padMap[(size_t) i].load();
+            if (r.getHeight() < 46.0f && learning != i && code == 0) { print (g, names[i], r, Justification::centred, 12.0f, on ? Colours::white : TEXT); continue; }
+            print (g, names[i], r.withTrimmedBottom (r.getHeight() * 0.4f).translated (0, 4), Justification::centred, 13.0f, on ? Colours::white : TEXT);
             const bool learn = learning == i && (Time::getMillisecondCounter() / 300) % 2 == 0;
             print (g, learning == i ? String ("PRESS A PAD ...") : (code != 0 ? subs[i] + String ("  |  ") + codeName (code) : String (subs[i])),
                    r.withTop (r.getBottom() - r.getHeight() * 0.42f), Justification::centred, 10.0f, learn ? WARN : DIM);
@@ -562,7 +566,7 @@ void LiveView::timerCallback()
         }
     juce::int64 held = 0;
     if (auto* pf = s.perform()) for (int i = 0; i < PerformFx::numFx; ++i) held |= pf->fx.held[i].load() ? (juce::int64) 1 << i : 0;
-    if (auto& was = looks[n - 2]; was != held) { was = held; repaint (0, (int) stopCell (0).getBottom(), getWidth(), 2 * padH + 40); }
+    if (auto& was = looks[n - 2]; was != held) { was = held; repaint (0, (int) stopCell (0).getBottom(), getWidth(), 2 * padHeight() + 40); }
     if (auto& was = looks[n - 1]; was != playingScene) { was = playingScene; repaint(); }
 }
 
