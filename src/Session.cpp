@@ -1289,6 +1289,18 @@ void Session::stopPlay()
     else if (m == 1) tr.setPosition (playStartedAt);
 }
 
+void Session::toggleLoop()
+{
+    auto& tr = edit->getTransport();
+    if (! tr.looping.get() && tr.getLoopRange().getLength().inSeconds() < 0.05)
+    {
+        auto& ts = edit->tempoSequence;
+        const double from = std::floor (ts.toBeats (tr.getPosition()).inBeats() / 4.0 + 1.0e-6) * 4.0;
+        tr.setLoopRange (ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (from), te::BeatDuration::fromBeats (16.0))));
+    }
+    tr.looping = ! tr.looping.get();
+}
+
 void Session::togglePlay()
 {
     auto& tr = edit->getTransport();

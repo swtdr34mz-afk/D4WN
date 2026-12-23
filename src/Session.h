@@ -138,6 +138,7 @@ public:
 
     /* transport */
     void togglePlay();
+    void toggleLoop();        /* without a range yet: four bars from the playhead */
     void stop();
     void toggleRecord();
     /* KEYS: the computer keyboard as a MIDI keyboard (no keyboard with you). It plays through a virtual MIDI input,
