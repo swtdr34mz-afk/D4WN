@@ -283,8 +283,17 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSectionHeader ("LOOK");
         m.addSubMenu ("Size of everything (" + String (roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %)", sizeMenu());
         m.addItem ("GRAPHITE: lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "GRAPHITE" : "NIGHT") + " after a restart"); });
+       #if ! JUCE_WINDOWS   /* (Windows: Direct2D, always the card) */
         m.addItem ("Draw with the graphics card (off for old drivers, after a restart)", true, gpuDrawing(),
                    [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
+       #endif
+
+        {
+            PopupMenu lg;
+            const char* names[] = { "AUTO: when the sound needs the processor", "ALWAYS (old computers, long battery)", "NEVER" };
+            for (int i = 0; i < 3; ++i) lg.addItem (names[i], true, light::mode() == i, [this, i] { light::setMode (i); s.say (i == light::always ? "Light graphics: she stands still, the neon rests" : i == light::never ? "Light graphics: never" : "Light graphics: by itself"); });
+            m.addSubMenu (String ("Light graphics") + (light::now() ? "  (on now)" : ""), lg);
+        }
 
         m.addSectionHeader ("THE HOLOGRAM");
         m.addItem ("Hologram in the inspector (after a restart)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });

@@ -113,6 +113,23 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onView = [this] (int v) { setView (v); };
     neon.tick = [this] {
         if (! isShowing()) return;
+        if (++lightTicks >= 20)   /* once a second: is there room for the show? */
+        {
+            lightTicks = 0;
+            const double at = Time::getMillisecondCounterHiRes() * 0.001, busy = light::threadSeconds();
+            const double drawing = lightAt > 0 && at > lightAt ? (busy - lightBusy) / (at - lightAt) : 0.0;
+            lightAt = at; lightBusy = busy;
+            const bool want = light::mode() == light::always || (light::mode() == light::automatic && judge ((double) engine.getDeviceManager().getCpuUsage(), drawing));
+            if (want != light::now())
+            {
+                light::now() = want;
+                if (light::mode() == light::automatic && want && ! lightSaid) { lightSaid = true; session.say ("The sound needs the processor: light graphics for now (SETUP > Light graphics)"); }
+                for (auto* c : CapButton::all()) if (c->isShowing()) c->repaint();
+            }
+        }
+        if (light::now() && theme::flickerSeed() == 0) { if (theme::breath() != 0.35f) { theme::breath() = 0.35f; top.repaint(); for (auto* c : CapButton::all()) if (c->isShowing() && c->lit()) c->repaint(); }
+            for (auto* c : CapButton::all()) if (c->isShowing()) if (const bool l = c->lit(); l != c->litBefore) { c->litBefore = l; c->repaint(); }
+            return; }
         static bool odd = false;
         odd = ! odd;
         if (odd && theme::flickerSeed() == 0 && ! session.edit->getTransport().isPlaying()) return;   /* the slow breathing at rest needs only half the pictures */

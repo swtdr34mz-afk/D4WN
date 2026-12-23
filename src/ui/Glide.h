@@ -8,6 +8,7 @@
      Reel       the song's picture in strips. A strip is drawn once and then only moved, by whole pixels: text stays
                 sharp while it runs, and a frame costs next to nothing */
 #pragma once
+#include "Light.h"
 #include "../Session.h"
 
 struct SongClock
@@ -167,7 +168,7 @@ private:
         if (lastTime > 0 && t > lastTime && t - lastTime < 0.05) period += (t - lastTime - period) * 0.05;
         lastTime = t; lastCall = now();
         /* a screen with 144 pictures a second: every one, every second one ... never an uneven number */
-        const int every = jlimit (1, 8, (int) std::ceil (cost * 0.001 * 1.6 / jmax (0.002, period)));
+        const int every = jlimit (light::now() ? 2 : 1, 8, (int) std::ceil (cost * 0.001 * 1.6 / jmax (0.002, period)));
         if (++count < every) return;
         count = 0;
         run (t);
