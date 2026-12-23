@@ -2037,6 +2037,51 @@ private:
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
             }
+            if (args.contains ("machines"))   /* self-test (a user's report): several drum machines at once. D4WN_MACHINES=<vst3>:<vst3> */
+            {
+                auto& se = v.session; auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                OwnedArray<PluginDescription> found; auto& pm = engine->getPluginManager();
+                for (auto& f : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("D4WN_MACHINES", {}), ":", ""))
+                    for (auto* fm : pm.pluginFormatManager.getFormats()) if (fm->getName() == "VST3") pm.knownPluginList.scanAndAddFile (f, true, found, *fm);
+                expect (found.size() >= 2, "machines: two plugins");
+                if (found.size() >= 2)
+                {
+                    auto* kitRack = se.beatTrack();                       /* the self-test's groove is in it: not free */
+                    auto* a = se.addTrack (found[0]); wait (1200);
+                    auto* b = se.addTrack (found[1]); wait (1200);
+                    auto pluginOf = [] (te::AudioTrack* t) { for (auto* p : t->pluginList) if (p->isSynth()) return p->getName(); return String ("-"); };
+                    auto steps = [&] (te::AudioTrack* t) { String o; for (auto* c : t->getClips()) if (auto* sc = dynamic_cast<te::StepClip*> (c)) { o << sc->getChannels().size() << "/" << (int) sc->isMuted() << ":";
+                                                           for (int ch = 0; ch < sc->getChannels().size(); ++ch) o << sc->getPattern (0).getChannel (ch).toString (16) << ","; } return o; };
+                    expect (se.rackCount() == 3 && a != b && a != kitRack && b != kitRack, "machines: each has its own BEAT track, the kit stays");
+                    expect (pluginOf (a) == found[0]->name && pluginOf (b) == found[1]->name, "machines: the first one is still there");
+                    /* a step of its own in each */
+                    auto name0 = [&] { return se.linked() ? se.linkVoices()[0].name : String ("-"); };
+                    String voices[2];
+                    te::AudioTrack* two[] = { a, b };
+                    for (int i = 0; i < 2; ++i) { se.selectTrack (two[i]); wait (900); voices[i] = name0() + " " + String ((int) se.linkVoices().size()); se.stepClip()->getPattern (0).setNote (0, 3 + i, true); se.stepClip()->getPattern (0).setNote (0, 0, true); wait (1500); }
+                    const auto sk = steps (kitRack), sa = steps (a), sb = steps (b);
+                    for (int i = 0; i < 6; ++i) { se.selectTrack (i % 3 == 0 ? a : i % 3 == 1 ? b : kitRack); wait (1100); if (i % 3 == 2) expect (! se.linked(), "machines: the kit has no link"); }
+                    expect (sa.isNotEmpty() && steps (a) == sa && steps (b) == sb && steps (kitRack) == sk, "machines: switching racks changes no pattern");
+                    se.selectTrack (a); wait (300); expect (name0() + " " + String ((int) se.linkVoices().size()) == voices[0], "machines: the link goes with the rack");
+                    /* all three are heard */
+                    struct M { te::LevelMeterPlugin* p; te::LevelMeasurer::Client c; float peak = 0; };
+                    std::vector<std::unique_ptr<M>> ms;
+                    for (auto* t : { kitRack, a, b }) for (auto* p : t->pluginList) if (auto* m = dynamic_cast<te::LevelMeterPlugin*> (p)) { ms.push_back (std::make_unique<M>()); ms.back()->p = m; m->measurer.addClient (ms.back()->c); break; }
+                    auto& tr = se.edit->getTransport(); tr.setPosition ({}); tr.play (false);
+                    for (int i = 0; i < 40; ++i) { wait (100); for (auto& m : ms) m->peak = jmax (m->peak, Decibels::decibelsToGain (m->c.getAndClearAudioLevel (0).dB)); }
+                    tr.stop (false, false); wait (300);
+                    bool heard = ms.size() == 3; String lv; for (auto& m : ms) { heard = heard && m->peak > 0.003f; lv << String (m->peak, 3) << " "; m->p->measurer.removeClient (m->c); }
+                    expect (heard, "machines: all are heard at once");
+                    /* dragged onto a machine's track: that one is swapped; a free rack is used before a new one is made */
+                    se.setInstrument (*b, found[0]); wait (900);
+                    expect (se.rackCount() == 3 && pluginOf (b) == found[0]->name && pluginOf (a) == found[0]->name, "machines: dragged onto a track it swaps only that one");
+                    se.deleteTrack (b); wait (500); expect (se.rackCount() == 2, "machines: one deleted");
+                    auto* fresh = se.newDrumRack(); for (int ch = 0; ch < 8; ++ch) se.stepClip()->getPattern (0).clearChannel (ch);
+                    se.selectTrack (a); auto* in = se.addTrack (found[1]); wait (900);
+                    expect (in == fresh && se.rackCount() == 3, "machines: a free rack is taken first");
+                    std::printf ("machines: %s | voices %s / %s | levels %s\n", selfTestFails == 0 ? "ok" : "FAILED", voices[0].toRawUTF8(), voices[1].toRawUTF8(), lv.toRawUTF8());
+                }
+            }
             if (args.contains ("loopbutton"))   /* LOOP: there in the simple view too, the key O, four bars when there is no range yet */
             {
                 auto& tr = v.session.edit->getTransport();

@@ -231,3 +231,6 @@ cmake --build build -j
 - `Session::byHand` + engine patch `d4wnHand` / `d4wnByItself`: a knob the plugin moves by itself (sequencer, pattern, kit) never writes automation, never switches it off, never moves the A lane. A hand = a gesture of the plugin, a controller's CC in the last 500 ms, or (plugins without gestures) a pressed mouse button. Test: `D4WN_MOVER=<vst3> ... --shot x.png 1 1200 800 x autoself` (`oldway` = the behaviour before).
 - Small windows (MacBook): check every view with `--shot x.png <view> 1280 690 x` and 1100 640. LIVE: `LiveView::room()`. Mac texts: `theme::keys` turns Ctrl into Cmd in print() and menus.
 - The LOOP button keeps its arrow (no word on it), shown in the simple view too, key O / numpad divide (`Session::toggleLoop`). Test: hook `loopbutton`.
+
+## 23.12.2026 night: several drum machines
+- `Session::addMachine`: a machine goes into a free rack (`rackIsFree`: K1T without a step), else a BEAT track of its own. The SWTD Link belongs to the selected rack: `rackPicked` relinks on every change (`linkMemory` keeps hashes of the others), `rackInFront` follows the machine window in use. Test: `D4WN_MACHINES=<vst3>:<vst3> ... --shot x.png 0 1600 960 x machines`.

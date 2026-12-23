@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- [minor] Several drum machines at once: a second one gets its own BEAT track with its own pattern instead of replacing the first. To swap a machine, drag the new one onto its track. An empty BEAT track is used first
+- Switching between BEAT tracks takes the link to the drum machine along, and BEAT follows the machine window you click
 
 ## 8.5
 - The LOOP button (the round arrow) is there in the simple view too, not only in PRO. It has a tooltip and a key now: O (or / on the number block, like in Cubase). Without a loop range yet it takes four bars from the playhead
