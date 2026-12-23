@@ -1059,7 +1059,7 @@ void BeatGrid::stepDrag (const MouseEvent& e)
 
 void BeatGrid::stepUp (const MouseEvent& e)
 {
-    if (hand == Hand::loop && s.edit != nullptr && e.getDistanceFromDragStart() < 3) { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); }
+    if (hand == Hand::loop && s.edit != nullptr && e.getDistanceFromDragStart() < 3) s.toggleLoop();
     if (hand == Hand::pending && wasOn && s.edit != nullptr)   /* only a click: the light goes out */
     {
         ensure();

@@ -11,7 +11,8 @@ TopBar::TopBar (Session& se) : s (se)
     play.icon = CapButton::play; play.text = {};
     stop.icon = CapButton::stop; stop.text = {};
     rec.icon = CapButton::rec; rec.text = {};
-    loop.icon = CapButton::loop; loop.text = {};
+    loop.text = "LOOP"; loop.textHeight = 9.0f;
+    loop.setTooltip ("LOOP on / off (O, or / on the number block): the bar in the ruler plays round and round. Ctrl + drag in the ruler draws a new one");
     rewind.icon = CapButton::rewind;
     rewind.light = theme::WARN;
     rewind.onClick = [this] { toast = s.catchLastMinutes(); toastUntil = Time::getMillisecondCounter() + 4000; };
@@ -144,7 +145,7 @@ TopBar::TopBar (Session& se) : s (se)
     };
     pre.setTooltip ("PRE: count-in before recording (click: on / off, right-click: 1 beat to 2 bars)");
     loop.isOn = [this] { return s.edit->getTransport().looping.get(); };
-    loop.onClick = [this] { auto& t = s.edit->getTransport(); t.looping = ! t.looping.get(); };
+    loop.onClick = [this] { s.toggleLoop(); };
 
     beat.isOn  = [this] { return lit ? lit (0) : view == 0; };  beat.onClick  = [this] { if (onView) onView (0); };
     track.isOn = [this] { return lit ? lit (1) : view == 1; };  track.onClick = [this] { if (onView) onView (1); };
@@ -535,7 +536,7 @@ void TopBar::typeBpm()
 void TopBar::applyMode()
 {
     const bool pro = s.pro();
-    for (auto* b : { &loop, &setupMenu }) b->setVisible (pro);
+    setupMenu.setVisible (pro);
     beat.setVisible (true);   /* BEAT and MIX open TRACK's lower zone big (DRUMS, MIX tabs) */
     mix.setVisible (true);
     rig.setVisible (false);   /* RIG (DAWless) comes back later; its code stays */

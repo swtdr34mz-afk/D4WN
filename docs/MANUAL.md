@@ -7,7 +7,7 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
-Keys: **Space** play/stop, **R** record, **C** metronome, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
+Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
 
 Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 

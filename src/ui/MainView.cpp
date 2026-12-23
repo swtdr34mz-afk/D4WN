@@ -908,7 +908,7 @@ void MainView::openPalette()
     add ("PLAY", "PANIC: every note off", "Shift+Esc", [this] { session.panic(); });
     add ("EDIT", "LEARN: plugin knob to controller knob", "L", [this] { session.startKnobLearn(); });
     add ("EDIT", "Forget the learned controller knobs", "", [this] { session.forgetLearnedKnobs(); });
-    add ("PLAY", "Loop on / off", "", [this] { auto& t = session.edit->getTransport(); t.looping = ! t.looping.get(); });
+    add ("PLAY", "Loop on / off", "O", [this] { session.toggleLoop(); });
     add ("PLAY", "R3W1ND: catch the last minutes", "", [this] { session.catchLastMinutes(); });
     add ("PLAY", "AUTO Q: recordings snap to the grid, on / off", "", [this] { top.press ("AUTO Q"); });
     add ("PLAY", "AUTO: write automation while it plays, on / off", "", [this] { top.press ("AUTO"); });
@@ -1098,6 +1098,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress::F7Key) { inspectorShown = ! inspectorShown; resized(); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
+    if ((k.getTextCharacter() == 'o' && ! k.getModifiers().isAnyModifierKeyDown()) || k.getKeyCode() == KeyPress::numberPadDivide) { session.toggleLoop(); top.repaint(); return true; }
     if (k.getTextCharacter() == 't' && ! k.getModifiers().isAnyModifierKeyDown()) { top.tap(); return true; }
     if (cmdKey (k, 's') || cmdKey (k, 's', true))
     {

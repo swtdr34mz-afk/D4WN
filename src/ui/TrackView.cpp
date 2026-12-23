@@ -1614,7 +1614,7 @@ void Arrange::mouseUp (const MouseEvent& e)
         s.splitClipsAt (jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown())), dragClip.get());
     if (loopGrab != 0)
     {
-        if (e.getDistanceFromDragStart() < 3) { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); }
+        if (e.getDistanceFromDragStart() < 3) { s.toggleLoop(); }
         loopGrab = 0;
         repaint();
         return;
@@ -1757,7 +1757,7 @@ void Arrange::rulerMenu (double beat)
     PopupMenu m;
     m.addSectionHeader ("BAR " + String ((int) (bar / 4) + 1));
     m.addItem ("Loop this bar", [this, bar, t0] { auto& tr = s.edit->getTransport(); tr.setLoopRange ({ t0 (bar), t0 (bar + 4) }); tr.looping = true; repaint(); });
-    m.addItem ("Loop on / off", [this] { auto& tr = s.edit->getTransport(); tr.looping = ! tr.looping.get(); repaint(); });
+    m.addItem ("Loop on / off", [this] { s.toggleLoop(); repaint(); });
     m.addSeparator();
     m.addItem ("Insert an empty bar here", [this, bar, t0] { te::insertSpaceIntoEdit (*s.edit, te::TimeRange (t0 (bar), t0 (bar + 4))); s.changed(); });
     m.addItem ("Delete this bar (everything moves up)", [this, bar, t0] { te::deleteRegionOfTracks (*s.edit, te::TimeRange (t0 (bar), t0 (bar + 4)), false, te::CloseGap::yes, nullptr); s.changed(); });

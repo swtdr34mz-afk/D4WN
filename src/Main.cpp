@@ -2037,6 +2037,19 @@ private:
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
             }
+            if (args.contains ("loopbutton"))   /* LOOP: there in the simple view too, the key O, four bars when there is no range yet */
+            {
+                auto& tr = v.session.edit->getTransport();
+                v.session.setMode (Session::Mode::beginner); v.applyMode();
+                bool there = false; for (auto* b : CapButton::all()) there = there || (b->text == "LOOP" && b->isVisible() && b->getWidth() > 20);
+                tr.looping = false; tr.setLoopRange ({}); 
+                v.keyPressed (KeyPress ('o', 0, 'o'));
+                const double beats = v.session.edit->tempoSequence.toBeats (tr.getLoopRange()).getLength().inBeats();
+                const bool on = tr.looping.get(); v.keyPressed (KeyPress ('o', 0, 'o'));
+                const bool ok = there && on && ! tr.looping.get() && std::abs (beats - 16.0) < 0.01;
+                expect (ok, "loopbutton"); std::printf ("loopbutton: %s (there %d, on %d, %.2f beats)\n", ok ? "ok" : "FAILED", (int) there, (int) on, beats);
+                tr.looping = true;
+            }
             if (args.contains ("touchlane"))   /* self-test: A on, a knob touched - its lane shows; a preset (many knobs) moves nothing */
             {
                 auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
