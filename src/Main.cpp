@@ -1797,6 +1797,27 @@ private:
                             cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
                     }
                 }
+            if (args.contains ("shelves"))   /* self-test: SYNTH, INSTR, DRUM, FX - who stands where (a few plugins made up) */
+            {
+                auto& list = v.session.engine.getPluginManager().knownPluginList;
+                struct P { const char* name; const char* maker; const char* cat; bool inst; int want; };
+                const P ps[] = { { "NACHTEULE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEULSUSE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "GRAIN PIANO", "swtdr34mz", "Instrument|Synth", true, 1 },
+                                 { "PUSTEKUCHEN", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEILIGS BLECHLE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "FL\xc3\x9cGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 },
+                                 { "FLUEGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KLAPPERSCHLANGE", "swtdr34mz", "Instrument|Drum", true, 1 }, { "SAITENSPRUNG", "swtdr34mz", "Instrument|Synth", true, 1 },
+                                 { "OASE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "F1VE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "DICHT", "swtdr34mz", "Instrument|Drum", true, 2 },
+                                 { "HERZRASEN", "swtdr34mz", "Instrument|Synth", true, 2 }, { "Some Grand", "Else", "Instrument|Piano", true, 1 }, { "Some Bass", "Else", "Instrument|Synth", true, 0 }, { "TIMEZONE", "swtdr34mz", "Fx|Reverb", false, 3 } };
+                bool ok = true; int uid = 991000;
+                for (auto& p : ps)
+                {
+                    PluginDescription d;
+                    d.name = d.descriptiveName = String::fromUTF8 (p.name); d.manufacturerName = p.maker; d.category = p.cat; d.isInstrument = p.inst;
+                    d.pluginFormatName = "VST3"; d.fileOrIdentifier = "/none/" + d.name + ".vst3"; d.uniqueId = d.deprecatedUid = ++uid;
+                    if (p.inst && icons::shelfOf (d) != p.want) { ok = false; std::printf ("shelves: %s stands on %s\n", p.name, icons::shelfName (icons::shelfOf (d))); }
+                    if (args.contains ("shelfpic")) list.addType (d);
+                }
+                expect (ok, "shelves"); std::printf ("shelves: %s\n", ok ? "ok" : "FAILED");
+                if (args.contains ("shelfpic")) { v.showShelfTab (args.contains ("shelf1") ? 1 : args.contains ("shelf2") ? 2 : args.contains ("shelf3") ? 3 : 0); v.session.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); }
+            }
             if (args.contains ("zoomhint")) { MainView::hintForced = 2; MessageManager::getInstance()->runDispatchLoopUntil (300); }
             if (args.contains ("touchlane"))   /* self-test: A on, a knob touched - its lane shows; a preset (many knobs) moves nothing */
             {

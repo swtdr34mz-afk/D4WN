@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- The shelf on the right has four tabs now: SYNTH, INSTR, DRUM and FX. INSTR is new: what plays like a real instrument - NACHTEULE, HEULSUSE, GRAIN PIANO, and pianos and samplers from other makers
+- The search on the shelf looks through all four tabs at once
+- The instrument menu of a new track is sorted the same way
 
 ## 7.9
 - Automation: with A on for a track, touch any knob of it and its lane shows up at once, in TRACK and in BEAT. Before, you had to pick it in the list or write with AUTO first

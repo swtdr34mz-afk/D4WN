@@ -3488,7 +3488,7 @@ bool TrackView::showPlugin (te::Plugin& p)
 }
 
 /* ======================================================================== InstrumentZone === */
-/* The plugin shelf on the right, like Cubase's MediaBay/plugin collections but quicker: INSTRUMENTS or EFFECTS,
+/* The plugin shelf on the right, like Cubase's MediaBay/plugin collections but quicker: SYNTH, INSTR, DRUM or FX,
    then a shelf (ALL, the stars, your own folders), then the icons. Click = new track (instrument) or onto the
    selected track (effect); drag onto a track = swap the instrument / add the effect; drag onto a folder chip = file it. */
 InstrumentZone::InstrumentZone (Session& se) : s (se)
@@ -3511,36 +3511,30 @@ InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); PluginLibrary
 void InstrumentZone::rebuild()
 {
     Array<Item> now;
-    auto isDrum = [] (const PluginDescription& d) { return d.category.containsIgnoreCase ("drum") || icons::lookOf (d.name, false).kind == icons::drums; };
-    auto add = [&] (const PluginDescription& d, const String& group, bool fx)
+    auto add = [&] (const PluginDescription& d, int shelf4, bool ours)
     {
         Item it;
+        const bool fx = shelf4 == icons::fxShelf;
         it.name = d.name;
-        it.group = group;
+        it.tab = shelf4;
+        it.group = String (ours ? "SWTD " : "OTHER ") + icons::shelfName (shelf4);
         it.key = d.createIdentifierString();
         it.id = (fx ? "fx:" : "inst:") + it.key;
-        it.drum = ! fx && isDrum (d);
+        it.drum = shelf4 == icons::drumShelf;
         it.fx = fx;
         it.desc = d;
         now.add (it);
     };
-    if (tab == 0)
+    /* all four, one after the other: the tab shows its own, the search looks through all */
+    const auto ours = s.swtdInstruments(), others = s.otherInstruments();
+    for (int t = 0; t < icons::fxShelf; ++t)
     {
-        auto swtd = s.swtdInstruments();
-        for (auto& d : swtd) if (! isDrum (d)) add (d, "SWTD SYNTHS", false);
-        { Item it; it.name = "4AM"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
-        for (auto& d : s.otherInstruments()) if (! isDrum (d)) add (d, "OTHER INSTRUMENTS", false);
+        for (auto& d : ours) if (icons::shelfOf (d) == t) add (d, t, true);
+        if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
+        for (auto& d : others) if (icons::shelfOf (d) == t) add (d, t, false);
     }
-    else if (tab == 1)
-    {
-        for (auto& d : s.swtdInstruments()) if (isDrum (d)) add (d, "SWTD DRUM MACHINES", false);
-        for (auto& d : s.otherInstruments()) if (isDrum (d)) add (d, "OTHER DRUM MACHINES", false);
-    }
-    else
-    {
-        for (auto& d : s.swtdEffects()) add (d, "SWTD EFFECTS", true);
-        for (auto& d : s.otherEffects()) add (d, "OTHER EFFECTS", true);
-    }
+    for (auto& d : s.swtdEffects()) add (d, icons::fxShelf, true);
+    for (auto& d : s.otherEffects()) add (d, icons::fxShelf, false);
     items = now;
     layoutTiles();
     repaint();
@@ -3553,8 +3547,9 @@ bool InstrumentZone::shows (const Item& it) const
 {
     auto& lib = PluginLibrary::get();
     const String q = search.getText().trim();
-    if (q.isNotEmpty())   /* searching looks everywhere, hidden ones too */
+    if (q.isNotEmpty())   /* searching looks everywhere: all four tabs, hidden ones too */
         return it.name.containsIgnoreCase (q) || it.group.containsIgnoreCase (q) || (it.desc && it.desc->manufacturerName.containsIgnoreCase (q));
+    if (it.tab != tab) return false;
     if (shelf == -1) return lib.isFavourite (it.key);
     if (shelf >= 0)  return lib.inFolder (shelf, it.key);
     return ! lib.isHidden (it.key);
@@ -3570,7 +3565,7 @@ void InstrumentZone::layoutTiles()
     auto top = getLocalBounds().reduced (10, 8);
     {
         auto tr = top.removeFromTop (24).toFloat();
-        const float tw = tr.getWidth() / 3.0f;
+        const float tw = tr.getWidth() / 4.0f;
         for (auto& x : tabRects) x = tr.removeFromLeft (tw).reduced (2, 0);
     }
     top.removeFromTop (6);
@@ -3620,12 +3615,12 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
-    static const char* tabNames[3] = { "INSTRUMENTS", "DRUM MACHINES", "EFFECTS" };
-    for (int i = 0; i < 3; ++i)
+    for (int i = 0; i < 4; ++i)
     {
-        g.setColour (i == tab ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
+        const bool lit = i == tab && search.isEmpty();   /* (a search looks through all four) */
+        g.setColour (lit ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
         g.fillRoundedRectangle (tabRects[i], 5.0f);
-        theme::print (g, tabNames[i], tabRects[i], Justification::centred, 9.5f, i == tab ? theme::GLOW : theme::DIM);
+        theme::print (g, icons::shelfName (i), tabRects[i], Justification::centred, 11.0f, lit ? theme::GLOW : theme::DIM);
     }
     for (auto& c : chips)
     {
@@ -3675,7 +3670,7 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) || tabRects[3].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
 void InstrumentZone::newFolder (std::function<void (int)> then)
@@ -3744,8 +3739,8 @@ void InstrumentZone::tileMenu (int i)
 void InstrumentZone::mouseDown (const MouseEvent& e)
 {
     dragging = false;
-    for (int t = 0; t < 3; ++t)
-        if (tabRects[t].contains (e.position)) { if (tab != t) { tab = t; scrollY = 0; rebuild(); } return; }
+    for (int t = 0; t < 4; ++t)
+        if (tabRects[t].contains (e.position)) { search.clear(); showTab (t); return; }
     const int c = chipAt (e.position);
     if (c != -99)
     {

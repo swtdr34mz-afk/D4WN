@@ -41,11 +41,32 @@ inline Look lookOf (const String& nameIn, bool isDrum)
         { "DROHNE", desk, 0xff191b1f, 0xffb388ff }, { "SOLARIUM", desk, 0xff1e1f22, 0xffffb300 },
         { "FIKH", desk, 0xff0d0d0f, 0xffff1a1a }, { "BA-55", desk, 0xffd9d9d9, 0xffff3b30 },
         { "FR4NKY", patch, 0xff1d2a1d, 0xff7cff4f }, { "4AM", desk, 0xff23262b, 0xff00d4ff },
+        { "NACHTEULE", keys, 0xff1a1714, 0xffffb454 }, { "HEULSUSE", keys, 0xff1b1e26, 0xff8fb7ff },
+        { "GRAIN PIANO", keys, 0xff17191d, 0xffffe2a8 }, { "PUSTEKUCHEN", desk, 0xff1d2420, 0xff8ee6b0 },
+        { "BLECHLE", desk, 0xff241e12, 0xffffc53d }, { "GELSCHLAG", keys, 0xff101012, 0xfff2ead8 },
+        { "KLAPPERSCHLANGE", desk, 0xff231d14, 0xffd9e05a }, { "SAITENSPRUNG", desk, 0xff241712, 0xffe8894a },
         { "SAMPLER", drums, 0xff23262b, 0xffff4d6d },
     };
     for (auto& e : table) if (n.contains (e.key)) return { e.k, e.body, e.accent };
     const auto h = (uint32) n.hashCode();
     return { isDrum ? drums : desk, 0xff1f2226, Colour::fromHSV ((float) (h % 360) / 360.0f, 0.65f, 0.95f, 1.0f).getARGB() };
+}
+
+/* the four shelves on the right (and the sections of the instrument menu) */
+enum Shelf { synthShelf, instrShelf, drumShelf, fxShelf, numShelves };
+inline const char* shelfName (int i) { static const char* n[] = { "SYNTH", "INSTR", "DRUM", "FX" }; return n[jlimit (0, (int) numShelves - 1, i)]; }
+
+/* INSTR: what plays like a real instrument - pianos, wind, brass, strings. Ours by name (their VST3 category only says
+   "Synth"), everybody else's by category */
+inline Shelf shelfOf (const PluginDescription& d)
+{
+    const String n = d.name.toUpperCase();
+    if (d.manufacturerName.containsIgnoreCase ("swtd"))
+        for (auto* k : { "HEULSUSE", "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG" })
+            if (n.contains (k)) return instrShelf;
+    if (d.category.containsIgnoreCase ("drum") || lookOf (d.name, false).kind == drums) return drumShelf;
+    if (d.category.containsIgnoreCase ("piano") || d.category.containsIgnoreCase ("sampler")) return instrShelf;
+    return synthShelf;
 }
 
 /* the short name printed on the tile: the first word, up to 10 letters */
