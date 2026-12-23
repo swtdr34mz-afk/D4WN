@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Hologram.h"
+#include "Light.h"
 #include "BinaryData.h"
 #include "Theme.h"
 #include "NovaLines.h"
@@ -157,14 +158,14 @@ const Hologram::Gray& Hologram::gray (int clip, int frame)
     g.rgb.assign ((size_t) (p.w * p.h * 3), 0);
     if (im.isValid() && im.getWidth() == p.w && im.getHeight() == p.h)
     {
+        im = im.convertedToFormat (Image::RGB);
         Image::BitmapData b (im, Image::BitmapData::readOnly);
         for (int y = 0; y < p.h; ++y)
-            for (int x = 0; x < p.w; ++x)
-            {
-                const auto c = b.getPixelColour (x, y);
-                auto* o = &g.rgb[(size_t) ((y * p.w + x) * 3)];
-                o[0] = c.getRed(); o[1] = c.getGreen(); o[2] = c.getBlue();
-            }
+        {
+            auto* o = &g.rgb[(size_t) (y * p.w * 3)];
+            const auto* px = b.getLinePointer (y);
+            for (int x = 0; x < p.w; ++x, px += b.pixelStride, o += 3) { const auto* c = reinterpret_cast<const PixelRGB*> (px); o[0] = c->getRed(); o[1] = c->getGreen(); o[2] = c->getBlue(); }
+        }
     }
     return g;
 }
@@ -184,18 +185,21 @@ void Hologram::composeClip (int clip, double pos)
     const auto& b = gray (clip, i1);
     if (! clipImg.isValid() || clipImg.getWidth() != p.w) clipImg = Image (Image::ARGB, p.w, p.h, true);
     Image::BitmapData dst (clipImg, Image::BitmapData::writeOnly);
+    /* whole numbers only: this runs for every pixel of her, 24 times a second */
+    const int fi = jlimit (0, 256, roundToInt (fr * 256.0f));
+    std::vector<int> edge ((size_t) p.w);
+    for (int x = 0; x < p.w; ++x) { const float fx = (float) x / (float) p.w; edge[(size_t) x] = roundToInt (jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f) * 256.0f); }
     for (int y = 0; y < p.h; ++y)
     {
-        const float fy = (float) y / (float) p.h, edgeY = jlimit (0.0f, 1.0f, (1.0f - fy) / 0.12f);
-        for (int x = 0; x < p.w; ++x)
+        const int ey = roundToInt (jlimit (0.0f, 1.0f, (1.0f - (float) y / (float) p.h) / 0.12f) * 256.0f);
+        const auto* pa = &a.rgb[(size_t) (y * p.w * 3)]; const auto* pb = &b.rgb[(size_t) (y * p.w * 3)];
+        auto* line = dst.getLinePointer (y);
+        for (int x = 0; x < p.w; ++x, pa += 3, pb += 3, line += dst.pixelStride)
         {
-            const float fx = (float) x / (float) p.w, m = jlimit (0.0f, 1.0f, jmin (fx, 1.0f - fx) / 0.07f) * edgeY;
-            const size_t k = (size_t) ((y * p.w + x) * 3);
-            float c[3];
-            for (int q = 0; q < 3; ++q) c[q] = ((float) a.rgb[k + (size_t) q] + ((float) b.rgb[k + (size_t) q] - (float) a.rgb[k + (size_t) q]) * fr) * m;
-            const uint8 r = (uint8) c[0], g = (uint8) c[1], bl = (uint8) c[2];
-            const uint8 al = jmax (r, g, bl);
-            auto* px = (PixelARGB*) dst.getPixelPointer (x, y);
+            const int m = edge[(size_t) x] * ey;   /* 0 .. 65536 */
+            const auto mix = [&] (int q) { return (uint8) (((((int) pa[q] << 8) + ((int) pb[q] - (int) pa[q]) * fi) >> 8) * (m >> 4) >> 12); };
+            const uint8 r = mix (0), g = mix (1), bl = mix (2), al = jmax (r, g, bl);
+            auto* px = reinterpret_cast<PixelARGB*> (line);
             if (al < 6) px->setARGB (0, 0, 0, 0); else px->setARGB (al, r, g, bl);
         }
     }
@@ -447,6 +451,13 @@ void Hologram::timerCallback()
     }
     /* always the full rate while she is seen: her slow breathing at half of it stuttered (5.9 - 6.2), and a D4WN on
        the second screen is looked at too */
+    /* light graphics: she stands still; only what she says and a glitch now and then are drawn */
+    if (light::now() && ! guide)
+    {
+        if (getTimerInterval() != 500) { startTimer (500); repaint(); }
+        if (line != lightLine || (line.isNotEmpty() && now - lineAt < 14000.0)) { lightLine = line; repaint(); }
+        return;
+    }
     if (getTimerInterval() != 1000 / 24) startTimerHz (24);
     repaint();
 }
@@ -472,7 +483,7 @@ void Hologram::paint (Graphics& g)
     /* the director: what she does right now (see HoloDirector.h) */
     {
         auto& tr = s.edit->getTransport();
-        const bool canMove = ! guide && ! male() && dances() && ! ClipPack::get().clips.empty();
+        const bool canMove = ! light::now() && ! guide && ! male() && dances() && ! ClipPack::get().clips.empty();
         holo::DirectorIn in;
         in.nowMs = now;
         in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
@@ -555,8 +566,12 @@ void Hologram::paint (Graphics& g)
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     /* without a graphics card every layer of her (ghosts, bands, tears) was scaled from the big picture again, ten times
        a frame: more work than all the rest of D4WN together. Now she is scaled once and the layers are copies. */
-    const bool software = dynamic_cast<LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr
-                          && g.getInternalContext().getPhysicalPixelScaleFactor() < 1.01f;
+    /* (a Mac without it draws with CoreGraphics - on the processor too, and on a Retina screen with four times the pixels:
+       the pictures are made in the screen's own size there) */
+    const float ps = jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const bool juceDraws = dynamic_cast<LowLevelGraphicsSoftwareRenderer*> (&g.getInternalContext()) != nullptr;
+    const bool software = ! light::onCard();
+    auto copy = [&] (const Image& im, int x, int y) { if (ps < 1.01f) g.drawImageAt (im, x, y); else g.drawImageTransformed (im, AffineTransform::scale (1.0f / ps).translated ((float) x, (float) y)); };
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
@@ -569,7 +584,7 @@ void Hologram::paint (Graphics& g)
         if (software)
         {
             const int gw = roundToInt (dance.getWidth() * (564.0f / 720.0f) * 1.12f), gh = roundToInt (dance.getHeight() * (1200.0f / 1280.0f) * 1.04f);
-            if (gw > 0 && gh > 0 && (flatGlow.getWidth() != gw || flatGlow.getHeight() != gh)) flatGlow = glow.rescaled (gw, gh);
+            if (gw > 0 && gh > 0 && (flatGlow.getWidth() != gw || flatGlow.getHeight() != gh)) flatGlow = glow.rescaled (gw, gh);   /* (soft: no need for the fine pixels) */
             g.drawImageAt (flatGlow, roundToInt (gd.getX()), roundToInt (gd.getY()));
         }
         else g.drawImage (glow, gd, RectanglePlacement::stretchToFit);
@@ -584,15 +599,17 @@ void Hologram::paint (Graphics& g)
     const auto flatAt = fd.getSmallestIntegerContainer().getIntersection (getLocalBounds().expanded (20));
     if (software && ! flatAt.isEmpty())
     {
-        if (flat.getWidth() != flatAt.getWidth() || flat.getHeight() != flatAt.getHeight()) flat = Image (Image::ARGB, flatAt.getWidth(), flatAt.getHeight(), true, SoftwareImageType());
+        const int fw = (int) std::ceil ((float) flatAt.getWidth() * ps), fh = (int) std::ceil ((float) flatAt.getHeight() * ps);
+        if (flat.getWidth() != fw || flat.getHeight() != fh) flat = juceDraws ? Image (Image::ARGB, fw, fh, true, SoftwareImageType()) : Image (Image::ARGB, fw, fh, true);
         else flat.clear (flat.getBounds());
         Graphics fg (flat);
+        fg.addTransform (AffineTransform::scale (ps));
         fg.setImageResamplingQuality (Graphics::highResamplingQuality);
         drawFigure (fg, fig, fd.translated ((float) -flatAt.getX(), (float) -flatAt.getY()), t, headEnd, isStill);
     }
     auto figure = [&] (float dx, float dy)
     {
-        if (software) g.drawImageAt (flat, flatAt.getX() + roundToInt (dx), flatAt.getY() + roundToInt (dy));
+        if (software) copy (flat, flatAt.getX() + roundToInt (dx), flatAt.getY() + roundToInt (dy));
         else drawFigure (g, fig, fd.translated (dx, dy), t, headEnd, isStill);
     };
     /* ghost images that never quite line up, and drift apart now and then */

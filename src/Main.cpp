@@ -5,6 +5,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
 #include "ui/Views.h"
+#include "ui/Light.h"
 #include "StateBridge.h"
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
@@ -298,7 +299,12 @@ private:
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
             /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
             glCrashCheck();
+            /* Windows: JUCE draws with Direct2D, that is the graphics card already - OpenGL on top only adds old drivers' bugs */
+           #if JUCE_WINDOWS
+            useGl = false;
+           #else
             useGl = settings().getBoolValue ("gl", true) && gpuDrawing() && SystemStats::getEnvironmentVariable ("D4WN_NO_GL", {}).isEmpty();
+           #endif
             if (useGl)
             {
                 gl.setComponentPaintingEnabled (true);
@@ -326,7 +332,7 @@ private:
                 {
                     const auto engines = peer->getAvailableRenderingEngines();
                     for (int i = 0; i < engines.size(); ++i)
-                        if (engines[i].containsIgnoreCase ("software")) { peer->setCurrentRenderingEngine (i); break; }
+                        if (engines[i].containsIgnoreCase ("software")) { peer->setCurrentRenderingEngine (i); light::onCard() = false; break; }
                 }
             /* in front of the folder it was started from (Windows keeps a new window behind it otherwise) */
             Process::makeForegroundProcess();
@@ -339,7 +345,7 @@ private:
                     mv->offerRestore();
                 }
         }
-        ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); if (useGl) gl.detach(); clearContentComponent(); }
+        ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); glAsk.reset(); if (useGl) gl.detach(); clearContentComponent(); }
         OpenGLContext gl;
         bool useGl = true;
         /* the last crash happened inside a graphics driver's OpenGL (old Intel HD: ig4icd64 etc.)? Then D4WN draws without
@@ -370,34 +376,47 @@ private:
            So D4WN looks at the card once it is up; if it can't draw D4WN, or never comes up at all, D4WN draws without
            it from then on (SETUP can switch it back). */
         std::atomic<int> glVerdict { 0 };   /* 0 not yet, 1 fine, 2 can't draw */
+        std::unique_ptr<Timer> glAsk;
         void glCheck()
         {
-            gl.executeOnGLThread ([this] (OpenGLContext& c) {
-                const String renderer ((const char*) juce::gl::glGetString (juce::gl::GL_RENDERER)), version ((const char*) juce::gl::glGetString (juce::gl::GL_VERSION));
-                const bool weak = ! c.areShadersAvailable() || renderer.containsIgnoreCase ("GDI Generic") || renderer.containsIgnoreCase ("Basic Render")
-                                  || version.getFloatValue() < 2.0f;
-                Logger::writeToLog ("Graphics card: " + renderer + ", OpenGL " + version + (weak ? " - too weak to draw D4WN" : ""));
-                glVerdict = weak ? 2 : 1;
-            }, false);
-            Timer::callAfterDelay (8000, [sp = Component::SafePointer<Window> (this)] {
-                if (sp == nullptr || ! sp->useGl) return;
-                if (sp->glVerdict == 1) return;
-                Logger::writeToLog (sp->glVerdict == 2 ? "OpenGL can't draw D4WN here: drawing without the graphics card"
-                                                       : "OpenGL never came up: drawing without the graphics card");
-                const bool weak = sp->glVerdict == 2;
-                sp->gl.detach();
-                sp->useGl = false;
-                if (weak) setGpuDrawing (false);   /* never came up: only this time - next start tries again */
-                if (auto* c = sp->getContentComponent()) c->repaint();
-            });
-            Timer::callAfterDelay (1500, [sp = Component::SafePointer<Window> (this)] {   /* a weak card: switch at once, not after 4 s */
-                if (sp != nullptr && sp->useGl && sp->glVerdict == 2)
+            /* asked once the card is really there: a question before that is lost, and D4WN 3.5 to 8.0 took the silence for a
+               "no" and drew everything on the processor from then on */
+            struct Ask : Timer
+            {
+                explicit Ask (Window& ww) : w (ww) { startTimer (100); }
+                Window& w; int waited = 0; bool asked = false;
+                void timerCallback() override
                 {
-                    Logger::writeToLog ("OpenGL can't draw D4WN here: drawing without the graphics card");
-                    sp->gl.detach(); sp->useGl = false; setGpuDrawing (false);
-                    if (auto* c = sp->getContentComponent()) c->repaint();
+                    if (! w.useGl || w.glVerdict == 1) { stopTimer(); light::onCard() = w.useGl; return; }
+                    if (w.glVerdict == 2)
+                    {
+                        stopTimer();
+                        Logger::writeToLog ("OpenGL can't draw D4WN here: drawing without the graphics card");
+                        w.gl.detach(); w.useGl = false; setGpuDrawing (false);
+                        if (auto* c = w.getContentComponent()) c->repaint();
+                        return;
+                    }
+                    if (! w.isShowing() || w.isMinimised()) return;
+                    waited += 100;
+                    if (! asked && w.gl.isAttached() && w.gl.getRawContext() != nullptr)
+                    {
+                        asked = true;
+                        w.gl.executeOnGLThread ([this] (OpenGLContext& c) {
+                            const String renderer ((const char*) juce::gl::glGetString (juce::gl::GL_RENDERER)), version ((const char*) juce::gl::glGetString (juce::gl::GL_VERSION));
+                            const bool weak = ! c.areShadersAvailable() || renderer.containsIgnoreCase ("GDI Generic") || renderer.containsIgnoreCase ("Basic Render")
+                                              || version.getFloatValue() < 2.0f;
+                            Logger::writeToLog ("Graphics card: " + renderer + ", OpenGL " + version + (weak ? " - too weak to draw D4WN" : ""));
+                            w.glVerdict = weak ? 2 : 1;
+                        }, false);
+                    }
+                    if (waited < 10000) return;
+                    stopTimer();
+                    Logger::writeToLog ("OpenGL never came up: drawing without the graphics card");
+                    w.gl.detach(); w.useGl = false;                 /* only this time - the next start tries again */
+                    if (auto* c = w.getContentComponent()) c->repaint();
                 }
-            });
+            };
+            glAsk = std::make_unique<Ask> (*this);
         }
         void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
 
@@ -1444,6 +1463,25 @@ private:
                 auto instance = [] (Session& ss) -> AudioPluginInstance* { for (auto* t : ss.tracks()) for (auto* p : t->pluginList.getPlugins()) if (auto* e = dynamic_cast<te::ExternalPlugin*> (p)) if (auto* i = e->getAudioPluginInstance()) return i; return nullptr; };
                 auto knobs = [&] (AudioPluginInstance& i) { StringArray l; for (auto* q : i.getParameters()) if (! q->getName (60).startsWith ("MIDI CC")) l.add (q->getName (60) + " \"" + q->getText (q->getValue(), 60) + "\" =" + String (q->getValue(), 5)); return l; };
                 if (found.isEmpty()) std::printf ("move: nothing found in %s\n", vst.getFullPathName().toRawUTF8());
+                else if (mv.startsWith ("load:"))   /* what N of this synth cost: resting, playing chords, resting again (D4WN_MOVE=load:6) */
+                {
+                    const int n = mv.fromFirstOccurrenceOf (":", false, false).getIntValue();
+                    auto cpu = [] { return 1000.0 * (double) std::clock() / CLOCKS_PER_SEC; };
+                    auto measure = [&] (const char* what, int ms) {
+                        const double c0 = cpu(), t0 = Time::getMillisecondCounterHiRes(); wait (ms);
+                        std::printf ("load: %-14s %5.1f %% of a core, audio %4.1f %%\n", what, 100.0 * (cpu() - c0) / (Time::getMillisecondCounterHiRes() - t0), 100.0 * engine->getDeviceManager().getCpuUsage()); std::fflush (stdout); };
+                    for (auto* t : se.tracks()) t->setMute (true);
+                    wait (1500); measure ("without", 5000);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        se.addTrack (found[0]); auto* t = se.tracks().getLast();
+                        if (auto mc = t->insertMIDIClip (se.edit->tempoSequence.toTime (tracktion::BeatRange (te::BeatPosition(), te::BeatDuration::fromBeats (64))), nullptr))
+                            for (int b = 0; b < 16; ++b) for (int k : { 48, 55, 60, 64 }) mc->getSequence().addNote (k + i % 3, te::BeatPosition::fromBeats (b * 4), te::BeatDuration::fromBeats (3.5), 100, 0, nullptr);
+                    }
+                    wait (3000); measure ("fresh, resting", 6000);
+                    se.edit->getTransport().setPosition ({}); se.edit->getTransport().play (false); wait (3000); measure ("playing", 8000);
+                    se.edit->getTransport().stop (false, false); wait (22000); measure ("resting again", 6000);
+                }
                 else if (mv.startsWith ("make:"))
                 {
                     se.addTrack (found[0]); wait (1500);

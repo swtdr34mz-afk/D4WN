@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- [minor] Mac and Linux: the graphics card draws D4WN again. Since 3.5 a check at the start went wrong and the processor had to draw everything, on every Mac. That is the power your synths were missing
+- LIGHT GRAPHICS: when the synths need the processor, the show steps back by itself. The hologram stands still and the neon rests until there is room again. SETUP > Light graphics: AUTO, ALWAYS or NEVER
+- The hologram takes less work to draw, also without a graphics card and on Retina screens
 
 ## 8.1
 - FILE > Pack song for another computer: one file with the song, its recordings, its samples (the ones inside a drum machine too) and, if you want, the presets you saved in its SWTD plugins. Open it there like any song

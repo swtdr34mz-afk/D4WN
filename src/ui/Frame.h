@@ -8,6 +8,7 @@
 #include "DeviceList.h"
 #include "../Pump.h"
 #include "Hologram.h"
+#include "Light.h"
 #include "AssistCard.h"
 #include "TrigStrip.h"
 
@@ -266,6 +267,7 @@ private:
         for (auto* n : *s.noteSelection) if (all.contains (n)) out.add (n);
         return out;
     }
+    int slow = 0;
     String title, sub, nextText, lastTip, sig;
     Colour colour = theme::GLOW;
     Array<std::pair<String, String>> facts;
@@ -296,7 +298,8 @@ private:
                      + "|" + String (s.beatLane) + "|" + String (selectedNotes().size()) + "|" + String ((int64) (pointer_sized_int) (selectedNotes().isEmpty() ? nullptr : selectedNotes().getFirst())) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
         now << "|" << (s.stepClip() != nullptr ? 1 : 0);
         if (now != sig) { sig = now; rebuild(); }
-        else repaint();
+        else if (++slow % (light::now() ? 4 : 2) == 0 || ModifierKeys::currentModifiers.isAnyMouseButtonDown())
+            repaint (0, 0, getWidth(), holo.isVisible() ? holo.getY() : getHeight());   /* (she draws herself: eight times a second her whole picture came on top) */
         devices.update();
         /* a tip for a track stands for a while, then the space is hers again; it does not come back */
         if (mode == Mode::track && nextText.isNotEmpty() && Time::getMillisecondCounter() - tipSince > 20000 && ! nextArea().contains (getMouseXYRelative()))

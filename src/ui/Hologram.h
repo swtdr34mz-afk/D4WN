@@ -49,7 +49,8 @@ private:
     Rectangle<float> bubbleArea() const;
     Session& s;
     Image img, glow;
-    Image flat, flatGlow;            /* software drawing: this frame's figure already at its size, so its layers are plain copies */
+    Image flat, flatGlow;
+    String lightLine;            /* software drawing: this frame's figure already at its size, so its layers are plain copies */
     float headEnd = 0.175f;
     /* her clips (see HoloDirector.h): grey frames packed as JPEGs, only the two around the playhead unpacked */
     holo::Director director;

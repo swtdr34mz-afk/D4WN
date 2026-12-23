@@ -5,6 +5,7 @@
  *   TRACK - Cubase style: the arrangement with track headers on top, the key editor (piano roll) as the lower zone.
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
+#include "Light.h"
 #include "../MasterDsp.h"
 #include "../Session.h"
 #include "Theme.h"
@@ -1236,6 +1237,7 @@ class MainView : public Component, public DragAndDropContainer, public Host, pub
 {
 public:
     void showShelfTab (int t);   /* (pictures) */
+    light::Judge judge; int lightTicks = 0; double lightAt = 0, lightBusy = 0; bool lightSaid = false;
     static inline int hintForced = 0;   /* (a picture of the zoom hint: no mouse there) */
     MainView (te::Engine&);
     bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
