@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 8.0
 - The shelf on the right has four tabs now: SYNTH, INSTR, DRUM and FX. INSTR is new: what plays like a real instrument - NACHTEULE, HEULSUSE, GRAIN PIANO, and pianos and samplers from other makers
 - The search on the shelf looks through all four tabs at once
 - The instrument menu of a new track is sorted the same way
