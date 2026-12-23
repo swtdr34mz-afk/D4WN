@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 8.5
 - The LOOP button (the round arrow) is there in the simple view too, not only in PRO. It has a tooltip and a key now: O (or / on the number block, like in Cubase). Without a loop range yet it takes four bars from the playhead
 
 ## 8.4
