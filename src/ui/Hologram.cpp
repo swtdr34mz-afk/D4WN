@@ -274,7 +274,7 @@ String Hologram::pick (const char* const* lines, int n, const String& bag)
 
 void Hologram::say (const String& text, int question)
 {
-    line = text;
+    line = theme::keys (text);
     questionIdx = question;
     lineAt = lastSpoke = clockMs();
     ++spoken;

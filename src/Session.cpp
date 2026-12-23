@@ -2493,7 +2493,7 @@ void Session::attachAutoOverride()
 
 void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap, bool isFollowingAutomation)
 {
-    if (isFollowingAutomation || s.edit == nullptr) return;
+    if (isFollowingAutomation || te::d4wnByItself || s.edit == nullptr) return;
     touched (ap);
     if (! ap.hasAutomationPoints()) return;
     auto& curve = ap.getCurve();
@@ -2506,6 +2506,24 @@ void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap
     if (curve.bypass.get()) return;
     curve.bypass = true;
     s.say (ap.getParameterName().toUpperCase() + ": automation off for this knob, it stays where you put it - right-click AUTO: automation back on");
+}
+
+bool Session::byHand (te::AutomatableParameter& ap, int what)
+{
+    static std::map<te::AutomatableParameter*, std::pair<bool, uint32>> hands;   /* held, last seen */
+    static std::set<uint64> gestures;                                             /* plugins that tell when a hand is on a knob */
+    const auto now = Time::getMillisecondCounter();
+    if (what != 0)
+    {
+        if (hands.size() > 4000) hands.clear();
+        hands[&ap] = { what == 1, now };
+        gestures.insert (ap.automatableEditElement.itemID.getRawID());
+        return true;
+    }
+    if (auto it = hands.find (&ap); it != hands.end() && (it->second.first || now - it->second.second < 400)) return true;
+    if (now - chordmode::Shared::get().lastKnob.load() < 500) return true;
+    if (gestures.count (ap.automatableEditElement.itemID.getRawID()) != 0) return false;
+    return ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown();   /* a plugin that never tells: the mouse has to do */
 }
 
 void Session::AutoOverride::touched (te::AutomatableParameter& ap)

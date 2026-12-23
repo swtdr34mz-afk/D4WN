@@ -322,14 +322,15 @@ public:
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
         if (t != nullptr) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
-        auto ms = r.removeFromBottom (24);
+        const bool tight = t == nullptr && ! compact && ! simple && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
+        auto ms = r.removeFromBottom (tight ? 0 : 24);
         if (t != nullptr)
         {
             mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1));
             solo.setBounds (ms.reduced (2, 1));
         }
-        pan.setBounds (r.removeFromBottom (compact ? 34 : 44).withSizeKeepingCentre (compact ? 34 : 46, compact ? 34 : 44));
-        r.removeFromBottom (6);
+        pan.setBounds (r.removeFromBottom (compact || tight ? 34 : 44).withSizeKeepingCentre (compact || tight ? 34 : 46, compact || tight ? 34 : 44));
+        r.removeFromBottom (tight ? 2 : 6);
         if (! sends.isEmpty() && compact)
         {
             auto sr = r.removeFromBottom (46);
@@ -351,7 +352,7 @@ public:
             const int chanBase = headH + 4 + 50 + 4 + 44 + 4 + 4;
             useSends = ! sends.isEmpty() || t != nullptr ? A >= insMin + chanBase + sendsH : false;
             useDyn = A >= insMin + chanBase + sendsH + dynH;
-            useInst = A >= insMin + chanBase + sendsH + dynH + instH;
+            useInst = t == nullptr || A >= insMin + chanBase + sendsH + dynH + instH;   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
             gateOn.setVisible (hasGate && useDyn); gateThr.setVisible (hasGate && useDyn);
             pumpOn.setVisible (hasPump && useDyn); pumpDepth.setVisible (hasPump && useDyn);
             for (auto* k : sends) k->setVisible (useSends);

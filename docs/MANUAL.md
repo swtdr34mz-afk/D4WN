@@ -143,6 +143,8 @@ Key editor: **F** folds it to the pitches the clip uses, **I** is step input (pl
 
 Ruler (like Cubase): click puts the playhead there; drag down to zoom in, up to zoom out, left / right to move the song (the bar you grabbed stays under the mouse); the mouse wheel over the ruler moves left / right; **Ctrl+drag** draws a new loop range; right-click inserts or deletes bars. **Home**: back to bar 1. **G / H / Z**: zoom out, in, fit.
 
+A machine that moves its own knobs (its sequencer, a new pattern or kit) never touches your automation: your curve wins. AUTO writes only what your hand does, with the mouse, a controller or the phone.
+
 ## MOD
 Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, **FOLLOW** (the track's loudness),
 **KEYS** (the note played). **+ TARGET** picks any knob on the track - synth, effects, EQ, compressor, volume - each

@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- Fixed: a drum machine or synth that moves its own knobs while the song plays (its sequencer, a new pattern or kit) no longer overwrites your automation or switches it off. Your curve wins, AUTO writes only what your hand does, and the lane opened with A stays on the knob you picked. Thanks to BUSHRADIO
+- Fixed: OPEN MASTERING in the MIX view was missing when the window was not tall enough, on most MacBooks. It is always there now
+- Fixed: in LIVE the KEY EDITOR covered the PERFORM and MUTATE pads in a low window. Rows and pads get flatter now
+- Fixed: INSTRUMENTS at the bottom and some buttons on the MASTERING page were cut off in a narrow window
+- Fixed: newer SWTD plugins that sit loose in the VST3 folder (that is where the Mac installer puts them) are found by themselves now, without a search
+- Mac: shortcuts are shown with Cmd instead of Ctrl
 
 ## 8.3
 - Dawn has four new quiet poses. You see them when the song rests and in calm passages

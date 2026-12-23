@@ -177,3 +177,75 @@ d4wn_patch(plugins/external/tracktion_ExternalPlugin.cpp
 [=[std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge;
 
 class ExternalPlugin::ProcessorChangedManager ]=])
+
+# A knob that a plugin moves by itself (its sequencer, a pattern or kit change) is not a hand on the knob: it must not write
+# automation, not switch the knob's automation off, and the automation that is there wins. D4WN says which one it was.
+set(D4WN_MARK "/* D4WN: by hand, 1 */")
+d4wn_patch(plugins/external/tracktion_ExternalAutomatableParameter.h
+[=[    void valueChangedByPlugin()
+    {
+        if (auto p = getParam())
+            setParameter (p->getValue(), juce::sendNotification);
+    }]=]
+[=[    void valueChangedByPlugin()
+    {
+        if (auto p = getParam())
+        {
+            if (d4wnHand && ! d4wnHand (*this, 0))
+            {
+                if (hasAutomationPoints() && ! getCurve().bypass.get())
+                {
+                    if (p->getValue() != getCurrentValue())
+                        p->setValue (getCurrentValue());
+
+                    return;
+                }
+
+                const juce::ScopedValueSetter<bool> itself (d4wnByItself, true);
+                setParameter (p->getValue(), juce::sendNotification);
+                return;
+            }
+
+            setParameter (p->getValue(), juce::sendNotification);
+        }
+    }]=]
+[=[            if (gestureIsStarting)
+            {]=]
+[=[            if (d4wnHand)
+                d4wnHand (*this, gestureIsStarting ? 1 : 2);
+
+            if (gestureIsStarting)
+            {]=])
+d4wn_patch(model/automation/tracktion_AutomatableParameter.cpp
+[=[void AutomatableParameter::setParameterValue (float value, bool isFollowingCurve)]=]
+[=[std::function<bool (AutomatableParameter&, int)> d4wnHand;
+bool d4wnByItself = false;
+
+void AutomatableParameter::setParameterValue (float value, bool isFollowingCurve)]=]
+[=[                    if (epc->isPlaying() && arm.isWritingAutomation())
+                    {
+                        auto time = epc->getPosition();
+
+                        if (! isRecording)
+                        {
+                            isRecording = true;
+                            arm.postFirstAutomationChange (*this, oldValue, AutomationTrigger::value);]=]
+[=[                    if (d4wnByItself)
+                    {
+                    }
+                    else if (epc->isPlaying() && arm.isWritingAutomation())
+                    {
+                        auto time = epc->getPosition();
+
+                        if (! isRecording)
+                        {
+                            isRecording = true;
+                            arm.postFirstAutomationChange (*this, oldValue, AutomationTrigger::value);]=])
+d4wn_patch(model/automation/tracktion_AutomatableParameter.h
+[=[class AutomatableParameter   : public]=]
+[=[/* D4WN: 1 = a gesture begins, 2 = it ends, 0 = the plugin moved the knob: was it a hand? */
+class AutomatableParameter;
+extern std::function<bool (AutomatableParameter&, int)> d4wnHand;
+extern bool d4wnByItself;
+
+class AutomatableParameter   : public]=])

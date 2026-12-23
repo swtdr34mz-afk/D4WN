@@ -252,7 +252,8 @@ static bool looksSwtd (const File& f)
         "SCHALL", "STR34M1X", "PUMP3", "V0LN4", "V0LT", "CL0N3", "M1CR0", "R3PL1C4", "T0X1C", "DRECKSCHLEUDER", "MIKROWELLE", "H4ND", "SWTD" };
     const auto n = f.getFileNameWithoutExtension().toUpperCase();
     for (auto* w : names) if (n.contains (w)) return true;
-    return false;
+    /* every newer one says who made it (a Mac .pkg puts them loose into the VST3 folder, and this list was never complete) */
+    return f.isDirectory() && f.getChildFile ("Contents/Resources/moduleinfo.json").loadFileAsString().containsIgnoreCase ("\"swtdr34mz");
 }
 
 static Array<File> looseSwtdPlugins()

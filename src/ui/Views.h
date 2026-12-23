@@ -918,7 +918,11 @@ private:
     bool dropClip (te::Clip*, int track, int scene, bool copy);
     PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
     CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
-    static constexpr int numScenes = 8, maxColW = 136, minColW = 100, sceneW = 200, rowH = 44, headH = 30, padH = 64;
+    static constexpr int numScenes = 8, maxColW = 136, minColW = 100, sceneW = 200, headH = 30, editorLeast = 130;
+    /* a low window (a MacBook): the rows and pads get flatter, so the KEY EDITOR never lies over the pads */
+    float room() const { return jlimit (0.0f, 1.0f, (float) (getHeight() - editorLeast - 140 - (numScenes * 24 + 2 * 32)) / (float) (numScenes * 20 + 2 * 32)); }
+    int rowHeight() const { return 24 + roundToInt (room() * 20.0f); }
+    int padHeight() const { return 32 + roundToInt (room() * 32.0f); }
     int colW() const;                      /* the tracks share the width; past the smallest column they scroll */
     int maxScroll() const;
     int scrollX = 0;

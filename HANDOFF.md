@@ -226,3 +226,7 @@ cmake --build build -j
 - 8.2: the OpenGL check asks only once the context is there (since 3.5 every Mac/Linux drew on the CPU); LIGHT GRAPHICS (ui/Light.h, ui/LightJudge.h, tests/light_test.cpp); the inspector no longer redraws the hologram. Load test: `D4WN_MOVE=load:6 D4WN_MOVER=<vst3> ... --shot`.
 - Four quiet poses: `tools/addclips.py` adds clips to the pack without touching the old ones; pool flag 32 = own pose (glitch in and out). Picture: `--shot x.png 1 1200 800 x holoposes`.
 - Not tested on a real Mac: the graphics card fix, AU songs.
+
+## 23.12.2026 evening: automation by hand
+- `Session::byHand` + engine patch `d4wnHand` / `d4wnByItself`: a knob the plugin moves by itself (sequencer, pattern, kit) never writes automation, never switches it off, never moves the A lane. A hand = a gesture of the plugin, a controller's CC in the last 500 ms, or (plugins without gestures) a pressed mouse button. Test: `D4WN_MOVER=<vst3> ... --shot x.png 1 1200 800 x autoself` (`oldway` = the behaviour before).
+- Small windows (MacBook): check every view with `--shot x.png <view> 1280 690 x` and 1100 640. LIVE: `LiveView::room()`. Mac texts: `theme::keys` turns Ctrl into Cmd in print() and menus.

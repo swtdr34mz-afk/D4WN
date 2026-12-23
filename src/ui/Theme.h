@@ -62,6 +62,15 @@ namespace theme
     inline uint32& flickerSeed() { static uint32 s = 0; return s; }
     inline float& flickerLevel() { static float l = 1.0f; return l; }
     inline float& ignite() { static float l = 1.0f; return l; }   /* < 1 while the tubes strike at start */
+    /* on a Mac it is Cmd (Ctrl + click is a right-click there) */
+    inline String keys (const String& t)
+    {
+       #if JUCE_MAC
+        return t.contains ("Ctrl") ? t.replace ("Ctrl", "Cmd") : t;
+       #else
+        return t;
+       #endif
+    }
     void print (Graphics&, const String&, Rectangle<float>, Justification = Justification::centred, float height = 12.0f, Colour = TEXT, int lines = 1);
     void makerTag (Graphics&, Rectangle<float>);
     /* D4WN's signature: the dawn line, night violet through sunrise red and amber into morning cyan */
@@ -81,6 +90,8 @@ public:
     void drawButtonBackground (Graphics&, Button&, const Colour&, bool over, bool down) override;
     void drawButtonText (Graphics&, TextButton&, bool over, bool down) override;
     void drawPopupMenuBackground (Graphics&, int w, int h) override;
+    void drawPopupMenuItem (Graphics& g, const Rectangle<int>& a, bool sep, bool act, bool hi, bool tick, bool more, const String& t, const String& k, const Drawable* i, const Colour* c) override
+    { LookAndFeel_V4::drawPopupMenuItem (g, a, sep, act, hi, tick, more, theme::keys (t), theme::keys (k), i, c); }
 };
 
 /* a ring knob: value arc in light, double-click resets, drag/wheel */
