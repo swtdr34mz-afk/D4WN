@@ -191,6 +191,10 @@ public:
     StringArray autosaved;   /* the autosave files written in this session */
     bool restoreAutosave (const File&);
     bool load (const File&);
+    /* PACK SONG (SongPack.cpp): one file with the song, its audio and the presets of its SWTD plugins; load() opens it */
+    bool packSong (const File& to, bool presets);
+    File unpackSong (const File& pack);
+    String whatIsMissing();
     void newSong();
     void retireSong();   /* stop the song and close its automation writing, before it is freed */
     static File songsFolder();

@@ -182,6 +182,12 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Open a plugin file ... (only that file is scanned)", [this] { if (onOpenPlugin) onOpenPlugin(); });
         m.addSeparator();
         if (! s.pro()) { m.addSubMenu ("Size of everything", sizeMenu()); m.addSeparator(); }   /* no SETUP there */
+        {
+            PopupMenu pk;
+            pk.addItem ("With my presets of its SWTD plugins ...", [this] { if (onPack) onPack (true); });
+            pk.addItem ("Without them ...", [this] { if (onPack) onPack (false); });
+            m.addSubMenu ("Pack song for another computer (audio, samples, sounds)", pk);
+        }
         m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
         m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });
         if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });

@@ -239,6 +239,11 @@ void Session::noteRecent (const File& f)
 
 bool Session::load (const File& f)
 {
+    if (f.hasFileExtension ("d4wnpack"))
+    {
+        const auto song = unpackSong (f);
+        return song != File() && load (song);
+    }
     auto loaded = te::loadEditFromFile (engine, f);
     if (loaded == nullptr) return false;
     retireSong();
@@ -256,10 +261,6 @@ bool Session::load (const File& f)
     ensureMastering();
     connectLink (false);
     ensureKit();                                    /* songs from before K1T: their sampler becomes one */
-    for (auto* t : tracks())
-        for (auto* p : t->pluginList.getPlugins())
-            if (auto* k = dynamic_cast<KitPlugin*> (p); k != nullptr && k->missing > 0)
-                say (String (k->missing) + " sample(s) of " + t->getName() + " not found - load them again on their lanes");
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     for (auto* t : tracks())                        /* a song that records from the interface opens its inputs */
         if (isHardware (*t) || inputOf (*t).isNotEmpty()) { openAudioInputs(); break; }
@@ -270,6 +271,7 @@ bool Session::load (const File& f)
     noteRecent (f);
     pushKeys();
     changed();
+    if (const auto m = whatIsMissing(); m.isNotEmpty()) say (m);
     return true;
 }
 

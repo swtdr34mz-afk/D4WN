@@ -218,6 +218,9 @@ EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN
 and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
 loudness. **PHONE**: hear the mix on your phone (STR34M1X).
 
+## To another computer
+A song keeps the sound of every plugin, also when you never saved it as a preset. Recordings and samples are files of their own, so send a pack: **FILE > Pack song for another computer** makes one file (.d4wnpack) with the song, its recordings and samples and, if you want, the presets you saved in its SWTD plugins. On the other computer: **FILE > Open**. It unpacks into a folder in your songs folder and never overwrites a preset you have. The plugins themselves have to be installed there, P0RT4L does that. Windows, Mac and Linux, VST3 and AU: it does not matter which.
+
 ## Export
 FILE > Export song: a mastered WAV. Export stems: one WAV per track (32-bit float, nothing clips).
 

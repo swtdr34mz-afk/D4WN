@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- FILE > Pack song for another computer: one file with the song, its recordings, its samples (the ones inside a drum machine too) and, if you want, the presets you saved in its SWTD plugins. Open it there like any song
+- A song made on Windows keeps its sounds on a Mac that has the plugin only as an AU, and the other way round. Before, the plugin opened with its INIT sound
+- K1T finds its samples again when a song comes from Windows to a Mac
+- D4WN tells you which plugins, recordings and samples a song needs that this computer does not have
 - [minor] NOTE FX: devices that sit in front of the instrument and change the notes before it plays them. In the INSPECTOR above INSTRUMENT, on the shelf under FX, or Ctrl+K
 - ARP makes a pattern out of a chord, SCALE lets no wrong note through, NOTE ECHO brings notes back, HUMANIZE plays less like a machine. Each one shows you what comes out of it
 - T0X1C, the small one: sixteen steps that climb from the key you hold, with ratchets, chance, accumulators, RANDOM and MUTATE

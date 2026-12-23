@@ -118,6 +118,7 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/SongPack.cpp
     src/Assist.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
@@ -227,6 +228,11 @@ target_compile_features(KitTest PRIVATE cxx_std_20)
 target_link_libraries(KitTest PRIVATE juce::juce_audio_basics D4wnLxr)
 target_compile_definitions(KitTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 add_test(NAME kit COMMAND KitTest)
+add_executable(BridgeTest tests/statebridge_test.cpp)
+target_compile_features(BridgeTest PRIVATE cxx_std_20)
+target_link_libraries(BridgeTest PRIVATE juce::juce_core)
+target_compile_definitions(BridgeTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+add_test(NAME statebridge COMMAND BridgeTest)
 add_executable(VoiceTest tests/voice_test.cpp)
 target_compile_features(VoiceTest PRIVATE cxx_std_20)
 add_test(NAME voice COMMAND VoiceTest)

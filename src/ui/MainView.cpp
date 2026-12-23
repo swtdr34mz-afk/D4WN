@@ -178,10 +178,11 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.chordsShown = [this] { return top.view == 1 && track.lowerTab() == TrackView::chordsT; };
     top.onSave = [this] { saveSong (false); };
     top.onSaveAs = [this] { saveSong (true); };
+    top.onPack = [this] (bool presets) { packDialog (presets); };
     top.onExport = [this] (bool stems) { exportDialog (stems); };
     top.onRestore = [this] (const File& v) { whenSaved ([this, v] { session.restoreVersion (v); }); };
     top.onOpen = [this] { whenSaved ([this] {
-        chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
+        chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn;*.d4wnpack");
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
             if (f.getResult().existsAsFile()) session.load (f.getResult());
         });
@@ -374,7 +375,7 @@ public:
             community[i].onClick = [i] { URL (urls[i]).launchInDefaultBrowser(); };
         }
         openBtn.onClick = [this] {
-            chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn");
+            chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn;*.d4wnpack");
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
                 if (f.getResult().existsAsFile()) openSong (f.getResult()); });
         };
@@ -728,6 +729,14 @@ void MainView::saveSong (bool askName, std::function<void()> then)
                               session.saveTo (f.getResult());
                               if (then) then();
                           });
+}
+
+void MainView::packDialog (bool presets)
+{
+    const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
+    chooser = std::make_unique<FileChooser> ("Pack the song", File::getSpecialLocation (File::userDesktopDirectory).getChildFile (name + ".d4wnpack"), "*.d4wnpack");
+    chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::warnAboutOverwriting,
+                          [this, presets] (const FileChooser& f) { if (f.getResult() != File()) session.packSong (f.getResult().withFileExtension ("d4wnpack"), presets); });
 }
 
 void MainView::exportDialog (bool stems)

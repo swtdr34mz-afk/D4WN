@@ -157,3 +157,23 @@ d4wn_patch(playback/graph/tracktion_PluginNode.cpp
 
    #if TRACKTION_SANITISE_PLUGIN_OUTPUT
     // Some plugins]=])
+
+# A song made with the VST3 on a Mac that only has the AU, and the other way round: D4WN translates the plugin's sound
+# (src/StateBridge.h) before the plugin gets it.
+set(D4WN_MARK "/* D4WN: state bridge, 1 */")
+d4wn_patch(plugins/external/tracktion_ExternalPlugin.cpp
+[=[        chunk.fromBase64Encoding (s);
+
+        if (chunk.getSize() > 0)
+            callBlockingCatching]=]
+[=[        chunk.fromBase64Encoding (s);
+
+        if (d4wnStateBridge && chunk.getSize() > 0)
+            d4wnStateBridge (pi->getPluginDescription(), chunk);
+
+        if (chunk.getSize() > 0)
+            callBlockingCatching]=]
+[=[class ExternalPlugin::ProcessorChangedManager ]=]
+[=[std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge;
+
+class ExternalPlugin::ProcessorChangedManager ]=])
