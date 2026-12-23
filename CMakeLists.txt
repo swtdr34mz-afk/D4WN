@@ -257,7 +257,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_fold COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x fold WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit masteroff panelgone livegrid beatgrid scrollbars focustest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip male routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 
 # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it
