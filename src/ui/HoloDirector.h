@@ -29,7 +29,8 @@
 
 namespace holo
 {
-    enum Pool : int { idleScene = 1, calm = 2, groove = 4, dance = 8, wild = 16 };
+    enum Pool : int { idleScene = 1, calm = 2, groove = 4, dance = 8, wild = 16,
+                      ownPose = 32 };   /* a flag: the clip does not begin and end standing (seen from the side ...): a glitch brings her in and out */
 
     struct ClipInfo { int pool = 0; double seconds = 1.0; };
 
@@ -97,7 +98,7 @@ namespace holo
                 if (cur >= 0)
                 {
                     clipSec = (in.nowMs - startMs) / 1000.0;
-                    if (clipSec >= clips[(size_t) cur].seconds) { cur = -1; nextIdleAt = in.nowMs + idleGap(); }   /* ends standing: no cut */
+                    if (clipSec >= clips[(size_t) cur].seconds) { out.glitch = (clips[(size_t) cur].pool & ownPose) != 0; cur = -1; nextIdleAt = in.nowMs + idleGap(); }   /* ends standing: no cut */
                 }
                 if (nextIdleAt < 0) nextIdleAt = in.nowMs + idleGap();
                 if (cur < 0 && in.nowMs >= nextIdleAt)
@@ -107,6 +108,7 @@ namespace holo
                         cur = pick (idleScene);
                         startMs = in.nowMs;
                         clipSec = 0;
+                        out.glitch = (clips[(size_t) cur].pool & ownPose) != 0;
                     }
                     else nextIdleAt = in.nowMs + 4000.0;
                 }

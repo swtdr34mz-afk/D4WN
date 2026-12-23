@@ -220,3 +220,9 @@ cmake --build build -j
 - `src/ui/BeatHands.cpp`: BEAT leiht sich ein unsichtbares `Arrange` (`geo` = BEATs Geometrie). Clips, Werkzeuge, ARRANGER, CHORDS, + TRACK, Drag & Drop laufen dadurch mit demselben Code wie in TRACK. Neues in TRACK kommt in BEAT meist von selbst mit; `beatgrid` testet beides.
 - SWTD Link mit Song: `syncLinkPatterns`, `layOutLinkSong` in Session.cpp. Clip-Properties `d4wnPat` (Pattern der Maschine), `d4wnOff` (stumme Stimmen des Teils). Noten auf MIDI-Kanal = Pattern + 1. Test: `D4WN_KIT=<DICHT.vst3> ... --shot x.png 0 1600 900 x songlink` mit virtueller Soundkarte.
 - Naechster Schritt: dieselbe Verbindung in die anderen Drum Machines (Maschine schreibt `swtd::link::whole`, versteht `readHost`, ergaenzt Details selbst).
+
+## 23.12.2026: 8.1, 8.2, four poses
+- 8.1: NOTE FX (src/NoteFx.h engine, NoteFxPlugin.h, ui/NoteFxView.h), song packs (src/SongPack.cpp), VST3 <-> AU state (src/StateBridge.h + engine patch `d4wnStateBridge`).
+- 8.2: the OpenGL check asks only once the context is there (since 3.5 every Mac/Linux drew on the CPU); LIGHT GRAPHICS (ui/Light.h, ui/LightJudge.h, tests/light_test.cpp); the inspector no longer redraws the hologram. Load test: `D4WN_MOVE=load:6 D4WN_MOVER=<vst3> ... --shot`.
+- Four quiet poses: `tools/addclips.py` adds clips to the pack without touching the old ones; pool flag 32 = own pose (glitch in and out). Picture: `--shot x.png 1 1200 800 x holoposes`.
+- Not tested on a real Mac: the graphics card fix, AU songs.

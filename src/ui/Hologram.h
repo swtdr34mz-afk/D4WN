@@ -20,6 +20,7 @@ public:
     static void setMale (bool);    /* switches every D4WN on screen at once */
     static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
     static inline int shotPlaying = -1;               /* shots: 0 stopped, 1 playing */
+    static inline int shotClip = -1; static inline double shotPos = 0;   /* pictures: exactly this moment of this clip */
     static inline int shotEnergy = -1;                /* shots: the drums (0..3) */
     static inline double shotInputMs = -1;            /* shots: time since the last click */
     static bool dances();          /* she dances to the beat while the song plays */
