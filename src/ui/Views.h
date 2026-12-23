@@ -1071,17 +1071,18 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     static const PluginDescription* fromDragId (te::Engine&, const String& id, bool& builtin);
+    void showTab (int t) { tab = jlimit (0, 3, t); scrollY = 0; layoutTiles(); repaint(); }
 private:
     Session& s;
     SearchField search;
-    struct Item { String name, group, id, key; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
+    struct Item { String name, group, id, key; int tab = 0; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
     Array<Placed> placed;
     Array<std::pair<String, float>> headers;
     struct Chip { int id; String text; Rectangle<float> r; };   /* -2 ALL, -1 stars, >= 0 a folder, -3 new */
     Array<Chip> chips;
-    Rectangle<float> tabRects[3];
+    Rectangle<float> tabRects[4];   /* SYNTH, INSTR, DRUM, FX (icons::Shelf) */
     int tab = 0, shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
@@ -1233,6 +1234,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
+    void showShelfTab (int t);   /* (pictures) */
     static inline int hintForced = 0;   /* (a picture of the zoom hint: no mouse there) */
     MainView (te::Engine&);
     bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }

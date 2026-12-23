@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "InstrumentIcons.h"
 #include "FloatPanel.h"
 #include "CommandPalette.h"
 #include "BugReport.h"
@@ -1108,9 +1109,18 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     auto swtd = session.swtdInstruments(), other = session.otherInstruments();
     PopupMenu m;
     { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, [picked] (const PluginDescription& d) { picked (&d); }); }
-    m.addSectionHeader ("SWTD INSTRUMENTS");
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
-    for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (&d); });
+    for (int k = 0; k < icons::fxShelf; ++k)   /* as on the shelf on the right */
+    {
+        bool head = false;
+        for (auto& d : swtd)
+            if (icons::shelfOf (d) == k)
+            {
+                if (! head) m.addSectionHeader (String ("SWTD ") + icons::shelfName (k));
+                head = true;
+                m.addItem (d.name, [picked, d] { picked (&d); });
+            }
+    }
     m.addSectionHeader ("BUILT-IN");
     m.addItem ("4AM synth", [picked] { picked (nullptr); });
     m.addItem ("Audio track (mic, guitar, hardware synth)", [this] { session.addAudioTrack(); });
@@ -1549,3 +1559,5 @@ void MainView::buildTour()
     st.push_back ({ "SETUP has audio and MIDI, the folder your songs go to, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }
+
+void MainView::showShelfTab (int t) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (t); }

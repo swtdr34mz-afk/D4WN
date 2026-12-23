@@ -134,7 +134,7 @@ Drum Machine ...): **MIX** (the faders, F3), **EDIT** (the notes of a clip), **D
 big. LIVE stays apart, for the stage.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
-right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **INSTRUMENTS** and **EFFECTS** as icons. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
+right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all four. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
 
 Key editor: **F** folds it to the pitches the clip uses, **I** is step input (play notes in one grid step at a time, right arrow = rest). Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 
@@ -191,12 +191,12 @@ In **BEGINNER** the room is simple: big faders, and four steps - where people wi
 club), a traffic light for the loudness (too quiet, good, too loud), **MONO CHECK** and **MY FAVOURITE SONG** to
 compare, then **MASTER IT**.
 
-**Effects by hand**: drag one from EFFECTS on the right onto the INSPECTOR, whatever tab is open. The light shows
+**Effects by hand**: drag one from FX on the right onto the INSPECTOR, whatever tab is open. The light shows
 where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
 
 ## STIMMBRUCH
 
-The voice tuner that is built in: EFFECTS on the right, on an audio track or a clip. **RETUNE**: how fast a note is pulled right (soft keeps vibrato and slides, HARD is at once), **AMOUNT** how far, **THROAT** the size of the singer, **LEAD** your own level. **KEY**: AUTO takes it from the song (chord lane and notes), else from the voice; or pick one. **HARMONY**: four voices, each counted in the key (click one or turn the wheel), NONE / DUO / TRIO / FULL set them for you, **FOLLOW CHORDS** puts them on the chord that is playing. **VOICE TYPE**: LOW for deep voices, HIGH has the shortest delay (about 20 ms) for singing along live; played back, the delay is always made good. One voice at a time, as dry as you can record it.
+The voice tuner that is built in: FX on the right, on an audio track or a clip. **RETUNE**: how fast a note is pulled right (soft keeps vibrato and slides, HARD is at once), **AMOUNT** how far, **THROAT** the size of the singer, **LEAD** your own level. **KEY**: AUTO takes it from the song (chord lane and notes), else from the voice; or pick one. **HARMONY**: four voices, each counted in the key (click one or turn the wheel), NONE / DUO / TRIO / FULL set them for you, **FOLLOW CHORDS** puts them on the chord that is playing. **VOICE TYPE**: LOW for deep voices, HIGH has the shortest delay (about 20 ms) for singing along live; played back, the delay is always made good. One voice at a time, as dry as you can record it.
 
 ## MASTERING
 EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. **LISTEN AND MASTER** listens to your mix
