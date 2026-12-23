@@ -1,3 +1,4 @@
+#include <thread>
 #include <set>
 #include <exception>
 bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
@@ -63,6 +64,8 @@ public:
                #endif
                #if JUCE_WINDOWS
                 quietCrashDialogs();   /* a plugin that crashes here: no Windows error box */
+               #else
+                pluginscan::endQuietly();
                #endif
                 scanWorker = std::move (w);
                 return;
@@ -2036,6 +2039,29 @@ private:
                     check (cv.bypass.get() && t->state["d4wnAutoParam"].toString() == A.a->paramID, "AUTO off: a hand on the knob wins over its automation");
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
+            }
+            if (args.contains ("scanstress"))   /* self-test (a user's report): a folder full of plugins that crash, quit, throw or hang while they are looked at.
+                                                  D4WN_BAD=<folder>, D4WN_GOOD=<vst3> */
+            {
+                auto& pm = engine->getPluginManager();
+                AudioPluginFormat* fmt = nullptr; for (auto* f : pm.pluginFormatManager.getFormats()) if (f->getName() == "VST3") fmt = f;
+                const auto bad = SystemStats::getEnvironmentVariable ("D4WN_BAD", {}), good = SystemStats::getEnvironmentVariable ("D4WN_GOOD", {});
+                const auto files = fmt->searchPathsForPlugins (FileSearchPath (bad), true, false);
+                pm.knownPluginList.clear(); pm.knownPluginList.clearBlacklistedFiles();
+                std::atomic<int> looked { 0 }, goodFound { 0 }; std::atomic<bool> done { false };
+                std::thread th ([&] {
+                    for (auto& f : files)
+                    {
+                        OwnedArray<PluginDescription> r; pm.knownPluginList.scanAndAddFile (f, false, r, *fmt); ++looked;
+                        if (looked % 4 == 0) { OwnedArray<PluginDescription> g; pm.knownPluginList.scanAndAddFile (good, false, g, *fmt); goodFound += g.isEmpty() ? 0 : 1; }
+                    }
+                    pm.knownPluginList.scanFinished(); done = true; });
+                const auto t0 = Time::getMillisecondCounter();
+                while (! done && Time::getMillisecondCounter() - t0 < 240000) MessageManager::getInstance()->runDispatchLoopUntil (50);
+                expect (done, "scanstress: the scan came to its end");
+                if (done) th.join(); else th.detach();
+                expect (goodFound == files.size() / 4, "scanstress: the good plugin was found every time");
+                std::printf ("scanstress: %s - %d bad ones looked at, the good one found %d of %d times, %.0f s\n", selfTestFails == 0 ? "ok" : "FAILED", looked.load(), goodFound.load(), files.size() / 4, (Time::getMillisecondCounter() - t0) / 1000.0);
             }
             if (args.contains ("machines"))   /* self-test (a user's report): several drum machines at once. D4WN_MACHINES=<vst3>:<vst3> */
             {

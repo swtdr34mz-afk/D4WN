@@ -1213,12 +1213,16 @@ struct PluginFolders : Component, private ChangeListener
             folderChooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& fc) {
                 const auto dir = fc.getResult();
                 if (! dir.isDirectory()) return;
+                /* one format after the other: a second search started at once ended the first (on a Mac the Audio Units,
+                   which don't care about the folder, threw out the VST3 search every time) */
+                queue.clear();
                 for (auto* fmt : formats.getFormats())
                 {
-                    if (! fmt->canScanForPlugins()) continue;
+                    if (! fmt->canScanForPlugins() || fmt->getName() == "AudioUnit") continue;
                     auto files = fmt->searchPathsForPlugins (FileSearchPath (dir.getFullPathName()), true, false);
-                    if (! files.isEmpty()) scanner.scanFor (*fmt, files);
+                    if (! files.isEmpty()) queue.push_back ({ fmt, files });
                 }
+                nextInQueue();
             });
         };
         scan.setTooltip ("Look for new plugins (pick the format) - plugins of any maker work in D4WN");
@@ -1230,7 +1234,7 @@ struct PluginFolders : Component, private ChangeListener
             m.showMenuAsync (PopupMenu::Options().withTargetComponent (&scan));
         };
         clear.setTooltip ("Forget the whole list (SCAN finds them again)");
-        clear.onClick = [this] { known.clear(); };
+        clear.onClick = [this] { known.clear(); known.clearBlacklistedFiles(); };   /* also those that crashed once: maybe updated since */
         openAll.setTooltip ("Open or close all folders");
         openAll.onClick = [this] {
             bool any = false;
@@ -1245,6 +1249,15 @@ struct PluginFolders : Component, private ChangeListener
         addAndMakeVisible (tree);
         known.addChangeListener (this);
         rebuild();
+    }
+    std::vector<std::pair<AudioPluginFormat*, StringArray>> queue;
+    void nextInQueue()
+    {
+        if (scanner.isScanning()) { Timer::callAfterDelay (300, [sp = Component::SafePointer<PluginFolders> (this)] { if (sp != nullptr) sp->nextInQueue(); }); return; }
+        if (queue.empty()) return;
+        auto q = queue.front(); queue.erase (queue.begin());
+        scanner.scanFor (*q.first, q.second);
+        if (! queue.empty()) Timer::callAfterDelay (300, [sp = Component::SafePointer<PluginFolders> (this)] { if (sp != nullptr) sp->nextInQueue(); });
     }
     ~PluginFolders() override { known.removeChangeListener (this); tree.setRootItem (nullptr); }
 

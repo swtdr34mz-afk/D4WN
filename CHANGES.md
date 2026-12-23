@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Plugin search made safer: a plugin that crashes while D4WN looks at it can no longer take D4WN down at the very end of its helper, gets a second look before it is skipped, and on a Mac no more "quit unexpectedly" message for it
+- Plugin search: FOLDER looks at one format after the other (on a Mac the VST3 search was cut off), REMOVE ALL also gives plugins that failed once a new chance
 
 ## 8.6
 -  Several drum machines at once: a second one gets its own BEAT track with its own pattern instead of replacing the first. To swap a machine, drag the new one onto its track. An empty BEAT track is used first
