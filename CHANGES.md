@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Automation: with A on for a track, touch any knob of it and its lane shows up at once, in TRACK and in BEAT. Before, you had to pick it in the list or write with AUTO first
+- Automation in BEAT draws its curve, not only the points
+- The line at the bottom tells you how to zoom while your mouse is over the song or the notes: Ctrl + mouse wheel, and Ctrl + Shift + wheel for the track heights
 
 ## 7.8
 - STEP with CHORD MODE writes the chords you hear. Before, it wrote the single keys you pressed. The big chord pads work with STEP, too

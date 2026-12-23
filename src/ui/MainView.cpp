@@ -1390,10 +1390,16 @@ void MainView::audioSettings()
 void MainView::HelpLine::timerCallback()
 {
     String t;
+    int zooms = 0;
     auto& d = Desktop::getInstance();
     if (auto* c = d.findComponentAt (d.getMousePosition()))
         for (auto* p = c; p != nullptr && t.isEmpty(); p = p->getParentComponent())
+        {
+            if (zooms == 0) zooms = dynamic_cast<PianoRoll*> (p) != nullptr ? 1 : dynamic_cast<Arrange*> (p) != nullptr || dynamic_cast<BeatGrid*> (p) != nullptr ? 2 : 0;
             if (auto* tc = dynamic_cast<TooltipClient*> (p)) t = tc->getTooltip();
+        }
+    if (hintForced > 0) zooms = hintForced;
+    if (zooms != zoomHere) { zoomHere = zooms; repaint(); }
     /* the controller's last word (a knob turned, a controller found) for a few seconds */
     if (auto* mv = findParentComponentOfClass<MainView>())
         if (mv->session.status.isNotEmpty() && Time::getMillisecondCounter() - mv->session.statusTime < 3500)
@@ -1408,8 +1414,20 @@ void MainView::HelpLine::paint (Graphics& g)
     g.drawHorizontalLine (0, 0, (float) getWidth());
     g.setColour (theme::GLOW);
     g.fillRect (10, 8, 5, 5);
-    theme::print (g, text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Ctrl+K: find anything  |  the bug button goes straight to the Discord"),
-                  getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10), Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
+   #if JUCE_MAC
+    const String key ("Cmd");
+   #else
+    const String key ("Ctrl");
+   #endif
+    String hint = zoomHere == 0 ? String() : key + " + mouse wheel: zoom" + (zoomHere == 2 ? "  |  " + key + " + Shift + wheel: track heights" : String());
+    const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Ctrl+K: find anything  |  the bug button goes straight to the Discord");
+    /* the zoom on the right while the mouse is over the song or the notes - as long as the line itself leaves room */
+    auto wide = [] (const String& t) { return 7.0f * (float) t.length() * 0.92f; };
+    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10);
+    if (zoomHere == 2 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
+    if (wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = {};
+    if (hint.isNotEmpty()) theme::print (g, hint, area.removeFromRight (wide (hint)), Justification::centredRight, 11.5f, theme::GLOW.withAlpha (0.9f));
+    theme::print (g, line, area, Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
 }
 
 /* ------------------------------------------------------------------------------ the tour --- */

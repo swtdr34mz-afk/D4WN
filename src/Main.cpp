@@ -1451,13 +1451,19 @@ private:
                                              auto* pi = dynamic_cast<te::ExternalPlugin*> (se.beatInstrument())->getAudioPluginInstance(); MemoryBlock mb; pi->getStateInformation (mb); auto x = AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
                                              auto* c = x->getChildByName ("IComponent"); c->deleteAllTextElements(); c->addTextElement (d.toBase64Encoding()); AudioProcessor::copyXmlToBinary (*x, w); pi->setStateInformation (w.getData(), (int) w.getSize()); };
                         wait (600);
+                        const Identifier sw (swtd::link::dawProperty (state()));
+                        if (swtd::link::readParts (state()).empty() && state().hasProperty ("song"))   /* a machine without a song in its INIT: one is written */
+                        {
+                            setProp ([] (ValueTree& t) { t.setProperty ("song", "0:4,1:2,0:8", nullptr); t.setProperty ("songMode", true, nullptr); });
+                            wait (1200); se.layOutLinkSong(); wait (600);
+                        }
                         auto clips = se.stepClips();
                         const auto parts = swtd::link::readParts (state());
                         double end = 0; for (auto* c : clips) end = jmax (end, c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats());
                         int bars = 0; for (auto& p : parts) bars += p.bars;
-                        std::printf ("songlink: %d parts, %d clips, %d bars, %d sections, mode %s\n", (int) parts.size(), clips.size(), bars, se.sections().size(), state()["dawMode"].toString().toRawUTF8());
+                        std::printf ("songlink: %d parts, %d clips, %d bars, %d sections, mode %s\n", (int) parts.size(), clips.size(), bars, se.sections().size(), state()[sw].toString().toRawUTF8());
                         expect (parts.size() > 1 && (int) parts.size() == clips.size() && std::abs (end - bars * 4.0) < 0.01, "songlink: the song is in BEAT");
-                        expect (state()["dawMode"].toString() == "2", "songlink: its own sequencer is quiet");
+                        expect (state()[sw].toString() == "2", "songlink: its own sequencer is quiet");
                         /* a step in BEAT: in the other clips of that pattern and on the machine */
                         auto has = [] (te::StepClip& c) { const auto o = swtd::link::split (c.state["d4wnOff"].toString()); return std::find (o.begin(), o.end(), 38) == o.end(); };
                         te::StepClip* a = nullptr; te::StepClip* b = nullptr;
@@ -1487,14 +1493,14 @@ private:
                         /* it plays: the notes say which pattern */
                         se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a->getStartBeat().inBeats()))); se.edit->getTransport().looping = false;
                         se.edit->getTransport().play (false); wait (1500);
-                        std::printf ("songlink: playing pattern %d, the machine is in %d, peak %.2f\n", n + 1, (int) state()["curPat"] + 1, 0.0);
-                        expect ((int) state()["curPat"] == n, "songlink: the machine follows the parts");
+                        std::printf ("songlink: playing pattern %d, the machine is in %d, peak %.2f\n", n + 1, (int) state()[state().hasProperty ("curPat") ? "curPat" : "pat"] + 1, 0.0);
+                        expect ((int) state()[state().hasProperty ("curPat") ? "curPat" : "pat"] == n, "songlink: the machine follows the parts");
                         se.edit->getTransport().stop (false, false); wait (300);
                         /* its switch */
-                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "0", nullptr); }); wait (1000);
-                        expect (! se.rackPlays() && a->isMuted() && state()["dawMode"].toString() == "0", "songlink: DAWLESS - the machine plays itself, BEAT is quiet");
-                        setProp ([] (ValueTree& t) { t.setProperty ("dawMode", "1", nullptr); }); wait (1000);
-                        expect (se.rackPlays() && ! a->isMuted() && state()["dawMode"].toString() == "2", "songlink: DAW - BEAT plays again");
+                        setProp ([sw] (ValueTree& t) { t.setProperty (sw, "0", nullptr); }); wait (1000);
+                        expect (! se.rackPlays() && a->isMuted() && state()[sw].toString() == "0", "songlink: DAWLESS - the machine plays itself, BEAT is quiet");
+                        setProp ([sw] (ValueTree& t) { t.setProperty (sw, "1", nullptr); }); wait (1000);
+                        expect (se.rackPlays() && ! a->isMuted() && state()[sw].toString() == "2", "songlink: DAW - BEAT plays again");
                         expect (se.stepClips().size() == clips.size(), "songlink: and your arrangement is still there");
                         std::printf ("songlink: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                         if (args.contains ("beatfull")) v.beatGrid().fitSong();
@@ -1791,6 +1797,30 @@ private:
                             cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
                     }
                 }
+            if (args.contains ("zoomhint")) { MainView::hintForced = 2; MessageManager::getInstance()->runDispatchLoopUntil (300); }
+            if (args.contains ("touchlane"))   /* self-test: A on, a knob touched - its lane shows; a preset (many knobs) moves nothing */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                te::AudioTrack* t = nullptr; Array<te::AutomatableParameter*> ps;
+                for (auto* x : v.session.tracks())
+                    if (t == nullptr) for (auto* p : x->pluginList.getPlugins())
+                        if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && p->getNumAutomatableParameters() > 6) { t = x; ps = p->getAutomatableParameters(); break; }
+                auto turn = [&] (int i) { auto* a = ps[i]; const float n = a->getCurrentNormalisedValue(); a->setNormalisedParameter (n > 0.5f ? 0.2f : 0.8f, sendNotificationSync); };
+                auto shown = [&] { return t->state["d4wnAutoParam"].toString(); };
+                bool ok = t != nullptr;
+                if (ok)
+                {
+                    wait (300);
+                    turn (2); wait (250); const bool off = shown().isEmpty();
+                    t->state.setProperty ("d4wnAuto", true, nullptr);
+                    turn (3); wait (250); const bool one = shown() == ps[3]->paramID;
+                    for (int i = 0; i < 6; ++i) turn (i); wait (250); const bool many = shown() == ps[3]->paramID;
+                    turn (1); wait (250); const bool two = shown() == ps[1]->paramID && Session::laneParam (*t) == ps[1];
+                    ok = off && one && many && two;
+                    std::printf ("touchlane: A off %d, a knob %d, a preset %d, the next knob %d (%s)\n", (int) off, (int) one, (int) many, (int) two, ps[1]->getParameterName().toRawUTF8());
+                }
+                std::printf ("touchlane: %s\n", ok ? "ok" : "FAILED");
+            }
             if (args.contains ("reorder"))
             {
                 auto ts = v.session.tracks();

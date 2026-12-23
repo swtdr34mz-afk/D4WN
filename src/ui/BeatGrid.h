@@ -177,6 +177,7 @@ private:
     void automationMenu (PopupMenu&, te::AudioTrack&);
     Rectangle<float> flickerChip() const { return { 10, 20, 60, 19 }; }   /* FOLLOW is in the bar above */
     static bool& flickerOn();
+    float seenKnobs = 0;
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */

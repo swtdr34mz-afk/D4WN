@@ -2386,7 +2386,9 @@ void Session::attachAutoOverride()
 
 void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap, bool isFollowingAutomation)
 {
-    if (isFollowingAutomation || s.edit == nullptr || ! ap.hasAutomationPoints()) return;
+    if (isFollowingAutomation || s.edit == nullptr) return;
+    touched (ap);
+    if (! ap.hasAutomationPoints()) return;
     auto& curve = ap.getCurve();
     const bool writing = s.edit->getTransport().isPlaying() && s.edit->getAutomationRecordManager().isWritingAutomation();
     if (writing)
@@ -2397,6 +2399,52 @@ void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap
     if (curve.bypass.get()) return;
     curve.bypass = true;
     s.say (ap.getParameterName().toUpperCase() + ": automation off for this knob, it stays where you put it - right-click AUTO: automation back on");
+}
+
+void Session::AutoOverride::touched (te::AutomatableParameter& ap)
+{
+    if (! MessageManager::existsAndIsCurrentThread() || touches.size() > 24) return;
+    auto* t = dynamic_cast<te::AudioTrack*> (ap.getTrack());
+    auto* p = dynamic_cast<te::Plugin*> (&ap.automatableEditElement);
+    if (t == nullptr || p == nullptr || dynamic_cast<ChordModePlugin*> (p) != nullptr || dynamic_cast<VcaGainPlugin*> (p) != nullptr) return;
+    for (auto& x : touches) if (x.plugin == p->itemID && x.param == ap.paramID) return;
+    touches.push_back ({ t->itemID, p->itemID, ap.paramID });
+    if (! isTimerRunning()) startTimer (70);
+}
+
+void Session::AutoOverride::timerCallback()
+{
+    stopTimer();
+    const auto all = std::exchange (touches, {});
+    if (s.edit == nullptr) return;
+    for (auto* t : s.tracks())
+    {
+        int n = 0; const Touch* last = nullptr;
+        for (auto& x : all) if (x.track == t->itemID) { ++n; last = &x; }
+        if (n == 0 || n > 2) continue;                       /* (two: an XY pad) */
+        if (! autoOn (*t)) continue;
+        t->state.setProperty ("d4wnAutoPlug", last->plugin.toString(), nullptr);
+        t->state.setProperty ("d4wnAutoParam", last->param, nullptr);
+    }
+}
+
+bool Session::autoOn (te::AudioTrack& t)
+{
+    if ((bool) t.state.getProperty ("d4wnAuto", false)) return true;
+    if ((bool) t.state.getProperty ("d4wnBeatAuto", true))   /* BEAT's A: lit as soon as there is automation */
+        for (auto* p : t.pluginList.getPlugins())
+            for (auto* a : p->getAutomatableParameters()) if (a->getCurve().getNumPoints() > 0) return true;
+    return false;
+}
+
+te::AutomatableParameter* Session::laneParam (te::AudioTrack& t)
+{
+    const auto plug = t.state.getProperty ("d4wnAutoPlug").toString(), pid = t.state.getProperty ("d4wnAutoParam").toString();
+    if (pid.isNotEmpty())
+        for (auto* p : t.pluginList.getPlugins())
+            if (p->itemID.toString() == plug)
+                for (auto* a : p->getAutomatableParameters()) if (a->paramID == pid) return a;
+    return nullptr;
 }
 
 int Session::overriddenCount() const
