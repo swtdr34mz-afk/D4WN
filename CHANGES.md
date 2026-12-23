@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 8.3
 - Dawn has four new quiet poses. You see them when the song rests and in calm passages
 
 ## 8.2
