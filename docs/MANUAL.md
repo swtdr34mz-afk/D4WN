@@ -75,6 +75,8 @@ link up by themselves (SWTD Link): the rack's lanes get their voices' names and 
 voice's own knobs. **PLAYS** on the top right decides who plays the beat: the machine's own sequencer (it opens in
 its SEQ view) or D4WN's rack.
 
+**Several drum machines at once**: click the next one under DRUM on the right (or + TRACK) - it gets a BEAT track of its own with its own pattern, the first one stays. An empty BEAT track is used first. To swap a machine, drag the new one onto its track. DRUMS shows the BEAT track that is selected; RACKS switches there.
+
 ## TRACK
 The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:
 duplicate, move, rename, delete with everything in it) and the **CHORDS** lane (double-click: a chord; right-click:

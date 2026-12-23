@@ -3865,7 +3865,7 @@ void Arrange::itemDropped (const SourceDetails& d)
         repaint();
         return;
     }
-    if (t != nullptr && (s.isInstrumentTrack (*t) || t == s.beatTrack())) s.setInstrument (*t, desc);
+    if (t != nullptr && (s.isInstrumentTrack (*t) || s.isRack (*t))) s.setInstrument (*t, desc);
     else openNew (s.addTrack (desc));
     repaint();
 }

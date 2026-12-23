@@ -549,6 +549,69 @@ te::AudioTrack* Session::beatTrack() const
 bool Session::isRack (const te::AudioTrack& t) const { return (bool) t.state.getProperty (beatID); }
 int Session::rackCount() const { int n = 0; for (auto* t : tracks()) if (isRack (*t)) ++n; return n; }
 
+bool Session::rackIsFree (te::AudioTrack& t) const
+{
+    if (! isRack (t)) return false;
+    for (auto* p : t.pluginList) if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr && p->isSynth()) return false;
+    for (auto* c : t.getClips())
+    {
+        auto* sc = dynamic_cast<te::StepClip*> (c);
+        if (sc == nullptr) return false;
+        for (auto pat : sc->getPatterns()) for (int ch = 0; ch < sc->getChannels().size(); ++ch) if (! pat.getChannel (ch).isZero()) return false;
+    }
+    return true;
+}
+
+te::AudioTrack* Session::addMachine (const PluginDescription& d)
+{
+    auto* t = beatTrack();
+    if (t == nullptr) t = addBeatTrack();
+    else if (! rackIsFree (*t))
+    {
+        t = nullptr;
+        for (auto* x : tracks()) if (rackIsFree (*x)) { t = x; break; }
+        if (t == nullptr) t = newDrumRack();
+    }
+    if (t == nullptr) return nullptr;
+    selectTrack (t);
+    setBeatInstrument (&d);
+    const auto name = d.name.toUpperCase();
+    say (rackCount() > 1 ? name + " has its own BEAT track (" + t->getName() + ") with its own pattern. To swap a machine, drag the new one onto its track"
+                         : name + " is the BEAT machine now - BEAT shows and plays its pattern");
+    return t;
+}
+
+/* another rack was picked (or the one shown is gone): the link goes along. Before, it stayed with the first machine */
+void Session::rackPicked()
+{
+    auto* t = beatTrack();
+    const auto now = t != nullptr ? t->itemID : te::EditItemID();
+    if (now == linkedRack) return;
+    if (linkedRack.isValid()) linkMemory[linkedRack.getRawID()] = { linkHash, linkRackHash, linkExtras, linkPats };
+    link.clear(); linkPats.clear(); linkParts.clear(); linkDetails = false;
+    linkHash = 0; linkRackHash = 0; linkExtras = -1;
+    linkedRack = now;
+    if (t == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr) return;
+    if (! connectLink (false)) return;
+    if (auto it = linkMemory.find (now.getRawID()); it != linkMemory.end())
+    {
+        linkHash = it->second.hash; linkRackHash = it->second.rackHash; linkExtras = it->second.extras;   /* what changed on its panel meanwhile is seen now */
+        if (! it->second.pats.empty()) linkPats = it->second.pats;
+    }
+}
+
+te::AudioTrack* Session::rackInFront() const
+{
+    auto* active = TopLevelWindow::getActiveTopLevelWindow();
+    if (active == nullptr) return nullptr;
+    auto* mine = beatTrack();
+    for (auto* t : tracks())
+        if (t != mine && isRack (*t))
+            for (auto* p : t->pluginList)
+                if (p->isSynth() && p->windowState != nullptr && p->windowState->pluginWindow.get() == active) return t;
+    return nullptr;
+}
+
 te::AudioTrack* Session::newDrumRack()
 {
     auto* t = addBeatTrack();
@@ -707,6 +770,7 @@ void Session::selectTrack (te::AudioTrack* t)
     if (t == nullptr) return;
     selTrack = t->itemID;
     if (isRack (*t) && rackSel != t->itemID) { rackSel = t->itemID; beatLane = 0; }
+    rackPicked();
     /* the keyboard always plays the selected track (like FL Studio and Cubase) */
     for (auto* in : edit->getAllInputDevices())
         if (isKeyboard (in->getInputDevice()) || isDawInput (in->getInputDevice()))   /* the DAW port too: its PLAY / REC buttons and
@@ -747,15 +811,9 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 {
     if (instrument != nullptr && isLinkMachine (instrument->name))
     {
-        /* a SWTD drum machine becomes the BEAT machine (a BEAT track is made if there is none) */
-        auto* bt = beatTrack() != nullptr ? beatTrack() : addBeatTrack();
-        if (bt != nullptr)
-        {
-            setBeatInstrument (instrument);
-            selectTrack (bt);
-            say (instrument->name.toUpperCase() + " is the BEAT machine now - BEAT shows and plays its pattern");
-            return bt;
-        }
+        /* a SWTD drum machine becomes the BEAT machine; every further one gets a BEAT track of its own (a user: the second
+           one threw the first one out) */
+        if (auto* bt = addMachine (*instrument)) return bt;
     }
     auto ts = tracks();
     auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
@@ -872,13 +930,11 @@ bool Session::noteFxToClip (te::AudioTrack& t)
 
 void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 {
-    if (&t == beatTrack()) { setBeatInstrument (d); return; }
+    if (isRack (t)) { if (&t != beatTrack()) selectTrack (&t); setBeatInstrument (d); return; }
     if (d != nullptr && isLinkMachine (d->name) && beatTrack() != nullptr && ! isRack (t))
     {
         /* a SWTD drum machine goes where the beat is: BEAT shows and plays its pattern */
-        setBeatInstrument (d);
-        selectTrack (beatTrack());
-        say (d->name.toUpperCase() + " is the BEAT machine now - BEAT shows and plays its pattern");
+        addMachine (*d);
         return;
     }
     bool hadWindow = false;   /* the old one was open in its own window: the new one opens there too */
@@ -1059,6 +1115,7 @@ void Session::deleteTrack (te::AudioTrack* t)
     for (auto* p : t->pluginList) p->hideWindowForShutdown();   /* no window stays behind of a plugin that is gone */
     edit->deleteTrack (t);
     dropEmptyGroups();
+    rackPicked();
     if (wasSelected)   /* the keyboard and the inspector move to the next track instead of pointing at nothing */
         for (auto* o : tracks()) if (isInstrumentTrack (*o) || isRack (*o)) { selectTrack (o); break; }
     changed();
@@ -1979,7 +2036,8 @@ void Session::setBeatInstrument (const PluginDescription* d)
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
     linkPats.clear(); linkParts.clear(); linkDetails = false;
-    if (linkPoll != nullptr) linkPoll->stopTimer();
+    linkMemory.erase (t->itemID.getRawID()); linkExtras = -1;
+    if (linkPoll != nullptr && rackCount() < 2) linkPoll->stopTimer();
     for (auto* c : stepClips())
     {
         c->setMuted (false);
@@ -2354,6 +2412,7 @@ static int64 linkStepsHash (const std::vector<swtd::link::Voice>&);
 
 bool Session::connectLink (bool importPattern)
 {
+    linkedRack = beatTrack() != nullptr ? beatTrack()->itemID : te::EditItemID();
     link.clear();
     auto* inst = instanceOf (beatInstrument());
     if (inst == nullptr) return false;
@@ -2729,6 +2788,7 @@ bool Session::isLinkMachine (const String& n)
 /* every 1.5 s while a machine is linked: if its pattern changed in its own window, the rack takes it over */
 void Session::pollLink()
 {
+    if (auto* other = rackInFront()) { selectTrack (other); return; }   /* steps clicked on another machine's window: BEAT follows it */
     if (link.empty() || (! rackPlays() && ! linkDetails)) return;
     auto* inst = instanceOf (beatInstrument());
     if (inst == nullptr) return;

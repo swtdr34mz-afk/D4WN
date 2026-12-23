@@ -40,6 +40,8 @@ public:
     te::AudioTrack* beatTrack() const;                       /* the drum rack DRUMS shows: the selected one, else the last one picked */
     bool isRack (const te::AudioTrack&) const;
     int rackCount() const;
+    bool rackIsFree (te::AudioTrack&) const;                   /* the built-in kit without a step yet: the first drum machine moves in there */
+    te::AudioTrack* addMachine (const PluginDescription&);     /* a SWTD drum machine: into a free rack, else onto a BEAT track of its own */
     te::AudioTrack* newDrumRack();                             /* another BEAT rack with its own kit and pattern (FL Studio) */
     void rackToChannels();
     /* PAN and PITCH per step (K1T): 0..1, 0.5 = the lane's own; kept on the step channel, handed to the kit */
@@ -585,6 +587,12 @@ public:
     std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
     std::vector<swtd::link::Part> linkParts;
     bool linkDetails = false;
+    /* the link belongs to the rack that is selected; what was known of the others is kept here till they are picked again */
+    struct LinkMemory { int64 hash = 0; uint64 rackHash = 0; int extras = -1; std::vector<swtd::link::Pattern> pats; };
+    std::map<uint64, LinkMemory> linkMemory;
+    te::EditItemID linkedRack;
+    void rackPicked();
+    te::AudioTrack* rackInFront() const;       /* another rack's machine whose own window is being used */
     void setUpLinkClip (te::StepClip&, int pattern, const std::vector<int>& off);
     void syncLinkPatterns (const ValueTree& machine);
     int freeLinkPattern (int start) const;
