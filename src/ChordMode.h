@@ -216,6 +216,7 @@ struct Shared
     std::array<std::atomic<bool>, 12> padHeld {};               /* read by the PERFORM plugin on the master */
     std::atomic<int> lastLive { 0 };                           /* the last live note/CC (same code), for learning */
     std::atomic<uint32_t> liveCount { 0 };
+    std::atomic<uint32_t> lastKnob { 0 };   /* ms: a controller's knob (a CC) went to an instrument just now */
     std::atomic<bool> needed { false };                         /* the input plugin is on the track (chord mode or mapped pads) */
     /* pads clicked in the UI: played like keys (slot + 1, negative = release) */
     std::atomic<int> padEvent { 0 };

@@ -309,6 +309,8 @@ public:
     AutoOverride autoOverride { *this };
     te::Edit* overrideOn = nullptr;               /* the edit the listener is attached to */
     void attachAutoOverride();
+    /* a knob the plugin moved: was it a hand (its gesture, a controller's knob), or the plugin itself (its sequencer, a kit)? */
+    static bool byHand (te::AutomatableParameter&, int what);
     static bool autoOn (te::AudioTrack&);                       /* A: its automation is shown (TRACK or BEAT) */
     static te::AutomatableParameter* laneParam (te::AudioTrack&);   /* the knob picked or last touched, or none */
     int overriddenCount() const;                  /* knobs whose automation stepped aside */

@@ -70,6 +70,7 @@ public:
                 }
             /* the controller's DAW port: its buttons are done above, its notes (pad lights, buttons) play nothing -
                but its knobs, passed on (KNOBS: to the plugin), reach the plugin as CCs on channel 1 (its MIDI learn) */
+            if (m.isController()) sh.lastKnob = juce::Time::getMillisecondCounter();
             if (sh.isDaw (m.mpeSourceID) || surf.dawPort (m.mpeSourceID))
             {
                 if (m.isController() && surf.passKnobs.load() && surf.isKnob (m.getControllerNumber()))

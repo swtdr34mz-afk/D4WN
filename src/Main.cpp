@@ -156,6 +156,7 @@ public:
         engine->getPluginManager().createBuiltInType<GatePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
+        te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
         te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
         engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
@@ -1986,6 +1987,56 @@ private:
                 if (args.contains ("shelfpic")) { v.showShelfTab (args.contains ("shelf1") ? 1 : args.contains ("shelf2") ? 2 : args.contains ("shelf3") ? 3 : 0); v.session.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); }
             }
             if (args.contains ("zoomhint")) { MainView::hintForced = 2; MessageManager::getInstance()->runDispatchLoopUntil (300); }
+            if (args.contains ("autoself"))   /* self-test (a user's report): the machine moves its own knob while the song plays - the automation stays, nothing is
+                                                 written, no other lane shows; a hand still wins. D4WN_MOVER=<vst3> */
+            {
+                auto& se = v.session; auto& ed = *se.edit;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                OwnedArray<PluginDescription> found; auto& pm = engine->getPluginManager();
+                for (auto* f : pm.pluginFormatManager.getFormats()) if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (SystemStats::getEnvironmentVariable ("D4WN_MOVER", {}), true, found, *f);
+                expect (! found.isEmpty(), "autoself: a plugin");
+                if (! found.isEmpty())
+                {
+                    se.addTrack (found[0]); wait (1500);
+                    if (args.contains ("oldway")) te::d4wnHand = nullptr;   /* as it was before: everything counts as a hand */
+                    te::AudioTrack* t = nullptr; te::ExternalPlugin* x = nullptr;   /* (a drum machine lands on BEAT) */
+                    for (auto* tt : se.tracks()) for (auto* p : tt->pluginList.getPlugins()) if (auto* q = dynamic_cast<te::ExternalPlugin*> (p)) { x = q; t = tt; }
+                    struct K { AudioProcessorParameter* q; te::AutomatableParameter* a; };
+                    std::vector<K> ks;
+                    if (x == nullptr) { std::printf ("autoself: FAILED, no plugin on a track\n"); return; }
+                    for (auto* a : x->getAutomatableParameters())
+                        for (auto* q : x->getAudioPluginInstance()->getParameters())
+                            if (q->getName (1024) == a->getParameterName() && ! q->isDiscrete() && ! q->getName (40).startsWith ("MIDI") && ! q->getName (40).containsIgnoreCase ("bypass")) { ks.push_back ({ q, a }); break; }
+                    expect (ks.size() > 4, "autoself: knobs");
+                    auto& A = ks[1]; auto& B = ks[3];
+                    auto& cv = A.a->getCurve();
+                    cv.addPoint (te::TimePosition(), 0.2f, 0.0f, nullptr); cv.addPoint (te::TimePosition::fromSeconds (60.0), 0.25f, 0.0f, nullptr);
+                    t->state.setProperty ("d4wnAuto", true, nullptr);
+                    t->state.setProperty ("d4wnAutoPlug", x->itemID.toString(), nullptr); t->state.setProperty ("d4wnAutoParam", A.a->paramID, nullptr);
+                    bool ok = true; auto check = [&] (bool c, const char* what) { if (! c) { ok = false; std::printf ("autoself: FAILED %s\n", what); } };
+                    auto& tr = ed.getTransport(); auto& arm = ed.getAutomationRecordManager();
+                    for (bool writing : { false, true })
+                    {
+                        arm.setWritingAutomation (writing); se.surfaceTick();
+                        tr.looping = false; tr.setPosition ({}); tr.play (false); wait (700);
+                        for (int i = 0; i < 12; ++i) { A.q->setValueNotifyingHost (0.9f - 0.01f * i); B.q->setValueNotifyingHost (i % 2 ? 0.7f : 0.4f); wait (60); }
+                        wait (300);
+                        check (! cv.bypass.get(), "the knob's automation is still on");
+                        check (std::abs (A.q->getValue() - 0.2f) < 0.03f, "the plugin's knob follows the automation");
+                        check (std::abs (B.a->getCurrentNormalisedValue() - 0.7f) < 0.02f, "a knob without automation shows what the plugin did");
+                        tr.stop (false, false); wait (500);
+                        check (cv.getNumPoints() == 2 && std::abs (cv.getPointValue (0) - 0.2f) < 0.001f, "its points are untouched");
+                        check (B.a->getCurve().getNumPoints() == 0, "nothing is written by itself");
+                        check (t->state["d4wnAutoParam"].toString() == A.a->paramID, "the lane stays on the knob picked");
+                    }
+                    auto hand = [&] (K& k, float to) { k.q->beginChangeGesture(); for (int i = 0; i < 10; ++i) { k.q->setValueNotifyingHost (to * (0.5f + 0.05f * (i + 1))); wait (50); } k.q->endChangeGesture(); wait (200); };
+                    arm.setWritingAutomation (true); se.surfaceTick(); tr.setPosition ({}); tr.play (false); wait (500); hand (B, 0.8f); tr.stop (false, false); wait (500);
+                    check (B.a->getCurve().getNumPoints() > 2, "AUTO on: a hand on the knob is written");
+                    arm.setWritingAutomation (false); se.surfaceTick(); hand (A, 0.8f);
+                    check (cv.bypass.get() && t->state["d4wnAutoParam"].toString() == A.a->paramID, "AUTO off: a hand on the knob wins over its automation");
+                    expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
+                }
+            }
             if (args.contains ("touchlane"))   /* self-test: A on, a knob touched - its lane shows; a preset (many knobs) moves nothing */
             {
                 auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
