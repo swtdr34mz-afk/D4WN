@@ -230,4 +230,4 @@ cmake --build build -j
 ## 23.12.2026 evening: automation by hand
 - `Session::byHand` + engine patch `d4wnHand` / `d4wnByItself`: a knob the plugin moves by itself (sequencer, pattern, kit) never writes automation, never switches it off, never moves the A lane. A hand = a gesture of the plugin, a controller's CC in the last 500 ms, or (plugins without gestures) a pressed mouse button. Test: `D4WN_MOVER=<vst3> ... --shot x.png 1 1200 800 x autoself` (`oldway` = the behaviour before).
 - Small windows (MacBook): check every view with `--shot x.png <view> 1280 690 x` and 1100 640. LIVE: `LiveView::room()`. Mac texts: `theme::keys` turns Ctrl into Cmd in print() and menus.
-- LOOP is a word on the button, shown in the simple view too, key O / numpad divide (`Session::toggleLoop`). Test: hook `loopbutton`.
+- The LOOP button keeps its arrow (no word on it), shown in the simple view too, key O / numpad divide (`Session::toggleLoop`). Test: hook `loopbutton`.

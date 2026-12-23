@@ -2041,7 +2041,7 @@ private:
             {
                 auto& tr = v.session.edit->getTransport();
                 v.session.setMode (Session::Mode::beginner); v.applyMode();
-                bool there = false; for (auto* b : CapButton::all()) there = there || (b->text == "LOOP" && b->isVisible() && b->getWidth() > 20);
+                bool there = false; for (auto* b : CapButton::all()) there = there || (b->icon == CapButton::loop && b->isVisible() && b->getWidth() > 20);
                 tr.looping = false; tr.setLoopRange ({}); 
                 v.keyPressed (KeyPress ('o', 0, 'o'));
                 const double beats = v.session.edit->tempoSequence.toBeats (tr.getLoopRange()).getLength().inBeats();

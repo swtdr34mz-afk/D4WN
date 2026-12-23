@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- LOOP has its name on the button now, in the simple view too, and a key: O (or / on the number block, like in Cubase). Without a loop range yet it takes four bars from the playhead
+- The LOOP button (the round arrow) is there in the simple view too, not only in PRO. It has a tooltip and a key now: O (or / on the number block, like in Cubase). Without a loop range yet it takes four bars from the playhead
 
 ## 8.4
 - Fixed: a drum machine or synth that moves its own knobs while the song plays (its sequencer, a new pattern or kit) no longer overwrites your automation or switches it off. Your curve wins, AUTO writes only what your hand does, and the lane opened with A stays on the knob you picked. Thanks to BUSHRADIO

@@ -11,7 +11,7 @@ TopBar::TopBar (Session& se) : s (se)
     play.icon = CapButton::play; play.text = {};
     stop.icon = CapButton::stop; stop.text = {};
     rec.icon = CapButton::rec; rec.text = {};
-    loop.text = "LOOP"; loop.textHeight = 9.0f;
+    loop.icon = CapButton::loop; loop.text = {};
     loop.setTooltip ("LOOP on / off (O, or / on the number block): the bar in the ruler plays round and round. Ctrl + drag in the ruler draws a new one");
     rewind.icon = CapButton::rewind;
     rewind.light = theme::WARN;
