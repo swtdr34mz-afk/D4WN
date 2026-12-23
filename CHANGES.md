@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- [minor] NOTE FX: devices that sit in front of the instrument and change the notes before it plays them. In the INSPECTOR above INSTRUMENT, on the shelf under FX, or Ctrl+K
+- ARP makes a pattern out of a chord, SCALE lets no wrong note through, NOTE ECHO brings notes back, HUMANIZE plays less like a machine. Each one shows you what comes out of it
+- T0X1C, the small one: sixteen steps that climb from the key you hold, with ratchets, chance, accumulators, RANDOM and MUTATE
+- TO CLIP writes what the NOTE FX play into the clip as normal notes
+- NOTE FX work in front of your hardware synths too
 
 ## 8.0
 - The shelf on the right has four tabs now: SYNTH, INSTR, DRUM and FX. INSTR is new: what plays like a real instrument - NACHTEULE, HEULSUSE, GRAIN PIANO, and pianos and samplers from other makers

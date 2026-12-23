@@ -26,7 +26,7 @@ void openPluginWindow (te::Plugin& p)
         o.launchAsync();
         return;
     }
-    if (dynamic_cast<VoiceTunePlugin*> (&p) != nullptr)
+    if (dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr)
     {
         if (pluginDock() && pluginDock() (p)) return;
         if (floatPluginHook()) floatPluginHook() (&p);
@@ -3478,7 +3478,7 @@ bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr;
+    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr;
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     plugTab.text = p.getName().toUpperCase();
@@ -3533,6 +3533,7 @@ void InstrumentZone::rebuild()
         if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
         for (auto& d : others) if (icons::shelfOf (d) == t) add (d, t, false);
     }
+    for (int k = 0; k < notefx::numKinds; ++k) { add (Session::noteFxDesc (k), icons::fxShelf, true); now.getReference (now.size() - 1).group = "NOTE FX  /  BEFORE THE SYNTH"; }
     for (auto& d : s.swtdEffects()) add (d, icons::fxShelf, true);
     for (auto& d : s.otherEffects()) add (d, icons::fxShelf, false);
     items = now;
@@ -3815,6 +3816,7 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
     builtin = id == "inst:builtin";
     if (builtin) return nullptr;
     static PluginDescription found;
+    for (int k = 0; k < notefx::numKinds; ++k) if (const auto n = Session::noteFxDesc (k); id.fromFirstOccurrenceOf (":", false, false) == n.createIdentifierString()) { found = n; return &found; }
     if (const auto v = Session::voiceTuneDesc(); id.fromFirstOccurrenceOf (":", false, false) == v.createIdentifierString()) { found = v; return &found; }
     if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf (":", false, false)))
     {

@@ -1,3 +1,4 @@
+#include <set>
 #include <exception>
 bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 /* SPDX-License-Identifier: GPL-3.0-or-later
@@ -151,6 +152,7 @@ public:
         engine->getPluginManager().createBuiltInType<GatePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
+        engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
         engine->getPluginManager().createBuiltInType<ReferencePlugin>();
         engine->getPluginManager().createBuiltInType<MonitorPlugin>();
@@ -1797,6 +1799,62 @@ private:
                             cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
                     }
                 }
+            if (args.contains ("notefx"))   /* self-test: NOTE FX in front of the synth, their order, TO CLIP, undo, another instrument, playing */
+            {
+                bool noteFxTest (Component&, const String&, int, int);
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& se = v.session;
+                v.setView (1);
+                te::AudioTrack* t = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) t = k;
+                expect (t != nullptr, "notefx: a synth track");
+                se.selectTrack (t); se.selectClip (nullptr); wait (300);
+                expect (se.beatTrack() == nullptr || (! se.takesNoteFx (*se.beatTrack()) && se.addNoteFx (*se.beatTrack(), 0) == nullptr), "notefx: BEAT takes none");
+                te::MidiClip* clip = nullptr; for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) clip = m;
+                expect (clip != nullptr && clip->getSequence().getNumNotes() > 0, "notefx: a clip with chords");
+                const int before = clip->getSequence().getNumNotes();
+                auto* arp = se.addNoteFx (*t, notefx::ARP); auto* echo = se.addNoteFx (*t, notefx::ECHO);
+                auto inst = [&] { for (int i = 0; i < t->pluginList.size(); ++i) if (t->pluginList[i]->isSynth()) return i; return -1; };
+                expect (arp != nullptr && echo != nullptr && t->pluginList.indexOf (arp) < t->pluginList.indexOf (echo) && t->pluginList.indexOf (echo) < inst(), "notefx: in front of the synth, in order");
+                se.setInstrument (*t, nullptr); wait (300);
+                expect (Session::noteFx (*t).size() == 2 && t->pluginList.indexOf (echo) < inst(), "notefx: another instrument goes behind them");
+                echo->setEnabled (false);
+                /* playing: the arp walks (needs a sound card) */
+                if (args.contains ("notefxplay"))
+                {
+                    wait (6000);
+                    auto& tr = se.edit->getTransport(); tr.setPosition (te::TimePosition()); tr.play (false);
+                    std::set<int> seen; for (int i = 0; i < 60; ++i) { wait (30); if (arp->heldNow.load() > 0) seen.insert (arp->stepNow.load()); }
+                    tr.stop (false, false); wait (400);
+                    std::printf ("notefx: %d steps seen while playing, %d keys held after stop\n", (int) seen.size(), arp->heldNow.load());
+                    expect (seen.size() > 5 && arp->heldNow.load() == 0, "notefx: plays with the song");
+                }
+                expect (se.noteFxToClip (*t), "notefx: to clip"); wait (200);
+                const int made = clip->getSequence().getNumNotes();
+                bool grid = true; for (auto* n : clip->getSequence().getNotes()) { const double b = n->getStartBeat().inBeats() * 4.0; grid = grid && std::abs (b - std::round (b)) < 0.001 && n->getLengthBeats().inBeats() < 0.2; }
+                std::printf ("notefx: %d notes in, %d out\n", before, made);
+                expect (made >= 50 && grid && ! arp->isEnabled(), "notefx: sixteenths in the clip, the ARP is off");
+                se.stepBack(); wait (300);
+                expect (clip->getSequence().getNumNotes() == before && arp->isEnabled(), "notefx: one undo brings all of it back");
+                auto* tx = se.addNoteFx (*t, notefx::TOXIC);
+                openPluginWindow (*tx); wait (400);
+                expect (noteFxTest (v, "CLEAR", 0, 0) && ! tx->steps()[0].on, "notefx: T0X1C clear");
+                expect (noteFxTest (v, "step", 3, 5) && tx->steps()[3].on && tx->steps()[3].row == 5, "notefx: T0X1C a step by hand");
+                expect (noteFxTest (v, "RANDOM", 0, 0) && noteFxTest (v, "MUTATE", 0, 0) && noteFxTest (v, ">", 0, 0), "notefx: T0X1C buttons");
+                /* saved and read again */
+                auto st = tx->state.createCopy(); const auto steps = tx->steps(); tx->setSteps ({}); tx->restorePluginStateFromValueTree (st);
+                expect (tx->steps() == steps, "notefx: its steps are saved");
+                std::printf ("notefx: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                for (int k = 0; k < notefx::numKinds; ++k) if (args.contains ("nfx" + String (k)))
+                {
+                    for (auto* n : Session::noteFx (*t)) n->deleteFromParent();
+                    if (k != 0) se.addNoteFx (*t, 0);
+                    auto* n = se.addNoteFx (*t, k);
+                    if (k == 4) { auto x = notefx::randomSteps (11); n->setSteps (x); }
+                    if (k == 2) n->par[3]->setParameter (3.0f, sendNotification);
+                    openPluginWindow (*n); wait (700);
+                    if (args.contains ("nfxlane")) { noteFxTest (v, "VEL", 0, 0); wait (200); }
+                }
+            }
             if (args.contains ("shelves"))   /* self-test: SYNTH, INSTR, DRUM, FX - who stands where (a few plugins made up) */
             {
                 auto& list = v.session.engine.getPluginManager().knownPluginList;

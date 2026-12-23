@@ -905,6 +905,7 @@ void MainView::openPalette()
     for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
     for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
     add ("INSTRUMENT", "New track: 4AM", "", [this] { openNew (session.addTrack (nullptr)); });
+    for (int k = 0; k < notefx::numKinds; ++k) add ("NOTE FX", String ("In front of the synth: ") + notefx::kindName (k), "", [this, k] { if (auto* t = session.selectedTrack()) if (auto* n = session.addNoteFx (*t, k)) openPluginWindow (*n); });
     for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     add ("SETUP", "Audio and MIDI", "", [this] { audioSettings(); });

@@ -771,6 +771,103 @@ te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
     return t.get();
 }
 
+/* ---------------------------------------------------------------------------------- NOTE FX --- */
+PluginDescription Session::noteFxDesc (int kind)
+{
+    PluginDescription d;
+    d.name = d.descriptiveName = notefx::kindName (kind); d.pluginFormatName = "D4WN"; d.fileOrIdentifier = "notefx" + String (kind); d.manufacturerName = "swtdr34mz"; d.category = "Note Fx";
+    d.isInstrument = false; d.uniqueId = d.deprecatedUid = 0x4e4f5445 + kind;
+    return d;
+}
+int Session::noteFxKind (const PluginDescription& d) { return d.pluginFormatName == "D4WN" && d.fileOrIdentifier.startsWith ("notefx") ? d.fileOrIdentifier.getTrailingIntValue() : -1; }
+
+/* the place behind the input helper and the last NOTE FX: where the instrument goes */
+int Session::noteFxEnd (te::PluginList& l)
+{
+    int at = 0;
+    for (int i = 0; i < l.size(); ++i) if (dynamic_cast<ChordModePlugin*> (l[i]) != nullptr || dynamic_cast<NoteFxPlugin*> (l[i]) != nullptr) at = i + 1;
+    return at;
+}
+
+Array<NoteFxPlugin*> Session::noteFx (te::AudioTrack& t)
+{
+    Array<NoteFxPlugin*> out;
+    for (auto* p : t.pluginList.getPlugins()) if (auto* n = dynamic_cast<NoteFxPlugin*> (p)) out.add (n);
+    return out;
+}
+
+bool Session::takesNoteFx (te::AudioTrack& t) const
+{
+    if (&t == const_cast<Session*> (this)->beatTrack()) return false;   /* BEAT's notes are its drums */
+    for (auto* p : t.pluginList.getPlugins()) if (p->isSynth() || dynamic_cast<te::InsertPlugin*> (p) != nullptr) return true;
+    return false;
+}
+
+NoteFxPlugin* Session::addNoteFx (te::AudioTrack& t, int kind)
+{
+    if (! takesNoteFx (t)) { say ("NOTE FX need a track with an instrument"); return nullptr; }
+    edit->getUndoManager().beginNewTransaction ("Add note fx");
+    auto p = edit->getPluginCache().createNewPlugin (NoteFxPlugin::create (kind));
+    if (p == nullptr) return nullptr;
+    t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr);
+    feedVoices();
+    static const char* hint[] = { "ARP: hold a chord", "SCALE: wrong notes go to the right ones", "NOTE ECHO: every note comes back, quieter", "HUMANIZE: a little late, a little softer or louder",
+                                  "T0X1C: hold a key - the steps climb from it" };
+    say (hint[jlimit (0, 4, kind)]);
+    changed();
+    return dynamic_cast<NoteFxPlugin*> (p.get());
+}
+
+/* what the NOTE FX play becomes notes in the clips; the NOTE FX are switched off then (all of it one undo) */
+bool Session::noteFxToClip (te::AudioTrack& t)
+{
+    std::vector<notefx::Settings> chain;
+    bool runsFree = false;
+    for (auto* n : noteFx (t)) if (n->isEnabled()) { chain.push_back (n->settings()); runsFree = runsFree || chain.back().free; }
+    if (chain.empty()) { say ("TO CLIP: no NOTE FX is on"); return false; }
+    Array<te::MidiClip*> clips;
+    if (auto* c = selectedClip(); c != nullptr && c->getTrack() == &t) clips.add (c);
+    else for (auto* c2 : t.getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c2)) clips.add (m);
+    auto& um = edit->getUndoManager();
+    const double bpm = songBpm().load();
+    if (clips.isEmpty())
+    {
+        if (! runsFree) { say ("TO CLIP: this track has no notes yet - record or draw some"); return false; }
+        um.beginNewTransaction ("Note fx to clip");
+        const double at = std::floor (beatsNow() / 4.0 + 1.0e-6) * 4.0;
+        if (auto* m = addClip (t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (16))) clips.add (m);
+    }
+    else um.beginNewTransaction ("Note fx to clip");
+    int made = 0;
+    for (auto* m : clips)
+    {
+        auto& seq = m->getSequence();
+        const bool loops = m->isLooping() && m->getLoopLengthBeats().inBeats() > 0.001;
+        const double off = m->getOffsetInBeats().inBeats(), start = m->getStartBeat().inBeats();
+        const double begin = loops ? m->getLoopStartBeats().inBeats() : off, end = begin + (loops ? m->getLoopLengthBeats().inBeats() : m->getLengthInBeats().inBeats());
+        const double song = loops ? start - off : start - off;   /* the song's beat of the notes' beat 0 (a loop: its first round) */
+        const double toSong = loops ? song - begin : song;
+        std::vector<notefx::Note> in;
+        Array<te::MidiNote*> gone;
+        for (auto* n : seq.getNotes())
+        {
+            const double s0 = n->getStartBeat().inBeats(), l = n->getLengthBeats().inBeats();
+            if (s0 >= end - 1.0e-6 || s0 + l <= begin + 1.0e-6) continue;   /* cut off: not heard, stays as it is */
+            gone.add (n);
+            if (! n->isMute()) in.push_back ({ s0 + toSong, l, n->getNoteNumber(), n->getVelocity() });
+        }
+        if (in.empty() && ! runsFree) continue;
+        const auto now = notefx::renderNotes (chain, in, begin + toSong, end + toSong, bpm);
+        for (auto* n : gone) seq.removeNote (*n, &um);
+        for (auto& n : now) seq.addNote (n.note, te::BeatPosition::fromBeats (n.start - toSong), te::BeatDuration::fromBeats (n.len), n.vel, 0, &um);
+        made += (int) now.size();
+    }
+    for (auto* n : noteFx (t)) n->setEnabled (false);
+    say ("TO CLIP: " + String (made) + " notes written, the NOTE FX are off now. Undo brings both back");
+    changed();
+    return made > 0;
+}
+
 void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 {
     if (&t == beatTrack()) { setBeatInstrument (d); return; }
@@ -792,7 +889,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         }
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
                                      : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
-    if (p != nullptr) { t.pluginList.insertPlugin (p, 0, nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
+    if (p != nullptr) { t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
     if (hadWindow && d != nullptr && p != nullptr) p->showWindowExplicitly();
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();
@@ -1045,7 +1142,9 @@ void Session::feedVoices()
     }
     for (auto* f : te::getTracksOfType<te::FolderTrack> (*edit, true)) look (f->pluginList);
     look (edit->getMasterPluginList());
-    if (all.isEmpty()) return;
+    Array<NoteFxPlugin*> devices;
+    for (auto* t : te::getAudioTracks (*edit)) devices.addArray (noteFx (*t));
+    if (all.isEmpty() && devices.isEmpty()) return;
     std::array<float, 12> h {};
     std::vector<VoiceTunePlugin::ChordAt> lane;
     for (auto& c : chords())
@@ -1071,13 +1170,14 @@ void Session::feedVoices()
     }
     const int key = voice::keyOf (h);
     for (auto* v : all) v->setSong (key, lane);
+    for (auto* n : devices) n->setSongKey (key);
 }
 
 /* the voice tuner sits first: after an instrument and the gate, before EQ, compressor and rooms */
 static int voicePlace (te::PluginList& l)
 {
     int at = 0;
-    for (int i = 0; i < l.size(); ++i) if (l[i]->isSynth() || dynamic_cast<GatePlugin*> (l[i]) != nullptr || dynamic_cast<ChordModePlugin*> (l[i]) != nullptr) at = i + 1;
+    for (int i = 0; i < l.size(); ++i) if (l[i]->isSynth() || dynamic_cast<GatePlugin*> (l[i]) != nullptr || dynamic_cast<ChordModePlugin*> (l[i]) != nullptr || dynamic_cast<NoteFxPlugin*> (l[i]) != nullptr) at = i + 1;
     return at;
 }
 
@@ -1087,6 +1187,11 @@ void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* b
     int wanted = before != nullptr ? t.pluginList.indexOf (before) : -1;
     if (wanted >= 0)
         for (int i = t.pluginList.size(); --i >= wanted;) if (t.pluginList[i]->isSynth()) { wanted = i + 1; break; }
+    if (const int k = noteFxKind (d); k >= 0)
+    {
+        if (auto* at = dynamic_cast<te::AudioTrack*> (&t)) addNoteFx (*at, k); else say ("NOTE FX need a track with an instrument");
+        return;
+    }
     if (isVoiceTune (d))
     {
         if (auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}))
@@ -1590,7 +1695,7 @@ void Session::ensureMastering()
     changed();
 }
 
-bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const MonitorPlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PumpPlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr; }
+bool Session::isHiddenPlugin (const te::Plugin& p) { return isStripPlugin (p) || dynamic_cast<const ReferencePlugin*> (&p) != nullptr || dynamic_cast<const MonitorPlugin*> (&p) != nullptr || dynamic_cast<const GatePlugin*> (&p) != nullptr || dynamic_cast<const PumpPlugin*> (&p) != nullptr || dynamic_cast<const PerformPlugin*> (&p) != nullptr || dynamic_cast<const SafetyPlugin*> (&p) != nullptr || dynamic_cast<const VcaGainPlugin*> (&p) != nullptr || dynamic_cast<const ChordModePlugin*> (&p) != nullptr || dynamic_cast<const NoteFxPlugin*> (&p) != nullptr; }
 
 /* ---------------------------------------------------------------------------- channel strip --- */
 static const Identifier stripID ("d4wnStrip"), compTypeID ("d4wnComp"), amountID ("d4wnAmount");
