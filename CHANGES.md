@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Dawn has four new quiet poses. You see them when the song rests and in calm passages
 
 ## 8.2
 -  Mac and Linux: the graphics card draws D4WN again. Since 3.5 a check at the start went wrong and the processor had to draw everything, on every Mac. That is the power your synths were missing

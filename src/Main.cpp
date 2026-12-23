@@ -1386,6 +1386,19 @@ private:
                 expect (steps >= 12 && spots >= 9, "tour: the steps light up their spots");
                 std::printf ("tour: %d steps, %d spots\n", steps, spots);
             }
+            if (args.contains ("holoposes"))   /* the four quiet poses at three moments: /tmp/holo/poses.png */
+            {
+                Image all (Image::RGB, 12 * 250, 640, true); Graphics ga (all);
+                for (int c = 0; c < 4; ++c) for (int k = 0; k < 3; ++k)
+                {
+                    Hologram h (v.session); h.setBounds (0, 0, 250, 640); h.setVisible (true);
+                    Hologram::shotClip = Hologram::clipCount() - 4 + c; Hologram::shotPos = 0.02 + 0.35 * k;
+                    ga.drawImageAt (h.createComponentSnapshot (h.getLocalBounds(), true, 1.0f), (c * 3 + k) * 250, 0);
+                }
+                Hologram::shotClip = -1;
+                File ("/tmp/holo").createDirectory(); const File pf ("/tmp/holo/poses.png"); pf.deleteFile();
+                FileOutputStream fo (pf); PNGImageFormat().writeImageToStream (all, fo);
+            }
             if (args.contains ("holoanim"))   /* frames of the hologram for a preview video: /tmp/holo/frames */
             {
                 File dir ("/tmp/holo/frames"); dir.deleteRecursively(); dir.createDirectory();

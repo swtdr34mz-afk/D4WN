@@ -49,8 +49,9 @@ static Stats run (Director& d, double bpm, int energy, double minutes, uint32_t 
 int main()
 {
     std::vector<ClipInfo> clips;
-    /* the 18 long clips, as in the pack: idle 1, calm 2, groove 4, dance 8, wild 16 */
-    const int pools[] = { 8 | 16, 8 | 16, 1 | 2, 2 | 4, 8, 4, 1 | 2, 4, 8, 8 | 16, 4, 4, 8, 1 | 4 | 8, 2 | 4, 1 | 2, 4 | 8, 8 | 16 };
+    /* the 22 long clips, as in the pack: idle 1, calm 2, groove 4, dance 8, wild 16 */
+    const int pools[] = { 8 | 16, 8 | 16, 1 | 2, 2 | 4, 8, 4, 1 | 2, 4, 8, 8 | 16, 4, 4, 8, 1 | 4 | 8, 2 | 4, 1 | 2, 4 | 8, 8 | 16,
+                          1 | 2, 1 | 2 | 32, 1 | 2, 1 | 2 | 4 };   /* and the four quiet poses, one of them from the side */
     for (int p : pools) clips.push_back ({ p, 15.0 });
 
     {   /* stopped, busy: still; play: at once, mid-clip, with a glitch */
@@ -64,17 +65,20 @@ int main()
         in.playing = false; in.nowMs = 31000;
         o = d.tick (in);
         CHECK (o.glitch && o.clip == -1, "stop: glitch, she stands");
-        int scenes = 0, last = -1;
-        for (double t = 31000; t < 231000; t += 40)
+        int scenes = 0, last = -1, sides = 0;
+        for (double t = 31000; t < 2031000; t += 40)
         {
             in.nowMs = t; in.msSinceInput = 60000;
             auto r = d.tick (in);
             if (r.clip >= 0 && last < 0) { ++scenes; CHECK ((clips[(size_t) r.clip].pool & idleScene) != 0, "idle: only idle scenes"); CHECK (r.pos < 0.05, "an idle scene starts at its beginning (standing)"); }
-            CHECK (! r.glitch, "idle scenes come and go without a cut");
+            const int moved = r.clip >= 0 ? r.clip : last;
+            const bool side = r.clip != last && moved >= 0 && (clips[(size_t) moved].pool & ownPose) != 0;
+            CHECK (r.glitch == side, "idle scenes come and go without a cut, only a pose of its own with one");
+            if (side) ++sides;
             last = r.clip;
         }
-        std::printf ("idle scenes in 200 s: %d\n", scenes);
-        CHECK (scenes >= 3 && scenes <= 9, "idle scenes now and then");
+        std::printf ("idle scenes in 2000 s: %d (cuts %d)\n", scenes, sides);
+        CHECK (scenes >= 25 && scenes <= 65 && sides >= 2, "idle scenes now and then, the side pose among them");
     }
 
     const struct { const char* name; double bpm; int energy; } cases[] = {

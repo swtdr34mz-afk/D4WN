@@ -536,6 +536,7 @@ void Hologram::paint (Graphics& g)
                 prevFig = (! prevStill && clipImg.isValid()) ? clipImg.createCopy() : Image();
                 transStart = now;
             }
+        if (shotClip >= 0) { shown.clip = shotClip; shown.pos = shotPos; }
         if (shown.clip >= 0) composeClip (shown.clip, shown.pos);
     }
     const bool still = shown.clip < 0 || ! clipImg.isValid();
