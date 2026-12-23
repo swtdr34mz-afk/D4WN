@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- [minor] Several drum machines at once: a second one gets its own BEAT track with its own pattern instead of replacing the first. To swap a machine, drag the new one onto its track. An empty BEAT track is used first
+
+## 8.6
+-  Several drum machines at once: a second one gets its own BEAT track with its own pattern instead of replacing the first. To swap a machine, drag the new one onto its track. An empty BEAT track is used first
 - Switching between BEAT tracks takes the link to the drum machine along, and BEAT follows the machine window you click
 
 ## 8.5
