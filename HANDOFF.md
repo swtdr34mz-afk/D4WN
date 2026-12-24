@@ -93,7 +93,7 @@
 - src/ErrorKits.h: ERROR HOUSE, 808, TECHNO, ELECTRO, GLITCH (Session::applyErrorKit, new kits start as ERROR HOUSE). FM machines stay as FM KIT (KIT menu: ERROR KIT / FM KIT submenus).
 - Lane editor: SOUND = machine rows (SAMPLE + ERROR, FM KIT row) + 6 main knobs; SHAPE = the ERROR voice's deeper knobs (no D4WN filter/env for ERROR lanes). Self-test args errsound / errshape (with tab4).
 - Tests: kit_test checks every ERROR kit lane (audible, < 0 dBFS, dies away) and every E knob (finite, <= 1.2 because Hermite overshoots on clipped waves). D4WN_ERRORDEMO=<file.raw> writes a demo.
-- Open: Tom listens to the kits and says which lanes to retune. Not released yet. Not checked: MSVC/Mac compile of the C code until CI is green, sound by ear.
+- Open: swtdr34mz listens to the kits and says which lanes to retune. Not released yet. Not checked: MSVC/Mac compile of the C code until CI is green, sound by ear.
 
 ## Earlier (16.12.2026)
 - Released 1.0.7 (P0RT4L shows v1.0.7, Discord post sent): KIT machines (src/KitMachines.h, lane editor MACHINE page, inspector shows the lane in BEAT), start screen (StartCard: templates, community, projects with EMPTY, save location/name, recent.txt via Session::noteRecent), automation (AUTO = te AutomationRecordManager writing, Arrange::watchAutomation opens the lane, pencil = Arrange::drawAuto; only LEARNed controller knobs are written), MIX at the bottom on start (lowerH2, share 0.36, mixer min 290), autosave fix.
@@ -104,7 +104,7 @@
   - Synth tips (src/ui/SynthTips.h, Hologram::synthTip): which SWTD instrument for a track (4OSC track or name bass/pad/lead ...), LOAD IT swaps via Session::setInstrument, else "Free in P0RT4L". Lines researched per original. Self-test arg `synthtip`.
 - Sends: FX REVERB return uses TIMEZONE if installed (Session::returnTrack), FX DELAY still te's DelayPlugin. When the SWTD delay pedal (own chat) is out: pick it there by name, like TIMEZONE.
 - Released 1.0.4, 1.0.5, 1.0.6 (16.12.), one Discord post for all three (announcements/2026-12-d4wn-1.0.6.md): name D4WN (Dark 4ngel. Wired. Neural.), new look, her/him (Hologram::setMale, hologram_who.txt), tour, synth tips, ROUTING block (Frame.h Inspector inMenu/outMenu), reverb send = TIMEZONE, new songs empty (Session::starterContent only for tests).
-- Open: Tom tests tour clicks + LOAD IT + routing on Windows. Delay send: plug in REPLIKANT (delay pedal from its own chat) in Session::returnTrack.
+- Open: swtdr34mz tests tour clicks + LOAD IT + routing on Windows. Delay send: plug in REPLIKANT (delay pedal from its own chat) in Session::returnTrack.
 
 ## State (14.12.2026, end of day 1)
 - Desktop app on Tracktion Engine 3.5 (GPL-3.0) + JUCE 8. CI green on Linux + Windows (Mac with label `mac`); CI runs the safety test, screenshots and an offline render test.
@@ -116,7 +116,7 @@
 - SWTD plugins: found automatically in <VST3>/SWTDR34MZ (P0RT4L's folder), listed first everywhere. Verified: a song with the real HERZRASEN VST3 renders with sound (`D4WN --render <plugin.vst3> out.wav`).
 - Look: near-black machined panels, chamfered corners, Chakra Petch, one glow colour, track colours, dawn line under the top bar, minimal logo (half disc on the horizon; docs/brand/*.svg). Help line at the bottom says what is under the mouse.
 - LIVE (F5, PRO): clip launcher (te::ClipSlot/LaunchHandle), 8 scenes, launch on next bar, stop per track, BACK TO ARRANGEMENT, PianoRoll for the selected clip below.
-- Look v3 (Tom 14.12. 08:50): no textures at all (plain dark like the SWTD plugin studio views), rounded shapes (theme::chamfer now rounds), small transport icons, softer buttons, OpenGL context on the window.
+- Look v3 (swtdr34mz 14.12. 08:50): no textures at all (plain dark like the SWTD plugin studio views), rounded shapes (theme::chamfer now rounds), small transport icons, softer buttons, OpenGL context on the window.
 - Step panel + SOUND LOCKS (Session::setLock/applyLocks: locks become step automation on the BEAT instrument), KIT chooser, knob search. Our drum machines dock their own editor into BEAT (DockedPlugin, tabs D4WN RACK / PLUGIN); native plugin windows don't show in --shot, check in the real app.
 - SWTD Link v1 done (src/SwtdLink.h = swtd-common PR #32; pilot HERZRASEN PR #13): Session::connectLink reads SWTDLINK from the plugin state (hosted VST3 state is unwrapped from VST3PluginState/IComponent), renames rack lanes + notes, imports the pattern if it has trigs, sets the plugin's DAW mode once; lock knobs show only the selected voice's knobs. Kit menu: 'SWTD LINK: take the machine's pattern'. Next: roll SwtdLink out to the other drum machines, two-way pattern edit later.
 - Old plan (14.12.): 'SWTD Link' via swtd-common - drum machines tell D4WN their voices/steps/knobs, D4WN's rack edits the plugin's pattern both ways, locks per voice; pilot HERZRASEN, then all drum machines in one pass.
@@ -130,35 +130,35 @@
 - Done 14.12. later: PUMP (Pump.h/PumpDsp.h, mixer), plugin shelf with folders/favourites/hide (PluginLibrary.h, InstrumentZone), save as + unsaved prompt + autosave/restore, window state, GL fallback D4WN_NO_GL, controller automatic (Surface.h, ChordModePlugin hook, Session::surface*), export song/stems + bounce (Session export queue; stems via solo because te single-track renders came out silent), duplicate track, metronome/count-in/tap, CPU meter, key editor scale/ghosts/humanize, Ctrl+K palette (ui/CommandPalette.h), homepage manual (draft PR #145, manuals/d4wn).
 - Not testable here: real controllers (Launchkey MK4 DAW-port names Win/Mac), autosave restore dialog, Mac/Windows GUI.
 - Wochenplan 16.12: Drum Racks (several BEAT racks, split outs to mixer group).
-- Done 14.12. evening: snap/grid, clip edge resize, draggable sections/chords, automation lanes (A on header), velocity lane, MIDI tools, ruler loop bar + time commands, zoom G/H/Z, mixer/track drag reorder, app icon, ASIO, MIDI monitor, controller fixes (Launchkey Mini MK4 recognised, network ports ignored, transport CC/MMC/teach, PLAY toggles), stop behaviour setting, black dot-font instrument tiles (ui/DotFont.h). Tom tested on Windows: Launchkey pads/keys/PLAY work.
-- Open: DAWless in the launcher (needs RIG back), the manual page on the homepage (tools/manuals), first release when Tom says so (Actions > release > version, never 0.0.0).
+- Done 14.12. evening: snap/grid, clip edge resize, draggable sections/chords, automation lanes (A on header), velocity lane, MIDI tools, ruler loop bar + time commands, zoom G/H/Z, mixer/track drag reorder, app icon, ASIO, MIDI monitor, controller fixes (Launchkey Mini MK4 recognised, network ports ignored, transport CC/MMC/teach, PLAY toggles), stop behaviour setting, black dot-font instrument tiles (ui/DotFont.h). swtdr34mz tested on Windows: Launchkey pads/keys/PLAY work.
+- Open: DAWless in the launcher (needs RIG back), the manual page on the homepage (tools/manuals), first release when swtdr34mz says so (Actions > release > version, never 0.0.0).
 - Old next list: LIVE part 2 (performance -> arrangement with R3W1ND, DAWless in the launcher, MUTATE, CHORD MODE per scene), Bitwig-style modulation, zones in all views, gate on VOICE, STR34M1X phone link, mastering reference, then release prep.
 - Pushing straight to main while there is no release (no automerge/auto-release yet).
 
 ## Open / next
-**RELEASE 1.0.0 (Tom decided 15.12.: version 1.0.0, own section at the top of the homepage, goes out AFTER Tom's Windows test):**
+**RELEASE 1.0.0 (swtdr34mz decided 15.12.: version 1.0.0, own section at the top of the homepage, goes out AFTER swtdr34mz's Windows test):**
 1. Actions > release > Run workflow, version 1.0.0 (notes = "## Unreleased" of CHANGES.md; build.yml then attaches Windows zip, Mac .pkg, Linux tar - Mac build verified 15.12., run 49535410757).
 2. When all three files are on the release: mark homepage PR #151 (branch d4wn-release: section #d4wn, img/d4wn.jpg, manuals/d4wn/, announcements/2026-12-d4wn-1.0.0.md) ready and merge it.
 3. Discord post: homepage workflow "Discord post" with announcements/2026-12-d4wn-1.0.0.md.
-Before step 1: fixes from Tom's Windows test; maybe a nicer screenshot for img/d4wn.jpg.
+Before step 1: fixes from swtdr34mz's Windows test; maybe a nicer screenshot for img/d4wn.jpg.
 
-**NEXT SESSION (from 15.12., Tom: "mach den kompletten Rest") - do in this order:**
+**NEXT SESSION (from 15.12., swtdr34mz: "mach den kompletten Rest") - do in this order:**
 1. ROADMAP.md: table up to date (LIVE launcher, MOD, chord/arranger lanes, VCA, folder tracks/groups, takes, fades, step lanes PAN/PITCH, drum racks, IDEA, time machine, track presets, fold, step input = done).
-2. First release prep: automerge.yml + auto-release.yml from SCHALL-RAUM/DRECKSCHLEUDER (0.0.0 guard!), first release with [major] only if Tom wants 1.0.0; Mac build (macos-15, Universal) + .pkg installer; homepage card (Audio-Tools or own category, 200-255 chars) + manual page from docs/MANUAL.md; Discord post in first person, no names. Ask Tom before actually publishing.
+2. First release prep: automerge.yml + auto-release.yml from SCHALL-RAUM/DRECKSCHLEUDER (0.0.0 guard!), first release with [major] only if swtdr34mz wants 1.0.0; Mac build (macos-15, Universal) + .pkg installer; homepage card (Audio-Tools or own category, 200-255 chars) + manual page from docs/MANUAL.md; Discord post in first person, no names. Ask swtdr34mz before actually publishing.
 3. Group channels: real insert slots like MixStrip (now only "+ FX" and a list).
-4. IDEA stage 2 (optional, ask Tom): chat AI with the user's own API key or a local model.
-5. Tom tests on Windows: docked VSTs, Space in plugin windows, Launchkey + LEARN, RME buffer, loop recording -> takes, sound of IDEA/swing/fades/PAN/PITCH. Fix what he reports first.
-Plugin items left from 14./15.12. are in the week plan (moved to 16.12.): DURST screen-reader tooltips, JEIN tone link, HERZRASEN stage 2, Mac pluginval test, toggle-switch fix rollout, JUCE 8.0.15 rollout, CL0N3 PR #3 (Tom decides), checklist with Tom. Each in its own repo/chat per Tom's rule (one chat per project).
+4. IDEA stage 2 (optional, ask swtdr34mz): chat AI with the user's own API key or a local model.
+5. swtdr34mz tests on Windows: docked VSTs, Space in plugin windows, Launchkey + LEARN, RME buffer, loop recording -> takes, sound of IDEA/swing/fades/PAN/PITCH. Fix what he reports first.
+Plugin items left from 14./15.12. are in the week plan (moved to 16.12.): DURST screen-reader tooltips, JEIN tone link, HERZRASEN stage 2, Mac pluginval test, toggle-switch fix rollout, JUCE 8.0.15 rollout, CL0N3 PR #3 (swtdr34mz decides), checklist with swtdr34mz. Each in its own repo/chat per swtdr34mz's rule (one chat per project).
 
-- Tom tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
-- Bug relay: Tom creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
+- swtdr34mz tests the Windows build (Actions -> newest green run -> artifact D4WN-windows).
+- Bug relay: swtdr34mz creates the webhook; deploy worker; set repo variable BUG_RELAY and pass it in build.yml.
 - Week plan (docs/ROADMAP.md): modulation on any parameter (Bitwig), chord track, VCA, SWTD Link pilot HERZRASEN, zones in all views, mastering reference mode, gate on VOICE input, STR34M1X phone link in MASTERING, H4ND, song time machine, plugin scanning out of process.
-- NEW (15.12., Discord wish, Tom: yes): AI helper "make me a bass / synthwave drums / DnB drums".
+- NEW (15.12., Discord wish, swtdr34mz: yes): AI helper "make me a bass / synthwave drums / DnB drums".
   Stage 1 first: built-in pattern generator - text field, keywords -> genre + instrument, rule sets per genre
   (tempo, kick/snare patterns, groove, swing), output = normal editable MIDI part on SWTD instruments
   (e.g. DAUERWELLE/HERZRASEN for drums); bass follows key/chords of the song (ties into CHORD MODE);
   "again" = next variation; optional one-line "why this is typical" (learning concept). Free, offline, no API cost.
-  Stage 2 optional later: real chat AI with user's own API key or local model (costs nothing for Tom).
+  Stage 2 optional later: real chat AI with user's own API key or local model (costs nothing for swtdr34mz).
 - Before first release: automerge/auto-release workflows (from SCHALL-RAUM), first release with [major] only if wanted, Windows/Mac packaging (.pkg), homepage card, manual.
 
 ## Build
@@ -212,12 +212,12 @@ cmake --build build -j
 - BEAT from TRACK fixed; IDEA writes onto the selected instrument track (AGAIN swaps only that clip, Session::ideaClip); clips drag up/down onto other tracks.
 
 ### Next
-1. Tom tests the latest Windows build (D4WN actions, newest run).
-2. Homepage proposal (draft PR #151, branch d4wn-release): "home for the synths" band + section after the plugins - waiting for Tom's yes/no.
-3. Release 1.0.0 only after Tom's test and OK.
+1. swtdr34mz tests the latest Windows build (D4WN actions, newest run).
+2. Homepage proposal (draft PR #151, branch d4wn-release): "home for the synths" band + section after the plugins - waiting for swtdr34mz's yes/no.
+3. Release 1.0.0 only after swtdr34mz's test and OK.
 - 15.12. 21:10: RELEASED 1.0.0 (Win zip, Mac pkg, Linux tar). Homepage PR #151 merged (band under hero + section #d4wn after the plugins), Discord post sent (vst channel). release.yml now has actions: write so it can start the tag build itself.
 - 16.12. 00:25: RELEASED 1.0.1 (Win setup+zip, Mac pkg+zip, Linux tar+deb), Discord post sent. New since 1.0.0: installers, REC arms the selected track, controller knobs pass to the plugin (REMOTE > KNOBS TO PLUGIN), 64/128 steps with pages, + BEAT button, IDEA onto own synth track, clips across tracks. CI: real start test on Win/Mac/Linux, clickall/delcheck tests; build.yml workflow_dispatch input release_tag rebuilds files into an existing release.
-- Open: Tom tests Launchkey MIDI learn + REC with real hardware in 1.0.1. Week plan: code signing (Windows/Mac warnings) to decide.
+- Open: swtdr34mz tests Launchkey MIDI learn + REC with real hardware in 1.0.1. Week plan: code signing (Windows/Mac warnings) to decide.
 - 16.12. 10:45: RELEASED 1.0.2 (GRAPHITE look in SETUP, hologram in the inspector = res/hologram*.png + src/ui/Hologram.*, glow rework, lower zone height kept). Discord posted. Week plan: D4WN KIT drum engine (Syntakt direction) on 22.12.
 
 ## 16.12.2026 afternoon (after 1.0.7, not released yet)
