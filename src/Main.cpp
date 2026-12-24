@@ -22,6 +22,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "Surface.h"
 #include "BinaryData.h"
 #include "ui/Hologram.h"
+#include "ui/CityWindow.h"
 #include "ui/BugReport.h"
 #include "PluginScan.h"
 #include "SwitchTest.h"
@@ -158,6 +159,7 @@ public:
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
+        engine->getPluginManager().createBuiltInType<PrePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
         te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
@@ -1091,6 +1093,68 @@ private:
                 se.setSendLevel (*sy, 1, 0.4f);
                 if (auto* c = se.compOf (se.beatTrack())) c->setEnabled (true);
                 se.selectTrack (au);
+            }
+            if (args.contains ("follow"))   /* FOLLOW: the EQ band is on the second note too, and gone where there is none */
+            {
+                auto& se = v.session;
+                auto& um = se.edit->getUndoManager();
+                auto* t = se.addAudioTrack(); t->setName ("BASS");
+                auto* eq = se.eqOf (t);
+                expect (! eq->follows(), "FOLLOW: off at first");
+                um.beginNewTransaction(); eq->toggleFollow(); um.beginNewTransaction();
+                expect (eq->followOf (1) == 1 && eq->followOf (2) == 0 && eq->isEnabled() && eq->midGain1->getCurrentValue() > 2.9f, "FOLLOW: one click, and it is heard");
+                eq->toggleFollow();
+                expect (! eq->follows() && std::abs (eq->midGain1->getCurrentValue()) < 0.01f, "FOLLOW: off, and the band is flat as before");
+                eq->setFollow (2, 3); eq->toggleFollow(); eq->toggleFollow();
+                expect (eq->followOf (1) == 0 && eq->followOf (2) == 3, "FOLLOW: comes back as it was");
+                eq->setFollow (2, 0);
+                /* half a bass on A2, half on E3, then the same with noise: what does the band do in the second half? */
+                const double sr = 48000.0;
+                auto file = [&] (const char* name, bool noise) {
+                    auto f = File::getCurrentWorkingDirectory().getChildFile (name); f.deleteFile();
+                    AudioBuffer<float> b (1, 96000); Random rnd (7);
+                    for (int i = 0; i < 96000; ++i)
+                    {
+                        const double w = i * MathConstants<double>::twoPi * (i < 48000 ? 110.0 : 165.0) / sr;
+                        b.setSample (0, i, noise ? 0.4f * rnd.nextFloat() - 0.2f : (float) (0.15 * std::sin (w) + 0.07 * std::sin (2 * w) + 0.05 * std::sin (3 * w)));
+                    }
+                    if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (f.createOutputStream().release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 96000);
+                    return f;
+                };
+                auto level = [&] (const File& f, double hz) {     /* 0.5 s near the end; 0 Hz: everything */
+                    AudioFormatManager fm; fm.registerBasicFormats();
+                    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+                    if (r == nullptr) return 1.0e-9;
+                    AudioBuffer<float> x (2, 24000); r->read (&x, 0, 24000, 72000, true, true);
+                    double re = 0, im = 0, all = 0;
+                    for (int i = 0; i < 24000; ++i) { const double s0 = x.getSample (0, i), w = i * MathConstants<double>::twoPi * hz / sr; re += s0 * std::cos (w); im += s0 * std::sin (w); all += s0 * s0; }
+                    return hz > 0 ? std::sqrt (re * re + im * im) : std::sqrt (all);
+                };
+                String what;
+                eq->setFollow (1, 1); eq->midGain1->setParameter (6.0f, sendNotification);
+                const auto bass = file ("follow-bass.wav", false), hiss = file ("follow-hiss.wav", true);
+                const auto bassOut = se.printedFile (*t, bass, what), hissOut = se.printedFile (*t, hiss, what);
+                const double note = 20 * std::log10 (level (bassOut, 165) / level (bass, 165)), noise = 20 * std::log10 (level (hissOut, 0) / level (hiss, 0));
+                eq->setFollow (1, 2);
+                const auto second = se.printedFile (*t, bass, what);
+                const double h1 = 20 * std::log10 (level (second, 165) / level (bass, 165)), h2 = 20 * std::log10 (level (second, 330) / level (bass, 330));
+                eq->setFollow (1, 0); eq->midGain1->setParameter (6.0f, sendNotification);
+                const auto still = se.printedFile (*t, bass, what);
+                const double fixed = 20 * std::log10 (level (still, 165) / level (bass, 165));
+                std::printf ("follow: note %.2f dB, noise %.2f dB, 2nd harmonic: note %.2f / 2nd %.2f dB, FOLLOW off: %.2f dB\n", note, noise, h1, h2, fixed);
+                expect (std::abs (note - 6.0) < 0.3, "FOLLOW: the second note has its 6 dB");
+                expect (std::abs (noise) < 0.3, "FOLLOW: nothing happens to a sound without a note");
+                expect (std::abs (h2 - 6.0) < 0.4 && h1 < 3.0, "FOLLOW: the 2nd harmonic, not the note");
+                expect (fixed < 3.0, "FOLLOW off: the band stays at its own frequency");
+                /* ASSIST does not take a following band away; undo does */
+                eq->setFollow (1, 1);
+                expect (eq->followOf (1) == 1, "FOLLOW: on again");
+                eq->pretend (1, 110.0f, 1.0f);
+                eq->midGain1->setParameter (7.0f, sendNotification); eq->hiGain->setParameter (-4.0f, sendNotification);
+                auto* t2 = se.addAudioTrack(); t2->setName ("LEAD");
+                if (auto* e2 = se.eqOf (t2)) { e2->toggleFollow(); e2->setFollow (2, 3); e2->pretend (1, 330.0f, 0.0f); e2->pretend (2, 990.0f, 0.0f); }
+                for (auto& f : { bass, hiss, bassOut, hissOut, second, still }) f.deleteFile();
+                se.selectTrack (t);
             }
             if (args.contains ("print"))   /* LOW CUT and PRINT: a take with a rumble is printed without it, the dry one stays */
             {
@@ -2357,6 +2421,55 @@ private:
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
             }
+            if (args.contains ("mixer2"))   /* the mixer's channels: fold, width, move, the FX channels by the MASTER; PRE is heard and made only when used */
+            {
+                auto& se = v.session;
+                se.setUiSetting ("mix.pre", 0); se.setUiSetting ("mix.wave", 1);
+                for (auto& x : v.mixer().selfCheck()) expect (false, ("MIXER: " + x).toRawUTF8());
+                auto* t = se.addAudioTrack(); t->setName ("VOICE");
+                ChannelRows r (se); r.pre ([t] { return t; }, [] { return true; });
+                expect (r.rows.size() == 5 && se.preOf (t) == nullptr, "PRE: nothing is made before it is used");
+                for (auto& row : r.rows) { expect (! row.on(), "PRE: off at first"); ignoreUnused (row.value(), row.get()); }
+                expect (se.preOf (t) == nullptr, "PRE: looking at it makes nothing");
+                r.rows[0].set (0.75f);
+                auto* pre = se.preOf (t);
+                expect (pre != nullptr && std::abs (pre->par[0]->getCurrentValue() - 12.0f) < 0.1f && Session::isHiddenPlugin (*pre), "PRE: GAIN +12, not among the inserts");
+                expect (t->pluginList.indexOf (pre) < t->pluginList.indexOf (se.eqOf (t)), "PRE: in front of the channel's EQ");
+                r.toggle (0); expect (! r.rows[0].on(), "PRE: off"); r.toggle (0); expect (std::abs (pre->par[0]->getCurrentValue() - 12.0f) < 0.1f, "PRE: on again where it was");
+                const double sr = 48000.0;
+                auto wav = File::getCurrentWorkingDirectory().getChildFile ("pre-dry.wav"); wav.deleteFile();
+                { AudioBuffer<float> b (1, 48000); for (int i = 0; i < 48000; ++i) b.setSample (0, i, 0.05f * (float) std::sin (i * MathConstants<double>::twoPi * 1000.0 / sr));
+                  if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (wav.createOutputStream().release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 48000); }
+                auto rms = [] (const File& f) { AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (f)); if (rd == nullptr) return 1.0e-9f; AudioBuffer<float> x (2, 24000); rd->read (&x, 0, 24000, 20000, true, true); return x.getRMSLevel (0, 0, 24000); };
+                String what;
+                auto out = se.printedFile (*t, wav, what); const float up = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile();
+                pre->par[PrePlugin::MID]->setParameter (-6.0f, sendNotification);
+                out = se.printedFile (*t, wav, what); const float eqd = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile();
+                pre->par[PrePlugin::GATE]->setParameter (-10.0f, sendNotification);
+                out = se.printedFile (*t, wav, what); const float gated = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile(); wav.deleteFile();
+                std::printf ("pre: gain %.2f, with MID -6 %.2f, gated %.1f dB\n", up, eqd, gated);
+                expect (std::abs (up - 12.0f) < 0.1f && std::abs (eqd - 6.0f) < 0.2f && gated < -30.0f, "PRE: gain, EQ and gate are heard");
+                pre->par[PrePlugin::GATE]->setParameter (PrePlugin::gateOff, sendNotification);
+                if (args.contains ("preopen")) se.setUiSetting ("mix.pre", 1);
+                                if (args.contains ("foldone")) { se.tracks()[2]->state.setProperty ("d4wnFold", true, nullptr); se.tracks()[1]->state.setProperty ("d4wnWide", 1.5f, nullptr); if (auto* rv = se.returnTrack (1, false)) rv->state.setProperty ("d4wnFold", true, nullptr); }
+                se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); v.mixer().resized();
+                if (args.contains ("addopen")) v.mixer().openAdder();
+                v.mixer().demoWave();
+            }
+            if (args.contains ("city"))   /* the window: whole, and it lives */
+            {
+                expect (CityWindow::check().isEmpty(), "CITY: the baked pictures");
+                v.mixer().cityAfter (30.0);
+                if (args.contains ("cityfilm"))      /* a film of the mixer, frame by frame */
+                    for (int i = 0; i < 168; ++i)
+                    {
+                        v.mixer().cityAfter (0.05); v.mixer().cityAfter (0.034);
+                        auto im = v.createComponentSnapshot (v.getLocalBounds(), true, 0.668f);
+                        File f ("/tmp/film/" + String (i).paddedLeft ('0', 4) + ".jpg"); f.getParentDirectory().createDirectory(); f.deleteFile();
+                        JPEGImageFormat j; j.setQuality (0.93f); if (auto os = f.createOutputStream()) j.writeImageToStream (im, *os);
+                    }
+            }
+            if (args.contains ("duel")) { v.demoDuel(); const auto bad = v.checkMastering(); if (bad.isNotEmpty()) std::printf ("mastering: %s\n", bad.toRawUTF8()); expect (bad.isEmpty(), "MASTERING: six lit machines, nothing overlaps in any window"); }
             if (args.contains ("scanstress"))   /* self-test (a user's report): a folder full of plugins that crash, quit, throw or hang while they are looked at.
                                                   D4WN_BAD=<folder>, D4WN_GOOD=<vst3> */
             {

@@ -3,6 +3,8 @@
 /* The MASTERING page in MIX: D4WN MASTER as six modules side by side (EQ, DYNAMICS, GLUE, EXCITER, WIDTH,
  * MAXIMIZER), one-click characters, a loudness target that D4WN reaches by itself while the song plays, and the
  * meters that matter (loudness, peak, gain reduction). */
+#include "MasterDuel.h"
+#include "MasterUnits.h"
 #include "Views.h"
 #include "../MasterPlugin.h"
 
@@ -23,12 +25,65 @@ namespace
     const char* presetNames[5] = { "CLUB", "HIP HOP", "POP", "WARM", "OPEN" };
 }
 
+Rectangle<int> MasterPage::duelArea() const
+{
+    auto r = getLocalBounds().reduced (16);
+    r = r.withTop (jmin (r.getBottom(), checkArea().getBottom() + 12));
+    return r.getHeight() >= 145 ? r : Rectangle<int>();      /* a small window has no room for it */
+}
+void MasterPage::demoDuel()
+{
+    auto* mp = s.masterPlugin(); if (mp == nullptr) return;
+    mp->setActive (true); activeBtn.text = "MASTER ON";
+    if (auto* d = dynamic_cast<MasterDuel*> (duel.get())) d->demo();
+    auto& me = mp->meters;      /* for pictures: a loud moment */
+    const float gr[3] = { 3.4f, 1.6f, 2.3f }, lv[3] = { -15.0f, -19.0f, -24.0f };
+    for (int b = 0; b < 3; ++b) { me.bandGrDb[b] = gr[b]; me.bandLvlDb[b] = lv[b]; }
+    me.glueGrDb = 2.6f; me.topLvlDb = -22.0f; me.gainReductionDb = 3.2f; me.loudness = -13.6f; me.integrated = -14.1f; me.truePeakDb = -3.2f; me.peakDb = -3.3f;
+    for (int i = 0; i < MasterMeters::scopeN; ++i)
+    {
+        const double x = i * 0.21, a = 0.45 * std::sin (x * 0.37), b = 0.20 * std::sin (x * 1.93 + 0.8), c = 0.13 * std::sin (x * 3.1 + 2.0), d = 0.09 * std::sin (x * 5.7);
+        me.scopeL[(size_t) i] = (float) (a + b + d); me.scopeR[(size_t) i] = (float) (a - 0.4 * b + c - d);
+    }
+    for (int m = 0; m < 6; ++m) activity[m] = 0.6f;
+    stopTimer();
+    for (auto* u : units) static_cast<MasterUnit*> (u)->demo();
+    repaint();
+}
+
+String MasterPage::check()
+{
+    const auto was = getBounds(); String bad;
+    for (int m = 0; m < 6; ++m) if (auto* u = static_cast<MasterUnit*> (units[m]); u->isVisible() && u->brightness() < 0.03f) bad << moduleNames[m] << " is dark. ";
+    for (auto [w, h] : { std::pair { 1370, 1090 }, { 1070, 880 }, { 700, 640 }, { 860, 330 }, { 640, 330 }, { 2200, 1300 } })
+    {
+        setSize (w, h);
+        for (int m = 0; m < 6; ++m)
+        {
+            Array<Component*> all { units[m], powers[m] }; for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) all.add (knobs[i]);
+            if (! units[m]->isVisible()) bad << moduleNames[m] << " has no window at " << w << " x " << h << ". ";
+            for (int i = 0; i < all.size(); ++i)
+            {
+                if (! moduleArea (m).contains (all[i]->getBounds())) bad << moduleNames[m] << ": part " << i << " sticks out at " << w << " x " << h << ". ";
+                for (int k = i + 1; k < all.size(); ++k) if (all[i]->getBounds().intersects (all[k]->getBounds())) bad << moduleNames[m] << ": parts " << i << " and " << k << " overlap at " << w << " x " << h << ". ";
+            }
+        }
+    }
+    setBounds (was);
+    return bad;
+}
+MasterPage::~MasterPage() { if (auto* mp = s.masterPlugin()) mp->watched = false; }
+
 MasterPage::MasterPage (Session& se) : s (se)
 {
     for (int m = 0; m < 6; ++m)
+        addAndMakeVisible (units.add (new MasterUnit (m, moduleColour (m), [this] { return s.masterPlugin(); }, [this] { return s.edit != nullptr && s.edit->getTransport().isPlaying(); })));
+    duel = std::make_unique<MasterDuel> (s);
+    addChildComponent (*duel);
+    for (int m = 0; m < 6; ++m)
         for (auto& d : moduleKnobs[(size_t) m])
         {
-            auto* k = knobs.add (new ArtKnob (64.0f, (uint32) (1300 + d.knob)));
+            auto* k = knobs.add (new ArtKnob (84.0f, (uint32) (1300 + d.knob)));
             addAndMakeVisible (k);
             k->get = [this, d] { auto* mp = s.masterPlugin(); return mp != nullptr ? (mp->knob (d.knob).load() - d.lo) / (d.hi - d.lo) : 0.0f; };
             k->set = [this, d] (float v) { if (auto* mp = masterOn()) mp->set (d.knob, d.lo + v * (d.hi - d.lo)); };
@@ -170,8 +225,9 @@ MasterPlugin* MasterPage::masterOn()
 
 void MasterPage::timerCallback()
 {
-    if (! isShowing()) return;
     auto* mp = s.masterPlugin();
+    if (mp != nullptr) mp->watched = isShowing();
+    if (! isShowing()) return;
     if (mp != nullptr)
     {
         auto& me = mp->meters;
@@ -180,9 +236,6 @@ void MasterPage::timerCallback()
         if (activeBtn.text != state) { activeBtn.text = state; repaint(); }
         if (playing && ! wasPlaying) me.resetIntegrated = true;   /* integrated loudness: from this play on */
         wasPlaying = playing;
-        maxHist[histPos] = playing ? jlimit (0.0f, 1.0f, Decibels::decibelsToGain (me.peakDb.load())) : 0.0f;
-        grHist[histPos] = playing ? me.gainReductionDb.load() : 0.0f;
-        histPos = (histPos + 1) % 96;
         auto& p = mp->params;
         const float bandGr = jmax (me.bandGrDb[0].load(), me.bandGrDb[1].load(), me.bandGrDb[2].load());
         const bool live = playing && mp->isActive();
@@ -192,7 +245,7 @@ void MasterPage::timerCallback()
                                 live ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
         bool moved = false;
         for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
-        if (playing || moved) repaint (moduleArea (0).getUnion (moduleArea (5)).expanded (2));
+        if (moved) for (int m = 0; m < 6; ++m) repaint (moduleArea (m).withHeight (46));   /* (the machines paint themselves) */
     }
     if (mp != nullptr && mp->isListening())
     {
@@ -221,9 +274,13 @@ void MasterPage::timerCallback()
             if (std::abs (diff) > 0.5f) mp->set (MasterPlugin::drive, jlimit (0.0f, 12.0f, mp->knob (MasterPlugin::drive).load() + jlimit (-0.3f, 0.3f, diff * 0.1f)));
         }
     }
-    repaint (meterArea().expanded (4));
-    repaint (checkArea().expanded (2));
-    for (auto* k : knobs) k->repaint();
+    if (mp != nullptr)
+    {
+        /* only what has changed: the rest of the computer belongs to the music */
+        const float now[5] = { mp->meters.loudness.load(), mp->meters.truePeakDb.load(), mp->meters.gainReductionDb.load(), mp->meters.integrated.load(), target };
+        if (std::memcmp (now, metersShown, sizeof (now)) != 0) { std::memcpy (metersShown, now, sizeof (now)); repaint (meterArea().expanded (4)); if (mp->service.load() != 0) repaint (checkArea().expanded (2)); }
+        for (int i = 0; i < knobs.size(); ++i) if (const float v = knobs[i]->get(); std::abs (v - knobShown[i]) > 1.0e-4f) { knobShown[i] = v; knobs[i]->repaint(); }
+    }
     if (scanOpen)
     {
         if (scanCloseAt > 0 && Time::getMillisecondCounterHiRes() > scanCloseAt) { scanOpen = false; repaint(); }
@@ -295,7 +352,8 @@ Rectangle<int> MasterPage::moduleArea (int m) const
 {
     auto r = getLocalBounds().reduced (16).withTrimmedTop (150);
     const int w = (r.getWidth() - 5 * 10) / 6;
-    return { r.getX() + m * (w + 10), r.getY(), w, jmin (300, jmax (170, r.getHeight() - 236)) };
+    const int room = r.getHeight() - 236, tall = room - 260;      /* a big screen: BEFORE | AFTER first, then the machines grow */
+    return { r.getX() + m * (w + 10), r.getY(), w, jmax (jmin (300, jmax (170, room)), jmin (420, tall)) };
 }
 
 Rectangle<int> MasterPage::meterArea() const
@@ -312,6 +370,7 @@ Rectangle<int> MasterPage::checkArea() const
 
 void MasterPage::resized()
 {
+    if (duel != nullptr) { duel->setVisible (! duelArea().isEmpty()); duel->setBounds (duelArea()); }
     auto head = getLocalBounds().reduced (16).removeFromTop (40);
     /* the title keeps its room; the buttons get narrower on a small screen */
     const float k = jlimit (0.42f, 1.0f, (float) (head.getWidth() - (head.getWidth() < 540 ? 145 : 200)) / 640.0f);
@@ -365,13 +424,28 @@ void MasterPage::resized()
         powers[m]->setBounds (a.getRight() - 34, a.getY() + 7, 24, 20);
         Array<ArtKnob*> mine;
         for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) mine.add (knobs[i]);
-        /* the knobs in a row at the bottom of the module, the live picture above them */
-        auto kArea = a.withTrimmedTop (42).withTrimmedBottom (14).reduced (8, 0);
-        const int sz = jlimit (30, 54, jmin (kArea.getWidth() / jmax (1, mine.size()) - 8, kArea.getHeight() / 2));
-        auto row = kArea.removeFromBottom (sz);
-        const int kw = row.getWidth() / jmax (1, mine.size());
-        for (int i = 0; i < mine.size(); ++i)
-            mine[i]->setBounds (row.withX (row.getX() + i * kw).withWidth (kw).withSizeKeepingCentre (jmax (sz, 64), sz));
+        /* the knobs in a row at the bottom of the module, the machine above them */
+        const bool flat = isFlat();      /* a low window: the knobs stand beside the machine instead */
+        if (flat)
+        {
+            auto side = a.withTrimmedTop (44).withTrimmedBottom (12).withTrimmedLeft (6).removeFromLeft (jlimit (38, 74, a.getWidth() * 2 / 5));
+            const int each = side.getHeight() / jmax (1, mine.size());
+            for (auto* k : mine) { auto c = side.removeFromTop (each).withTrimmedTop (14); k->setBounds (c.withSizeKeepingCentre (c.getWidth(), jmin (72, c.getHeight()))); }
+        }
+        else
+        {
+            auto fit = [&a] (int n) { return jlimit (38, 78, jmin ((a.getWidth() - 16) / n - 6, (a.getHeight() - 60) * 2 / 5)); };
+            const int sz = fit (jmax (1, mine.size()));
+            auto row = a.reduced (8, 0).withTrimmedBottom (12).removeFromBottom (fit (1) + 10);
+            const int kw = row.getWidth() / jmax (1, mine.size());
+            for (int i = 0; i < mine.size(); ++i)
+                mine[i]->setBounds (row.withX (row.getX() + i * kw).withWidth (kw).withSizeKeepingCentre (jmin (kw, jmax (sz, 64)), sz + 10));
+        }
+    }
+    for (int m = 0; m < 6; ++m)
+    {
+        auto v = visArea (m).toNearestInt();
+        units[m]->setBounds (v); units[m]->setVisible (v.getHeight() >= 30 && v.getWidth() >= 24);
     }
 }
 
@@ -389,22 +463,21 @@ void MasterPage::paint (Graphics& g)
         print (g, assistantText, Rectangle<float> (16, 112, (float) refLoad.getX() - 28, 34), Justification::centredLeft, 11.0f, GLOW.withAlpha (0.9f), 2);
 
     auto* mp = s.masterPlugin();
+    paintRack (g);
     for (int m = 0; m < 6; ++m)
     {
         auto a = moduleArea (m).toFloat();
         const bool on = mp != nullptr && mp->isActive() && mp->isOn (m);
         const Colour mc = moduleColour (m);
-        g.setColour (COAT);
-        g.fillRoundedRectangle (a, 8);
-        if (on && activity[m] > 0.02f)   /* it glows the harder it works */
+        /* a line of light along the top edge, brighter the harder it works, and the light it throws on the metal */
+        const float live = on ? 0.45f + 0.55f * activity[m] : 0.0f; auto edge = a.reduced (13, 0).withHeight (2.0f).translated (0, 2.0f);
+        if (on)
         {
-            g.setColour (mc.withAlpha (0.06f + 0.18f * activity[m]));
-            g.fillRoundedRectangle (a, 8);
+            g.setGradientFill (ColourGradient (mc.withAlpha (0.20f * live), a.getCentreX(), a.getY(), mc.withAlpha (0.0f), a.getCentreX(), a.getY() + 46.0f, false)); g.fillRoundedRectangle (a.reduced (2).withHeight (46), 6);
+            for (float ex : { 4.0f, 2.0f }) { g.setColour (mc.withAlpha (0.13f * live)); g.fillRoundedRectangle (edge.expanded (ex), ex); }
         }
-        g.setColour (on ? mc.withAlpha (0.45f + 0.45f * activity[m]) : LINE);
-        g.drawRoundedRectangle (a.reduced (0.5f), 8, on ? 1.2f + activity[m] : 1.0f);
-        if (on) paintVisual (g, m, visArea (m));
-        print (g, moduleNames[m], a.reduced (14, 0).withY (a.getY() + 7).withHeight (20), Justification::centredLeft, 14.0f, on ? mc.interpolatedWith (Colours::white, 0.35f) : DIM);
+        g.setColour (on ? mc.interpolatedWith (Colours::white, 0.25f + 0.4f * activity[m]).withAlpha (0.5f + 0.5f * live) : LINE_HI); g.fillRoundedRectangle (edge, 1.0f);
+        print (g, moduleNames[m], a.withTrimmedLeft (14).withTrimmedRight (38).withY (a.getY() + 7).withHeight (20), Justification::centredLeft, a.getWidth() < 150 ? 13.0f : 16.0f, on ? mc.interpolatedWith (Colours::white, 0.45f) : DIM);
         print (g, moduleSubs[m], a.reduced (14, 0).withY (a.getY() + 25).withHeight (14), Justification::centredLeft, 10.5f, DIM);
     }
     for (int i = 0; i < knobs.size(); ++i)
@@ -416,27 +489,45 @@ void MasterPage::paint (Graphics& g)
     /* meters: loudness against the target, peak, gain reduction */
     auto m = meterArea().toFloat();
     if (m.getHeight() < 40 || mp == nullptr) return;
-    g.setColour (COAT);
-    g.fillRoundedRectangle (m, 8);
-    const float loud = mp->meters.loudness.load(), gr = mp->meters.gainReductionDb.load();
-    const float integ = mp->meters.integrated.load(), tp = mp->meters.truePeakDb.load();
-    auto cols = m.reduced (20, 12);
-    const float w = cols.getWidth() / 3;
-    auto draw = [&] (int i, const String& name, const String& value, Colour c) {
-        auto r = cols.withX (cols.getX() + i * w).withWidth (w);
-        print (g, name, r.removeFromTop (16), Justification::centredLeft, 10.5f, DIM);
-        glowText (g, value, r.withHeight (40), Justification::centredLeft, 30.0f, c);
+    auto plate = [&g] (Rectangle<float> r) {
+        g.setGradientFill (ColourGradient (theme::dark (0xff161c22), r.getX(), r.getY(), theme::dark (0xff090c10), r.getX(), r.getBottom(), false)); g.fillRoundedRectangle (r, 7);
+        g.setColour (Colours::white.withAlpha (0.08f)); g.drawRoundedRectangle (r.reduced (0.5f), 7, 1.0f);
     };
-    draw (0, "LOUDNESS (LUFS)  target " + String ((int) target), loud < -60 ? String ("--") : String (loud, 1), std::abs (loud - target) < 1.0f ? GLOW : WARN);
-    draw (1, "TRUE PEAK (dBTP)", tp < -60 ? String ("--") : String (tp, 1), tp > -3.1f ? WARN : GLOW);
-    draw (2, "LIMITER", gr < 0.05f ? String ("0.0") : "-" + String (gr, 1), gr > 6 ? WARN : GLOW);
+    plate (m);
+    const float loud = mp->meters.loudness.load(), gr = mp->meters.gainReductionDb.load(), tp = mp->meters.truePeakDb.load(), integ = mp->meters.integrated.load();
+    /* three measures: the number, and a ladder of lamps under it */
+    auto cols = m.reduced (18, 9);
+    const float w = (cols.getWidth() - 2 * 26.0f) / 3;
+    const Colour red (0xffff4d5a);
+    auto draw = [&] (int i, const String& name, const String& value, Colour c, float v, float mark, bool fromRight, float hotFrom) {
+        auto r = cols.withX (cols.getX() + (float) i * (w + 26.0f)).withWidth (w);
+        const bool tall = r.getHeight() >= 66;
+        auto top = tall ? r.removeFromTop (r.getHeight() - 24) : r;
+        print (g, name, top.withTrimmedLeft (tall ? 0.0f : 120.0f), tall ? Justification::centredRight : Justification::centredLeft, 10.5f, DIM);
+        glowText (g, value, top, Justification::centredLeft, jlimit (24.0f, 36.0f, top.getHeight() * 0.8f), c);
+        if (! tall) return;
+        auto well = r.withTrimmedTop (6); g.setColour (Colours::black.withAlpha (0.55f)); g.fillRoundedRectangle (well.expanded (3, 2), 3);
+        const int n = jmax (12, (int) (well.getWidth() / 6.0f)); const float sw = well.getWidth() / (float) n;
+        for (int k = 0; k < n; ++k)
+        {
+            const float t = ((float) k + 0.5f) / (float) n, u = fromRight ? 1.0f - t : t; const bool lit = u <= v; const Colour l = u >= hotFrom ? red : c;
+            auto seg = Rectangle<float> (well.getX() + (float) k * sw + 0.8f, well.getY() + 2, sw - 1.6f, well.getHeight() - 4);
+            if (lit) { g.setColour (l.withAlpha (0.13f)); g.fillRoundedRectangle (seg.expanded (2.4f), 2.4f); }
+            const float edge = lit ? jlimit (0.0f, 1.0f, 1.0f - (v - u) * 9.0f) : 0.0f;       /* the newest lamps burn hottest */
+            g.setColour (lit ? l.interpolatedWith (Colours::white, 0.12f + 0.55f * edge).withAlpha (0.55f + 0.45f * edge) : l.withAlpha (0.10f)); g.fillRoundedRectangle (seg, 1.0f);
+        }
+        if (mark >= 0) { const float x = well.getX() + mark * well.getWidth(); g.setColour (Colours::white.withAlpha (0.18f)); g.fillRect (x - 2.5f, well.getY() - 3, 5.0f, well.getHeight() + 6); g.setColour (Colours::white); g.fillRect (x - 0.75f, well.getY() - 3, 1.5f, well.getHeight() + 6); }
+    };
+    auto pos = [] (float db, float lo, float hi) { return jlimit (0.0f, 1.0f, (db - lo) / (hi - lo)); };
+    draw (0, "LOUDNESS (LUFS)  target " + String ((int) target), loud < -60 ? String ("--") : String (loud, 1), std::abs (loud - target) < 1.0f ? GLOW : WARN, pos (loud, -36, -4), pos (target, -36, -4), false, 2.0f);
+    draw (1, "TRUE PEAK (dBTP)", tp < -60 ? String ("--") : String (tp, 1), tp > -3.1f ? WARN : GLOW, pos (tp, -36, 0), -1.0f, false, pos (-3.1f, -36, 0));
+    draw (2, "LIMITER TAKES OFF (dB)", gr < 0.05f ? String ("0.0") : "-" + String (gr, 1), gr > 6 ? WARN : GLOW, pos (gr, 0, 12), -1.0f, true, 0.5f);
 
     /* CHECK */
     auto c = checkArea().toFloat();
     if (c.getHeight() >= 60)
     {
-        g.setColour (COAT);
-        g.fillRoundedRectangle (c, 8);
+        plate (c);
         auto in = c.reduced (14, 10);
         auto lab = in.removeFromLeft (96);
         print (g, "LISTEN ON", lab.removeFromTop (lab.getHeight() / 2), Justification::centredLeft, 10.5f, DIM);
@@ -517,127 +608,58 @@ Colour MasterPage::moduleColour (int m)
 Rectangle<float> MasterPage::visArea (int m) const
 {
     auto a = moduleArea (m).toFloat().withTrimmedTop (44).reduced (12, 0);
+    if (isFlat()) { float left = a.getX(); for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) left = jmax (left, (float) knobs[i]->getRight() + 8.0f); return a.withLeft (left).withTrimmedBottom (14); }
     float top = a.getBottom();
-    for (int i = 0; i < knobs.size(); ++i) if (knobModule[i] == m) top = jmin (top, (float) knobs[i]->getY() - 18.0f);
+    for (auto* k : knobs) if (! k->getBounds().isEmpty()) top = jmin (top, (float) k->getY() - 18.0f);     /* (all windows end on one line) */
     return a.withBottom (top - 4);
 }
 
-/* each module shows what it does, live */
-void MasterPage::paintVisual (Graphics& g, int m, Rectangle<float> r)
+/* the metal: a dark, powder-coated case for every machine, bolted down, a deep window for the light */
+void MasterPage::paintRack (Graphics& g)
 {
-    auto* mp = s.masterPlugin();
-    if (mp == nullptr || r.getHeight() < 14 || r.getWidth() < 30) return;
-    const Colour c = moduleColour (m);
-    auto& me = mp->meters;
-    auto& p = mp->params;
-    Graphics::ScopedSaveState ss (g);
-    g.reduceClipRegion (r.toNearestInt());
-    g.setColour (Colour (0x30000000)); g.fillRoundedRectangle (r, 4);
-    switch (m)
+    const auto all = moduleArea (0).getUnion (moduleArea (5)).expanded (6);
+    if (all.isEmpty()) return;
+    const float sc = jlimit (1.0f, 2.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (rackFor != all || ! rack.isValid() || std::abs ((float) rack.getWidth() - (float) all.getWidth() * sc) > 2.0f)
     {
-        case 0:   /* EQ: the curve LOW END and AIR make, over the music's three bands */
+        rackFor = all;
+        rack = Image (Image::ARGB, roundToInt ((float) all.getWidth() * sc), roundToInt ((float) all.getHeight() * sc), true, SoftwareImageType());
+        Graphics q (rack); q.addTransform (AffineTransform::scale (sc)); q.addTransform (AffineTransform::translation ((float) -all.getX(), (float) -all.getY()));
+        for (int m = 0; m < 6; ++m)
         {
-            g.setColour (c.withAlpha (0.14f));
-            for (int b = 0; b < 3; ++b)
+            auto a = moduleArea (m).toFloat(); const Colour mc = moduleColour (m); Random rnd (m * 31 + 7);
+            for (float e : { 5.0f, 3.0f, 1.5f }) { q.setColour (Colours::black.withAlpha (0.22f)); q.fillRoundedRectangle (a.expanded (e).translated (0, 1.5f), 8 + e); }
+            q.setGradientFill (ColourGradient (theme::dark (0xff1c232a), a.getX(), a.getY(), theme::dark (0xff0a0d11), a.getX() + a.getWidth() * 0.35f, a.getBottom(), false)); q.fillRoundedRectangle (a, 7);
+            /* the coat: fine grains that catch the lamp, wear at the edges */
             {
-                const float lvl = jlimit (0.0f, 1.0f, (me.bandLvlDb[b].load() + 60.0f) / 60.0f);
-                auto br = Rectangle<float> (r.getX() + r.getWidth() * (float) b / 3.0f + 2, r.getBottom() - lvl * r.getHeight(), r.getWidth() / 3.0f - 4, lvl * r.getHeight());
-                g.fillRect (br);
+                Graphics::ScopedSaveState st (q); Path c; c.addRoundedRectangle (a, 7); q.reduceClipRegion (c);
+                for (int i = 0, n = (int) (a.getWidth() * a.getHeight() / 7.0f); i < n; ++i)
+                { const float x = a.getX() + rnd.nextFloat() * a.getWidth(), y = a.getY() + rnd.nextFloat() * a.getHeight(); q.setColour ((rnd.nextBool() ? Colours::white : Colours::black).withAlpha (0.015f + 0.05f * rnd.nextFloat())); q.fillRect (x, y, 0.9f, 0.9f); }
+                q.setGradientFill (ColourGradient (Colours::white.withAlpha (0.055f), a.getX() + a.getWidth() * 0.2f, a.getY(), Colours::white.withAlpha (0.0f), a.getX() + a.getWidth() * 0.8f, a.getY() + a.getHeight() * 0.5f, true)); q.fillRect (a);
+                for (int i = 0; i < 5; ++i) { const float x = a.getX() + rnd.nextFloat() * a.getWidth(), y = a.getY() + rnd.nextFloat() * a.getHeight(), l = 5 + 16 * rnd.nextFloat(), an = rnd.nextFloat() * 3.0f; q.setColour (Colours::white.withAlpha (0.035f)); q.drawLine (x, y, x + l * std::cos (an), y + l * std::sin (an), 0.6f); }
             }
-            const float lo = p.lowEnd.load(), hi = p.air.load();
-            Path curve;
-            for (int x = 0; x <= (int) r.getWidth(); x += 2)
+            q.setGradientFill (ColourGradient (Colours::white.withAlpha (0.20f), a.getX(), a.getY(), Colours::white.withAlpha (0.02f), a.getX(), a.getBottom(), false)); q.drawRoundedRectangle (a.reduced (0.5f), 7, 1.0f);
+            q.setColour (Colours::black.withAlpha (0.55f)); q.drawRoundedRectangle (a.reduced (1.6f), 6, 1.0f);
+            /* the window: a milled edge, then deep black */
+            if (units[m]->isVisible())
             {
-                const double f = 20.0 * std::pow (1000.0, x / (double) r.getWidth());
-                const double lw = 1.0 / (1.0 + std::pow (f / 90.0, 2.0)), hw = std::pow (f / 8000.0, 2.0) / (1.0 + std::pow (f / 8000.0, 2.0));
-                const float db = (float) (lo * lw + hi * hw);
-                const float y = r.getCentreY() - db / 7.0f * r.getHeight() * 0.5f;
-                if (x == 0) curve.startNewSubPath (r.getX(), y); else curve.lineTo (r.getX() + (float) x, y);
+                auto v = units[m]->getBounds().toFloat();
+                q.setGradientFill (ColourGradient (Colours::black.withAlpha (0.9f), v.getX(), v.getY() - 5, theme::dark (0xff39434c), v.getX(), v.getBottom() + 5, false)); q.fillRoundedRectangle (v.expanded (5), 6);
+                q.setGradientFill (ColourGradient (theme::dark (0xff0b0e12), v.getX(), v.getY() - 3, theme::dark (0xff1a2026), v.getX(), v.getBottom() + 3, false)); q.fillRoundedRectangle (v.expanded (3.6f), 5);
+                q.setColour (mc.withAlpha (0.16f)); q.drawRoundedRectangle (v.expanded (1.5f), 3, 1.0f);
+                q.setColour (Colours::black); q.fillRect (v.expanded (0.8f));
             }
-            g.setColour (Colour (0x30ffffff)); g.drawHorizontalLine ((int) r.getCentreY(), r.getX(), r.getRight());
-            g.setColour (c); g.strokePath (curve, PathStrokeType (2.0f));
-            break;
+            /* four bolts, none at the same angle */
+            for (int i = 0; i < 4; ++i)
+            {
+                const Point<float> c (i % 2 == 0 ? a.getX() + 7.0f : a.getRight() - 7.0f, i < 2 ? a.getY() + 8.0f : a.getBottom() - 8.0f); const float an = rnd.nextFloat() * 3.14f;
+                q.setColour (Colours::black.withAlpha (0.6f)); q.fillEllipse (Rectangle<float> (7.5f, 7.5f).withCentre (c.translated (0.4f, 0.7f)));
+                q.setGradientFill (ColourGradient (Colour (0xff59636c), c.x - 2.5f, c.y - 2.5f, Colour (0xff181d22), c.x + 2.5f, c.y + 2.5f, false)); q.fillEllipse (Rectangle<float> (6.0f, 6.0f).withCentre (c));
+                q.setColour (Colours::black.withAlpha (0.8f)); q.drawLine (c.x - 2.1f * std::cos (an), c.y - 2.1f * std::sin (an), c.x + 2.1f * std::cos (an), c.y + 2.1f * std::sin (an), 1.0f);
+            }
         }
-        case 1:   /* DYNAMICS: how hard each band is held back right now */
-        {
-            const char* names[3] = { "LO", "MID", "HI" };
-            const float bw = r.getWidth() / 3.0f;
-            for (int b = 0; b < 3; ++b)
-            {
-                auto col = Rectangle<float> (r.getX() + bw * (float) b + 6, r.getY() + 4, bw - 12, r.getHeight() - 16);
-                g.setColour (Colour (0x18ffffff)); g.fillRoundedRectangle (col, 2);
-                const float gr = jlimit (0.0f, 1.0f, me.bandGrDb[b].load() / 6.0f);
-                g.setColour (c); g.fillRoundedRectangle (col.withHeight (jmax (1.5f, gr * col.getHeight())), 2);
-                theme::print (g, names[b], col.withY (col.getBottom()).withHeight (12), Justification::centred, 8.5f, theme::DIM);
-            }
-            break;
-        }
-        case 2:   /* GLUE: a needle like on the bus compressor */
-        {
-            auto ctr = Point<float> (r.getCentreX(), r.getBottom() - 4);
-            const float rad = jmin (r.getWidth() * 0.45f, r.getHeight() - 8);
-            Path arc; arc.addCentredArc (ctr.x, ctr.y, rad, rad, 0, -1.1f, 1.1f, true);
-            g.setColour (Colour (0x40ffffff)); g.strokePath (arc, PathStrokeType (1.5f));
-            for (int k = 0; k <= 4; ++k)
-            {
-                const float an = -1.1f + 2.2f * (float) k / 4.0f;
-                g.drawLine (Line<float> (ctr.getPointOnCircumference (rad - 5, an), ctr.getPointOnCircumference (rad, an)), 1.2f);
-            }
-            const float gr = jlimit (0.0f, 1.0f, me.glueGrDb.load() / 8.0f);
-            const float an = 1.1f - 2.2f * gr;   /* rest on the right, it falls to the left as it compresses */
-            g.setColour (c); g.drawLine (Line<float> (ctr, ctr.getPointOnCircumference (rad - 2, an)), 2.0f);
-            g.fillEllipse (Rectangle<float> (6, 6).withCentre (ctr));
-            break;
-        }
-        case 3:   /* EXCITER: sparks in the top, more the further it is turned up and the louder the top is */
-        {
-            const float amount = p.exciter.load(), top = jlimit (0.0f, 1.0f, (me.topLvlDb.load() + 60.0f) / 50.0f);
-            const int n = (int) (amount * top * 60.0f);
-            Random rnd ((int64) (Time::getMillisecondCounter() / 60));
-            for (int i = 0; i < n; ++i)
-            {
-                const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + std::pow (rnd.nextFloat(), 1.6f) * r.getHeight();
-                const float sz = 1.0f + rnd.nextFloat() * 2.5f;
-                g.setColour (c.withAlpha (0.4f + 0.6f * rnd.nextFloat()));
-                g.fillEllipse (x - sz * 0.5f, y - sz * 0.5f, sz, sz);
-            }
-            break;
-        }
-        case 4:   /* WIDTH: the stereo picture (mid up, sides left and right) */
-        {
-            auto sq = r.withSizeKeepingCentre (jmin (r.getWidth(), r.getHeight() * 1.6f), r.getHeight());
-            g.setColour (Colour (0x30ffffff));
-            g.drawVerticalLine ((int) sq.getCentreX(), sq.getY(), sq.getBottom());
-            const int pos = me.scopePos.load();
-            for (int i = 0; i < MasterMeters::scopeN; ++i)
-            {
-                const int k = (pos + i) % MasterMeters::scopeN;
-                const float L = me.scopeL[(size_t) k].load(), R = me.scopeR[(size_t) k].load();
-                const float x = sq.getCentreX() + (L - R) * 0.5f * sq.getWidth() * 0.9f, y = sq.getBottom() - std::abs (L + R) * 0.5f * sq.getHeight() * 0.95f;
-                g.setColour (c.withAlpha (0.15f + 0.6f * (float) i / MasterMeters::scopeN));
-                g.fillRect (x - 0.8f, y - 0.8f, 1.6f, 1.6f);
-            }
-            break;
-        }
-        case 5:   /* MAXIMIZER: the output, flattened at the red line, and how much it takes off */
-        {
-            const float ceil = Decibels::decibelsToGain (p.ceilingDb.load());
-            const float bw = r.getWidth() / 96.0f;
-            for (int i = 0; i < 96; ++i)
-            {
-                const int k = (histPos + i) % 96;
-                const float h = maxHist[k] / jmax (0.1f, ceil) * (r.getHeight() - 10) * 0.5f;
-                const float x = r.getX() + (float) i * bw;
-                g.setColour (grHist[k] > 0.5f ? c : c.withAlpha (0.55f));
-                g.fillRect (x, r.getCentreY() - h, jmax (1.0f, bw - 0.5f), h * 2.0f);
-            }
-            g.setColour (Colour (0xffff4d5a).withAlpha (0.9f));
-            g.drawHorizontalLine ((int) (r.getCentreY() - (r.getHeight() - 10) * 0.5f), r.getX(), r.getRight());
-            g.drawHorizontalLine ((int) (r.getCentreY() + (r.getHeight() - 10) * 0.5f), r.getX(), r.getRight());
-            const float gr = me.gainReductionDb.load();
-            theme::print (g, gr < 0.05f ? String ("0.0 dB") : "-" + String (gr, 1) + " dB", r.reduced (4, 2), Justification::topRight, 9.5f, Colours::white.withAlpha (0.8f));
-            break;
-        }
-        default: break;
+        rack = NativeImageType().convert (rack);
     }
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.drawImage (rack, all.toFloat());
 }

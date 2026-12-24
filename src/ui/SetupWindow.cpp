@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "CityWindow.h"
 #include "Views.h"
 #include "Hologram.h"
 #include "Light.h"
@@ -741,6 +742,9 @@ Page SetupWindow::build (int id)
         auto& c = card ("YOUR PLUGINS");
         const int n = s.engine.getPluginManager().knownPluginList.getNumTypes();
         c.rows.push_back ({ "Found on this computer", "SWTD plugins come first everywhere", "count list vst3 au", ctl<Info> (String (n) + (n == 1 ? " plugin" : " plugins"), n > 0) });
+        if (const int bad = s.engine.getPluginManager().knownPluginList.getBlacklistedFiles().size(); bad > 0)
+            c.rows.push_back ({ "Could not be loaded", "they crashed or hung when D4WN looked at them", "missing left out crashed skipped blacklist try again",
+                                ctl<Push> (String (bad) + (bad == 1 ? " PLUGIN" : " PLUGINS") + ": SHOW", std::function<void()> ([this] { leaveFor (hooks.plugins); })) });
         c.rows.push_back ({ "Find, hide or remove plugins", "scan folders, by maker", "scan search vst vst3 au lv2 folder blacklist find plugins", ctl<Push> (String ("FIND PLUGINS"), std::function<void()> ([this] { leaveFor (hooks.plugins); })) });
         auto& w = card ("THEIR WINDOWS");
         w.rows.push_back ({ "Open inside D4WN", "off: every plugin gets a window of its own", "docked window float", ctl<Switch> (pluginsDocked(), std::function<void (bool)> ([] (bool on) { setPluginsDocked (on); })) });
@@ -802,6 +806,7 @@ Page SetupWindow::build (int id)
             leaveFor ([o, q, back = hooks.reopen] { if (o != nullptr) applyUiSize (o->getTopLevelComponent(), q); Timer::callAfterDelay (150, [back] { if (back) back (look); }); }); })) });
         auto& c = card ("COLOUR");
         c.rows.push_back ({ "GRAPHITE", "lighter, neutral grey - " + restart, "graphite grey night dark theme colour", ctl<Switch> (theme::graphiteNext(), std::function<void (bool)> ([] (bool o) { theme::setGraphite (o); })) });
+        c.rows.push_back ({ "City in the mixer", "a window onto the city at night where the mixer is empty", "city window rain background mixer blade night", ctl<Switch> (CityWindow::wanted(), std::function<void (bool)> ([this] (bool o) { CityWindow::setWanted (o); s.changed(); })) });
         c.rows.push_back ({ "CALM LIGHTS", "softer, less blue, no flicker - " + restart, "calm lights blue flicker eyes neon", ctl<Switch> (theme::calmNext(), std::function<void (bool)> ([] (bool o) { theme::setCalm (o); })) });
         auto& g = card ("GRAPHICS");
         g.rows.push_back ({ "Light graphics", light::now() ? "on right now: she stands still" : "AUTO: when the sound needs the power", "light graphics cpu slow old laptop battery", ctl<Seg> (std::vector<Seg::Item> { { "AUTO" }, { "ALWAYS" }, { "NEVER" } }, light::mode(), std::function<void (int)> ([] (int i) { light::setMode (i); })) });

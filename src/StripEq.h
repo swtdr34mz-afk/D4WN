@@ -10,6 +10,7 @@
 #include "Common.h"
 #include "StripEqMath.h"
 #include "ChannelListen.h"
+#include "NoteFollow.h"
 
 class StripEqPlugin : public te::Plugin
 {
@@ -49,6 +50,16 @@ public:
         hpFreq = addParam ("hpFreq", "High-pass", { 20.0f, 500.0f },
                            [] (float v) { return v < 20.5f ? String ("off") : String (roundToInt (v)) + " Hz"; }, [] (const String& s) { return s.getFloatValue(); });
         hpFreq->attachToCurrentValue (hpValue);
+        /* FOLLOW: the two middle bands can go along with the note that is played (0: off, 1: the note, 2..6: its harmonics) */
+        static const char* fids[2] = { "follow1", "follow2" };
+        for (int i = 0; i < 2; ++i)
+        {
+            followValue[i].referTo (state, fids[i], um, 0.0f);
+            writeDefault (followValue[i]);
+            follow[i] = addParam (fids[i], String (names[i + 1]) + " follow", { 0.0f, 6.0f },
+                                  [] (float v) { return followName (roundToInt (v)); }, [] (const String& t) { return t.getFloatValue(); });
+            follow[i]->attachToCurrentValue (followValue[i]);
+        }
         loFreq = band[0].f; loGain = band[0].g; loQ = band[0].q;
         midFreq1 = band[1].f; midGain1 = band[1].g; midQ1 = band[1].q;
         midFreq2 = band[2].f; midGain2 = band[2].g; midQ2 = band[2].q;
@@ -59,7 +70,44 @@ public:
         notifyListenersOfDeletion();
         for (auto& b : band) { b.f->detachFromCurrentValue(); b.g->detachFromCurrentValue(); b.q->detachFromCurrentValue(); }
         hpFreq->detachFromCurrentValue();
+        for (auto& f : follow) f->detachFromCurrentValue();
     }
+    static String followName (int h) { static const char* n[] = { "off", "the note", "2nd harmonic", "3rd harmonic", "4th harmonic", "5th harmonic", "6th harmonic" }; return n[jlimit (0, 6, h)]; }
+    /* band 1 or 2 (the middle ones): 0 off, 1 the note, 2..6 its harmonics */
+    int followOf (int b) const { return b == 1 || b == 2 ? jlimit (0, 6, roundToInt (follow[b - 1]->getCurrentValue())) : 0; }
+    bool follows() const { return followOf (1) > 0 || followOf (2) > 0; }
+    void pretend (int b, float freq, float part) { liveFreq[b] = freq; livePart[b] = part; }   /* for pictures: as if this were playing */
+    void setFollow (int b, int h)
+    {
+        if (b != 1 && b != 2) return;
+        if (h > 0)
+        {
+            if (std::abs (band[b].g->getCurrentValue()) < 0.05f)     /* a flat band would follow unheard: a small lift, narrow enough to be one note */
+            {
+                band[b].g->setParameter (3.0f, juce::sendNotification); band[b].q->setParameter (2.4f, juce::sendNotification);
+                state.setProperty (liftID (b), true, getUndoManager());
+            }
+            if (! isEnabled()) setEnabled (true);
+        }
+        else if ((bool) state.getProperty (liftID (b), false))       /* off again and never touched: flat, as it was found */
+        {
+            state.removeProperty (liftID (b), getUndoManager());
+            if (std::abs (band[b].g->getCurrentValue() - 3.0f) < 0.05f) { band[b].g->setParameter (0.0f, juce::sendNotification); band[b].q->setParameter (0.7f, juce::sendNotification); }
+        }
+        follow[b - 1]->setParameter ((float) jlimit (0, 6, h), juce::sendNotification);
+    }
+    /* the switch: all off, or back to what followed last (the first time: Mid 1 on the note) */
+    void toggleFollow()
+    {
+        static const Identifier was { "followWas" };
+        if (follows()) { state.setProperty (was, followOf (1) * 10 + followOf (2), getUndoManager()); setFollow (1, 0); setFollow (2, 0); return; }
+        const int w = jlimit (1, 66, (int) state.getProperty (was, 10));
+        setFollow (1, w / 10); setFollow (2, w % 10);
+    }
+    static Identifier liftID (int b) { return b == 1 ? Identifier ("followLift1") : Identifier ("followLift2"); }
+    /* what is heard right now, for the picture: where the band stands, and how much of it is in (0: waiting for a note) */
+    float shownFreq (int b) const { const float f = liveFreq[b].load (std::memory_order_relaxed); return followOf (b) > 0 && f > 0 ? f : band[b].f->getCurrentValue(); }
+    float shownPart (int b) const { return followOf (b) > 0 ? livePart[b].load (std::memory_order_relaxed) : 1.0f; }
 
     static const char* getPluginName() { return "D4WN EQ"; }
     static inline const char* xmlTypeName = "d4wnEq";
@@ -72,9 +120,9 @@ public:
     bool takesAudioInput() override { return true; }
     bool producesAudioWhenNoAudioInput() override { return false; }
 
-    void initialise (const te::PluginInitialisationInfo& info) override { sr = info.sampleRate; reset(); first = true; }
+    void initialise (const te::PluginInitialisationInfo& info) override { sr = info.sampleRate; ear.prepare (sr); reset(); first = true; }
     void deinitialise() override {}
-    void reset() override { for (auto& b : st) for (auto& c : b) c = {}; for (auto& h : hp) h = {}; }
+    void reset() override { for (auto& b : st) for (auto& c : b) c = {}; for (auto& h : hp) h = {}; ear.reset(); }
 
     void restorePluginStateFromValueTree (const ValueTree& v) override
     {
@@ -102,23 +150,39 @@ public:
             flat = flat && std::abs (target[b][1]) < 0.01f && std::abs (cur[b][1]) < 0.01f;
         }
         const float hpTarget = jlimit (20.0f, 500.0f, hpFreq->getCurrentValue());
-        if (first) { std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; first = false; }
+        if (first)
+        {
+            std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; first = false;
+            for (int b = 0; b < 4; ++b) { fol[b] = {}; fol[b].freq = target[b][0]; fol[b].part = followOf (b) > 0 ? 0.0f : 1.0f; }
+        }
+        const int harm[4] = { 0, followOf (1), followOf (2), 0 };
+        const bool listening = harm[1] > 0 || harm[2] > 0;
+        if (! listening && wasListening) ear.reset();
+        wasListening = listening;
         const bool hpOn = hpTarget > 20.5f || hpCur > 20.5f;
-        if (flat && ! hpOn) { std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; for (auto& h : hp) h = {}; return; }   /* nothing to do: bit-exact */
+        if (flat && ! hpOn) { std::memcpy (cur, target, sizeof cur); hpCur = hpTarget; for (auto& h : hp) h = {};
+                               for (int b = 0; b < 4; ++b) { if (harm[b] == 0) { fol[b].freq = target[b][0]; fol[b].part = 1.0f; } else fol[b].part = 0.0f; livePart[b] = fol[b].part; }
+                               return; }   /* nothing to do: bit-exact */
 
         /* the settings glide (about 20 ms); the filters are recomputed every 16 samples, which an SVF takes
            without a click */
+        const bool console = isConsole();
         const float glide = 1.0f - std::exp (-16.0f / (0.02f * (float) sr));
         for (int start = 0; start < n; start += 16)
         {
             const int len = jmin (16, n - start);
             Coef c[4];
+            float heard[4];                                                   /* the gain that is really in */
+            if (listening)      /* the channel as it is before the EQ */
+                ear.push (fc.destBuffer->getReadPointer (0, fc.bufferStartSample + start), fc.destBuffer->getReadPointer (jmax (0, nch - 1), fc.bufferStartSample + start), len);
             for (int b = 0; b < 4; ++b)
             {
-                cur[b][0] *= std::pow (target[b][0] / cur[b][0], glide);     /* frequency glides on a log scale */
+                fol[b].step (harm[b], ear, target[b][0], glide, len, sr);     /* frequency glides on a log scale */
+                cur[b][0] = fol[b].freq;
                 cur[b][1] += (target[b][1] - cur[b][1]) * glide;
                 cur[b][2] += (target[b][2] - cur[b][2]) * glide;
-                c[b] = coef (typeOf (b), cur[b][0], cur[b][1], cur[b][2], sr, isConsole());
+                heard[b] = cur[b][1] * fol[b].part;
+                c[b] = coef (typeOf (b), cur[b][0], heard[b], cur[b][2], sr, console);
             }
             hpCur *= std::pow (hpTarget / hpCur, glide);
             /* HIGH-PASS, 18 dB/oct like the console's: a 1st-order stage and a 2nd-order one (Q 1 = Butterworth 3rd order) */
@@ -143,7 +207,7 @@ public:
                 }
                 for (int b = 0; b < 4; ++b)
                 {
-                    if (std::abs (cur[b][1]) < 0.005f) continue;
+                    if (std::abs (heard[b]) < 0.005f) { st[b][ch] = {}; continue; }
                     auto& s = st[b][ch];
                     const auto& k = c[b];
                     for (int i = 0; i < len; ++i)
@@ -160,6 +224,7 @@ public:
                 }
             }
         }
+        for (int b = 1; b < 3; ++b) { liveFreq[b].store (fol[b].freq, std::memory_order_relaxed); livePart[b].store (fol[b].part, std::memory_order_relaxed); }
     }
 
     /* the curve for the mixer: exactly the filters' response */
@@ -168,9 +233,9 @@ public:
         double re = 1.0, im = 0.0;   /* product of the bands' complex gains */
         for (int b = 0; b < 4; ++b)
         {
-            const float gain = jlimit (minGain, maxGain, band[b].g->getCurrentValue());
+            const float gain = jlimit (minGain, maxGain, band[b].g->getCurrentValue()) * shownPart (b);
             if (std::abs (gain) < 0.005f) continue;
-            const auto k = coef (typeOf (b), jlimit (minFreq, maxFreq, band[b].f->getCurrentValue()), gain,
+            const auto k = coef (typeOf (b), jlimit (minFreq, maxFreq, shownFreq (b)), gain,
                                  jlimit (minQ, maxQ, band[b].q->getCurrentValue()), 48000.0, isConsole());
             const double w = std::tan (MathConstants<double>::pi * jmin ((double) f, 23900.0) / 48000.0) / k.g;
             /* s = jw: LP = 1/(s^2+ks+1), BP = s/(...) */
@@ -195,7 +260,7 @@ public:
     bool isConsole() const { return (bool) state.getProperty (consoleID, false); }
 
     ChannelListen listen;
-    te::AutomatableParameter::Ptr hpFreq;
+    te::AutomatableParameter::Ptr hpFreq, follow[2];
     te::AutomatableParameter::Ptr loFreq, loGain, loQ, midFreq1, midGain1, midQ1, midFreq2, midGain2, midQ2, hiFreq, hiGain, hiQ;
 
 private:
@@ -203,7 +268,11 @@ private:
     struct State { float ic1 = 0, ic2 = 0; };
     Band band[4];
     CachedValue<float> values[4][3];
-    CachedValue<float> hpValue;
+    CachedValue<float> hpValue, followValue[2];
+    NoteFollow ear;
+    FollowBand fol[4];
+    bool wasListening = false;
+    std::atomic<float> liveFreq[4] {}, livePart[4] {};
     struct Hp { float z = 0, ic1 = 0, ic2 = 0; } hp[2];
     float hpCur = 20.0f;
     float cur[4][3] {};

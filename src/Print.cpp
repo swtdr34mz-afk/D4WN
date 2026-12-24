@@ -84,15 +84,15 @@ File Session::printedFile (te::AudioTrack& t, const File& source, String& what) 
     auto* comp = compOf (&t);
     for (auto* p : t.pluginList)
     {
-        const bool gate = dynamic_cast<GatePlugin*> (p) != nullptr, eq = p == eqOf (&t), cmp = p == comp;
-        if (! (gate || eq || cmp) || ! p->isEnabled()) continue;
+        const bool gate = dynamic_cast<GatePlugin*> (p) != nullptr, eq = p == eqOf (&t), cmp = p == comp, pre = dynamic_cast<PrePlugin*> (p) != nullptr;
+        if (! (gate || eq || cmp || pre) || ! p->isEnabled()) continue;
         if (cmp && sidechainOf (t) != nullptr) continue;       /* it ducks under another track: that is mixing, not the voice */
         auto st = p->state.createCopy();
         st.removeProperty (te::IDs::id, nullptr);
         if (auto copy = engine.getPluginManager().createNewPlugin (*edit, st))
         {
             chain.add (new te::Plugin::Ptr (copy));
-            names.add (gate ? "GATE" : eq ? "EQ" : "COMP");
+            names.add (pre ? "PRE" : gate ? "GATE" : eq ? "EQ" : "COMP");
         }
     }
     what = names.joinIntoString (", ");
@@ -149,11 +149,13 @@ te::AudioTrack* Session::printTrackOf (te::AudioTrack& t, bool make)
     nt->setMute (false);
     nt->setSolo (t.isSolo (false));
     if (auto* g = gateOf (nt)) g->setEnabled (false);
+    if (auto* g = preOf (nt)) for (int i = 0; i < PrePlugin::count; ++i) g->par[i]->setParameter (i == PrePlugin::GATE ? PrePlugin::gateOff : 0.0f, sendNotification);
     if (auto* e = eqOf (nt))      /* flat, too: switched on later it must not cut a second time */
     {
         e->setEnabled (false);
         e->hpFreq->setParameter (20.0f, sendNotification);
         for (auto& g : { e->loGain, e->midGain1, e->midGain2, e->hiGain }) g->setParameter (0.0f, sendNotification);
+        for (auto& f : e->follow) f->setParameter (0.0f, sendNotification);
     }
     if (auto* c = compOf (nt); c != nullptr && sidechainOf (t) == nullptr) c->setEnabled (false);
     return nt;
