@@ -17,8 +17,8 @@
   Beginner too (arrow only, no word: his decision), 8.6 several drum machines (one BEAT track each), 8.7 safer plugin search.
 - Waiting for an answer: jeshuahaparua (Discord) - crash while scanning VST3s. NOT reproduced; system, plugin name and crash.txt asked for.
 - Not tested on a real Mac: drawing load (2015 MacBook), song from a PC, recording, plugin search. Only Linux was measured.
-- Next (weekly plan): input section 29.12.: EQ, GATE, ASSIST and LOW CUT (menu, sets the EQ) are already in the channel. Suggested, not decided:
-  only the PRINT switch (recording stays dry without it) and a LOW CUT button in the channel, no section of its own. BEAT link + MIDI drag for the other
+- Next (weekly plan): 29.12. PRINT switch (records the channel's sound; without it the recording stays dry) + LOW CUT button in the
+  channel. Decided 24.12.: no input section of its own, EQ, GATE and ASSIST are already there. BEAT link + MIDI drag for the other
   drum machines (drums-beat-link, 28.12.): only after his okay on ENDEGELAENDE 2.4, HERZRASEN first, together with UNDO|REDO, one PR per repo.
   d4wn-paid-check is open.
 - Idea, not planned: 15 synths show a wrong preset name when the preset file is missing on that computer (the sound is right).
