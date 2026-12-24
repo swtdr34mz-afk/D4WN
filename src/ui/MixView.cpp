@@ -588,6 +588,7 @@ public:
         auto b = getLocalBounds();
         const bool sel = t != nullptr && t == s.selectedTrack();
         coat (g, b, getTopLevelComponent()->getLocalBounds(), (uint32) (60 + idx), sel ? COAT_HI : COAT);
+        CityWindow::shine (g, *this);
         const Colour col = t != nullptr ? s.colourOf (*t) : GLOW;
         g.setColour (col.withSaturation (col.getSaturation() * 0.75f).withMultipliedBrightness (0.85f));
         g.fillRect (b.removeFromTop (3));
@@ -958,6 +959,10 @@ private:
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
     int nameH() const { return (compact ? 22 : 28) + footH(); }
+public:
+    Colour colour() const { return t != nullptr ? s.colourOf (*t) : GLOW; }
+    float sounds() const { return dbToNorm (jmax (level[0], level[1])); }
+private:
     static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
     te::VolumeAndPanPlugin* vol() const { return t != nullptr ? t->getVolumePlugin() : s.edit->getMasterVolumePlugin().get(); }
 
@@ -1063,6 +1068,7 @@ public:
     {
         auto r = getLocalBounds().toFloat().reduced (1, 0);
         coat (gr, r.toNearestInt(), getTopLevelComponent()->getLocalBounds(), 400);
+        CityWindow::shine (gr, *this);
         const Colour gc = s.groupColour (*g);
         gr.setColour (gc.withAlpha (0.08f)); gr.fillRect (r);
         print (gr, "GROUP  " + String (g->getAllSubTracks (false).size()), r.withHeight (28.0f), Justification::centred, 10.0f, DIM);
@@ -1168,6 +1174,7 @@ public:
     {
         auto r = getLocalBounds().toFloat().reduced (1, 0);
         coat (g, r.toNearestInt(), getTopLevelComponent()->getLocalBounds(), 300 + id);
+        CityWindow::shine (g, *this);
         String name = "VCA";
         float db = 0;
         for (auto& v : s.vcas()) if (v.id == id) { name = v.name; db = v.db; }
@@ -1373,9 +1380,22 @@ void MixView::placeCity()
     const auto room = viewport.getBounds();
     const auto space = room.withLeft (jmin (room.getRight(), room.getX() + endOfStrips - AddMachine::size - 6));
     const bool show = CityWindow::wanted() && space.getWidth() >= 150 && space.getHeight() >= 420 && content.getWidth() <= room.getWidth();
-    if (show) { city->setBounds (space); city->setPlace (room); }
+    /* it goes on behind the FX channels, up to the MASTER */
+    const bool was = city->isVisible();
+    if (show) { city->setBounds (space); city->setPlace (room.withRight (master != nullptr ? jmax (room.getRight(), master->getX()) : room.getRight())); }
     city->setVisible (show);
+    if (was != show) lightOnChannels();
 }
+void MixView::lightOnChannels()
+{
+    for (auto* c : order) c->repaint();
+    for (auto* c : docked) c->repaint();
+    for (auto* c : vcaStrips) c->repaint();
+    repaint();
+}
+Rectangle<int> MixView::cityArea() const { return city != nullptr && city->isVisible() ? city->getBounds() : Rectangle<int>(); }
+void MixView::cityFly() { if (city != nullptr) city->fly(); }
+void MixView::cityLook (float x, float y, bool storm) { if (city != nullptr) { city->lookFrom (x, y); if (storm) city->strike(); } }
 void MixView::cityAfter (double secs) { if (city != nullptr) city->jump (secs); }
 void MixView::demoWave() { for (auto* st : strips) st->demoWave(); }
 void MixView::openAdder() { adder->jump(); }
@@ -1384,7 +1404,12 @@ MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), co
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
     s.beforeSongChange.push_back ([this] { order.clear(); docked.clear(); strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
-    if (! compact) { city = std::make_unique<CityWindow>(); addChildComponent (*city); }
+    if (! compact) { city = std::make_unique<CityWindow>(); addChildComponent (*city);
+        city->onShine = [this] { lightOnChannels(); };
+        city->room = [this] (std::vector<CityWindow::Mirror>& m) {
+            for (auto* st : strips) if (st->isVisible()) m.push_back ({ st->colour(), city->getLocalPoint (st, Point<float> ((float) st->getWidth() * 0.5f, 0)).x, st->sounds() });
+        };
+    }
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
@@ -1519,6 +1544,7 @@ void MixView::resized()
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
+    if (city != nullptr) CityWindow::shine (g, *this);
     auto free = Rectangle<int>::leftTopRightBottom (jmin (viewport.getRight(), endOfStrips + 340), 0, viewport.getRight(), getHeight()).toFloat();
     if (! compact && free.getWidth() > 200 && (city == nullptr || ! city->isVisible())) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }

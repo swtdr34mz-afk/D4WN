@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- MIX: the city behind the mixer is a dark one now. Black towers, a few signs, small lights far away, and no more grey veil on the glass
+- MIX: no more traffic rushing past while you mix. Only now and then somebody flies by, one at a time, each time another car on another way
+- MIX: the window has no hard edge any more. The city sinks into the dark, its light falls on the channels next to it, and it goes on behind the FX channels
+- MIX: there is depth behind the glass. Move the mouse and the city shifts a little while the drops stay where they are. When your song plays, the channels mirror softly in the window. And every few minutes there is light in the clouds, far away
 
 ## 9.7
 - Fixed: LISTEN AND MASTER could take the bass out of a beat and press it flat. It measured every sound against a finished song, and a beat alone is not one. The mastering is new from the ground up. A song you already mastered keeps its sound until you click LISTEN AND MASTER or a character again
