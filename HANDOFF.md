@@ -9,8 +9,8 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 late evening
-- PR #98 (new mastering + SAY IT) was approved 24.12. at 21:46 and becomes the version after 9.6. Homepage part: branch `d4wn-9.7` there (manual, MASTERING picture,
-  announcement); merge it when the release has 9 files, then run "Discord post" once and close the week plan item d4wn-say-it.
+- 9.7 (new mastering + SAY IT) is out everywhere: release with 9 files, homepage (manual, MASTERING pictures), Discord. Nothing of it waits.
+- Watch for: what people say about LISTEN AND MASTER with sung vocals, wind instruments and dense mixes (tested least).
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
