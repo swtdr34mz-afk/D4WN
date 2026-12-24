@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 9.5
 - KAVIAR is called PEQUOD now: it keeps its place under INSTR
 
 ## 9.4
