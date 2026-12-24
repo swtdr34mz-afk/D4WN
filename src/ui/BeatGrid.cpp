@@ -11,7 +11,7 @@ te::Plugin* instrumentOf (te::AudioTrack&);
 
 static Array<BeatGrid*>& allGrids() { static Array<BeatGrid*> a; return a; }
 static File flickerFile() { return d4wnHome().getChildFile ("beat-flicker.txt"); }
-bool& BeatGrid::flickerOn() { static bool on = flickerFile().loadFileAsString().trim() != "0"; return on; }
+bool& BeatGrid::flickerOn() { static bool on = [] { const String t = flickerFile().loadFileAsString().trim(); return t.isEmpty() ? ! theme::calm() : t != "0"; }(); return on;   /* (CALM LIGHTS: off until asked for) */ }
 
 /* a steady dice: the same window always looks the same */
 static uint32 dice (uint32 x) { x ^= x >> 16; x *= 0x7feb352d; x ^= x >> 15; x *= 0x846ca68b; return x ^ (x >> 16); }

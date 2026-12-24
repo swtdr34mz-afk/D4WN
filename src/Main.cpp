@@ -2252,7 +2252,17 @@ private:
                         expect (glued->getOffsetInBeats().inBeats() < 1.0e-6, "STRETCH: back and forth, the clip still starts with its first note");
                         se.selectOnly (glued);
                         se.colourClips (Colour (0xff3c8de8));
-                        expect (Session::clipColour (*glued, Colours::red) == Colour (0xff3c8de8), "COLOUR: the clip keeps its colour");
+                        expect (Session::clipColour (*glued, Colours::red) == theme::lamp (Colour (0xff3c8de8)), "COLOUR: the clip keeps its colour");
+                        {   /* CALM LIGHTS: dimmer, less saturated, less blue - and still ten different track colours */
+                            const Colour neon (0xff00d4ff), soft = theme::calmed (neon);
+                            expect (soft.getSaturation() < 0.6f && soft.getBrightness() < 0.85f && soft.getBlue() <= soft.getGreen() + 12, "CALM LIGHTS: softer and less blue");
+                            for (int a = 0; a < 10; ++a) for (int b = 0; b < a; ++b)
+                            {
+                                const Colour p = theme::calmed (theme::trackColour (a)), q = theme::calmed (theme::trackColour (b));
+                                const int d = std::abs (p.getRed() - q.getRed()) + std::abs (p.getGreen() - q.getGreen()) + std::abs (p.getBlue() - q.getBlue());
+                                expect (d > 30, ("CALM LIGHTS: track colours " + String (a) + " and " + String (b) + " can be told apart").toRawUTF8());
+                            }
+                        }
                         se.selectOnly (nullptr);
                     }
                     auto* d1 = se.addClip (*t, te::BeatPosition::fromBeats (64), te::BeatDuration::fromBeats (4));

@@ -553,7 +553,7 @@ void Hologram::paint (Graphics& g)
     const float breathe = 1.0f + 0.006f * std::sin (t * MathConstants<float>::twoPi / 5.5f);
     const float sway = 1.4f * std::sin (t * MathConstants<float>::twoPi / 9.0f);
     const bool glitch = now < glitchUntil;
-    float alpha = 0.42f + 0.03f * std::sin (t * 1.7f);
+    float alpha = (0.42f + 0.03f * std::sin (t * 1.7f)) * (theme::calm() ? 0.65f : 1.0f);
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
     const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
     const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;

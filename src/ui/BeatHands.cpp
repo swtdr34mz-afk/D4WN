@@ -149,7 +149,7 @@ void BeatGrid::drawLanes (Graphics& g)
     {
         const double a = c->getStartBeat().inBeats(), b = a + c->getLengthInBeats().inBeats();
         const Rectangle<float> r (xOf (a) + 1.0f, (float) timeH + 2.0f, jmax (2.0f, (float) ((b - a) * px) - 2.0f), 18.0f);
-        g.setColour (c->getColour().withMultipliedSaturation (0.75f).withAlpha (0.55f)); g.fillRoundedRectangle (r, 2.5f);
+        g.setColour (theme::lamp (c->getColour()).withMultipliedSaturation (0.75f).withAlpha (0.55f)); g.fillRoundedRectangle (r, 2.5f);
         const float left = jmax (r.getX(), (float) headW) + 7.0f;
         if (r.getRight() - left > 20.0f) print (g, c->getName(), { left, r.getY(), r.getRight() - left - 5.0f, r.getHeight() }, Justification::centredLeft, 11.0f, Colours::white);
     }

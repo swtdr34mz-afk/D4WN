@@ -111,7 +111,7 @@ inline String code (const String& nameIn)
 inline void draw (Graphics& g, Rectangle<float> r, const String& name, bool isDrum, bool hover)
 {
     const auto lk = lookOf (name, isDrum);
-    Colour acc (lk.accent);
+    Colour acc (theme::lamp (Colour (lk.accent)));
     if ((acc.getPerceivedBrightness() > 0.85f || acc.getPerceivedBrightness() < 0.2f) && Colour (lk.body).getPerceivedBrightness() > 0.3f) acc = Colour (lk.body);
     /* a touch calmer than the panel colour, so a wall of tiles does not glare */
     acc = acc.withMultipliedSaturation (0.85f).withMultipliedBrightness (acc.getPerceivedBrightness() > 0.7f ? 0.9f : 1.0f);

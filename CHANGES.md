@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SETUP > LOOK: CALM LIGHTS for long nights. The neon gets softer, dimmer and less blue, and nothing flickers or pulses. Goes together with GRAPHITE. Takes effect after a restart, your songs keep their own colours
 
 ## 8.8
 - HEILANDZACK, the organ, stands on the INSTR shelf now instead of SYNTH

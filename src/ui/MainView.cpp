@@ -142,11 +142,12 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
             b = (float) std::exp (-ph * 4.0);
         }
         else b = 0.5f + 0.5f * (float) std::sin (now * 0.001 * MathConstants<double>::twoPi / 4.5);
+        if (theme::calm()) b = 0.5f;   /* CALM LIGHTS: nothing breathes, nothing flickers */
         const float old = theme::breath();
         theme::breath() = b;
         /* now and then one lit tube flickers for a moment, like an old neon sign */
         if (nextFlicker == 0) nextFlicker = now + 15000.0;
-        if (now >= nextFlicker && theme::flickerSeed() == 0)
+        if (now >= nextFlicker && theme::flickerSeed() == 0 && ! theme::calm())
         {
             Array<CapButton*> lit;
             for (auto* c : CapButton::all()) if (c->isShowing() && c->lit()) lit.add (c);
