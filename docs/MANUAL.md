@@ -163,9 +163,11 @@ Devices that sit **in front of** the instrument and change the notes before it p
 | HUMANIZE | Notes come a little late, louder or softer, shorter |
 | T0X1C | Sixteen steps that climb from the lowest key you hold. **KEY**: the rows are the notes of the key. **CHORD**: the notes of your chord. NOTES, VEL, GATE, CHANCE, RATCHET and ACCUM are drawn into the grid (right-click: back to normal). **VARIATION** changes a few steps every round, **FREE** runs without a key |
 
+| M1CR0 | Other tunings. Pick one of 27 scales (just intonation, maqam, gamelan, 31 notes per octave ...) or load your own **.scl** and **.kbm** files (drop them on the panel). The picture shows what each key plays and how many cents it is off the piano. **ROOT** is the key the scale starts on, **A4** the concert pitch. **MPE SYNTH** plays chords, on every synth that knows MPE. **MONO SYNTH** is for the others: one note at a time, with the same **BEND RANGE** as in the synth. It always sits last, right in front of the instrument, and every track can have its own scale |
+
 **KEY: AUTO** takes the key from your song. Everything random is the same every time you play it, so the export sounds like what you heard.
 
-**TO CLIP** writes what you hear into the clip as normal notes (the selected clip, or all of the track) and switches the NOTE FX off. Undo brings both back.
+**TO CLIP** writes what you hear into the clip as normal notes (the selected clip, or all of the track) and switches the NOTE FX off. Undo brings both back. M1CR0 stays on: a clip cannot hold a tuning.
 
 ## CHORD MODE (F6)
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,

@@ -550,6 +550,9 @@ public:
     static PluginDescription noteFxDesc (int kind);
     static int noteFxKind (const PluginDescription&);   /* -1: something else */
     static int noteFxEnd (te::PluginList&);
+    static void tuneLast (te::AudioTrack&);             /* M1CR0 stays the last NOTE FX: it bends what the others play */
+    static bool isDrums (te::AudioTrack&);
+    static String instrumentName (te::AudioTrack&);
     static Array<NoteFxPlugin*> noteFx (te::AudioTrack&);
     bool takesNoteFx (te::AudioTrack&) const;
     NoteFxPlugin* addNoteFx (te::AudioTrack&, int kind);

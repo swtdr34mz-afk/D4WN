@@ -27,6 +27,14 @@
 - Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
 - Open PRs from other chats: #90 (M1CR0 as a NOTE FX), #91 (SETUP as a window of its own, on hold). CALM LIGHTS is not checked with plugin windows.
 
+## M1CR0 as a NOTE FX (24.12.2026)
+- src/MicroTune.h (retuner, plain C++, tests/microtune_test.cpp), src/micro/Tuning.* (copied unchanged from the M1CR0 repo's core/), kind TUNING in
+  NoteFx.h, NoteFxPlugin::retune, panel in NoteFxView (drawTuning). Always the last NOTE FX (Session::tuneLast), one per track, not on drums, TO CLIP leaves it on.
+- MPE (channels 2-16, +-48) or MONO (channel 1, the synth's bend range). microtune::fits() lists which SWTD synths have MPE / only mono / no bend: keep it up to date.
+- The MPE set-up goes out one message group per block: a VST3 host keeps only the last value of a controller per block.
+- `D4WN --tunetest <plugin.vst3|builtin> [mono] [folder/]` plays a chord with it off and on and measures the cents (runs in CI on Linux).
+- Next: MTS-ESP in the synths themselves (weekly plan, 31.12.).
+
 ## Soft switching of inserts (22.12.2026)
 - Tracktion switched plugins from one block to the next (and reset them at that moment): every insert clicked. tools/engine_patch.cmake
   (included by CMakeLists.txt, runs once per engine checkout) changes three engine files: crossfade of 15 ms against the input, after the

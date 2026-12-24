@@ -84,6 +84,18 @@ int main()
         }
         CHECK (fin && pk < 1.5 && pk > 0.02, "MPE: bend, pressure and slide per note");
     }
+    /* MPE: a bend that comes before its note is there from the start (a semitone up: the same as the next key) */
+    {
+        auto crossings = [&] (int note, float before) {
+            Engine e; e.prepare (sr); e.par[OSCA] = 0; e.par[OSCB] = 0; e.par[MIX] = 0; e.par[DETUNE] = 0; e.par[HALL] = 0; e.par[DELAY] = 0; e.par[CHORUS] = 0; e.par[CUTOFF] = 0.35f; e.par[RESO] = 0; e.par[ENVAMT] = 0;
+            e.channelBend (2, before); e.noteOn (note, 0.8f, 2);
+            int c = 0; float last = 0;
+            for (int b = 0; b < 400; ++b) { e.process (l.data(), r.data(), B); for (int i = 0; i < B; ++i) { c += last < 0 && l[i] >= 0; last = l[i]; } }
+            return c; };
+        const int plain = crossings (60, 0), bent = crossings (60, 12), octave = crossings (72, 0);
+        std::printf ("MPE bend before the note: %d, bent %d, an octave up %d\n", plain, bent, octave);
+        CHECK (std::abs (bent - octave) <= 3 && bent > plain * 3 / 2, "MPE: a bend sent before the note counts");
+    }
     /* the presets: each plays at a sane level and dies away; FOURAM_PRESETS=<file.wav> renders them */
     {
         std::vector<float> pl, pr;

@@ -56,6 +56,8 @@ jobs:
           for v in 0 1 2 3; do timeout 120 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --shot view$v.png $v 1600 960 select; done
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --render builtin render.wav
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --switchtest
+          timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --tunetest builtin
+          timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --tunetest builtin mono
           ls -la
       - name: Start test (Windows)
         if: runner.os == 'Windows'
