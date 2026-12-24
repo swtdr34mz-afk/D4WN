@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 9.3
 - Fixed: instruments that stayed missing for good. If D4WN was closed while it was still looking through the plugins, the one it was at counted as crashed and never came back. Those get a second look now, and so does every skipped plugin after an update
 - Installed something while D4WN is open? Switch back to D4WN and it shows up, no restart
 - "One missing? FIND PLUGINS" at the end of every instrument shelf. The plugin window tells you which ones were skipped, with a button to try them again
