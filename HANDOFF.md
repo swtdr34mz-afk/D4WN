@@ -10,7 +10,7 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 
 ## State, 24.12.2026 late evening
 - 9.7 (new mastering + SAY IT) is out everywhere: release with 9 files, homepage (manual, MASTERING pictures), Discord. Nothing of it waits.
-- 9.8 = the four new parts (PR #97). Homepage: manual sections, announcements/2026-12-d4wn-9.8.md; the Discord post goes out when the release has 9 files.
+- 9.8 (F1N1SH, D1GG3R, BL1ND, T34CH) is out everywhere: release with 9 files, manual, Discord. Watch for: F1N1SH with real loops, D1GG3R with big real folders.
 - Watch for: what people say about LISTEN AND MASTER with sung vocals, wind instruments and dense mixes (tested least).
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
@@ -31,7 +31,7 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
 - Self-tests: ctest (43); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
 
-## New parts (chosen 24.12.2026): D1GG3R, BL1ND, F1N1SH, T34CH approved 24.12. 22:43, go out as 9.8; 3Y3 is an app of its own
+## New parts (chosen 24.12.2026): D1GG3R, BL1ND, F1N1SH, T34CH out in 9.8; 3Y3 is an app of its own
 1. D1GG3R - built. src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),
    Digger in src/ui/SampleBrowser.h, self-test `digger`. Only tested with made-up kicks, snares and hats; weights are in samplematch::distance. Changed how it listens = new `magic`.
 2. BL1ND - built. src/Blind.h (rules, tests/blind_test.cpp), src/ui/BlindWindow.h, button in the CONTROL ROOM (MIX), Session::renderPiece, self-test `blind`.
