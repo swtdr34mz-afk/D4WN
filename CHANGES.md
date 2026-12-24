@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- D1GG3R in SAMPLES: click the two waves on any sample and your folders are sorted by what sounds like it, best match first. It listens to the files themselves, so names don't matter, and neither does how loud they are. The first time takes a moment for big folders, after that it remembers. Folders, tags and search still narrow it down, ESC brings your list back
 
 ## 9.5
 - KAVIAR is called PEQUOD now: it keeps its place under INSTR

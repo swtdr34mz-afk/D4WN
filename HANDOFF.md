@@ -30,6 +30,15 @@
 - Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
 - CALM LIGHTS is not checked with plugin windows.
 
+## Six new parts (chosen 24.12.2026), in this order
+1. D1GG3R - built, PR `digg3r` (labels test + hold: waits for his ears on real folders, then hold off). src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),
+   Digger in src/ui/SampleBrowser.h, self-test `digger`. Only tested with made-up kicks, snares and hats; weights are in samplematch::distance. Changed how it listens = new `magic`.
+2. BL1ND - two mixes blind and equally loud. A/B is there (Session::selectMixVersion), loudness too (Loudness.h). New: random order, match the level, several rounds, then the answer.
+3. F1N1SH - a song from an 8-bar loop: builds intro / build / drop / break / outro out of the loop's own clips, as an arrangement you can undo; drums, bass, chords are told apart by role.
+4. T34CH - lessons that turn the real knobs, step by step (Tour.h is the base). First U-BOOT inside D4WN; the plugins on their own later through swtd-common.
+5. V1BR4 - feel the music: a bass-shaker output and big light per track; the phone as a vibration pad (Android). Needs someone who is deaf or hard of hearing to try it.
+6. 3Y3 - play with eyes and voice: a browser app like H4ND that plays D4WN over MIDI (big fields, dwell time; a webcam is not precise). Own repo.
+
 ## Missing instruments (24.12.2026, issue #369)
 - D4WN closed in the middle of the plugin search = the plugin of that moment was on JUCE's skip list for ever (reproduced with 9.2). `pluginscan::secondChance`
   gives every skipped plugin one more look per file version and D4WN version (plugin-second-look.txt in the D4WN folder).

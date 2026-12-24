@@ -995,6 +995,62 @@ private:
                     std::printf ("printrec: ok, %d takes, %d printed\n", takes (t), takes (pt));
                 }
             }
+            if (args.contains ("digger"))   /* D1GG3R: badly named samples find their own kind; close, folder, search, a sample without sound */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto dir = d4wnHome().getChildFile ("Samples").getChildFile ("d1gg3r test");
+                dir.deleteRecursively(); dir.createDirectory();
+                Random rnd (7);
+                auto write = [&] (const String& name, int kind, double v)
+                {
+                    AudioBuffer<float> b (1, 22050); b.clear();
+                    double ph = 0; float last = 0;
+                    for (int i = 0; kind < 3 && i < 22050; ++i)
+                    {
+                        const double t = i / 44100.0; const float n = rnd.nextFloat() * 2 - 1;
+                        ph += MathConstants<double>::twoPi * (kind == 0 ? 50 * v + 150 * std::exp (-t * 35) : 190 * v) / 44100.0;
+                        const double y = kind == 0 ? std::sin (ph) * std::exp (-t * 9) : kind == 1 ? 0.4 * std::sin (ph) * std::exp (-t * 22) + 0.6 * n * std::exp (-t * 16 / v) : 0.6 * (n - last) * std::exp (-t * 45 / v);
+                        last = n; b.setSample (0, i, (float) (y * 0.7));
+                    }
+                    WavAudioFormat wav;
+                    if (auto* os = dir.getChildFile (name).createOutputStream().release())
+                        if (std::unique_ptr<AudioFormatWriter> w { wav.createWriterFor (os, 44100, 1, 16, {}, 0) }) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                };
+                for (int i = 0; i < 4; ++i) for (int k = 0; k < 3; ++k) write ("untitled " + String (i * 3 + k + 1) + "-" + "xyz"[k] + ".wav", k, 0.9 + 0.07 * i);
+                write ("empty.wav", 3, 1);
+                SampleBrowser b (v.session);
+                b.setSize (1180, 420);
+                auto idle = [&] { for (int i = 0; i < 200 && b.busy(); ++i) wait (50); wait (900); };
+                idle();
+                const int all = b.names().size();
+                for (int k = 0; k < 3; ++k)
+                {
+                    b.dig (b.find ("untitled " + String (k + 1) + "-" + "xyz"[k] + ".wav"));
+                    idle();
+                    auto n = b.names();
+                    expect (n.size() >= 12 && n[0] == "untitled " + String (k + 1) + "-" + "xyz"[k] + ".wav", "D1GG3R: the sample itself is on top");
+                    for (int i = 0; i < 4; ++i) expect (n[i].contains (String ("-") + "xyz"[k]), (String ("D1GG3R: its own kind comes first (") + n[i] + ")").toRawUTF8());
+                    expect (! n.contains ("empty.wav"), "D1GG3R: a silent file is no match");
+                }
+                {
+                    Image img (Image::RGB, b.getWidth(), b.getHeight(), true);
+                    Graphics g (img); b.paintEntireComponent (g, true);
+                    FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("digger.png")); os.setPosition (0); os.truncate();
+                    PNGImageFormat().writeImageToStream (img, os);
+                }
+                expect (b.keyPressed (KeyPress (KeyPress::escapeKey)) && b.names().size() == all, "D1GG3R: ESC, and the list is as before");
+                expect (d4wnHome().getChildFile ("sample-ears.bin").getSize() > 1000, "D1GG3R: it remembers what it heard");
+                {   /* a second browser knows them already; looking again in the middle of a search is safe */
+                    SampleBrowser c (v.session);
+                    c.setSize (700, 300);
+                    for (int i = 0; i < 100 && c.busy(); ++i) wait (50);
+                    c.dig (c.find ("untitled 1-x.wav")); c.lookAgain();
+                    for (int i = 0; i < 100 && c.busy(); ++i) wait (50);
+                    c.dig (c.find ("untitled 1-x.wav"));
+                }
+                dir.deleteRecursively();
+                std::printf ("digger: ok\n");
+            }
             if (args.contains ("rows"))   /* the channel's lines: every one switches, moves and comes back; what a channel does not have is not there */
             {
                 auto& se = v.session;

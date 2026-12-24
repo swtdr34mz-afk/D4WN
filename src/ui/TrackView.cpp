@@ -3289,7 +3289,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
     chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
     remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
-    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, drag onto a track or lane  |  double-click: big");
+    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, the two waves = what else sounds like this, drag onto a track or lane  |  double-click: big");
     modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
     docked.session = &s;
