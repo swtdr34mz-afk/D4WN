@@ -9,8 +9,8 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 late evening
-- PR #94 becomes 9.6 (9.5 was PEQUOD). It was approved at 17:35, then WAVE / BEFORE | AFTER / MASTERING were redone on request: on `hold`, Windows test build,
-  waiting for "raus". Then: label `mac` on, `hold` and `test` off. Homepage part is ready on its branch `d4wn-9.5` (rename to 9.6, new pictures of mixer and mastering).
+- PR #94 becomes 9.6 (9.5 was PEQUOD). It was approved at 17:35, then WAVE / BEFORE | AFTER / MASTERING were redone on request: approved again at 18:47.
+  Homepage part (pictures, manual, announcements/2026-12-d4wn-9.6.md) waits on the homepage branch `d4wn-9.5`: merge it when the release has 9 files, then run "Discord post".
 - In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
