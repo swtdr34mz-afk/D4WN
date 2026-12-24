@@ -1036,6 +1036,68 @@ private:
                 if (auto* c = se.compOf (se.beatTrack())) c->setEnabled (true);
                 se.selectTrack (au);
             }
+            if (args.contains ("follow"))   /* FOLLOW: the EQ band is on the second note too, and gone where there is none */
+            {
+                auto& se = v.session;
+                auto& um = se.edit->getUndoManager();
+                auto* t = se.addAudioTrack(); t->setName ("BASS");
+                auto* eq = se.eqOf (t);
+                expect (! eq->follows(), "FOLLOW: off at first");
+                um.beginNewTransaction(); eq->toggleFollow(); um.beginNewTransaction();
+                expect (eq->followOf (1) == 1 && eq->followOf (2) == 0 && eq->isEnabled() && eq->midGain1->getCurrentValue() > 2.9f, "FOLLOW: one click, and it is heard");
+                eq->toggleFollow();
+                expect (! eq->follows() && std::abs (eq->midGain1->getCurrentValue()) < 0.01f, "FOLLOW: off, and the band is flat as before");
+                eq->setFollow (2, 3); eq->toggleFollow(); eq->toggleFollow();
+                expect (eq->followOf (1) == 0 && eq->followOf (2) == 3, "FOLLOW: comes back as it was");
+                eq->setFollow (2, 0);
+                /* half a bass on A2, half on E3, then the same with noise: what does the band do in the second half? */
+                const double sr = 48000.0;
+                auto file = [&] (const char* name, bool noise) {
+                    auto f = File::getCurrentWorkingDirectory().getChildFile (name); f.deleteFile();
+                    AudioBuffer<float> b (1, 96000); Random rnd (7);
+                    for (int i = 0; i < 96000; ++i)
+                    {
+                        const double w = i * MathConstants<double>::twoPi * (i < 48000 ? 110.0 : 165.0) / sr;
+                        b.setSample (0, i, noise ? 0.4f * rnd.nextFloat() - 0.2f : (float) (0.15 * std::sin (w) + 0.07 * std::sin (2 * w) + 0.05 * std::sin (3 * w)));
+                    }
+                    if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (f.createOutputStream().release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 96000);
+                    return f;
+                };
+                auto level = [&] (const File& f, double hz) {     /* 0.5 s near the end; 0 Hz: everything */
+                    AudioFormatManager fm; fm.registerBasicFormats();
+                    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+                    if (r == nullptr) return 1.0e-9;
+                    AudioBuffer<float> x (2, 24000); r->read (&x, 0, 24000, 72000, true, true);
+                    double re = 0, im = 0, all = 0;
+                    for (int i = 0; i < 24000; ++i) { const double s0 = x.getSample (0, i), w = i * MathConstants<double>::twoPi * hz / sr; re += s0 * std::cos (w); im += s0 * std::sin (w); all += s0 * s0; }
+                    return hz > 0 ? std::sqrt (re * re + im * im) : std::sqrt (all);
+                };
+                String what;
+                eq->setFollow (1, 1); eq->midGain1->setParameter (6.0f, sendNotification);
+                const auto bass = file ("follow-bass.wav", false), hiss = file ("follow-hiss.wav", true);
+                const auto bassOut = se.printedFile (*t, bass, what), hissOut = se.printedFile (*t, hiss, what);
+                const double note = 20 * std::log10 (level (bassOut, 165) / level (bass, 165)), noise = 20 * std::log10 (level (hissOut, 0) / level (hiss, 0));
+                eq->setFollow (1, 2);
+                const auto second = se.printedFile (*t, bass, what);
+                const double h1 = 20 * std::log10 (level (second, 165) / level (bass, 165)), h2 = 20 * std::log10 (level (second, 330) / level (bass, 330));
+                eq->setFollow (1, 0); eq->midGain1->setParameter (6.0f, sendNotification);
+                const auto still = se.printedFile (*t, bass, what);
+                const double fixed = 20 * std::log10 (level (still, 165) / level (bass, 165));
+                std::printf ("follow: note %.2f dB, noise %.2f dB, 2nd harmonic: note %.2f / 2nd %.2f dB, FOLLOW off: %.2f dB\n", note, noise, h1, h2, fixed);
+                expect (std::abs (note - 6.0) < 0.3, "FOLLOW: the second note has its 6 dB");
+                expect (std::abs (noise) < 0.3, "FOLLOW: nothing happens to a sound without a note");
+                expect (std::abs (h2 - 6.0) < 0.4 && h1 < 3.0, "FOLLOW: the 2nd harmonic, not the note");
+                expect (fixed < 3.0, "FOLLOW off: the band stays at its own frequency");
+                /* ASSIST does not take a following band away; undo does */
+                eq->setFollow (1, 1);
+                expect (eq->followOf (1) == 1, "FOLLOW: on again");
+                eq->pretend (1, 110.0f, 1.0f);
+                eq->midGain1->setParameter (7.0f, sendNotification); eq->hiGain->setParameter (-4.0f, sendNotification);
+                auto* t2 = se.addAudioTrack(); t2->setName ("LEAD");
+                if (auto* e2 = se.eqOf (t2)) { e2->toggleFollow(); e2->setFollow (2, 3); e2->pretend (1, 330.0f, 0.0f); e2->pretend (2, 990.0f, 0.0f); }
+                for (auto& f : { bass, hiss, bassOut, hissOut, second, still }) f.deleteFile();
+                se.selectTrack (t);
+            }
             if (args.contains ("print"))   /* LOW CUT and PRINT: a take with a rumble is printed without it, the dry one stays */
             {
                 auto& se = v.session;
@@ -2260,6 +2322,30 @@ private:
                     check (cv.bypass.get() && t->state["d4wnAutoParam"].toString() == A.a->paramID, "AUTO off: a hand on the knob wins over its automation");
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
+            }
+            if (args.contains ("leftout"))   /* self-test (a user's report): a plugin that crashed once was never looked at again. Now: with a new version, or when its file changed */
+            {
+                auto& kl = v.session.engine.getPluginManager().knownPluginList;
+                kl.clearBlacklistedFiles();
+                auto dir = File::getCurrentWorkingDirectory().getChildFile ("leftout/SWTD PLUGINS/SYNTHS");
+                dir.createDirectory();
+                auto ours = dir.getChildFile ("NEW ONE.vst3"), other = dir.getParentDirectory().getParentDirectory().getChildFile ("Else.vst3");
+                ours.replaceWithText ("x"); other.replaceWithText ("x");
+                v.session.setUiSetting ("plugins.secondLook", 0);
+                auto miss = [&] { kl.addToBlacklist (ours.getFullPathName()); kl.addToBlacklist (other.getFullPathName()); };
+                miss(); expect (MainView::secondLook (v.session), "LEFT OUT: a new look with a new version");
+                expect (kl.getBlacklistedFiles().size() == 1 && kl.getBlacklistedFiles()[0] == other.getFullPathName(), "LEFT OUT: ours only");
+                miss(); expect (! MainView::secondLook (v.session) && kl.getBlacklistedFiles().size() == 2, "LEFT OUT: not at every start");
+                ours.setLastModificationTime (ours.getLastModificationTime() + RelativeTime::seconds (90));
+                expect (MainView::secondLook (v.session), "LEFT OUT: a new look when the file has changed");
+                miss();
+                auto dlg = makePluginFolders (v.session.engine, File());
+                dlg->setSize (760, 560);
+                auto im = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
+                File out = File::getCurrentWorkingDirectory().getChildFile ("leftout.png"); out.deleteFile();
+                if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (im, *os);
+                dlg = nullptr; kl.clearBlacklistedFiles();
+                dir.getParentDirectory().getParentDirectory().deleteRecursively();
             }
             if (args.contains ("scanstress"))   /* self-test (a user's report): a folder full of plugins that crash, quit, throw or hang while they are looked at.
                                                   D4WN_BAD=<folder>, D4WN_GOOD=<vst3> */

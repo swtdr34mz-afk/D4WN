@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- FOLLOW in the channel EQ: a middle band goes along with the note that is played, so a bass has the same weight on every note and a voice keeps its body. One click in the corner of the EQ, then pull the ring up or down. Right-click: which band, and the note itself or its 2nd to 6th harmonic. On chords and drums it waits, it never jumps around
+- MIX: a + right of the last channel adds a new one, an instrument or an audio track
+- Plugins that crashed or gave no answer during the search are no longer left out in silence: FIND PLUGINS lists them on top, with TRY AGAIN. SWTD plugins get a new look by themselves with every new D4WN version and when they were updated
 
 ## 9.2
 - PRINT on tracks that record audio (mixer and inspector): new takes are also written with GATE, EQ and COMP in them, on a track of their own right below. The dry take is kept, muted

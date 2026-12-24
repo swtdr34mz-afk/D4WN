@@ -17,7 +17,8 @@ class EqDisplay : public Component, public SettableTooltipClient
 public:
     EqDisplay (Session& se, te::AudioTrack* tr) : s (se), t (tr)
     {
-        setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat. The low point at the bottom is the 18 dB high-pass: drag it right");
+        setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat. The low point at the bottom is the 18 dB high-pass: drag it right"
+                    + String (t != nullptr ? ". FOLLOW: a middle band goes along with the note that is played, right-click: which band, and which harmonic" : ""));
     }
     Colour light = GLOW;
     void paintOverChildren (Graphics& g) override { theme::dust (g, getLocalBounds().toFloat().reduced (2.0f), (uint32) (getX() * 3 + getY() + 11), 1.0f); }
@@ -56,6 +57,18 @@ public:
                 auto p = node (i);
                 g.setColour (i == hover || i == dragging ? Colours::white : c);
                 if (i == 4) { Path tri; tri.addTriangle (p.x - 4, p.y + 3, p.x + 4, p.y + 3, p.x + 4, p.y - 4); g.fillPath (tri); }   /* the high-pass */
+                else if (const int h = eq->followOf (i); h > 0)
+                {
+                    /* a band that goes along: a ring on the note, filled by how much of it is in */
+                    const float part = eq->isEnabled() ? eq->shownPart (i) : 0.0f;
+                    g.setColour (c.withAlpha (0.10f + 0.35f * part));
+                    for (float y = 16.0f; y < r.getBottom() - 3.0f; y += 5.0f) g.fillRect (p.x - 0.5f, y, 1.0f, 2.0f);
+                    if (part > 0.02f) { g.setColour (c.withAlpha (0.22f * part)); g.fillEllipse (p.x - 8.0f, p.y - 8.0f, 16.0f, 16.0f); }
+                    const Colour n = i == hover || i == dragging ? Colours::white : c;
+                    g.setColour (theme::dark (0xff050607)); g.fillEllipse (p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f);
+                    g.setColour (n.withAlpha (part)); g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
+                    g.setColour (n); g.drawEllipse (p.x - 4.0f, p.y - 4.0f, 8.0f, 8.0f, 1.2f);
+                }
                 else g.fillEllipse (p.x - 3.0f, p.y - 3.0f, 6.0f, 6.0f);
             }
         }
@@ -64,18 +77,83 @@ public:
         g.setColour (on ? TEXT : DIM);
         g.setFont (font (10.0f));
         g.drawText ("EQ", 13, 1, 30, 13, Justification::centredLeft);
+        if (hasFollow())
+        {
+            const bool fo = on && eq->follows();
+            const auto fr = followRect().toFloat();
+            const Colour c = fo ? light : overFollow ? TEXT : DIM;
+            if (fo) { g.setColour (light.withAlpha (0.22f)); g.fillEllipse (Rectangle<float> (9.0f, 9.0f).withCentre ({ fr.getX() + 6.0f, fr.getCentreY() })); }
+            g.setColour (fo ? light.interpolatedWith (Colours::white, 0.25f) : theme::dark (0xff2a2f36));
+            g.fillEllipse (Rectangle<float> (5.0f, 5.0f).withCentre ({ fr.getX() + 6.0f, fr.getCentreY() }));
+            g.setColour (c);
+            g.drawText ("FOLLOW", fr.withTrimmedLeft (12.0f), Justification::centredLeft, false);
+            if (fo && getWidth() > 180)      /* the big one names the note */
+            {
+                const int b = eq->followOf (1) > 0 ? 1 : 2;
+                if (eq->shownPart (b) > 0.3f)
+                {
+                    const int midi = roundToInt (69.0 + 12.0 * std::log2 (eq->shownFreq (b) / (float) eq->followOf (b) / 440.0f));
+                    g.drawText (MidiMessage::getMidiNoteName (midi, true, true, 3), fr.translated (-40.0f, 0).withWidth (34.0f), Justification::centredRight, false);
+                }
+            }
+        }
         g.setColour (LINE_HI);
         g.strokePath (chamfer (r.reduced (0.5f), 6), PathStrokeType (1.0f));
     }
 
-    void mouseMove (const MouseEvent& e) override { int h = nearest (e.position); if (h != hover) { hover = h; repaint(); } }
-    void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
+    void mouseMove (const MouseEvent& e) override
+    {
+        const bool of = hasFollow() && followRect().contains (e.getPosition());
+        const int h = of ? -1 : nearest (e.position);
+        if (h != hover || of != overFollow) { hover = h; overFollow = of; repaint(); }
+    }
+    void mouseExit (const MouseEvent&) override { hover = -1; overFollow = false; repaint(); }
+
+    /* FOLLOW moves the picture by itself: only then, and only when it really moved */
+    void tick()
+    {
+        auto* eq = t != nullptr && isShowing() ? s.eqOf (t) : nullptr;
+        if (eq == nullptr || ! eq->follows() || ! eq->isEnabled()) return;
+        const float now[4] = { eq->shownFreq (1), eq->shownPart (1), eq->shownFreq (2), eq->shownPart (2) };
+        bool moved = false;
+        for (int i = 0; i < 4; ++i) moved |= std::abs (now[i] - seen[i]) > (i % 2 == 0 ? now[i] * 0.004f : 0.01f);
+        if (moved) { std::copy (now, now + 4, seen); repaint(); }
+    }
+    bool hasFollow() const { return t != nullptr && getWidth() >= 84; }
+    Rectangle<int> followRect() const { return { getWidth() - 56, 0, 55, 15 }; }
+    void followMenu()
+    {
+        auto* eq = s.eqOf (t);
+        if (eq == nullptr || t == nullptr) return;
+        Component::SafePointer<EqDisplay> me (this);
+        PopupMenu m;
+        for (int b : { 1, 2 })
+        {
+            m.addSectionHeader (b == 1 ? "MID 1 FOLLOWS" : "MID 2 FOLLOWS");
+            for (int h = 0; h <= 6; ++h)
+                m.addItem (h == 0 ? String ("Nothing (stays where you put it)") : h == 1 ? String ("The note") : "Its " + StripEqPlugin::followName (h), true, eq->followOf (b) == h, [me, b, h] {
+                    if (me == nullptr) return;
+                    if (auto* e = me->s.eqOf (me->t)) { me->s.edit->getUndoManager().beginNewTransaction ("FOLLOW"); e->setFollow (b, h); me->repaint(); }
+                });
+        }
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition());
+    }
 
     void mouseDown (const MouseEvent& e) override
     {
         auto* eq = s.eqOf (t);
         if (eq == nullptr) return;
+        dragging = -1;
+        if (e.mods.isPopupMenu()) { followMenu(); return; }
         if (e.x < 34 && e.y < 14) { eq->setEnabled (! eq->isEnabled()); repaint(); return; }
+        if (hasFollow() && followRect().contains (e.getPosition()))
+        {
+            s.edit->getUndoManager().beginNewTransaction ("FOLLOW");
+            if (eq->follows() && ! eq->isEnabled()) eq->setEnabled (true);      /* the EQ was off: on, and it follows */
+            else eq->toggleFollow();
+            repaint();
+            return;
+        }
         dragging = nearest (e.position);
     }
     void mouseDrag (const MouseEvent& e) override
@@ -85,13 +163,14 @@ public:
         if (! eq->isEnabled()) eq->setEnabled (true);
         if (dragging == 4) { eq->hpFreq->setParameter (jlimit (20.0f, 500.0f, xToF (e.position.x)), sendNotification); repaint(); return; }
         auto [f, gn, q] = params (*eq, dragging);
-        f->setParameter (jlimit (20.0f, 20000.0f, xToF (e.position.x)), sendNotification);
+        if (eq->followOf (dragging) == 0) f->setParameter (jlimit (20.0f, 20000.0f, xToF (e.position.x)), sendNotification);   /* the note leads: up / down only */
         gn->setParameter (jlimit (-20.0f, 20.0f, yToDb (e.position.y)), sendNotification);
         repaint();
     }
     void mouseUp (const MouseEvent&) override { dragging = -1; repaint(); }
     void mouseDoubleClick (const MouseEvent& e) override
     {
+        if (e.mods.isPopupMenu() || e.y < 15) return;
         if (auto* eq = s.eqOf (t)) { int i = nearest (e.position); if (i == 4) eq->hpFreq->setParameter (20.0f, sendNotification); else if (i >= 0) std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
@@ -108,6 +187,8 @@ private:
     Session& s;
     te::AudioTrack* t;
     int hover = -1, dragging = -1;
+    bool overFollow = false;
+    float seen[4] {};
     static constexpr float range = 18.0f;
 
     float fToX (float f) const { return 1.0f + (float) (getWidth() - 2) * std::log (f / 20.0f) / std::log (1000.0f); }
@@ -131,7 +212,7 @@ private:
         if (eq == nullptr) return {};
         if (i == 4) return { fToX (jmax (20.0f, eq->hpFreq->getCurrentValue())) + 4.0f, (float) getHeight() - 9.0f };
         auto [f, gn, q] = params (*eq, i);
-        return { fToX (f->getCurrentValue()), dbToY (gn->getCurrentValue()) };
+        return { fToX (i < 4 ? eq->shownFreq (i) : f->getCurrentValue()), dbToY (gn->getCurrentValue()) };
     }
     int nearest (Point<float> p) const
     {
@@ -253,6 +334,7 @@ public:
     void tick()
     {
         assistLight();
+        if (eq.isVisible()) eq.tick();
         if (t == nullptr && measurer != nullptr && context != s.edit->getCurrentPlaybackContext()) { measurer = nullptr; context = nullptr; }
         if (measurer == nullptr && t == nullptr) attach();
         for (int c = 0; c < 2; ++c)
@@ -934,6 +1016,31 @@ private:
     ArtFader fader { 900 };
 };
 
+/* the empty place right of the last channel: a click makes a new one */
+class AddStrip : public Component, public SettableTooltipClient
+{
+public:
+    std::function<void()> onClick;
+    AddStrip() { setTooltip ("Add a channel: an instrument, a synth or an audio track"); setMouseCursor (MouseCursor::PointingHandCursor); setTitle ("Add a channel"); }
+    void paint (Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat().reduced (3.5f, 1.5f);
+        const bool over = isMouseOver();
+        g.setColour (theme::dark (0xff0a0d10).withAlpha (over ? 0.75f : 0.45f)); g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (over ? GLOW.withAlpha (0.55f) : Colour (0x26ffffff)); g.drawRoundedRectangle (r, 5.0f, 1.0f);
+        const auto c = r.getCentre().translated (0, -10.0f);
+        if (over) { g.setGradientFill (ColourGradient (GLOW.withAlpha (0.22f), c, GLOW.withAlpha (0.0f), c.translated (30.0f, 0), true)); g.fillEllipse (Rectangle<float> (60.0f, 60.0f).withCentre (c)); }
+        g.setColour (over ? GLOW : TEXT.withAlpha (0.7f));
+        g.fillRoundedRectangle (Rectangle<float> (22.0f, 2.0f).withCentre (c), 1.0f);
+        g.fillRoundedRectangle (Rectangle<float> (2.0f, 22.0f).withCentre (c), 1.0f);
+        print (g, "ADD", Rectangle<float> (r.getX(), c.y + 18.0f, r.getWidth(), 13.0f), Justification::centred, 10.0f, over ? TEXT : DIM);
+        print (g, "CHANNEL", Rectangle<float> (r.getX(), c.y + 31.0f, r.getWidth(), 13.0f), Justification::centred, 10.0f, over ? TEXT : DIM);
+    }
+    void mouseEnter (const MouseEvent&) override { repaint(); }
+    void mouseExit (const MouseEvent&) override { repaint(); }
+    void mouseUp (const MouseEvent& e) override { if (! e.mods.isPopupMenu() && contains (e.getPosition()) && onClick) onClick(); }
+};
+
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
@@ -943,6 +1050,12 @@ MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), co
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (8);
     s.addChangeListener (this);
+    {
+        auto a = std::make_unique<AddStrip>();
+        a->onClick = [this] { host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); }); };
+        adder = std::move (a);
+        content.addAndMakeVisible (*adder);
+    }
     rebuild();
     startTimerHz (30);
 }
@@ -1033,7 +1146,7 @@ void MixView::resized()
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);
     viewport.setBounds (r);
-    const int total = (strips.size() + vcaStrips.size()) * w + groupStrips.size() * (jmax (w, 104) + 6) + 16;
+    const int total = (strips.size() + vcaStrips.size()) * w + groupStrips.size() * (jmax (w, 104) + 6) + 16 + adderW;
     const bool scroll = total > r.getWidth();
     content.setSize (jmax (r.getWidth(), total), r.getHeight() - (scroll ? 8 : 0));
     int x = 0;
@@ -1046,12 +1159,13 @@ void MixView::resized()
     }
     x += 8;
     for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
+    adder->setBounds (vcaStrips.isEmpty() ? x - 4 : x + 4, 0, adderW, content.getHeight());
 }
 
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
-    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + groupStrips.size() * (jmax (stripW(), 104) + 6) + 16));
+    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + groupStrips.size() * (jmax (stripW(), 104) + 6) + 16 + adderW));
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }
 
@@ -1082,8 +1196,11 @@ struct ChannelDetail : Component, private ChangeListener
         addFx.setTooltip ("Add an effect to this channel");
         s.addChangeListener (this);
         refresh();
+        look.fn = [this] { if (eq != nullptr) eq->tick(); };      /* FOLLOW moves the curve */
+        look.startTimerHz (30);
     }
     ~ChannelDetail() override { s.removeChangeListener (this); }
+    struct Look : Timer { std::function<void()> fn; void timerCallback() override { fn(); } } look;
 
     te::Track* track() const { return t != nullptr ? (te::Track*) t : (te::Track*) s.edit->getMasterTrack(); }
     te::PluginList* list() const { return t != nullptr ? &t->pluginList : &s.edit->getMasterPluginList(); }

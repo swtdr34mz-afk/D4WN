@@ -216,7 +216,13 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     track.setLower (TrackView::mixT);
     applyMode();
     swtdScan = std::make_unique<SwtdScan> (engine);
-    swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
+    secondLook (session);      /* (after the scan is set up: that is when a scan that was cut off last time is noticed) */
+    swtdScan->onDone = [this] (int n) {
+        session.ensureMastering(); session.changed();
+        const auto& bad = engine.getPluginManager().knownPluginList.getBlacklistedFiles();
+        Logger::writeToLog ("SWTD plugins found: " + String (n) + ", all plugins: " + String (engine.getPluginManager().knownPluginList.getNumTypes()) + ", left out: " + String (bad.size()));
+        for (auto& id : bad) Logger::writeToLog ("  left out: " + id);
+    };
     offerTour();
     const auto cmd = JUCEApplicationBase::getCommandLineParameters();
     if (! cmd.contains ("--shot") && ! cmd.contains ("--export") && ! cmd.contains ("--render"))
@@ -283,6 +289,27 @@ static Array<File> looseSwtdPlugins()
                 if (looksSwtd (f) || f.getParentDirectory().getFileName().toUpperCase().contains ("SWTD")) out.addIfNotAlreadyThere (f);
         }
     return out;
+}
+
+/* a plugin that crashed or hung while it was looked at (a slow computer, a virus scanner, D4WN closed in the middle of it)
+   was never looked at again, and nothing said so. Ours get a new look with every D4WN version and whenever the file
+   itself has changed; true if there is something to look at again */
+bool MainView::secondLook (Session& s)
+{
+    auto& kl = s.engine.getPluginManager().knownPluginList;
+    StringArray ours;
+    for (auto& id : kl.getBlacklistedFiles())
+        if (File::isAbsolutePath (id))
+            if (const File f (id); f.exists() && (looksSwtd (f) || id.containsIgnoreCase ("SWTD PLUGINS") || id.containsIgnoreCase ("SWTDR34MZ"))) ours.add (id);
+    if (ours.isEmpty()) return false;
+    ours.sort (true);
+    String now = JUCEApplicationBase::getInstance() != nullptr ? JUCEApplicationBase::getInstance()->getApplicationVersion() : String();
+    for (auto& id : ours) now << "|" << id << ":" << String (File (id).getLastModificationTime().toMilliseconds());
+    const int key = now.hashCode();
+    if (s.uiSetting ("plugins.secondLook", 0) == key) return false;
+    s.setUiSetting ("plugins.secondLook", key);
+    for (auto& id : ours) { kl.removeFromBlacklist (id); Logger::writeToLog ("Plugin scan: a new look at " + id); }
+    return true;
 }
 
 MainView::SwtdScan::SwtdScan (te::Engine& e) : engine (e)
@@ -1257,6 +1284,19 @@ struct PluginFolders : Component, private ChangeListener
         known.addChangeListener (this);
         rebuild();
     }
+    bool hadBad = false;
+    void tryAgain (const StringArray& ids)
+    {
+        for (auto& id : ids) known.removeFromBlacklist (id);
+        for (auto* fmt : formats.getFormats())
+        {
+            if (! fmt->canScanForPlugins()) continue;
+            StringArray files;
+            for (auto& id : ids) if (fmt->fileMightContainThisPluginType (id)) files.add (id);
+            if (! files.isEmpty()) queue.push_back ({ fmt, files });
+        }
+        nextInQueue();
+    }
     std::vector<std::pair<AudioPluginFormat*, StringArray>> queue;
     void nextInQueue()
     {
@@ -1287,6 +1327,20 @@ struct PluginFolders : Component, private ChangeListener
         {
             using namespace theme;
             auto r = Rectangle<float> (0, 0, (float) w, (float) h);
+            if (bad)
+            {
+                if (count > 0)
+                {
+                    print (g, "COULD NOT BE LOADED", r.withTrimmedLeft (4), Justification::centredLeft, 12.5f, WARN);
+                    print (g, String (count) + (count == 1 ? " plugin" : " plugins") + "   TRY ALL AGAIN", r.withTrimmedRight (8), Justification::centredRight, 10.5f, WARN);
+                }
+                else
+                {
+                    print (g, File::createFileWithoutCheckingPath (desc.fileOrIdentifier).getFileNameWithoutExtension(), r.withTrimmedLeft (4), Justification::centredLeft, 11.5f, TEXT);
+                    print (g, "crashed or hung   TRY AGAIN", r.withTrimmedRight (8), Justification::centredRight, 10.0f, DIM);
+                }
+                return;
+            }
             if (count > 0)
             {
                 print (g, maker.toUpperCase(), r.withTrimmedLeft (4), Justification::centredLeft, 12.5f, isOpen() ? GLOW : TEXT);
@@ -1299,8 +1353,16 @@ struct PluginFolders : Component, private ChangeListener
                 print (g, String (desc.isInstrument ? "INSTRUMENT" : "EFFECT") + "   " + desc.pluginFormatName, r.withTrimmedRight (8), Justification::centredRight, 10.0f, DIM);
             }
         }
+        String getTooltip() override { return bad ? "It crashed or gave no answer while D4WN looked at it, so it is left out. Click TRY AGAIN: maybe it was only slow, or has been updated since. " + desc.fileOrIdentifier : String(); }
         void itemClicked (const MouseEvent& e) override
         {
+            if (bad)
+            {
+                const auto ids = count > 0 ? owner.known.getBlacklistedFiles() : StringArray (desc.fileOrIdentifier);
+                if (count > 0 && e.x < owner.tree.getViewport()->getViewWidth() - 130) { setOpen (! isOpen()); return; }
+                MessageManager::callAsync ([o = Component::SafePointer<PluginFolders> (&owner), ids] { if (o != nullptr) o->tryAgain (ids); });   /* (the list is rebuilt: this row is gone then) */
+                return;
+            }
             if (count > 0 && ! e.mods.isPopupMenu()) { setOpen (! isOpen()); return; }
             if (! e.mods.isPopupMenu()) return;
             PopupMenu m;
@@ -1327,6 +1389,7 @@ struct PluginFolders : Component, private ChangeListener
         String maker;
         PluginDescription desc;
         int count;
+        bool bad = false;
     };
     struct Root : TreeViewItem { bool mightContainSubItems() override { return true; } };
 
@@ -1352,7 +1415,24 @@ struct PluginFolders : Component, private ChangeListener
             for (auto& d : list) folder->addSubItem (new Row (*this, m, d, 0));
             root.addSubItem (folder);
         }
+        /* what D4WN had to leave out, on top and open: else nobody finds out why a plugin is missing */
+        Row* left = nullptr;
+        if (const auto& ids = known.getBlacklistedFiles(); ! ids.isEmpty())
+        {
+            left = new Row (*this, "~bad", {}, ids.size());
+            left->bad = true;
+            for (auto& id : ids)
+            {
+                PluginDescription d; d.fileOrIdentifier = id;
+                auto* r = new Row (*this, "~bad", d, 0);
+                r->bad = true;
+                left->addSubItem (r);
+            }
+            root.addSubItem (left, 0);
+        }
         if (state != nullptr) tree.restoreOpennessState (*state, true);
+        if (left != nullptr && ! hadBad) left->setOpen (true);
+        hadBad = left != nullptr;
         total = known.getNumTypes();
         repaint();
     }

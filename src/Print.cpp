@@ -154,6 +154,7 @@ te::AudioTrack* Session::printTrackOf (te::AudioTrack& t, bool make)
         e->setEnabled (false);
         e->hpFreq->setParameter (20.0f, sendNotification);
         for (auto& g : { e->loGain, e->midGain1, e->midGain2, e->hiGain }) g->setParameter (0.0f, sendNotification);
+        for (auto& f : e->follow) f->setParameter (0.0f, sendNotification);
     }
     if (auto* c = compOf (nt); c != nullptr && sidechainOf (t) == nullptr) c->setEnabled (false);
     return nt;

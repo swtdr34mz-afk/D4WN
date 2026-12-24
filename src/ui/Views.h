@@ -775,6 +775,8 @@ private:
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }
+    std::unique_ptr<Component> adder;     /* + right of the last channel */
+    static constexpr int adderW = 72;
     std::unique_ptr<MasterPage> masterPage;
 public:
     void openMastering (bool);
@@ -1327,6 +1329,7 @@ private:
     };
     std::unique_ptr<SwtdScan> swtdScan;
 public:
+    static bool secondLook (Session&);   /* our own plugins that were left out after a crash get a new look */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
     void demoScan() { setView (2); mix.demoScan(); }

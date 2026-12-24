@@ -741,6 +741,9 @@ Page SetupWindow::build (int id)
         auto& c = card ("YOUR PLUGINS");
         const int n = s.engine.getPluginManager().knownPluginList.getNumTypes();
         c.rows.push_back ({ "Found on this computer", "SWTD plugins come first everywhere", "count list vst3 au", ctl<Info> (String (n) + (n == 1 ? " plugin" : " plugins"), n > 0) });
+        if (const int bad = s.engine.getPluginManager().knownPluginList.getBlacklistedFiles().size(); bad > 0)
+            c.rows.push_back ({ "Could not be loaded", "they crashed or hung when D4WN looked at them", "missing left out crashed skipped blacklist try again",
+                                ctl<Push> (String (bad) + (bad == 1 ? " PLUGIN" : " PLUGINS") + ": SHOW", std::function<void()> ([this] { leaveFor (hooks.plugins); })) });
         c.rows.push_back ({ "Find, hide or remove plugins", "scan folders, by maker", "scan search vst vst3 au lv2 folder blacklist find plugins", ctl<Push> (String ("FIND PLUGINS"), std::function<void()> ([this] { leaveFor (hooks.plugins); })) });
         auto& w = card ("THEIR WINDOWS");
         w.rows.push_back ({ "Open inside D4WN", "off: every plugin gets a window of its own", "docked window float", ctl<Switch> (pluginsDocked(), std::function<void (bool)> ([] (bool on) { setPluginsDocked (on); })) });
