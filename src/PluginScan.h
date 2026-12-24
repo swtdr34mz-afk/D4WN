@@ -9,10 +9,24 @@
 #include <condition_variable>
 #include <mutex>
 #include <queue>
+#if ! JUCE_WINDOWS
+ #include <csignal>
+ #include <unistd.h>
+#endif
 
 namespace pluginscan
 {
 inline constexpr const char* uid = "d4wnscan";
+
+#if ! JUCE_WINDOWS
+/* the helper ends without a word when a plugin crashes in it: macOS showed "D4WN quit unexpectedly" for every such
+   plugin, as if D4WN itself had crashed */
+inline void endQuietly()
+{
+    for (int sig : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP, SIGSYS }) ::signal (sig, [] (int) { ::_exit (70); });
+    std::set_terminate ([] { ::_exit (70); });
+}
+#endif
 
 /* the helper process: answers "format + file" with the plugin descriptions it found */
 class Worker final : private ChildProcessWorker, private AsyncUpdater
@@ -71,6 +85,9 @@ class Helper final : private ChildProcessCoordinator
 {
 public:
     Helper() { ok = launchWorkerProcess (File::getSpecialLocation (File::currentExecutableFile), uid, 0, 0); }
+    /* the connection ends first, while everything here still exists: its threads call into this object, and right after
+       a plugin's crash they did so while it was being deleted - that could take D4WN down with it */
+    ~Helper() override { killWorkerProcess(); }
     bool ok = false;
     enum class State { timeout, result, lost };
     State wait (std::unique_ptr<XmlElement>& xml)
@@ -118,6 +135,31 @@ public:
            is held here while in use: scanFinished() on another thread only lets go of its own reference. Both
            together crashed on the Mac (a mutex of an already deleted helper) */
         const std::lock_guard<std::mutex> one (scanMutex);
+        /* a helper that dies gets a second look in a fresh one: the plugin before may have left a thread behind that
+           crashed only now, and this one would be blamed (and never looked at again) */
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            switch (look (format, result, id))
+            {
+                case Look::done:     return true;
+                case Look::hangs:    return false;
+                case Look::noHelper:
+                    if (attempt == 0) continue;
+                    if (worked) { Logger::writeToLog ("Plugin scan: no helper for " + id + " - left out this time"); return true; }   /* (not marked as bad) */
+                    format.findAllTypesForFile (result, id);   /* never a helper on this computer (sandbox?): scan here as before */
+                    return true;
+                case Look::crashed:  break;
+            }
+        }
+        Logger::writeToLog ("Plugin scan: " + id + " crashed while being scanned - skipped (D4WN is fine)");
+        return false;
+    }
+    void scanFinished() override { const std::lock_guard<std::mutex> l (helperMutex); shared = nullptr; }
+
+private:
+    enum class Look { done, crashed, hangs, noHelper };
+    Look look (AudioPluginFormat& format, OwnedArray<PluginDescription>& result, const String& id)
+    {
         std::shared_ptr<Helper> helper;
         {
             const std::lock_guard<std::mutex> l (helperMutex);
@@ -125,31 +167,26 @@ public:
             helper = shared;
         }
         auto drop = [this] { const std::lock_guard<std::mutex> l (helperMutex); shared = nullptr; };
-        if (! helper->ok)                    /* no helper possible (sandbox?): scan here as before */
-        {
-            drop();
-            format.findAllTypesForFile (result, id);
-            return true;
-        }
+        if (! helper->ok) { drop(); return Look::noHelper; }
         MemoryBlock block;
         {
             MemoryOutputStream out (block, false);
             out.writeString (format.getName());
             out.writeString (id);
         }
-        if (! helper->sendMessageToWorker (block)) { drop(); return false; }
-        const auto until = Time::getMillisecondCounter() + 60000;   /* a plugin that hangs for a minute is given up on */
+        if (! helper->sendMessageToWorker (block)) { drop(); return Look::crashed; }
+        const auto since = Time::getMillisecondCounter();   /* a plugin that hangs for a minute is given up on */
         for (;;)
         {
-            if (shouldExit()) return true;
+            if (shouldExit()) { drop(); return Look::done; }   /* (its answer would be taken for the next plugin's) */
             std::unique_ptr<XmlElement> xml;
             const auto s = helper->wait (xml);
             if (s == Helper::State::timeout)
             {
-                if (Time::getMillisecondCounter() < until) continue;
+                if (Time::getMillisecondCounter() - since < 60000) continue;
                 Logger::writeToLog ("Plugin scan: gave up on " + id + " (no answer for a minute)");
                 drop();
-                return false;
+                return Look::hangs;
             }
             if (xml != nullptr)
                 for (auto* item : xml->getChildIterator())
@@ -159,16 +196,14 @@ public:
                 }
             if (s == Helper::State::lost)
             {
-                Logger::writeToLog ("Plugin scan: " + id + " crashed while being scanned - skipped (D4WN is fine)");
                 drop();
-                return false;
+                return result.isEmpty() ? Look::crashed : Look::done;   /* it had answered, only its end went wrong */
             }
-            return true;
+            worked = true;
+            return Look::done;
         }
     }
-    void scanFinished() override { const std::lock_guard<std::mutex> l (helperMutex); shared = nullptr; }
-
-private:
+    bool worked = false;
     std::mutex scanMutex, helperMutex;
     std::shared_ptr<Helper> shared;
 };

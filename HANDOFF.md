@@ -234,3 +234,6 @@ cmake --build build -j
 
 ## 23.12.2026 night: several drum machines
 - `Session::addMachine`: a machine goes into a free rack (`rackIsFree`: K1T without a step), else a BEAT track of its own. The SWTD Link belongs to the selected rack: `rackPicked` relinks on every change (`linkMemory` keeps hashes of the others), `rackInFront` follows the machine window in use. Test: `D4WN_MACHINES=<vst3>:<vst3> ... --shot x.png 0 1600 960 x machines`.
+
+## 24.12.2026: plugin search
+- `src/PluginScan.h`: helper connection closed before its members go, second look in a fresh helper, no stale answers after a cancel, helper ends quietly outside Windows. FOLDER scans formats one by one. Test: `D4WN_BAD=<folder of broken vst3> D4WN_GOOD=<vst3> ... scanstress`. The reported crash (no system or plugin named) was not reproduced on Linux: ask for crash.txt.
