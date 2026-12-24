@@ -10,6 +10,7 @@ using namespace std::literals;
 namespace te = tracktion;
 
 /* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */
+inline std::function<void()>& findPluginsHook() { static std::function<void()> f; return f; }   /* opens the plugin search */
 inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }
 
 /* D4WN's own folder: settings, autosaves, samples, the default place for songs.

@@ -29,6 +29,13 @@
 - Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
 - CALM LIGHTS is not checked with plugin windows.
 
+## Missing instruments (24.12.2026, issue #369)
+- D4WN closed in the middle of the plugin search = the plugin of that moment was on JUCE's skip list for ever (reproduced with 9.2). `pluginscan::secondChance`
+  gives every skipped plugin one more look per file version and D4WN version (plugin-second-look.txt in the D4WN folder).
+- `MainView::FolderWatch`: back in front, new .vst3 files start a search. "One missing? FIND PLUGINS" under the shelves, TRY n SKIPPED AGAIN in the plugin window.
+- Test `secondlook` (D4WN_NEW=<vst3> installs one while it runs, D4WN_PIC=<png> draws the plugin window). Not tried on a real Windows / Mac.
+- Only SWTD plugins are searched by themselves; other makers need FIND PLUGINS > SCAN FOR NEW.
+
 ## PRINT, LOW CUT and the quiet MIX lines (24.12.2026)
 - src/Print.cpp: after a take, gate / EQ / comp are rendered offline into "<file> PRINT.wav" on a track "<name> PRINT" right below; the dry clip
   stays, muted. Called from Session::recTick after afterTake(). Loop rounds are sorted by itemID, the newest wins.

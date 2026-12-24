@@ -28,6 +28,40 @@ inline void endQuietly()
 }
 #endif
 
+/* Plugins on the skip list get a second chance. JUCE keeps a plugin there for ever, also when it was never the plugin's
+   fault: D4WN closed (or a slow computer switched off) in the middle of the search left the plugin of that moment marked
+   as "crashed", and it never appeared again; an updated plugin stayed out too. So: one more look for every file version
+   and D4WN version. It is written down before the look, a plugin that really crashes is not tried at every start.
+   Returns how many come off the list. */
+inline int secondChance (KnownPluginList& list, const File& pedal, const File& record, const String& version)
+{
+    StringArray cut, had;
+    if (pedal.existsAsFile()) pedal.readLines (cut);
+    cut.removeEmptyStrings();
+    for (auto& c : cut) list.addToBlacklist (c);
+    if (! cut.isEmpty()) pedal.deleteFile();
+    if (record.existsAsFile()) record.readLines (had);
+    had.removeEmptyStrings();
+    int freed = 0;
+    for (auto& id : StringArray (list.getBlacklistedFiles()))
+    {
+        const auto time = File::isAbsolutePath (id) ? File (id).getLastModificationTime().toMilliseconds() : (int64) 0;
+        const String key = id + "|" + String (time) + "|" + version;
+        if (had.contains (key)) continue;
+        for (int i = had.size(); --i >= 0;) if (had[i].startsWith (id + "|")) had.remove (i);
+        had.add (key);
+        list.removeFromBlacklist (id);
+        ++freed;
+    }
+    if (freed > 0) record.replaceWithText (had.joinIntoString ("\n"));
+    return freed;
+}
+/* the button: every skipped plugin again, right now */
+inline void forgetSkipped (KnownPluginList& list, const File& pedal, const File& record)
+{
+    pedal.deleteFile(); record.deleteFile(); list.clearBlacklistedFiles();
+}
+
 /* the helper process: answers "format + file" with the plugin descriptions it found */
 class Worker final : private ChildProcessWorker, private AsyncUpdater
 {
