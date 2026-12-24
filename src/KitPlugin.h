@@ -45,7 +45,7 @@ public:
     {
         auto* u = getUndoManager();
         const auto now = Time::getMillisecondCounter();
-        if (u != nullptr && now - lastEdit > 400) u->beginNewTransaction();
+        if (u != nullptr && oneUndoStep() == 0 && now - lastEdit > 400) u->beginNewTransaction();
         lastEdit = now;
         return u;
     }
@@ -147,7 +147,7 @@ public:
     {
         auto k = ValueTree::fromXml (text);
         if (! k.hasType ("K1T")) return false;
-        if (auto* u = getUndoManager()) u->beginNewTransaction();
+        if (auto* u = getUndoManager(); u != nullptr && oneUndoStep() == 0) u->beginNewTransaction();
         for (int i = state.getNumChildren(); --i >= 0;) if (state.getChild (i).hasType (padType)) state.removeChild (i, getUndoManager());
         for (auto c : k)
             if (c.hasType (padType))

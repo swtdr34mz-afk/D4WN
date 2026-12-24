@@ -179,6 +179,7 @@ void Session::undoIdea()
 }
 
 /* words ("dnb bass", "house chords") -> a choice: for the self-tests and anyone who likes to type */
+String Session::ideaGenreOf (const String& text) { return ideaNames (0)[findGenre (text)]; }
 String Session::makeIdea (const String& text, int variation)
 {
     IdeaChoice c;

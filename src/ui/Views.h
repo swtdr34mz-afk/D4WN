@@ -1379,6 +1379,8 @@ public:
     void packDialog (bool presets);
     void exportDialog (bool stems);
     void openPalette();
+    class CommandPalette* commandPalette() const;      /* self-test */
+    void closePalette();
     void startTour (int from = 0);
     void openSetup (int page = 0);
     void closeSetup();
