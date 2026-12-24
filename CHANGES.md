@@ -1,7 +1,9 @@
 # Changes
 
 ## Unreleased
-- [minor] **SETUP is a window of its own now.** The long menu is gone: seven places on the left (AUDIO, RECORDING, PLUGINS, CONTROLLERS, SONGS, LOOK, HOLOGRAM), one at a time on the right, with a line that says what each setting does
+
+## 9.1
+-  **SETUP is a window of its own now.** The long menu is gone: seven places on the left (AUDIO, RECORDING, PLUGINS, CONTROLLERS, SONGS, LOOK, HOLOGRAM), one at a time on the right, with a line that says what each setting does
 - SETUP > AUDIO: sound card, input, sample rate and buffer right there, no second window. SAFE AUDIO and PANIC sit next to them
 - SETUP has a search: type "buffer" or "size" and there it is
 - SETUP is in BEGINNER too now
