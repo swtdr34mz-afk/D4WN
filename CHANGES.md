@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 8.8
 - HEILANDZACK, the organ, stands on the INSTR shelf now instead of SYNTH
 
 ## 8.7
