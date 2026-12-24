@@ -214,16 +214,21 @@ public:
         const bool cardOpen = at != nullptr && assistFor == at->itemID;
         assistBtn.setVisible (at != nullptr && ! cardOpen);
         card.setVisible (cardOpen);
-        /* a track that records audio: what is good to have at hand before REC */
-        const bool rec = at != nullptr && ! cardOpen && mode != Mode::lane && s.canPrint (*at);
-        cutBtn.setVisible (rec); printBtn.setVisible (rec);
-        if (rec)
+        /* a track that records audio: LOW CUT beside ASSIST, and PRINT between where it comes from and where it goes */
+        const bool rec = at != nullptr && mode != Mode::lane && s.canPrint (*at);
+        cutBtn.setVisible (rec && ! cardOpen); printBtn.setVisible (rec && routing);
+        if (rec && routing)
         {
-            const int half = (r.getWidth() - 6) / 2;
-            cutBtn.setBounds (r.getX(), used, half, 26); printBtn.setBounds (r.getX() + half + 6, used, half, 26);
-            used += 26 + 6;
+            const int y = inBtn.getY(), w = (r.getWidth() - 12 - 54) / 2;
+            inBtn.setBounds (r.getX(), y, w, 26); printBtn.setBounds (r.getX() + w + 6, y, 54, 26); outBtn.setBounds (r.getRight() - w, y, w, 26);
         }
-        if (at != nullptr && ! cardOpen) { assistBtn.setBounds (r.getX(), used, r.getWidth(), 28); used += 28 + 10; }
+        if (at != nullptr && ! cardOpen)
+        {
+            auto row = Rectangle<int> (r.getX(), used, r.getWidth(), 28);
+            if (rec) { cutBtn.setBounds (row.removeFromLeft ((r.getWidth() - 6) / 2)); row.removeFromLeft (6); }
+            assistBtn.setBounds (row);
+            used += 28 + 10;
+        }
         if (cardOpen)
         {
             const int need = card.wantedHeight(), bottom = nextArea().getY() - 8;

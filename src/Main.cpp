@@ -6,6 +6,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
 #include "ui/Views.h"
+#include "ui/ChannelRows.h"
 #include "ui/Light.h"
 #include "StateBridge.h"
 #include "ui/InstrumentIcons.h"
@@ -944,6 +945,47 @@ private:
                 }
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
+            }
+            if (args.contains ("rows"))   /* the channel's lines: every one switches, moves and comes back; what a channel does not have is not there */
+            {
+                auto& se = v.session;
+                auto* au = se.addAudioTrack(); au->setName ("VOICE");
+                auto* sy = se.addTrack (nullptr); sy->setName ("PAD");
+                auto yes = [] { return true; };
+                for (auto* t : { au, sy, se.beatTrack() })
+                {
+                    ChannelRows r (se), snd (se);
+                    r.setSize (110, 80); snd.setSize (110, 40);
+                    r.channel ([t] { return t; }, yes, false, false); snd.sends ([t] { return t; }, yes, true);
+                    expect (r.rows.size() == 4 && r.wanted() == 80, "ROWS: the same height on every channel");
+                    expect (r.rows[ChannelRows::gateRow].live == (t == au) && r.rows[ChannelRows::pumpRow].live == (t != se.beatTrack()), "ROWS: GATE only where a mic is, PUMP not on the drums");
+                    for (auto* list : { &r, &snd })
+                        for (int i = 0; i < (int) list->rows.size(); ++i)
+                        {
+                            auto& row = list->rows[(size_t) i];
+                            if (! row.live) continue;
+                            expect (! row.on(), "ROWS: off at first");
+                            list->toggle (i); expect (row.on(), "ROWS: a click switches it on");
+                            row.set (0.6f); expect (std::abs (row.get() - 0.6f) < 0.02f && row.on(), "ROWS: dragging sets it");
+                            row.set (0.35f); expect (std::abs (row.get() - 0.35f) < 0.02f, "ROWS: and sets it back");
+                            list->toggle (i); expect (! row.on(), "ROWS: a click switches it off");
+                            expect (row.value().isNotEmpty() && row.tip.isNotEmpty(), "ROWS: it has a value and a tip");
+                        }
+                }
+                ChannelRows m (se); m.channel ([] { return (te::AudioTrack*) nullptr; }, yes, true, true);
+                expect (m.rows.size() == 1 && m.rows[0].name == "COMP", "ROWS: the master has its compressor");
+                ChannelRows gone (se); gone.channel ([au] { return au; }, [] { return false; }, false, false);
+                for (auto& row : gone.rows) if (row.live) { row.setOn (true); row.set (0.5f); ignoreUnused (row.get(), row.value(), row.on()); }
+                expect (se.lowCutOf (*au) <= 0, "ROWS: a deleted track is not touched");
+                /* the picture: a voice at work */
+                se.setLowCut (*au, 100.0f);
+                if (auto* g = se.ensureGate (*au)) g->setEnabled (true);
+                if (auto* c = se.compOf (au)) { Session::setComp (*c, 3, 0.55f); c->setEnabled (true); }
+                se.setSendLevel (*au, 0, 0.3f); se.setPrinting (*au, true);
+                if (auto* pp = se.ensurePump (*sy)) pp->setEnabled (true);
+                se.setSendLevel (*sy, 1, 0.4f);
+                if (auto* c = se.compOf (se.beatTrack())) c->setEnabled (true);
+                se.selectTrack (au);
             }
             if (args.contains ("print"))   /* LOW CUT and PRINT: a take with a rumble is printed without it, the dry one stays */
             {

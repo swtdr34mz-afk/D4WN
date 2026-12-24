@@ -346,7 +346,8 @@ private:
     te::AudioTrack* target() const { return track ? track() : s.selectedTrack(); }
     static bool shown (te::Plugin& p)
     {
-        if (dynamic_cast<PumpPlugin*> (&p) != nullptr) return true;
+        if (dynamic_cast<PumpPlugin*> (&p) != nullptr) return p.isEnabled();      /* off: nothing to see */
+        if (dynamic_cast<te::AuxSendPlugin*> (&p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (&p) != nullptr) return false;   /* REVERB and DELAY have their own lines */
         if (Session::isHiddenPlugin (p)) return false;
         return dynamic_cast<te::VolumeAndPanPlugin*> (&p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (&p) == nullptr;
     }

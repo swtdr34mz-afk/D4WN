@@ -39,9 +39,25 @@ void Session::setLowCut (te::AudioTrack& t, float hz)
     }
 }
 
+float Session::lowCutShown (te::AudioTrack& t) const
+{
+    const float now = lowCutOf (t);
+    return now > 0 ? now : jlimit (21.0f, 500.0f, (float) t.state.getProperty (cutID, 80.0f));
+}
+
+void Session::moveLowCut (te::AudioTrack& t, float hz)
+{
+    auto* eq = eqOf (&t);
+    if (eq == nullptr) return;
+    hz = jlimit (21.0f, 500.0f, hz);
+    t.state.setProperty (cutID, hz, nullptr);
+    eq->hpFreq->setParameter (hz, sendNotification);
+    if (! eq->isEnabled()) eq->setEnabled (true);
+}
+
 void Session::toggleLowCut (te::AudioTrack& t)
 {
-    setLowCut (t, lowCutOf (t) > 0 ? 0.0f : jlimit (21.0f, 500.0f, (float) t.state.getProperty (cutID, 80.0f)));
+    setLowCut (t, lowCutOf (t) > 0 ? 0.0f : lowCutShown (t));
 }
 
 /* --------------------------------------------------------------------------------- PRINT --- */

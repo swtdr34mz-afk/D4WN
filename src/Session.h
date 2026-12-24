@@ -233,6 +233,8 @@ public:
     float lowCutOf (te::AudioTrack&) const;                /* Hz, 0 = off */
     void setLowCut (te::AudioTrack&, float hz);
     void toggleLowCut (te::AudioTrack&);
+    float lowCutShown (te::AudioTrack&) const;             /* the frequency, also while it is off */
+    void moveLowCut (te::AudioTrack&, float hz);           /* while dragging: no message, no undo step of its own */
     bool canPrint (te::AudioTrack&) const;                 /* tracks that record audio */
     bool isPrinting (te::AudioTrack&) const;
     void setPrinting (te::AudioTrack&, bool);

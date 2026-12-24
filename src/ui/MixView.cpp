@@ -7,6 +7,7 @@
 #include "../MasterPlugin.h"
 #include "Views.h"
 #include "ChannelButtons.h"
+#include "ChannelRows.h"
 
 using namespace theme;
 
@@ -146,15 +147,15 @@ class MixStrip : public Component, public DragAndDropTarget
 public:
     MixStrip (Session& se, Host& h, te::AudioTrack* track, int index, bool compactStrip)
         : s (se), host (h), t (track), idx (index), compact (compactStrip),
-          pan (compactStrip ? 28.0f : 36.0f, (uint32) (500 + index * 31)), amount (36.0f, (uint32) (600 + index)),
+          pan (compactStrip ? 28.0f : 36.0f, (uint32) (500 + index * 31)),
           fader ((uint32) (700 + index * 17)), eq (se, track),
-          mute ("M", (uint32) (40 + index)), solo ("S", (uint32) (80 + index)), compOn ("COMP", (uint32) (120 + index)), compType ("", (uint32) (160 + index))
+          mute ("M", (uint32) (40 + index)), solo ("S", (uint32) (80 + index))
     {
         addAndMakeVisible (pan);
         addAndMakeVisible (fader);
         if (t != nullptr) { addAndMakeVisible (mute); addAndMakeVisible (solo); }
-        if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (amount); addAndMakeVisible (compOn); addAndMakeVisible (compType); }
-        if (! compact && hasSends())
+        if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (dyn); addAndMakeVisible (sendRows); }
+        if (! compact && hasSends() && ! s.pro())      /* (BEGINNER: two knobs under the pan, PRO: lines) */
             for (int b = 0; b < 2; ++b)
             {
                 auto* k = sends.add (new ArtKnob (30.0f, (uint32) (800 + index * 3 + b)));
@@ -197,81 +198,26 @@ public:
             assistBtn.setTooltip ("ASSIST: lit = its settings are heard, dark = the channel as before. The first click opens it in the inspector (later: right-click)");
         }
 
-        compOn.textHeight = 10.0f;
-        compOn.isOn = [this] { auto* c = s.compOf (t); return c != nullptr && c->isEnabled(); };
-        compOn.onClick = [this] { if (auto* c = s.compOf (t)) c->setEnabled (! c->isEnabled()); };
-        compOn.setTooltip ("Compressor on/off");
-        compType.textHeight = 10.0f;
-        compType.onClick = [this] {
-            PopupMenu m;
-            for (int i = 0; i < Session::numCompTypes; ++i)
-                m.addItem (Session::compTypeName (i), true, false, [this, i] {
-                    if (auto* c = s.compOf (t)) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
-            if (t != nullptr)
+        if (! compact)
+        {
+            auto alive = [] { return true; };              /* the strip holds its track */
+            dyn.channel ([this] { return t; }, alive, t == nullptr, false);
+            sendRows.sends ([this] { return t; }, alive, hasSends());
+            if (t != nullptr && s.canPrint (*t))
             {
-                PopupMenu sc;
-                for (auto* other : s.tracks())
-                    if (other != t) sc.addItem (other->getName(), true, s.sidechainOf (*t) == other, [this, other] { s.setSidechain (*t, other); });
-                m.addSeparator();
-                m.addSubMenu ("Duck under (sidechain)", sc);
-                m.addItem ("Sidechain off", s.sidechainOf (*t) != nullptr, false, [this] { s.setSidechain (*t, nullptr); });
+                hasPrint = true;
+                addAndMakeVisible (printOn);
+                channelButtons::print (printOn, s, [this] { return t; });
+                printOn.textHeight = 9.5f;
             }
-            m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
-        };
-        /* the gate, on tracks that record a mic or a line (voice, guitar) */
-        if (! compact && t != nullptr && ! Session::isInstrumentTrack (*t) && t != s.beatTrack())
-        {
-            addAndMakeVisible (gateOn);
-            addAndMakeVisible (gateThr);
-            gateOn.textHeight = 10.0f;
-            gateOn.isOn = [this] { auto* g = s.gateOf (t); return g != nullptr && g->isEnabled(); };
-            gateOn.onClick = [this] { if (auto* g = s.ensureGate (*t)) g->setEnabled (! g->isEnabled()); repaint(); };
-            gateOn.setTooltip ("GATE: below the threshold the track goes quiet - breaths, room, hiss (opens fast, closes softly)");
-            gateThr.get = [this] { auto* g = s.gateOf (t); return g != nullptr ? g->threshold->getCurrentNormalisedValue() : 0.5f; };
-            gateThr.set = [this] (float v) { if (auto* g = s.ensureGate (*t)) { g->threshold->setNormalisedParameter (v, sendNotification); if (! g->isEnabled()) g->setEnabled (true); } };
-            gateThr.text = [this] { auto* g = s.gateOf (t); return g != nullptr ? String (roundToInt (g->threshold->getCurrentValue())) : String ("-45"); };
-            gateThr.resetTo = 0.5f;
-            gateThr.setTooltip ("Gate threshold: higher = more is cut");
         }
-        if (! compact && t != nullptr)
-        {
-            addAndMakeVisible (cutOn);
-            channelButtons::lowCut (cutOn, s, [this] { return t; });
-            hasPrint = s.canPrint (*t);
-            if (hasPrint) { addAndMakeVisible (printOn); channelButtons::print (printOn, s, [this] { return t; }); }
-        }
-        /* PUMP: the sidechain feel in one click, on everything but the drums */
-        if (! compact && t != nullptr && t != s.beatTrack())
-        {
-            addAndMakeVisible (pumpOn);
-            addAndMakeVisible (pumpDepth);
-            pumpOn.textHeight = 10.0f;
-            pumpOn.isOn = [this] { auto* g = s.pumpOf (t); return g != nullptr && g->isEnabled(); };
-            pumpOn.onClick = [this] { if (auto* g = s.ensurePump (*t)) g->setEnabled (! g->isEnabled()); repaint(); };
-            pumpOn.onRightClick = [this] { pumpMenu(); };
-            pumpOn.setTooltip ("PUMP: ducks in time like a sidechained kick - no routing. Right-click: rate and shape");
-            pumpDepth.get = [this] { auto* g = s.pumpOf (t); return g != nullptr ? g->depth->getCurrentNormalisedValue() : 0.7f; };
-            pumpDepth.set = [this] (float v) { if (auto* g = s.ensurePump (*t)) { g->depth->setNormalisedParameter (v, sendNotification); if (! g->isEnabled()) g->setEnabled (true); } };
-            pumpDepth.text = [this] { auto* g = s.pumpOf (t); return g != nullptr ? String (roundToInt (g->depth->getCurrentValue() * 100)) : String ("70"); };
-            pumpDepth.resetTo = 0.7f;
-            pumpDepth.setTooltip ("Pump depth: how far it ducks");
-        }
-        compType.setTooltip ("Compressor character: GLUE (bus), DRUMS, SYNTH, VOX/GTR - or duck under another track (drag its name here)");
-        compType.light = WARN;
-        compType.isOn = [this] { return t != nullptr && s.sidechainOf (*t) != nullptr; };
-        amount.get = [this] { auto* c = s.compOf (t); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
-        amount.set = [this] (float v) { if (auto* c = s.compOf (t)) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
-        amount.resetTo = 0.3f;
-        amount.setTooltip ("How much it compresses (make-up gain follows)");
-        if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; amount.light = c; }
+        if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; dyn.light = c; sendRows.light = c; }
         keepTrack = t;
-        hasGate = gateOn.isVisible(); hasPump = pumpOn.isVisible();
         /* BEGINNER: a plain channel - a long fader, pan, mute/solo, the name. The rest waits for PRO */
         simple = ! compact && ! s.pro();
         if (simple)
         {
-            for (Component* c : { (Component*) &eq, (Component*) &amount, (Component*) &compOn, (Component*) &compType,
-                                  (Component*) &gateOn, (Component*) &gateThr, (Component*) &pumpOn, (Component*) &pumpDepth, (Component*) &cutOn, (Component*) &printOn })
+            for (Component* c : { (Component*) &eq, (Component*) &dyn, (Component*) &sendRows, (Component*) &printOn })
                 c->setVisible (false);
             sends.clear();
             numSlots = 0;
@@ -297,8 +243,16 @@ public:
         measurer = nullptr; meterPlug = nullptr; context = nullptr;
     }
 
+    void assistLight()      /* in the CHANNEL line ASSIST is quiet until it is on or under the mouse */
+    {
+        if (t == nullptr || compact || simple) return;
+        const Colour want = low || Assistant::isOn (*t) || assistBtn.isMouseOver() ? GLOW : DIM;
+        if (want != assistBtn.light) { assistBtn.light = want; assistBtn.repaint(); }
+    }
+
     void tick()
     {
+        assistLight();
         if (t == nullptr && measurer != nullptr && context != s.edit->getCurrentPlaybackContext()) { measurer = nullptr; context = nullptr; }
         if (measurer == nullptr && t == nullptr) attach();
         for (int c = 0; c < 2; ++c)
@@ -325,11 +279,14 @@ public:
         r.removeFromBottom (24);                                      /* readouts */
         int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
                                   : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
-        const int above = 4 + 24 + (t != nullptr ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
+        /* a low zone (the MIX tab under the arrangement): fader, pan, M/S and ASSIST; the channel's lines need more height */
+        low = t != nullptr && ! compact && ! simple && r.getHeight() - faderH - 4 - 24 - 50 < 2 * headH + 2 * slotH + 64 + dyn.pitch;
+        const int above = 4 + 24 + (t != nullptr && (compact || simple || low) ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
         faderH = jmin (faderH, jmax (90, r.getHeight() - above));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
-        if (t != nullptr) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
+        if (! compact && ! simple) for (Component* c : { (Component*) &eq, (Component*) &dyn }) c->setVisible (! low);
+        if (t != nullptr && (compact || simple || low)) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
         const bool tight = t == nullptr && ! compact && ! simple && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
         auto ms = r.removeFromBottom (tight ? 0 : 24);
         if (t != nullptr)
@@ -347,7 +304,18 @@ public:
             sends[1]->setBounds (sr.withTrimmedTop (12));
             r.removeFromBottom (4);
         }
-        if (! compact && ! simple)
+        assistLight();
+        if (low)
+        {
+            segInst = segChan = segSends = {};
+            sendRows.setVisible (false); printOn.setVisible (false);
+            useInst = false;
+            segIns = r.withBottom (pan.getY() - 6);
+            numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
+            if (numSlots == 0) segIns = {};
+            slotTop = segIns.getY() + headH + 2;
+        }
+        else if (! compact && ! simple)
         {
             /* clean segments like Cubase's MixConsole, at the same height on every strip:
                INSTRUMENT (or INPUT / MASTERING), INSERTS, CHANNEL (EQ, COMP, GATE, PUMP), SENDS */
@@ -355,67 +323,36 @@ public:
             auto seg = [&r] (int h) { auto x = r.removeFromTop (h); r.removeFromTop (4); return x; };
             /* what fits: a short zone (the MIX tab under the arrangement) drops GATE/PUMP first, then the INSTRUMENT
                segment (the instrument shows as the first insert then), then the sends */
-            const int A = r.getHeight();
-            const int insMin = headH + 2 * slotH + 6, instH = headH + 22 + 4, dynH = 2 * 30 + 4, sendsH = headH + 46 + 4;
-            const int chanBase = headH + 4 + 50 + 4 + 44 + 4 + 4;
-            useSends = ! sends.isEmpty() || t != nullptr ? A >= insMin + chanBase + sendsH : false;
-            useDyn = A >= insMin + chanBase + sendsH + dynH;
-            useInst = t == nullptr || A >= insMin + chanBase + sendsH + dynH + instH;   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
-            const bool useCut = A >= insMin + chanBase + sendsH + dynH + instH + cutH + 4;   /* LOW CUT and PRINT: the same row on every strip */
-            cutOn.setVisible (useCut && t != nullptr); printOn.setVisible (useCut && hasPrint);
-            gateOn.setVisible (hasGate && useDyn); gateThr.setVisible (hasGate && useDyn);
-            pumpOn.setVisible (hasPump && useDyn); pumpDepth.setVisible (hasPump && useDyn);
-            for (auto* k : sends) k->setVisible (useSends);
+            const int A = r.getHeight(), rowP = dyn.pitch, all = (int) dyn.rows.size();
+            const int insMin = headH + 2 * slotH + 6, instH = headH + 22 + 4, sendsH = headH + 2 * rowP + 4;
+            const int chanBase = headH + 4 + 46 + 4 + rowP + 4;
+            useSends = A >= insMin + chanBase + sendsH;
+            useDyn = A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP;
+            useInst = t == nullptr || A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP + instH;   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
+            dyn.only = useDyn ? -1 : jmin ((int) ChannelRows::compRow, all - 1);
             segInst = useInst ? seg (headH + 22) : Rectangle<int>();
-            const int cut = useCut ? cutH + 4 : 0, dyn = (useDyn ? 2 * 30 + 4 : 0) + cut;
-            const int sH = useSends ? headH + 46 : 0;
-            const int fixed = (headH + 4 + 44 + 4 + dyn + 4) + sH + 8;
-            const int eqH = jlimit (28, 96, (r.getHeight() - fixed - (headH + 3 * slotH)) / 2);
-            const int chanH = headH + 4 + eqH + 4 + 44 + 4 + dyn + 4;
+            sendRows.setVisible (useSends && hasSends());
+            printOn.setVisible (hasPrint && useInst);
+            if (hasPrint && useInst) printOn.setBounds (segInst.withTrimmedTop (headH + 1).withTrimmedBottom (1).removeFromRight (46).reduced (3, 1));
+            const int rowsH = dyn.wanted(), sH = useSends ? headH + 2 * rowP + 2 : 0;
+            const int fixed = headH + 4 + 4 + rowsH + 4 + sH + 8;
+            const int eqH = jlimit (28, 124, (r.getHeight() - fixed - (headH + 3 * slotH)) * 2 / 3);
+            const int chanH = headH + 4 + eqH + 4 + rowsH + 3;
             segIns = seg (jmax (headH + 2 * slotH + 4, r.getHeight() - chanH - sH - (useSends ? 8 : 4)));   /* room for the instrument and + INSERT */
             segChan = seg (chanH);
             segSends = useSends ? seg (sH) : Rectangle<int>();
             numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
             slotTop = segIns.getY() + headH + 2;
+            if (t != nullptr) assistBtn.setBounds (segChan.withHeight (headH).removeFromRight (50).reduced (2, 1));
             auto c = segChan.withTrimmedTop (headH + 4).reduced (3, 0);
             eq.setBounds (c.removeFromTop (eqH));
             c.removeFromTop (4);
-            if (useCut)
-            {
-                auto cr = c.removeFromTop (cutH);
-                c.removeFromTop (4);
-                if (hasPrint) printOn.setBounds (cr.removeFromRight (cr.getWidth() * 9 / 20).withTrimmedLeft (3));
-                cutOn.setBounds (cr);
-            }
-            auto row = c.removeFromTop (44);
-            amount.setBounds (row.removeFromRight (44));
-            row.removeFromRight (3);
-            compOn.setBounds (row.removeFromTop (22).reduced (0, 1));
-            compType.setBounds (row.reduced (0, 1));
-            if (useDyn)
-            {
-                c.removeFromTop (4);
-                auto grow = c.removeFromTop (30);
-                gateThr.setBounds (grow.removeFromRight (44));
-                grow.removeFromRight (3);
-                gateOn.setBounds (grow.reduced (0, 4));
-                auto prow = c.removeFromTop (30);
-                pumpDepth.setBounds (prow.removeFromRight (44));
-                prow.removeFromRight (3);
-                pumpOn.setBounds (prow.reduced (0, 4));
-            }
-            if (useSends && ! sends.isEmpty())
-            {
-                auto sr = segSends.withTrimmedTop (headH);
-                sendRow = sr;
-                sends[0]->setBounds (sr.removeFromLeft (sr.getWidth() / 2).withTrimmedTop (12).withTrimmedBottom (2));
-                sends[1]->setBounds (sr.withTrimmedTop (12).withTrimmedBottom (2));
-            }
+            dyn.setBounds (c.removeFromTop (rowsH));
+            if (useSends) sendRows.setBounds (segSends.withTrimmedTop (headH + 2).reduced (3, 0));
         }
     }
 
-    bool useInst = true, useDyn = true, useSends = true, hasGate = false, hasPump = false, hasPrint = false;
-    static constexpr int cutH = 20;
+    bool useInst = true, useDyn = true, useSends = true, hasPrint = false, low = false;
     static constexpr int headH = 15;
     Rectangle<int> segInst, segIns, segChan, segSends;
     /* the instrument (or the sampler / kit) of the track: shown in its own segment, not among the inserts */
@@ -461,8 +398,6 @@ public:
 
         if (! compact)
         {
-            if (auto* c = s.compOf (t)) compType.text = Session::compTypeName (Session::compType (*c));
-            if (t != nullptr) if (auto* src = s.sidechainOf (*t)) compType.text = "DUCK " + src->getName();
             auto all = inserts();
             const bool hasMastering = t != nullptr || std::any_of (all.begin(), all.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
             auto plugins = simple ? all : effectsOnly();
@@ -473,7 +408,7 @@ public:
                 drawSegment (g, segInst, t == nullptr ? "MASTERING" : audioIn ? "INPUT" : "INSTRUMENT");
                 drawSegment (g, segIns, "INSERTS");
                 drawSegment (g, segChan, "CHANNEL");
-                drawSegment (g, segSends, "SENDS");
+                if (hasSends()) drawSegment (g, segSends, "SENDS");
                 auto ir = instSlot();
                 if (useInst) { g.setColour (theme::dark (0xff08090b)); g.fillRect (ir); }
                 if (! useInst) {}
@@ -494,6 +429,7 @@ public:
             for (int i = 0; i < slots(); ++i)
             {
                 auto r = slot (i);
+                if (i > plugins.size() + (hasMastering ? 0 : 1)) break;      /* free slots stay quiet: only what is there and + INSERT have a frame */
                 g.setColour (theme::dark (0xff08090b));
                 g.fillRect (r);
                 g.setColour (LINE);
@@ -521,7 +457,7 @@ public:
             }
         }
 
-        if (! sends.isEmpty() && (compact || simple || useSends))
+        if (! sends.isEmpty())
         {
             print (g, "REVERB", sendRow.toFloat().removeFromLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
             print (g, "DELAY", sendRow.toFloat().withTrimmedLeft (sendRow.getWidth() * 0.5f).withHeight (12), Justification::centred, 9.0f, DIM);
@@ -610,7 +546,8 @@ public:
             if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
                 if (! c->isDragAndDropActive()) c->startDragging ("track:" + t->itemID.toString(), this);
     }
-    Rectangle<float> compArea() const { return compOn.getBounds().getUnion (compType.getBounds()).getUnion (amount.getBounds()).toFloat().expanded (3); }
+    Rectangle<float> compArea() const { if (compact || simple || low) return {};
+        return dyn.rowBounds (jmin ((int) ChannelRows::compRow, (int) dyn.rows.size() - 1)).translated (dyn.getX(), dyn.getY()).toFloat(); }
     bool isInterestedInDragSource (const SourceDetails& d) override { return t != nullptr && (isFx (d) || (! compact && d.description.toString().startsWith ("track:") && d.sourceComponent.get() != this)); }
     static bool isFx (const SourceDetails& d) { return d.description.toString().startsWith ("fx:"); }   /* an effect from the shelf */
     /* dropped on the COMP: sidechain; anywhere else on a strip: the dragged channel moves to this place (Cubase) */
@@ -726,24 +663,11 @@ private:
     te::AudioTrack* t;
     int idx;
     bool compact;
-    void pumpMenu()
-    {
-        auto* g = s.ensurePump (*t);
-        if (g == nullptr) return;
-        PopupMenu m, rate, shape;
-        for (int i = 0; i < PumpDsp::numRates; ++i) rate.addItem (PumpDsp::rateName (i), true, g->getRate() == i, [this, i] { if (auto* p = s.pumpOf (t)) { p->setRate (i); p->setEnabled (true); } repaint(); });
-        for (int i = 0; i < PumpDsp::numShapes; ++i) shape.addItem (PumpDsp::shapeName (i), true, g->getShape() == i, [this, i] { if (auto* p = s.pumpOf (t)) { p->setShape (i); p->setEnabled (true); } repaint(); });
-        m.addSubMenu (String ("Rate: ") + PumpDsp::rateName (g->getRate()), rate);
-        m.addSubMenu (String ("Shape: ") + PumpDsp::shapeName (g->getShape()), shape);
-        m.addSeparator();
-        m.addItem ("PUMP all synth tracks like this", [this] { s.pumpAllLike (*t); });
-        m.addItem ("PUMP off everywhere", [this] { s.pumpAllOff(); });
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (pumpOn));
-    }
-    ArtKnob pan, amount, gateThr { 30.0f, 900u }, pumpDepth { 30.0f, 902u };
+    ArtKnob pan;
+    ChannelRows dyn { s }, sendRows { s };
     ArtFader fader;
     EqDisplay eq;
-    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u }, assistBtn { "ASSIST", 905u }, cutOn { "LOW CUT", 906u }, printOn { "PRINT", 907u };
+    CapButton mute, solo, assistBtn { "ASSIST", 905u }, printOn { "PRINT", 907u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false, fxHover = false;
@@ -1150,34 +1074,10 @@ void label (Graphics& g, const String& t, Rectangle<int> r)
 /* ---- the channel in detail: big EQ, compressor, inserts, sends (the selected track, or the master) ---- */
 struct ChannelDetail : Component, private ChangeListener
 {
-    ChannelDetail (Session& se, Host& h) : s (se), host (h), amount (44.0f, 911), sendA (40.0f, 912), sendB (40.0f, 913)
+    ChannelDetail (Session& se, Host& h) : s (se), host (h)
     {
-        for (auto* b : { &compOn, &compType, &addFx }) { addAndMakeVisible (b); b->textHeight = 10.5f; }
-        for (auto* k : { &amount, &sendA, &sendB }) addAndMakeVisible (k);
-        compOn.isOn = [this] { auto* c = (gone() ? nullptr : s.compOf (t)); return c != nullptr && c->isEnabled(); };
-        compOn.onClick = [this] { if (auto* c = (gone() ? nullptr : s.compOf (t))) c->setEnabled (! c->isEnabled()); };
-        compType.onClick = [this] {
-            PopupMenu m;
-            for (int i = 0; i < Session::numCompTypes; ++i)
-                m.addItem (Session::compTypeName (i), true, false, [this, i] { if (auto* c = (gone() ? nullptr : s.compOf (t))) { Session::setComp (*c, i, Session::compAmount (*c)); c->setEnabled (true); repaint(); } });
-            m.showMenuAsync (PopupMenu::Options().withTargetComponent (compType));
-        };
-        compType.setTooltip ("Compressor character: GLUE, DRUMS, SYNTH, VOX/GTR");
-        amount.get = [this] { auto* c = (gone() ? nullptr : s.compOf (t)); return c != nullptr ? Session::compAmount (*c) : 0.0f; };
-        amount.set = [this] (float v) { if (auto* c = (gone() ? nullptr : s.compOf (t))) { Session::setComp (*c, Session::compType (*c), v); if (! c->isEnabled() && v > 0.02f) c->setEnabled (true); } };
-        amount.text = [this] { return String (roundToInt (amount.get() * 100)) + "%"; };
-        amount.resetTo = 0.3f;
-        amount.setTooltip ("How much it compresses (make-up gain follows)");
-        int b = 0;
-        for (auto* k : { &sendA, &sendB })
-        {
-            k->get = [this, b] { return t != nullptr && ! gone() ? s.sendLevel (*t, b) : 0.0f; };
-            k->set = [this, b] (float v) { if (t != nullptr && ! gone()) s.setSendLevel (*t, b, v); };
-            k->text = [k] { return String (roundToInt (k->get() * 100)); };
-            k->resetTo = 0.0f;
-            k->light = b == 0 ? Colour (0xff8b5cff) : Colour (0xffffb020);
-            ++b;
-        }
+        addAndMakeVisible (addFx); addFx.textHeight = 10.5f;
+        for (auto* k : { &dyn, &sendRows }) { addAndMakeVisible (k); k->pitch = 27; }
         addFx.onClick = [this] { if (auto* tr = track()) host.showEffectMenu ([this, tr] (const PluginDescription& d) { s.addEffect (*tr, d); }); };
         addFx.setTooltip ("Add an effect to this channel");
         s.addChangeListener (this);
@@ -1192,7 +1092,8 @@ struct ChannelDetail : Component, private ChangeListener
         Array<te::Plugin*> out;
         if (auto* l = list())
             for (auto* p : *l)
-                if (! Session::isHiddenPlugin (*p) && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr)
+                if (! Session::isHiddenPlugin (*p) && dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr
+                    && dynamic_cast<te::AuxSendPlugin*> (p) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (p) == nullptr)
                     out.add (p);
         return out;
     }
@@ -1207,12 +1108,14 @@ struct ChannelDetail : Component, private ChangeListener
             eq = std::make_unique<EqDisplay> (s, t);
             addAndMakeVisible (*eq);
             const Colour c = t != nullptr ? s.colourOf (*t) : GLOW;
-            eq->light = c; amount.light = c;
-            sendA.setVisible (t != nullptr); sendB.setVisible (t != nullptr);
+            eq->light = c; dyn.light = c; sendRows.light = c;
+            auto alive = [this] { return ! gone(); };
+            dyn.channel ([this] { return t; }, alive, t == nullptr, true);
+            sendRows.sends ([this] { return t; }, alive, true);
+            sendRows.setVisible (t != nullptr && ! Session::isReturnTrack (*t));
             resized();
         }
         if (effects().size() != shownFx) { shownFx = effects().size(); resized(); }
-        compType.text = (gone() ? nullptr : s.compOf (t)) != nullptr ? String (Session::compTypeName (Session::compType (*(gone() ? nullptr : s.compOf (t))))) : String ("-");
         repaint();
         for (auto* c : getChildren()) c->repaint();
     }
@@ -1231,7 +1134,7 @@ struct ChannelDetail : Component, private ChangeListener
         print (g, t != nullptr ? t->getName().toUpperCase() : String ("MASTER"), r.removeFromTop (28).withTrimmedLeft (12).toFloat(), Justification::centredLeft, 17.0f, TEXT);
         print (g, "click a channel's name in the mixer to show it here", r.removeFromTop (14).withTrimmedLeft (12).toFloat(), Justification::centredLeft, 9.5f, DIM);
         label (g, "EQ   drag the points", eq->getBounds().translated (0, -16).withHeight (14));
-        label (g, "COMPRESSOR", compOn.getBounds().translated (0, -16).withHeight (14));
+        label (g, "CHANNEL", dyn.getBounds().translated (0, -16).withHeight (14));
         label (g, "INSERTS", insertArea.translated (0, -16).withHeight (14));
         auto fx = effects();
         for (int i = 0; i < fx.size() && row (i).getBottom() <= insertArea.getBottom(); ++i)
@@ -1243,12 +1146,7 @@ struct ChannelDetail : Component, private ChangeListener
             print (g, fx[i]->getName(), rr.withTrimmedLeft (24), Justification::centredLeft, 11.0f, on ? TEXT : DIM);
         }
         if (fx.isEmpty()) print (g, "no effects yet", row (0).toFloat(), Justification::centredLeft, 10.5f, DIM);
-        if (sendA.isVisible())
-        {
-            label (g, "SENDS", sendA.getBounds().translated (0, -30).withHeight (14).withWidth (80));
-            print (g, "REVERB", sendA.getBounds().translated (0, sendA.getHeight()).withHeight (14).toFloat(), Justification::centred, 9.5f, DIM);
-            print (g, "DELAY", sendB.getBounds().translated (0, sendB.getHeight()).withHeight (14).toFloat(), Justification::centred, 9.5f, DIM);
-        }
+        if (sendRows.isVisible()) label (g, "SENDS", sendRows.getBounds().translated (0, -16).withHeight (14));
     }
 
     void resized() override
@@ -1258,22 +1156,8 @@ struct ChannelDetail : Component, private ChangeListener
         r.removeFromTop (42 + 22);
         if (eq != nullptr) eq->setBounds (r.removeFromTop (jlimit (120, 220, getHeight() / 4)));
         r.removeFromTop (26);
-        auto cr = r.removeFromTop (48);
-        auto btns = cr.removeFromLeft (110);
-        compOn.setBounds (btns.removeFromTop (22));
-        btns.removeFromTop (4);
-        compType.setBounds (btns);
-        cr.removeFromLeft (14);
-        amount.setBounds (cr.removeFromLeft (48));
-        if (sendA.isVisible())
-        {
-            r.removeFromTop (30);
-            auto sends = r.removeFromTop (44);
-            sendA.setBounds (sends.removeFromLeft (56));
-            sends.removeFromLeft (14);
-            sendB.setBounds (sends.removeFromLeft (56));
-            r.removeFromTop (16);
-        }
+        dyn.setBounds (r.removeFromTop (dyn.wanted()));
+        if (sendRows.isVisible()) { r.removeFromTop (24); sendRows.setBounds (r.removeFromTop (sendRows.wanted())); }
         r.removeFromTop (26);
         const int rows = jmax (1, effects().size());
         insertArea = r.withHeight (jmin (r.getHeight() - 32, rows * 26));
@@ -1306,8 +1190,8 @@ struct ChannelDetail : Component, private ChangeListener
     te::AudioTrack* t = nullptr;
     std::unique_ptr<EqDisplay> eq;
     int shownFx = -1;
-    CapButton compOn { "COMP", 921 }, compType { "GLUE", 922 }, addFx { "+ INSERT", 923 };
-    ArtKnob amount, sendA, sendB;
+    CapButton addFx { "+ INSERT", 923 };
+    ChannelRows dyn { s }, sendRows { s };
 };
 
 /* ---- CONTROL ROOM: what you hear, where, which mix; the meters ---- */

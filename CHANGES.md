@@ -2,7 +2,7 @@
 
 ## Unreleased
 - PRINT on tracks that record audio (mixer and inspector): new takes are also written with GATE, EQ and COMP in them, on a track of their own right below. The dry take is kept, muted
-- LOW CUT as a button in the channel. Right-click picks the frequency, 40 to 300 Hz
+- MIX is tidier: LOW CUT (new), GATE, COMP, PUMP, REVERB and DELAY are quiet lines now, like the insert slots. A lamp, the name, the value, and the light along the bottom is the control. Click: on / off, drag: how much, right-click: more. Only what is on lights up, and the EQ got more room
 
 ## 9.0
 - New NOTE FX: M1CR0. Other tunings right in the track: 27 scales (just intonation, maqam, gamelan, 31 notes per octave ...) or your own .scl and .kbm files, dropped on the panel. The picture shows what each key plays. Chords on every synth that knows MPE, one note at a time on the others, and every track can have its own scale
