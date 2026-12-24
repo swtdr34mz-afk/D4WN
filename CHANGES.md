@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- KAVIAR is called PEQUOD now: it keeps its place under INSTR
 
 ## 9.4
 - KAVIAR stands under INSTR, with the other instruments
