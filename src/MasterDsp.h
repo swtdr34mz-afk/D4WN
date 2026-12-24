@@ -1,12 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* D4WN MASTER: the mastering chain on the master bus, in the order a mastering engineer would use it:
- *   1. EQ       low end (a shelf that gives weight), tilt-ish high shelf, and a low cut below 25 Hz
- *   2. DYNAMICS three-band compressor (crossovers 150 Hz and 3 kHz, Linkwitz-Riley), tames each range on its own
- *   3. GLUE     bus compressor in the SSL manner: 2:1 or 4:1, 10 ms attack, auto release, side chain high-passed
- *   4. EXCITER  "air": the top band saturated and mixed back in
- *   5. WIDTH    mid/side width; everything below 120 Hz mono (tight bass)
- *   6. MAXIMIZER drive into a look-ahead limiter with a ceiling
+/* D4WN MASTER, the second chain (10.0), in the order a mastering engineer would use it:
+ *   1. EQ         low cut, LOW END and AIR shelves, three wide bells the assistant may set
+ *   2. DYNAMICS   three bands, each measured against its own usual level: only what sticks out of the song is held back. Nothing to
+ *                 do = bit for bit the input (the bands are taken out of it and added back, no crossover phase)
+ *   3. EXCITER    new harmonics made from the presence band, the same amount for a quiet and a loud song
+ *   4. GLUE       bus compressor: it doesn't hear the lowest octave (the kick would push everything down), its release follows the music
+ *   5. WIDTH      mid/side; everything below 120 Hz mono
+ *   6. MAXIMIZER  first a soft clipper (4x oversampled) for the tips of drum hits - it takes the tip and leaves the body, a limiter
+ *                 would pull the whole snare down - then a look-ahead limiter with two memories: a fast one for hits, a slow one for what lasts, so the bass isn't torn
+ * Compressors take level away; what they take on average is given back per band (bandMake, glueMake), so the balance of the
+ * mix stays what it was. The assistant (MasterMind.h) measures that on the song itself.
  * Pure C++ so the tests can run it without an engine. */
 #pragma once
 #include <algorithm>
@@ -28,21 +32,15 @@ struct MasterParams
     std::atomic<bool> active { true };       /* the whole chain: off, the mix goes through untouched and is only measured */
     std::atomic<bool> on[6] { true, true, true, true, true, true };
     std::atomic<bool> truePeak { true };     /* the limiter also catches the peaks between the samples (what a DAC or an MP3 makes) */
+    /* what the assistant found out about this song. The defaults suit a usual mix at about -18 LUFS */
+    std::atomic<float> inGain { 0.0f };                                     /* dB: brings the mix to where the chain is at home */
+    std::atomic<float> lowCut { 0.0f };                                     /* Hz; 0: none. Turning the phase of a deep kick makes its peaks higher, so only where it is needed */
+    std::atomic<float> bellHz[3] { 280.0f, 850.0f, 3200.0f }, bellDb[3] { 0.0f, 0.0f, 0.0f };
+    std::atomic<float> bandRef[3] { -22.0f, -21.0f, -33.0f }, bandMake[3] { 0.0f, 0.0f, 0.0f };      /* dB: the usual level of each band, and what it gets back */
+    std::atomic<float> glueRef { -21.0f }, glueMake { 0.0f };
+    std::atomic<float> clip { 1.0f };                                       /* dB: so much of a hit's tip may be clipped before the limiter has to work */
+    std::atomic<int> engine { 2 };                                          /* 1: MasterClassic.h */
     std::atomic<int> ditherBits { 0 };       /* TPDF dither for the file's bit depth (exports only) */
-};
-
-/* the assistant's ears: while it listens, the raw mix (before the chain) is measured in nine bands, plus loudness,
-   peaks, and how much of the bass and the top is in the sides */
-struct MasterListen
-{
-    static constexpr int numBands = 9;
-    static constexpr float freqs[numBands] = { 60, 120, 250, 500, 1000, 2000, 4000, 8000, 12000 };
-    std::atomic<bool> active { false };
-    std::atomic<double> seconds { 0 };
-    double bandMs[numBands] {};
-    double ms = 0, kMs = 0, peak = 0, midLowMs = 0, sideLowMs = 0, midHighMs = 0, sideHighMs = 0;
-    long count = 0;
-    void clear() { for (auto& b : bandMs) b = 0; ms = kMs = peak = midLowMs = sideLowMs = midHighMs = sideHighMs = 0; count = 0; seconds = 0; }
 };
 
 struct MasterMeters
@@ -66,171 +64,142 @@ public:
     void prepare (double sr)
     {
         fs = sr;
-        lookahead = (int) (0.005 * sr);
-        for (auto& d : delay) d.assign ((size_t) lookahead + 1, 0.0f);
+        look = std::max (8, (int) (0.005 * sr));
+        for (auto& d : delay) d.assign ((size_t) look, 0.0f);
+        need.assign ((size_t) look + 2, 0.0f); needAt.assign ((size_t) look + 2, 0); box.assign ((size_t) std::max (4, look - 10), 0.0f);   /* (the peaks between the samples are known 8 samples late) */
         blocks.clear(); blocks.reserve (maxBlocks);
-        TruePeak::phase (0);   /* the interpolator's table, made here and not on the audio thread */
-        delayPos = 0;
+        TruePeak::phase (0); Clipper::table();   /* the interpolator's table, made here and not on the audio thread */
+        fixedFilters();
         reset();
     }
 
     void reset()
     {
-        for (auto* b : { &lowShelf, &highShelf, &lowCut, &kShelf, &kHp }) for (auto& s : *b) s = {};
-        for (auto& b : xLo) for (auto& s : b) s = {};
-        for (auto& b : xHi) for (auto& s : b) s = {};
+        for (auto* b : { &lowShelf, &highShelf, &lowCut, &kShelf, &kHp, &bLo, &bHi, &glueHp, &exBp1, &exBp2, &exHp1, &exHp2, &bell0, &bell1, &bell2 }) for (auto& s : *b) s = {};
         for (auto& s : monoLo) s = {};
         for (auto& e : bandEnv) e = 0;
-        glueEnv = 0; limGain = 1; loudAcc = 0; loudN = 0; glueGr = 0; limHoldLvl = 0; limHold = 0;
         for (auto& g : bandGr) g = 0;
-        for (auto& s : glueHp) s = {};
+        glueFast = glueSlow = glueGr = 0; exEnv[0] = exEnv[1] = 0;
+        std::fill (need.begin(), need.end(), 0.0f); std::fill (box.begin(), box.end(), 0.0f); for (auto& d : delay) std::fill (d.begin(), d.end(), 0.0f);
+        qHead = qLen = 0; clock = 0; boxSum = 0; pos = 0; boxPos = 0; slow = fast = 0; hold = 0;
+        loudAcc = 0; loudN = 0;
         for (auto& h : tpIn) h = {};
+        for (auto& c : clipper) c = {};
         for (auto& h : tpOut) h = {};
     }
 
-    void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m, MasterListen* listen = nullptr)
+    void process (float** ch, int nCh, int n, const MasterParams& p, MasterMeters& m)
     {
         if (nCh < 2) return;
-        updateFilters (p);
-        if (listen != nullptr && listen->active) analyse (ch[0], ch[1], n, *listen);
         float* L = ch[0]; float* R = ch[1];
         float peak = 0, grMax = 0, tp = 0;
         if (m.resetIntegrated.exchange (false)) { blocks.clear(); m.integrated = -70.0f; }
-        /* every knob and on/off glides to its new value over ~10 ms, sample by sample: turning a knob fast
-           during playback never steps the gain or the filters (that was the crackle) */
+        /* every knob and on/off glides to its new value over ~10 ms: turning a knob fast never steps the gain or the filters */
         const float tgt[NSM] = { p.lowEnd.load(), p.air.load(), p.dynamics.load(), p.glue.load(), p.exciter.load(), p.width.load(),
-                                 std::pow (10.0f, p.drive.load() / 20.0f), std::pow (10.0f, p.ceilingDb.load() / 20.0f),
-                                 p.on[0] ? 1.0f : 0.0f, p.on[1] ? 1.0f : 0.0f, p.on[2] ? 1.0f : 0.0f, p.on[3] ? 1.0f : 0.0f, p.on[4] ? 1.0f : 0.0f };
-        if (! smSet) { for (int k = 0; k < NSM; ++k) sm[k] = tgt[k]; smSet = true; eqCoefs(); }
+                                 p.drive.load(), p.ceilingDb.load(),
+                                 p.on[0] ? 1.0f : 0.0f, p.on[1] ? 1.0f : 0.0f, p.on[2] ? 1.0f : 0.0f, p.on[3] ? 1.0f : 0.0f, p.on[4] ? 1.0f : 0.0f,
+                                 p.inGain.load(), p.bandMake[0].load(), p.bandMake[1].load(), p.bandMake[2].load(), p.glueMake.load(),
+                                 p.bellDb[0].load(), p.bellDb[1].load(), p.bellDb[2].load(), p.lowCut.load(),
+                                 p.bandRef[0].load(), p.bandRef[1].load(), p.bandRef[2].load(), p.glueRef.load(), p.clip.load() };
+        if (! smSet) { for (int k = 0; k < NSM; ++k) sm[k] = tgt[k]; smSet = true; slowCoefs (p); }
         const bool onMax = p.on[5], active = p.active;
-        if (! act_set) { act = active ? 1.0f : 0.0f; act_set = true; }
-        float& dyn = sm[2]; float& glue = sm[3]; float& width = sm[5]; float& drive = sm[6]; float& ceiling = sm[7];
+        if (! actSet) { act = active ? 1.0f : 0.0f; actSet = true; }
+        const bool useTp = p.truePeak.load (std::memory_order_relaxed);
 
         for (int i = 0; i < n; ++i)
         {
-            if (active || act > 0.0f)   /* off: no knob to glide, no filter to work out */
-            {
-                for (int k = 0; k < NSM; ++k) sm[k] += (tgt[k] - sm[k]) * smK;
-                if ((i & 15) == 0) eqCoefs();
-            }
-            const float mEq = sm[8], mDyn = sm[9], mGlue = sm[10] * std::min (1.0f, glue * 50.0f), exc = sm[4] * sm[11], mWidth = sm[12];
             float x[2] = { L[i], R[i] };
-            /* switched on or off it fades over ~10 ms; off means off: the samples are not touched at all */
             act += ((active ? 1.0f : 0.0f) - act) * smK;
             if (active && act > 0.9995f) act = 1.0f; else if (! active && act < 0.0005f) act = 0.0f;
-            if (act > 0.0f)
+            if (act > 0.0f)      /* off means off: no knob to glide, no filter to work out, the samples are not touched at all */
             {
+                for (int k = 0; k < NSM; ++k) sm[k] += (tgt[k] - sm[k]) * smK;
+                if ((tick++ & 15) == 0) slowCoefs (p); else if ((tick & 3) == 1) shelves();
+                x[0] *= gIn; x[1] *= gIn;
 
-            /* 1 EQ */
-            for (int c = 0; c < 2; ++c)
-            {
-                x[c] = lowCut[c].run (x[c], cLowCut);
-                const float y = highShelf[c].run (lowShelf[c].run (x[c], cLow), cHigh);
-                x[c] += mEq * (y - x[c]);
-            }
-
-            /* split into three bands (LR4 = two Butterworth stages each) */
-            float band[3][2];
-            for (int c = 0; c < 2; ++c)
-            {
-                const float lo = xLo[1][c].run (xLo[0][c].run (x[c], cLp150), cLp150);
-                const float rest = x[c] - lo;
-                const float mid = xHi[1][c].run (xHi[0][c].run (rest, cLp3k), cLp3k);
-                band[0][c] = lo; band[1][c] = mid; band[2][c] = rest - mid;
-            }
-
-            /* 2 DYNAMICS: each band levelled gently (2:1, 6 dB soft knee, RMS-ish detector, smoothed gain) */
-            if (mDyn > 1e-4f)
-                for (int b = 0; b < 3; ++b)
+                /* 1 EQ */
+                for (size_t c = 0; c < 2; ++c)
                 {
-                    const float sq = 0.5f * (band[b][0] * band[b][0] + band[b][1] * band[b][1]);
-                    const float coef = sq > bandEnv[b] ? bandAtt[b] : bandRel[b];
-                    bandEnv[b] = sq + coef * (bandEnv[b] - sq);
-                    const float lvlDb = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b]));
-                    const float thrDb = -16.0f - 14.0f * dyn, knee = 6.0f, ratio = 1.6f + dyn;
-                    const float over = lvlDb - thrDb;
-                    float grDb = 0.0f;
-                    if (over > knee * 0.5f) grDb = over * (1.0f - 1.0f / ratio);
-                    else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
-                    const float target = std::min (6.0f, grDb) - dyn * 2.0f;   /* at most 6 dB, a little make-up */
-                    bandGr[b] += (target - bandGr[b]) * 0.002f;                 /* no zipper, no pumping on single hits */
-                    const float g = 1.0f + mDyn * (std::pow (10.0f, -bandGr[b] / 20.0f) - 1.0f);
-                    band[b][0] *= g; band[b][1] *= g;
+                    float y = cutOn ? lowCut[c].run (x[c], cLowCut) : x[c];
+                    y = highShelf[c].run (lowShelf[c].run (y, cLow), cHigh);
+                    y = bell2[c].run (bell1[c].run (bell0[c].run (y, cBell[0]), cBell[1]), cBell[2]);
+                    x[c] += sm[8] * (y - x[c]);
                 }
-            /* 4 EXCITER on the top band, before summing */
-            if (exc > 1e-5f)
-                for (int c = 0; c < 2; ++c)
-                {
-                    const float h = band[2][c];
-                    band[2][c] = h + exc * 0.35f * (std::tanh (h * 3.0f) / 3.0f - h * 0.5f) * 2.0f;
-                }
-            for (int c = 0; c < 2; ++c) x[c] = band[0][c] + band[1][c] + band[2][c];
 
-            /* 3 GLUE: SSL-style bus compressor, side chain without the lowest end, gain smoothed in dB */
-            {
-                const float h0 = glueHp[0].run (x[0], cGlueHp), h1 = glueHp[1].run (x[1], cGlueHp);
-                const float sq = 0.5f * (h0 * h0 + h1 * h1);
-                const float coef = sq > glueEnv ? glueAtt : glueRel;
-                glueEnv = sq + coef * (glueEnv - sq);
-                const float lvlDb = 10.0f * std::log10 (std::max (1e-10f, glueEnv));
-                const float thrDb = -10.0f - 14.0f * glue, ratio = glue > 0.6f ? 4.0f : 2.0f, knee = 4.0f;
-                const float over = lvlDb - thrDb;
-                float grDb = 0.0f;
-                if (over > knee * 0.5f) grDb = over * (1.0f - 1.0f / ratio);
-                else if (over > -knee * 0.5f) { const float k = over + knee * 0.5f; grDb = (1.0f - 1.0f / ratio) * k * k / (2.0f * knee); }
-                glueGr += (std::min (8.0f, grDb) - glueGr) * 0.003f;
-                const float g = 1.0f + mGlue * (std::pow (10.0f, (-glueGr + glue * 2.5f) / 20.0f) - 1.0f);
-                x[0] *= g; x[1] *= g;
-            }
-            /* 5 WIDTH, bass in mono */
-            {
-                float mid = 0.5f * (x[0] + x[1]), side = 0.5f * (x[0] - x[1]);
-                const float hs = monoLo[1].run (monoLo[0].run (side, cMono), cMono) * width;   /* high-passed side: no stereo bass */
-                side += mWidth * (hs - side);
-                x[0] = mid + side; x[1] = mid - side;
-            }
-
-            /* 6 MAXIMIZER: drive, then a look-ahead limiter (5 ms): the gain is down before a peak arrives,
-               it comes down smoothly (no clicks) and goes back up slowly (no pumping) */
-            if (onMax)
-            {
-                x[0] *= drive; x[1] *= drive;
-                delay[0][(size_t) delayPos] = x[0]; delay[1][(size_t) delayPos] = x[1];
-                float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
-                if (p.truePeak.load (std::memory_order_relaxed))
-                    lvl = std::max ({ lvl, tpIn[0].push (x[0]), tpIn[1].push (x[1]) });
-                if (lvl >= limHoldLvl) { limHoldLvl = lvl; limHold = lookahead; }
-                else if (limHold > 0) --limHold;
-                else limHoldLvl = lvl + (limHoldLvl - lvl) * limRelEnv;
-                const float target = limHoldLvl > ceiling ? ceiling / limHoldLvl : 1.0f;
-                limGain += (target - limGain) * (target < limGain ? limAtt : limRel);
-                const int rd = (delayPos + 1) % (lookahead + 1);
-                delayPos = rd;
-                for (int c = 0; c < 2; ++c)
-                {
-                    float y = delay[c][(size_t) rd] * limGain;
-                    const float a = std::abs (y);
-                    if (a > ceiling * 0.97f)   /* what is left over: a soft knee up to the ceiling, never a hard edge */
+                /* 2 DYNAMICS */
+                float band[3][2];
+                for (size_t c = 0; c < 2; ++c) { band[0][c] = bLo[c].run (x[c], cBandLo); band[2][c] = bHi[c].run (x[c], cBandHi); band[1][c] = x[c] - band[0][c] - band[2][c]; }
+                for (int b = 0; b < 3; ++b) { const float sq = 0.5f * (band[b][0] * band[b][0] + band[b][1] * band[b][1]); bandEnv[b] = sq + (sq > bandEnv[b] ? bandAtt[b] : bandRel[b]) * (bandEnv[b] - sq); }
+                if ((tick & 7) == 0)
+                    for (int b = 0; b < 3; ++b)
                     {
-                        const float k = ceiling * 0.97f, room = ceiling - k;
-                        y = std::copysign (k + room * std::tanh ((a - k) / room), y);
+                        const float dyn = sm[2], over = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])) - (sm[22 + b] + 6.0f - 9.0f * dyn);
+                        bandWant[b] = std::min ((b == 0 ? 2.5f : 3.5f) + 2.0f * dyn, squeeze (over, 1.35f + 1.1f * dyn, 8.0f));
                     }
-                    x[c] = y;
+                if (sm[9] > 1e-4f)
+                    for (int b = 0; b < 3; ++b)
+                    {
+                        bandGr[b] += (bandWant[b] - bandGr[b]) * grK;
+                        const float g = sm[9] * (dbGain (std::min (1.0f, sm[2] * 20.0f) * (sm[14 + b] - bandGr[b])) - 1.0f);
+                        x[0] += g * band[b][0]; x[1] += g * band[b][1];
+                    }
+
+                /* 3 EXCITER: 2.4 .. 8 kHz makes harmonics an octave up (and a little of the third), as loud as the band itself is */
+                if (const float exc = sm[4] * sm[11]; exc > 1e-5f)
+                    for (size_t c = 0; c < 2; ++c)
+                    {
+                        const float b = exBp2[c].run (exBp1[c].run (x[c], cExLo), cExHi);
+                        exEnv[c] += (b * b - exEnv[c]) * (b * b > exEnv[c] ? exAtt : exRel);
+                        const float rms = std::sqrt (exEnv[c]), u = std::clamp (b / (rms + 1e-5f), -3.0f, 3.0f);
+                        const float h = (u * u - 1.0f) * 0.55f + u * u * u * 0.12f;
+                        x[c] += exc * 0.55f * rms * exHp2[c].run (exHp1[c].run (h, cExOut), cExOut);
+                    }
+
+                /* 4 GLUE */
+                {
+                    const float h0 = glueHp[0].run (x[0], cGlueHp), h1 = glueHp[1].run (x[1], cGlueHp), sq = 0.5f * (h0 * h0 + h1 * h1);
+                    glueFast = sq + (sq > glueFast ? glueAtt : glueRel) * (glueFast - sq);
+                    glueSlow = sq + (sq > glueSlow ? glueAttS : glueRelS) * (glueSlow - sq);
+                    if ((tick & 7) == 0) { const float glue = sm[3], over = 10.0f * std::log10 (std::max (1e-10f, std::max (glueFast * 0.7f, glueSlow))) - (sm[25] + 5.0f - 9.0f * glue); glueWant = std::min (6.0f, squeeze (over, glue > 0.6f ? 3.0f : 2.0f, 6.0f)); }
+                    glueGr += (glueWant - glueGr) * grK;
+                    const float g = 1.0f + sm[10] * std::min (1.0f, sm[3] * 20.0f) * (dbGain (sm[17] - glueGr) - 1.0f);
+                    x[0] *= g; x[1] *= g;
                 }
-                grMax = std::max (grMax, -20.0f * std::log10 (std::max (1e-6f, limGain)));
-            }
-            if (act < 1.0f) for (int c = 0; c < 2; ++c) { const float dry = c == 0 ? L[i] : R[i]; x[c] = dry + act * (x[c] - dry); }
+
+                /* 5 WIDTH, bass in mono */
+                {
+                    const float mid = 0.5f * (x[0] + x[1]); float side = 0.5f * (x[0] - x[1]);
+                    side += sm[12] * (monoLo[1].run (monoLo[0].run (side, cMono), cMono) * sm[5] - side);
+                    x[0] = mid + side; x[1] = mid - side;
+                }
+
+                /* 6 MAXIMIZER */
+                if (onMax)
+                {
+                    for (size_t c = 0; c < 2; ++c) x[c] = clipper[c].run (x[c] * gDrive, gCeil, gClip);
+                    float lvl = std::max (std::abs (x[0]), std::abs (x[1]));
+                    if (useTp) lvl = std::max ({ lvl, tpIn[0].push (x[0]), tpIn[1].push (x[1]) });
+                    const float gr = limit (lvl > gCeil ? 20.0f * std::log10 (lvl / gCeil) : 0.0f);
+                    const float g = gr > 1e-4f ? dbGain (-gr) : 1.0f;
+                    for (size_t c = 0; c < 2; ++c)
+                    {
+                        const float in = x[c]; float y = delay[c][(size_t) pos] * g; delay[c][(size_t) pos] = in;
+                        const float a = std::abs (y), k = gCeil * 0.985f, room = gCeil - k;      /* what is left over: a soft knee up to the ceiling */
+                        if (a > k) y = std::copysign (k + room * std::tanh ((a - k) / room), y);
+                        x[c] = y;
+                    }
+                    if (++pos >= look) pos = 0;
+                    grMax = std::max (grMax, gr); grSum += gr; ++grN;
+                }
+                if (act < 1.0f) { x[0] = L[i] + act * (x[0] - L[i]); x[1] = R[i] + act * (x[1] - R[i]); }
             }
             L[i] = x[0]; R[i] = x[1];
+            if (! metering) continue;
             peak = std::max ({ peak, std::abs (x[0]), std::abs (x[1]) });
             tp = std::max ({ tp, tpOut[0].push (x[0]), tpOut[1].push (x[1]) });
 
             /* loudness: K-weighting (high shelf + high pass), mean square over ~3 s */
-            for (int c = 0; c < 2; ++c)
-            {
-                const float k = kHp[c].run (kShelf[c].run (x[c], cKShelf), cKHp);
-                loudAcc += (double) k * k;
-            }
+            for (size_t c = 0; c < 2; ++c) { const float k = kHp[c].run (kShelf[c].run (x[c], cKShelf), cKHp); loudAcc += (double) k * k; }
             if (++loudN >= (int) (fs * 0.4))
             {
                 const double ms = loudAcc / loudN;
@@ -250,9 +219,12 @@ public:
             }
         }
         dither (L, R, n, p.ditherBits.load (std::memory_order_relaxed));
+        if (! metering) return;
         m.peakDb = 20.0f * std::log10 (std::max (1e-6f, peak));
         m.truePeakDb = 20.0f * std::log10 (std::max (1e-6f, tp));
-        m.gainReductionDb = grMax;
+        m.gainReductionDb = onMax && active ? grMax : 0.0f;
+        if (! active && act <= 0.0f) for (int i = 0; i < n; i += 4)      /* off: the pictures still show the mix */
+            for (int b = 0; b < 3; ++b) { const float v = 0.5f * (L[i] + R[i]), y = b == 0 ? bLo[0].run (v, cBandLo4) : b == 2 ? bHi[0].run (v, cBandHi4) : v, sq = y * y; bandEnv[b] = sq + (sq > bandEnv[b] ? 0.99f : 0.999f) * (bandEnv[b] - sq); }
         for (int b = 0; b < 3; ++b) { m.bandGrDb[b] = p.on[1] && active ? std::max (0.0f, bandGr[b]) : 0.0f; m.bandLvlDb[b] = 10.0f * std::log10 (std::max (1e-10f, bandEnv[b])); }
         m.glueGrDb = p.on[2] && active ? std::max (0.0f, glueGr) : 0.0f;
         m.topLvlDb = m.bandLvlDb[2].load();
@@ -263,30 +235,9 @@ public:
         }
     }
 
-    /* measure the raw mix (runs on the audio thread only while the assistant listens) */
-    void analyse (const float* L, const float* R, int n, MasterListen& a)
-    {
-        if (! anaReady)
-        {
-            for (int b = 0; b < MasterListen::numBands; ++b) cBand[b] = bandpass (MasterListen::freqs[b], 1.4);
-            cSplitLo = pass (true, 150); cSplitHi = pass (false, 4000);
-            anaReady = true;
-        }
-        for (int i = 0; i < n; ++i)
-        {
-            const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]);
-            for (int b = 0; b < MasterListen::numBands; ++b) { const float y = anaBand[b].run (mid, cBand[b]); a.bandMs[b] += (double) y * y; }
-            const float ml = anaLoM.run (mid, cSplitLo), sl = anaLoS.run (side, cSplitLo);
-            const float mh = anaHiM.run (mid, cSplitHi), sh = anaHiS.run (side, cSplitHi);
-            a.midLowMs += (double) ml * ml; a.sideLowMs += (double) sl * sl; a.midHighMs += (double) mh * mh; a.sideHighMs += (double) sh * sh;
-            a.ms += 0.5 * ((double) L[i] * L[i] + (double) R[i] * R[i]);
-            const float k = anaK2.run (anaK1.run (mid, cKShelf), cKHp);
-            a.kMs += (double) k * k;
-            a.peak = std::max (a.peak, (double) std::max (std::abs (L[i]), std::abs (R[i])));
-        }
-        a.count += n;
-        a.seconds = a.count / fs;
-    }
+    /* for the assistant's trial runs: no meters, and how much the limiter held back on average */
+    bool metering = true;
+    double limiterAverage() { const double v = grN > 0 ? grSum / (double) grN : 0; grSum = 0; grN = 0; return v; }
 
 private:
     /* true peak: the waveform between the samples at 1/4, 1/2 and 3/4, from a 16-tap windowed-sinc interpolator
@@ -342,25 +293,94 @@ private:
         for (int i = 0; i < n; ++i) { L[i] += (rnd() - rnd()) * q; R[i] += (rnd() - rnd()) * q; }
     }
 
+    /* only the difference the clipping makes is worked out four times as fine and added: where nothing is clipped, the sound is
+       the input to the last bit, 12 samples later */
+    struct Clipper
+    {
+        static constexpr int taps = 12;      /* per phase */
+        float h[2 * taps] {}, d[4 * taps] {}, line[taps] {}; int pos = 0, dp = 0, lp = 0, busy = 0;
+        static const float (*table())[taps]
+        {
+            static float c[4][taps] = {};
+            static bool made = [] {
+                for (int k = 0; k < 4; ++k)
+                {
+                    double sum = 0;
+                    for (int j = 0; j < taps; ++j)
+                    {
+                        const double t = (double) (j * 4 + k) - (4 * taps - 1) * 0.5, x = t / 4.0, w = 0.42 + 0.5 * std::cos (3.14159265358979 * t / (2.0 * taps)) + 0.08 * std::cos (2 * 3.14159265358979 * t / (2.0 * taps));
+                        c[k][j] = (float) ((std::abs (x) < 1e-9 ? 1.0 : std::sin (3.14159265358979 * x) / (3.14159265358979 * x)) * w); sum += c[k][j];
+                    }
+                    for (auto& v : c[k]) v = (float) (v / sum);
+                }
+                return true; } ();
+            (void) made; return c;
+        }
+        float run (float in, float ceiling, float most)
+        {
+            const float knee = ceiling * 0.84f, out = line[lp]; line[lp] = in; if (++lp >= taps - 1) lp = 0;
+            h[pos] = h[pos + taps] = in; if (++pos >= taps) pos = 0;
+            if (most < 0.999f && std::abs (in) > knee * 0.8f) busy = 2 * taps + 2;
+            if (busy <= 0) return out;
+            --busy;
+            const auto* c = table(); const float* x = h + pos; float back = 0;
+            for (int k = 0; k < 4; ++k)
+            {
+                float y = 0; for (int j = 0; j < taps; ++j) y += c[k][j] * x[taps - 1 - j];
+                const float a = std::abs (y); float e = 0;
+                if (a > knee) { const float room = ceiling - knee, soft = knee + room * std::tanh ((a - knee) / room); e = std::copysign (std::max (soft, a * most) - a, y); }
+                d[dp] = e; if (++dp >= 4 * taps) dp = 0;
+            }
+            /* back to one sample: the same filter over the last 48 differences */
+            for (int k = 0; k < 4; ++k) for (int j = 0; j < taps; ++j) back += c[k][j] * d[(dp + 4 * taps - 1 - (j * 4 + k)) % (4 * taps)];
+            return out + 0.25f * back;
+        }
+    };
+
     struct Coefs { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
     struct Biquad
     {
         float z1 = 0, z2 = 0;
         float run (float x, const Coefs& c) { const float y = c.b0 * x + z1; z1 = c.b1 * x - c.a1 * y + z2; z2 = c.b2 * x - c.a2 * y; return y; }
     };
+    using Pair = std::array<Biquad, 2>;
     double fs = 48000;
-    Coefs cLow, cHigh, cLowCut, cLp150, cLp3k, cMono, cGlueHp, cKShelf, cKHp;
-    std::array<Biquad, 2> lowShelf, highShelf, lowCut, kShelf, kHp, glueHp, monoLo;
-    std::array<std::array<Biquad, 2>, 2> xLo, xHi;
-    float bandEnv[3] {}, bandAtt[3] {}, bandRel[3] {}, bandGr[3] {}, glueEnv = 0, glueAtt = 0, glueRel = 0, glueGr = 0, limGain = 1, limRel = 0, limAtt = 0, limRelEnv = 0, limHoldLvl = 0;
-    int limHold = 0;
-    std::vector<float> delay[2];
-    int lookahead = 96, delayPos = 0, loudN = 0;
+    Coefs cLow, cHigh, cLowCut, cBell[3], cBandLo, cBandHi, cBandLo4, cBandHi4, cMono, cGlueHp, cKShelf, cKHp, cExLo, cExHi, cExOut;
+    Pair lowShelf, highShelf, lowCut, bell0, bell1, bell2, kShelf, kHp, glueHp, monoLo, bLo, bHi, exBp1, exBp2, exHp1, exHp2;
+    float bandEnv[3] {}, bandAtt[3] {}, bandRel[3] {}, bandGr[3] {}, bandWant[3] {}, grK = 0.01f;
+    float glueFast = 0, glueSlow = 0, glueAtt = 0, glueRel = 0, glueAttS = 0, glueRelS = 0, glueGr = 0, glueWant = 0;
+    float exEnv[2] {}, exAtt = 0, exRel = 0, gIn = 1, gDrive = 1, gCeil = 0.7f, gClip = 1;
+    Clipper clipper[2];
+    unsigned tick = 0;
+    /* the limiter: what it needs, the highest of the next 5 ms, and the way there as a straight line - no overshoot, no corner */
+    std::vector<float> delay[2], need, box; std::vector<unsigned> needAt;
+    int look = 240, pos = 0, boxPos = 0, qHead = 0, qLen = 0, hold = 0; unsigned clock = 0; double boxSum = 0; float slow = 0, fast = 0, slowAtt = 0, slowRel = 0, fastRel = 0;
+    double grSum = 0; long grN = 0;
+    float limit (float want)
+    {
+        /* what lasts goes into the slow memory (half a second), what sticks out of it into the fast one */
+        slow += (want - slow) * (want > slow ? slowAtt : slowRel);
+        const float rest = want - slow;
+        if (rest >= fast) { fast = std::max (0.0f, rest); hold = look * 2; } else if (hold > 0) --hold; else fast += (std::max (0.0f, rest) - fast) * fastRel;
+        const float v = std::max (want, slow + fast);
+        const int cap = look + 2, bn = (int) box.size();
+        while (qLen > 0 && need[(size_t) ((qHead + qLen - 1) % cap)] <= v) --qLen;
+        need[(size_t) ((qHead + qLen) % cap)] = v; needAt[(size_t) ((qHead + qLen) % cap)] = clock; ++qLen;
+        while (clock - needAt[(size_t) qHead] > (unsigned) look) { qHead = (qHead + 1) % cap; --qLen; }
+        const float top = need[(size_t) qHead];
+        boxSum += (double) top - (double) box[(size_t) boxPos]; box[(size_t) boxPos] = top; ++clock;
+        if (++boxPos >= bn) { boxPos = 0; boxSum = 0; for (float b : box) boxSum += b; }      /* no rounding error grows */
+        return (float) std::max (0.0, boxSum / bn);
+    }
+    static float dbGain (float d) { return std::exp (d * 0.11512925f); }
+    static float squeeze (float over, float ratio, float knee)
+    {
+        const float s = 1.0f - 1.0f / ratio;
+        return over > knee * 0.5f ? over * s : over > -knee * 0.5f ? s * (over + knee * 0.5f) * (over + knee * 0.5f) / (2.0f * knee) : 0.0f;
+    }
+    int loudN = 0;
     double loudAcc = 0, loudMs = 0;
-    float lastLow = 99, lastHigh = 99;
-    bool anaReady = false;
-    Coefs cBand[MasterListen::numBands], cSplitLo, cSplitHi;
-    Biquad anaBand[MasterListen::numBands], anaLoM, anaLoS, anaHiM, anaHiS, anaK1, anaK2;
+    bool cutOn = false; float lastLow = 99, lastHigh = 99, lastCut = 0, lastBell[3] { 99, 99, 99 }, lastBellHz[3] {};
 
     static float tc (double sr, double ms) { return (float) std::exp (-1.0 / (0.001 * ms * sr)); }
 
@@ -388,70 +408,42 @@ private:
         return { (float) ((1 + cs) / 2 / a0), (float) (-(1 + cs) / a0), (float) ((1 + cs) / 2 / a0), (float) (-2 * cs / a0), (float) ((1 - al) / a0) };
     }
 
-    void updateFilters (const MasterParams& p)
+    Coefs peaking (double f, double gainDb, double q) const
     {
-        if (cLp150.b0 == 1 && cLp150.b1 == 0)
-        {
-            cLowCut = pass (false, 25); cLp150 = pass (true, 150); cLp3k = pass (true, 3000); cMono = pass (false, 120);
-            cGlueHp = pass (false, 100); cKShelf = shelf (false, 1500, 4.0); cKHp = pass (false, 38, 0.5);
-            bandAtt[0] = tc (fs, 40); bandRel[0] = tc (fs, 300); bandAtt[1] = tc (fs, 20); bandRel[1] = tc (fs, 200);
-            bandAtt[2] = tc (fs, 10); bandRel[2] = tc (fs, 120);
-            glueAtt = tc (fs, 10); glueRel = tc (fs, 300);
-            limAtt = 1.0f - tc (fs, 1.2); limRel = 1.0f - tc (fs, 120); limRelEnv = tc (fs, 40);
-        }
+        const double A = std::pow (10.0, gainDb / 40.0), w = 2 * 3.14159265358979323846 * f / fs, cs = std::cos (w), al = std::sin (w) / (2 * q), a0 = 1 + al / A;
+        return { (float) ((1 + al * A) / a0), (float) (-2 * cs / a0), (float) ((1 - al * A) / a0), (float) (-2 * cs / a0), (float) ((1 - al / A) / a0) };
+    }
+
+    void fixedFilters()
+    {
+        const double top = fs * 0.45;
+        cBandLo = pass (true, 130); cBandHi = pass (false, std::min (3800.0, top)); cMono = pass (false, 120); cGlueHp = pass (false, 130);
+        const double keep = fs; fs = keep / 4; cBandLo4 = pass (true, 130); cBandHi4 = pass (false, std::min (3800.0, fs * 0.45)); fs = keep;
+        cKShelf = shelf (false, 1500, 4.0); cKHp = pass (false, 38, 0.5);
+        cExLo = pass (false, 2400); cExHi = pass (true, std::min (8000.0, top)); cExOut = pass (false, std::min (5500.0, top));
+        /* the lows take their time: the hit of a kick passes, only its body is held */
+        bandAtt[0] = tc (fs, 45); bandRel[0] = tc (fs, 220); bandAtt[1] = tc (fs, 18); bandRel[1] = tc (fs, 160); bandAtt[2] = tc (fs, 7); bandRel[2] = tc (fs, 90);
+        glueAtt = tc (fs, 18); glueRel = tc (fs, 90); glueAttS = tc (fs, 250); glueRelS = tc (fs, 900);
+        exAtt = 1.0f - tc (fs, 2); exRel = 1.0f - tc (fs, 40); grK = 1.0f - tc (fs, 4);
+        slowAtt = 1.0f - tc (fs, 90); slowRel = 1.0f - tc (fs, 500); fastRel = 1.0f - tc (fs, 45);
         smK = 1.0f - tc (fs, 10);
     }
-    void eqCoefs()
+    void shelves()
     {
-        if (std::abs (sm[0] - lastLow) > 1e-3f) { lastLow = sm[0]; cLow = shelf (true, 70, lastLow); }
-        if (std::abs (sm[1] - lastHigh) > 1e-3f) { lastHigh = sm[1]; cHigh = shelf (false, 10000, lastHigh); }
+        if (std::abs (sm[0] - lastLow) > 1e-3f) { lastLow = sm[0]; cLow = shelf (true, 85, lastLow, 0.6); }
+        if (std::abs (sm[1] - lastHigh) > 1e-3f) { lastHigh = sm[1]; cHigh = shelf (false, std::min (9500.0, fs * 0.42), lastHigh, 0.6); }
     }
-    static constexpr int NSM = 13;
+    void slowCoefs (const MasterParams& p)
+    {
+        gIn = dbGain (sm[13]); gDrive = dbGain (sm[6]); gCeil = dbGain (sm[7]); gClip = dbGain (-sm[26]);
+        shelves();
+        if (std::abs (sm[21] - lastCut) > 0.05f) { lastCut = sm[21]; cutOn = lastCut > 8.0f; cLowCut = pass (false, std::clamp (lastCut, 8.0f, 300.0f)); }
+        for (int k = 0; k < 3; ++k)
+            if (const float hz = p.bellHz[k].load (std::memory_order_relaxed); std::abs (sm[18 + k] - lastBell[k]) > 1e-3f || hz != lastBellHz[k])
+            { lastBell[k] = sm[18 + k]; lastBellHz[k] = hz; cBell[k] = peaking (std::clamp ((double) hz, 30.0, fs * 0.42), lastBell[k], 0.8); }
+    }
+    static constexpr int NSM = 27;
     float sm[NSM] {}, smK = 0.01f;
-    float act = 1.0f; bool act_set = false;   /* how much of the chain is heard */
+    float act = 1.0f; bool actSet = false;   /* how much of the chain is heard */
     bool smSet = false;
 };
-
-/* what the assistant decides after listening: the settings a mastering engineer would start from for this mix */
-struct MasterSuggestion { float lowEnd, air, dynamics, glue, exciter, width, drive; float measuredLoud, crestDb, bassSideRatio; };
-
-/* genre: 0 club, 1 hip hop, 2 pop, 3 warm, 4 open (balanced); targetLufs: where the loudness should end up */
-inline MasterSuggestion suggestMaster (const MasterListen& a, int genre, float targetLufs)
-{
-    MasterSuggestion s {};
-    if (a.count < 1000) return s;
-    double band[MasterListen::numBands];
-    for (int b = 0; b < MasterListen::numBands; ++b) band[b] = 10.0 * std::log10 (std::max (1e-12, a.bandMs[b] / a.count));
-    const double ref = band[4];                                   /* everything relative to 1 kHz */
-    /* the target: a modern master's tonal balance (per band, relative to 1 kHz), shifted per genre */
-    double target[MasterListen::numBands] = { 3.5, 3.0, 1.5, 0.5, 0, -1.5, -3.5, -6.5, -9.0 };
-    const double bassShift[] = { 2.0, 2.5, 0.0, 1.0, 0.0 }, airShift[] = { 0.5, 0.0, 1.5, -1.5, 0.5 };
-    target[0] += bassShift[genre]; target[1] += bassShift[genre] * 0.7;
-    target[7] += airShift[genre]; target[8] += airShift[genre];
-    const double lowDiff = 0.5 * ((target[0] - (band[0] - ref)) + (target[1] - (band[1] - ref)));
-    const double airDiff = 0.5 * ((target[7] - (band[7] - ref)) + (target[8] - (band[8] - ref)));
-    const double presDiff = target[6] - (band[6] - ref);
-    s.lowEnd = (float) std::clamp (lowDiff * 0.7, -6.0, 6.0);
-    s.air = (float) std::clamp (airDiff * 0.7, -6.0, 6.0);
-
-    /* dynamics: a wide crest factor needs more levelling, an already squashed mix less */
-    const double rms = std::sqrt (a.ms / a.count);
-    s.crestDb = (float) (20.0 * std::log10 (std::max (1e-9, a.peak) / std::max (1e-9, rms)));
-    const float c = s.crestDb;
-    s.dynamics = c > 18 ? 0.45f : c > 14 ? 0.35f : c > 10 ? 0.25f : 0.12f;
-    s.glue = c > 18 ? 0.45f : c > 14 ? 0.35f : c > 10 ? 0.25f : 0.15f;
-    if (genre == 3) s.glue = std::min (0.6f, s.glue + 0.1f);
-
-    /* exciter when the presence and top are missing */
-    s.exciter = (float) std::clamp (0.12 + 0.06 * std::max (0.0, 0.5 * (airDiff + presDiff)), 0.05, 0.45);
-
-    /* width: a narrow mix gets opened, a very wide one reined in; bass that sits in the sides is a red flag */
-    const double sideHigh = a.sideHighMs / std::max (1e-12, a.midHighMs);
-    s.bassSideRatio = (float) (a.sideLowMs / std::max (1e-12, a.midLowMs));
-    s.width = sideHigh < 0.05 ? 1.3f : sideHigh < 0.15 ? 1.2f : sideHigh < 0.4 ? 1.1f : 0.95f;
-
-    /* drive: from the measured loudness to the target; the chain's own make-up adds roughly 2 dB */
-    s.measuredLoud = (float) (-0.691 + 10.0 * std::log10 (std::max (1e-12, a.kMs / a.count)));
-    s.drive = (float) std::clamp ((double) targetLufs - s.measuredLoud - 3.0, 0.0, 8.0);   /* more than 8 dB of limiting only crushes */
-    return s;
-}

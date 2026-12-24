@@ -708,8 +708,7 @@ private:
                     mp->restorePluginStateFromValueTree (old);
                     expect (mp->isActive(), "a song from before the switch keeps its mastering");
                     mp->setActive (false);
-                    mp->startListening(); mp->finishListening (4, -14.0f);
-                    expect (mp->isActive(), "LISTEN AND MASTER switches it on");
+                    mp->preset (0); expect (mp->params.engine.load() == 2 && ! mp->isActive(), "a character: the new chain"); mp->setActive (true);
                     mp->setActive (false);
                 }
                 std::printf ("masteroff: done\n");

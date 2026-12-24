@@ -89,30 +89,6 @@ int main()
     MasterDsp dummy; (void) dummy;
     std::printf ("side energy with a wide bass after WIDTH: %.2f\n", wideBass.sideLow);
     CHECK (wideBass.sideLow < 0.05 * 480 * 199, "bass below 120 Hz ends up mono");
-    /* the assistant: a dull, bass-heavy, quiet mix should get less low end, more air and more drive */
-    {
-        MasterDsp d; d.prepare (48000);
-        MasterParams p; MasterMeters m; MasterListen a; a.active = true;
-        std::mt19937 rng (3); std::normal_distribution<float> nd (0, 1);
-        std::vector<float> l (480), r (480); float lp = 0;
-        for (int blk = 0; blk < 1000; ++blk)
-        {
-            for (int i = 0; i < 480; ++i)
-            {
-                const float t = (float) (blk * 480 + i) / 48000.0f;
-                lp += 0.02f * (nd (rng) - lp);                                   /* dull: low-passed noise */
-                l[i] = r[i] = 0.05f * (1.5f * std::sin (6.2831853f * 60.0f * t) + 2.0f * lp);
-            }
-            float* ch[2] = { l.data(), r.data() };
-            d.process (ch, 2, 480, p, m, &a);
-        }
-        auto sug = suggestMaster (a, 4, -14.0f);
-        std::printf ("assistant: low %.1f air %.1f dyn %.2f glue %.2f exc %.2f width %.2f drive %.1f (in %.1f LUFS, crest %.1f)\n",
-                     sug.lowEnd, sug.air, sug.dynamics, sug.glue, sug.exciter, sug.width, sug.drive, sug.measuredLoud, sug.crestDb);
-        CHECK (sug.air > 1.0f, "dull mix gets air");
-        CHECK (sug.drive > 4.0f, "quiet mix gets drive");
-        CHECK (sug.width > 1.15f, "mono mix gets opened up");
-    }
     {
         const char* names[] = { "LOW END", "AIR", "DYNAMICS", "GLUE", "EXCITER", "WIDTH", "DRIVE", "CEILING",
                                 "EQ on/off", "DYN on/off", "GLUE on/off", "EXC on/off", "WIDTH on/off" };

@@ -5,6 +5,8 @@
  *   TRACK - Cubase style: the arrangement with track headers on top, the key editor (piano roll) as the lower zone.
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
+#include <thread>
+#include "../MasterMind.h"
 #include "Light.h"
 #include "../MasterDsp.h"
 #include "../Session.h"
@@ -709,9 +711,8 @@ public:
     std::function<void()> onClose;
     void demoScan()   /* screenshots: a finished scan */
     {
-        MasterSuggestion sug { 2.1f, 1.6f, 0.3f, 0.4f, 0.2f, 1.1f, 6.0f, -16.2f, 9.8f, 0.3f };
-        scanLog = { "SUBJECT ............... MY SONG 03" }; scanOpen = true; scanStart = 0;
-        scanUpdate (listenSeconds, true, &sug); scanTypedAt = 0; repaint();
+        plan = {}; plan.ok = true; plan.material = mind::song; plan.before = -18.4; plan.after = -14.1; plan.lowEnd = -0.8; plan.air = 1.4; plan.dynamics = 0.2; plan.glue = 0.3; plan.bassChange = 0.1; plan.punchBefore = 5.8; plan.punchAfter = 5.5; plan.trials = 24; plan.heard.noteMid = 55;
+        scanLog = findings(); scanQueue.clear(); scanOpen = true; scanStart = 0; scanTypedAt = 0; repaint();
     }
 private:
     Session& s;
@@ -742,7 +743,14 @@ private:
               refLoad { "REFERENCE ...", 1703 }, refAB { "A: MIX", 1704 }, phone { "PHONE", 1705 };
     std::unique_ptr<FileChooser> refChooser;
     String assistantText;
-    static constexpr double listenSeconds = 15.0;
+    /* LISTEN AND MASTER: which tracks sound while it listens, then the thinking on a thread of its own */
+    struct Ears; std::unique_ptr<Ears> ears;
+    mind::Hint hint; mind::Plan plan, fresh; int forced = -1;
+    std::thread thinker; std::atomic<bool> stopThinking { false }, thought { false }; bool thinking = false;
+    void think (); void endThinking();
+    void listenFrom();
+    StringArray findings() const, scanQueue; double scanNext = 0;
+    CapButton heardBtn { "", 1706 };
     bool autoLoud = false;
     float target = -14.0f;
     int lastPreset = 4;
@@ -751,7 +759,7 @@ private:
     double scanStart = 0, scanTypedAt = 0, scanCloseAt = 0;
     bool scanOpen = false;
     MasterPlugin* masterOn();   /* switched on if it was off */
-    void scanUpdate (double secs, bool done, const struct MasterSuggestion* final);
+    void scanUpdate (double secs);
     Rectangle<int> scanArea() const;
     void mouseDown (const MouseEvent&) override;
     void paintOverChildren (Graphics&) override;
