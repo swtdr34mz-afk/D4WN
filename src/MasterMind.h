@@ -218,6 +218,7 @@ inline Plan think (const std::vector<float>& L0, const std::vector<float>& R0, d
         const double taste = p.material == song ? 1.0 : p.material == beat ? 0.8 : p.material == drums ? 0.6 : 0.0;
         p.lowEnd += lowTaste[character] * taste; p.air += airTaste[character] * taste;
         p.lowEnd = std::clamp (p.lowEnd, r.lowMin, r.lowMax); p.air = std::clamp (p.air, r.airMin, r.airMax);
+        if (h.lowShare < -15) p.lowEnd = std::min (p.lowEnd, 0.0);      /* no bass there: lifting it would only lift the rumble */
         if (h.topShare < -40 || p.material == bass) p.air = std::min (p.air, 0.5);       /* dark on purpose: lifting nothing only lifts the noise */
     }
 
