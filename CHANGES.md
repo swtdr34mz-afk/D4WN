@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 9.6
 - FOLLOW in the channel EQ: a middle band goes along with the note that is played, so a bass has the same weight on every note and a voice keeps its body. One click in the corner of the EQ, then pull the ring up or down. Right-click: which band, and the note itself or its 2nd to 6th harmonic. On chords and drums it waits, it never jumps around
 - MIX: where the mixer is empty there is a window now: a city at night behind wet glass. Signs that all glow a little differently, some with a letter that is on its way out, rooms that go dark after a while, traffic in the air, and drops that run. SETUP > LOOK > City in the mixer switches it off, CALM LIGHTS calms it
 - MIX: channels fold to a thin line (the middle button under the name), one by one, and open again with a click. Drag a channel's right edge to make it wider, double-click it for the usual width. The arrows under the name move a channel left and right
