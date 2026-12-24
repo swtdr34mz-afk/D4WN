@@ -14,7 +14,7 @@ for i in range(n):
 # all pictures are kept as 255*(v/255)^0.55, so the dark survives the JPEG; CityWindow.cpp undoes that
 # the picture, the wiped glass, the drops and where they are, light in the clouds (two)
 pics=[jpg(on,94),jpg(wi,90),jpg(dr,88),jpg(al,90)]+[jpg(cv2.resize(s,(W//4,H//4),interpolation=cv2.INTER_AREA),92) for s in st]
-pics+=[jpg(m,90) for m in np.fromfile('hide.raw',np.uint8).reshape(2,H//4,W//4)]   # where the towers hide what flies
+pics+=[jpg(m,90) for m in np.fromfile('hide.raw',np.uint8).reshape(1,H//4,W//4)]   # where the towers hide what flies
 print([len(p) for p in pics],sum(len(p[5]) for p in P),n)
 with open(sys.argv[1],'wb') as o:
     o.write(b'CIT2'+struct.pack('<4i',W,H,len(pics),n))

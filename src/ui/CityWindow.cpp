@@ -23,8 +23,8 @@ struct CityWindow::Pack
     struct Patch { Rectangle<float> area; int type = 0; Image im; };
     Image on, wiped, wipedSmall, drops, storm[2], soft;
     std::vector<Patch> patches;
-    std::vector<uint8> hide[2]; int hideW = 0, hideH = 0;
-    float seen (int behind, float x, float y) const { const int ix = (int) (x / 4), iy = (int) (y / 4); return ix < 0 || iy < 0 || ix >= hideW || iy >= hideH ? 1.0f : (float) hide[behind][(size_t) (iy * hideW + ix)] / 255.0f; }
+    std::vector<uint8> hide; int hideW = 0, hideH = 0;
+    float seen (float x, float y) const { const int ix = (int) (x / 4), iy = (int) (y / 4); return ix < 0 || iy < 0 || ix >= hideW || iy >= hideH ? 1.0f : (float) hide[(size_t) (iy * hideW + ix)] / 255.0f; }
     std::atomic<bool> ready { false }, tried { false }, stop { false };
     std::unique_ptr<std::thread> reader;
     Pack() { reader = std::make_unique<std::thread> ([this] { ready = read(); tried = true; }); }
@@ -35,20 +35,16 @@ struct CityWindow::Pack
         MemoryInputStream in (BinaryData::city_bin, (size_t) BinaryData::city_binSize, false);
         char tag[4]; if (in.read (tag, 4) != 4 || std::memcmp (tag, "CIT2", 4) != 0) return false;
         const int w = in.readInt(), h = in.readInt(), many = in.readInt(), n = in.readInt();
-        if (w != picW || h != picH || many != 8 || n < 0 || n > 2000) return false;
+        if (w != picW || h != picH || many != 7 || n < 0 || n > 2000) return false;
         const auto* d = reinterpret_cast<const char*> (BinaryData::city_bin);
         auto image = [&] (int len) { auto i = ImageFileFormat::loadFrom (d + in.getPosition(), (size_t) len); in.skipNextBytes (len); return i; };
-        Image pics[8]; for (auto& i : pics) { i = image (in.readInt()); if (! i.isValid()) return false; }
+        Image pics[7]; for (auto& i : pics) { i = image (in.readInt()); if (! i.isValid()) return false; }
         on = night (pics[0]); wiped = night (pics[1]); pics[2] = night (pics[2]);
         wipedSmall = wiped.rescaled (picW / 6, picH / 6, Graphics::mediumResamplingQuality);
         drops = withAlpha (pics[2], pics[3], 5);
         for (int i = 0; i < 2; ++i) storm[i] = withAlpha ({}, pics[4 + i], 0);
-        for (int i = 0; i < 2; ++i)
-        {
-            hideW = pics[6 + i].getWidth(); hideH = pics[6 + i].getHeight(); hide[i].resize ((size_t) (hideW * hideH));
-            Image::BitmapData m (pics[6 + i], Image::BitmapData::readOnly);
-            for (int y = 0; y < hideH; ++y) for (int x = 0; x < hideW; ++x) hide[i][(size_t) (y * hideW + x)] = m.getPixelColour (x, y).getGreen();
-        }
+        hideW = pics[6].getWidth(); hideH = pics[6].getHeight(); hide.resize ((size_t) (hideW * hideH));
+        { Image::BitmapData m (pics[6], Image::BitmapData::readOnly); for (int y = 0; y < hideH; ++y) for (int x = 0; x < hideW; ++x) hide[(size_t) (y * hideW + x)] = m.getPixelColour (x, y).getGreen(); }
         soft = blurred (on.rescaled (picW / 20, picH / 20, Graphics::highResamplingQuality));
         for (int i = 0; i < n && ! stop; ++i)
         {
@@ -87,22 +83,6 @@ struct CityWindow::Pack
             const float d = std::hypot ((float) x - cx, (float) y - cy), v = a * (jlimit (0.0f, 1.0f, (rad + 0.7f - d) * 0.6f) * (0.66f + 0.30f * d / rad) + 0.13f * std::pow (jmax (0.0f, 1.0f - d / (rad * 2.6f)), 2.0f));
             if (v > 0.003f) o.setPixelColour (x, y, o.getPixelColour (x, y).overlaidWith (c.withAlpha (jmin (1.0f, v))));
         }
-    }
-    static Image soften (const Image& in, int rad)      /* out of focus; the colours weighted with how much is there */
-    {
-        const int w = in.getWidth(), h = in.getHeight(); std::vector<float> v ((size_t) (w * h * 4)), t (v.size());
-        { Image::BitmapData s (in, Image::BitmapData::readOnly); for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { const auto c = s.getPixelColour (x, y); float* q = &v[(size_t) ((y * w + x) * 4)]; q[3] = c.getFloatAlpha(); q[0] = c.getFloatRed() * q[3]; q[1] = c.getFloatGreen() * q[3]; q[2] = c.getFloatBlue() * q[3]; } }
-        for (int pass = 0; pass < 4; ++pass)
-        {
-            const bool across = (pass & 1) == 0;
-            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) for (int c = 0; c < 4; ++c)
-            { float sum = 0; for (int i = -rad; i <= rad; ++i) sum += v[(size_t) (((across ? y : jlimit (0, h - 1, y + i)) * w + (across ? jlimit (0, w - 1, x + i) : x)) * 4 + c)]; t[(size_t) ((y * w + x) * 4 + c)] = sum / (float) (2 * rad + 1); }
-            v.swap (t);
-        }
-        Image im (Image::ARGB, w, h, true, SoftwareImageType());
-        Image::BitmapData o (im, Image::BitmapData::writeOnly);
-        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) { const float* q = &v[(size_t) ((y * w + x) * 4)]; if (q[3] > 0.002f) o.setPixelColour (x, y, Colour::fromFloatRGBA (jmin (1.0f, q[0] / q[3]), jmin (1.0f, q[1] / q[3]), jmin (1.0f, q[2] / q[3]), q[3])); }
-        return im;
     }
     static Image withAlpha (const Image& rgb, const Image& grey, int least)
     {
@@ -323,10 +303,11 @@ void CityWindow::timerCallback()
     repaint();
 }
 
-/* somebody is still out there. Every one takes another way: height, direction, how far away, how fast; and each looks different */
+/* somebody is still out there: very far away, only the lights, hardly to be seen unless one looks. Every one takes another way:
+   height, direction, how fast; and no two have the same lamps */
 void CityWindow::takeOff()
 {
-    const float left = (0.0f - pic.getX()) / k() - 120.0f, right = ((float) getWidth() - pic.getX()) / k() + 120.0f, top = (0.0f - pic.getY()) / k(), tall = (float) getHeight() / k();
+    const float left = (0.0f - pic.getX()) / k() - 24.0f, right = ((float) getWidth() - pic.getX()) / k() + 24.0f, top = (0.0f - pic.getY()) / k(), tall = (float) getHeight() / k();
     float h = 0.3f;
     for (int tries = 0; tries < 30; ++tries)      /* not where the last three went */
     {
@@ -335,54 +316,18 @@ void CityWindow::takeOff()
         if (! same) break;
     }
     lastHeights[0] = lastHeights[1]; lastHeights[1] = lastHeights[2]; lastHeights[2] = h;
-    const bool east = rnd.nextBool(), near1 = rnd.nextFloat() < 0.4f; const float wide = right - left;
+    const bool east = rnd.nextBool(); const float wide = right - left;
     const float rise = (rnd.nextFloat() - 0.5f) * jmin (0.30f * tall, 0.55f * wide), bend = (rnd.nextFloat() - 0.5f) * jmin (0.22f * tall, 0.4f * wide);
     car = {};
     car.a = { east ? left : right, top + h * tall - rise * 0.5f }; car.c = { east ? right : left, top + h * tall + rise * 0.5f };
     car.b = { left + wide * (0.3f + 0.4f * rnd.nextFloat()), top + h * tall + bend };
     car.length = jmax (1.0f, car.a.getDistanceFrom (car.b) + car.b.getDistanceFrom (car.c));
-    car.behind = near1 ? 1 : 0; car.size = near1 ? 0.62f + 0.26f * rnd.nextFloat() : 0.36f + 0.14f * rnd.nextFloat();
-    car.speed = (near1 ? 62.0f : 34.0f) * (0.8f + 0.5f * rnd.nextFloat()); car.bright = near1 ? 0.88f : 0.74f;
-    /* what it is: a flat coupe, a taxi with its sign, a long lorry with a row of small lamps, a pod with one light. Drawn twice as
-       large, then taken out of focus like everything out there */
-    static const uint32 white[] = { 0xffd3e2ff, 0xfff2efe2, 0xffffdca6, 0xffffbe78 }, red[] = { 0xffff2e1c, 0xffe8202a, 0xffff5230 }, below[] = { 0xff20c8e8, 0xffff9a3c, 0xffe83a9a, 0xff8f7dff };
-    const Colour front1 (white[rnd.nextInt (4)]), back (red[rnd.nextInt (3)]), glow1 (below[rnd.nextInt (4)]), hull (Colour::fromHSV (rnd.nextFloat(), 0.35f, 0.10f, 1.0f));
-    const int kind = rnd.nextInt (4);
-    static const float lengths[] = { 104, 96, 156, 62 }, heights[] = { 22, 28, 34, 28 };
-    const float len = lengths[kind] * (0.92f + 0.16f * rnd.nextFloat()), high = heights[kind], x0 = 130.0f - len * 0.5f, x1 = 130.0f + len * 0.5f, y = 62.0f;
-    Image im (Image::ARGB, 260, 124, true, SoftwareImageType());
-    {
-        Graphics g (im);
-        /* what carries it: light on the wet air under it */
-        {
-            Graphics::ScopedSaveState flat (g); const float rad = len * 0.60f, squash = 0.24f;
-            g.addTransform (AffineTransform::scale (1.0f, squash).translated (0, y + high * 0.42f));
-            ColourGradient air (glow1.withAlpha (0.42f), 130, 0, glow1.withAlpha (0.0f), 130 + rad, 0, true); air.addColour (0.35, glow1.withAlpha (0.20f)); air.addColour (0.7, glow1.withAlpha (0.05f));
-            g.setGradientFill (air); g.fillEllipse (130 - rad, -rad, rad * 2, rad * 2);
-        }
-        /* the cone of its lamps */
-        Path cone; cone.startNewSubPath (x1 - 3, y + 1); cone.lineTo (258, y - 15); cone.lineTo (258, y + 24); cone.closeSubPath();
-        g.setGradientFill (ColourGradient (front1.withAlpha (0.20f), x1, y, front1.withAlpha (0.0f), jmin (257.0f, x1 + 74), y, false)); g.fillPath (cone);
-        Path body, cabin;
-        if (kind == 2) { body.addRoundedRectangle (x0, y - high * 0.62f, len * 0.76f, high, 5.0f); body.addRoundedRectangle (x0 + len * 0.70f, y - high * 0.30f, len * 0.30f, high * 0.68f, 7.0f); cabin.addRoundedRectangle (x0 + len * 0.84f, y - high * 0.20f, len * 0.11f, high * 0.22f, 2.0f); }
-        else
-        {
-            const float roof = kind == 0 ? 0.36f : 0.44f;      /* where the roof begins, from behind */
-            body.startNewSubPath (x0, y + high * 0.10f); body.quadraticTo (x0 + 1, y - high * 0.16f, x0 + len * 0.10f, y - high * 0.18f);
-            body.cubicTo (x0 + len * (roof - 0.16f), y - high * 0.62f, x0 + len * (roof + 0.18f), y - high * 0.66f, x0 + len * (roof + 0.32f), y - high * 0.16f);
-            body.quadraticTo (x1 - 2, y - high * 0.10f, x1, y + high * 0.12f); body.quadraticTo (x1 - 5, y + high * 0.36f, x1 - len * 0.16f, y + high * 0.36f); body.lineTo (x0 + len * 0.12f, y + high * 0.36f); body.quadraticTo (x0 + 2, y + high * 0.34f, x0, y + high * 0.10f); body.closeSubPath();
-            cabin.startNewSubPath (x0 + len * (roof - 0.08f), y - high * 0.19f); cabin.quadraticTo (x0 + len * (roof + 0.08f), y - high * 0.60f, x0 + len * (roof + 0.26f), y - high * 0.19f); cabin.closeSubPath();
-        }
-        const auto edge = Colour (0xff7fc4e0);
-        g.setGradientFill (ColourGradient (hull.interpolatedWith (edge, 0.42f).withAlpha (0.96f), 0, y - high * 0.6f, hull.withAlpha (0.96f), 0, y + high * 0.05f, false)); g.fillPath (body);      /* the city on its roof */
-        g.setColour (glow1.withAlpha (0.34f)); g.fillRoundedRectangle (x0 + len * 0.14f, y + high * 0.30f, len * 0.66f, 3.4f, 1.7f);
-        g.setColour (Colour (0xffffd9a0).withAlpha (0.36f)); g.fillPath (cabin);
-    }
-    im = Pack::soften (im, 2);
-    Pack::lamp (im, x1 - 3, y + 2, kind == 3 ? 9.0f : 10.0f, front1, kind == 3 ? 0.75f : 0.92f); if (kind != 3) Pack::lamp (im, x1 - 13, y + 3, 9.0f, front1, 0.50f);
-    Pack::lamp (im, x0 + 3, y, 8.5f, back, 0.85f); if (kind == 0) Pack::lamp (im, x0 + 14, y, 7.0f, back, 0.40f);
-    if (kind == 1) Pack::lamp (im, 126, y - high * 0.62f - 5, 7.0f, Colour (0xffffb03a), 0.75f);
-    if (kind == 2) for (float x = x0 + 14; x < x0 + len * 0.72f; x += 17.0f) Pack::lamp (im, x, y - high * 0.62f, 4.6f, Colour (0xffff9a3c), 0.5f);
+    car.speed = 20.0f + 16.0f * rnd.nextFloat(); car.bright = 0.34f + 0.16f * rnd.nextFloat();
+    static const uint32 white[] = { 0xffd3e2ff, 0xfff2efe2, 0xffffdca6, 0xffffbe78 }, red[] = { 0xffff2e1c, 0xffe8202a, 0xffff5230 };
+    const float rad = 3.4f + 1.5f * rnd.nextFloat(), apart = 8.0f + 6.0f * rnd.nextFloat(), what = rnd.nextFloat();      /* most show both ends, some only the lamps, some only the red */
+    Image im (Image::ARGB, 64, 32, true, SoftwareImageType());
+    if (what < 0.85f) Pack::lamp (im, 32 + apart * 0.5f, 16, rad, Colour (white[rnd.nextInt (4)]), 0.95f);
+    if (what > 0.20f) Pack::lamp (im, 32 - apart * 0.5f, 16, rad * 0.85f, Colour (red[rnd.nextInt (3)]), 0.90f);
     car.im = im; car.on = true;
 }
 
@@ -399,11 +344,11 @@ void CityWindow::paintCar (Graphics& g)
     if (! car.on) return;
     const float u = car.u, v = 1.0f - u;
     const auto p = car.a * (v * v) + car.b * (2 * u * v) + car.c * (u * u), dir = (car.b - car.a) * v + (car.c - car.b) * u;
-    const float a = car.bright * pack->seen (car.behind, p.x, p.y + 1.5f * (float) std::sin (now * 0.9));
+    const float a = car.bright * pack->seen (p.x, p.y + 1.5f * (float) std::sin (now * 0.9));
     if (a < 0.01f) return;
-    const bool west = dir.x < 0; const float tilt = std::atan2 (dir.y, std::abs (dir.x)) * (west ? -0.6f : 0.6f), s = car.size * k();
+    const bool west = dir.x < 0; const float tilt = std::atan2 (dir.y, std::abs (dir.x)) * (west ? -0.6f : 0.6f), s = k();
     g.setOpacity (jmin (1.0f, a));
-    g.drawImageTransformed (car.im, AffineTransform::translation (-130.0f, -62.0f).scaled (west ? -s : s, s).rotated (tilt).translated (out (p.x, p.y + 1.5f * (float) std::sin (now * 0.9))));
+    g.drawImageTransformed (car.im, AffineTransform::translation (-32.0f, -16.0f).scaled (west ? -s : s, s).rotated (tilt).translated (out (p.x, p.y + 1.5f * (float) std::sin (now * 0.9))));
     g.setOpacity (1.0f);
 }
 

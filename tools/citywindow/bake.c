@@ -57,7 +57,7 @@ static void mega(int kind,int cx,int hw,int top,int d,float haze,int seed){
  V seam=R()<.45f?(V){.10f,.85f,1.f}:R()<.5f?(V){1.f,.30f,.10f}:(V){1.f,.13f,.42f};V win=R()<.5f?(V){1.f,.56f,.22f}:(V){.45f,.85f,1.f};
  int hgt=SH-top;float ch=3.f+d*1.1f;
  for(int y=top<0?0:top;y<SH;y++){float t=(float)(y-top)/hgt;float w=hw*prof(kind,t,seed);int a=cx-w,b=cx+w;
-  for(int x=a<0?0:a;x<b&&x<SW;x++){V f=fogc(x,y);float h=cl(haze*(.5f+.7f*(float)y/SH),0,1);float u=(x-cx)/w;float k=.25f+.45f*ss(-.2f,1,u);float rib=((int)((u*.5f+.5f)*(10+d*3)))&1?1.f:.72f;V body={.00050f*k*rib,.00062f*k*rib,.00098f*k*rib};S[y*SW+x]=mx(body,f,h*.62f);sky[y*SW+x]=h*.55f;cov[y*SW+x]=++clockn;if(d>=4)mk[y*SW+x]=0;if(d>=6)nearm[y*SW+x]=0;}
+  for(int x=a<0?0:a;x<b&&x<SW;x++){V f=fogc(x,y);float h=cl(haze*(.5f+.7f*(float)y/SH),0,1);float u=(x-cx)/w;float k=.25f+.45f*ss(-.2f,1,u);float rib=((int)((u*.5f+.5f)*(10+d*3)))&1?1.f:.72f;V body={.00050f*k*rib,.00062f*k*rib,.00098f*k*rib};S[y*SW+x]=mx(body,f,h*.62f);sky[y*SW+x]=h*.55f;cov[y*SW+x]=++clockn;if(d>=3)mk[y*SW+x]=0;}
   /* light runs along the edges and in seams, not in windows */
   float fr=(1-haze*.75f);if(d>1){float br=hs(y/23,seed);if(br>.86f)pix(b,y,seam,.14f*fr);if((kind==0||kind==2)&&hs(y/41,seed+3)>.62f)pix(cx+(int)(w*.33f),y,seam,.20f*fr);}
   {int gx=2+(d>2)+(d>4),gy=3+(d>1)+(d>3);if((y-top)%gy==0)for(int x=a+2;x<b-2;x+=gx){float cl0=fbm(x*.035f+seed*3.1f,y*.022f+seed);float on=hs(x*3+seed,y*5);float hh=(float)y/SH;if(on>1.f-(d<4?.62f:.26f)*(1-.5f*ss(.55f,.95f,hh))*ss(.40f,.70f,cl0)){float I=(d<4?.12f:.035f)+(d<4?2.3f:1.6f)*powf(hs(x+9,y+seed),d<4?8:12);I*=fr*(.55f+d*.10f)*(1-.62f*ss(.60f,.98f,hh));V c=hs(x/9+seed,y/14)>.80f?seam:hs(x/22,y/30+seed)>.3f?win:(V){1.f,.62f,.30f};pix(x,y,c,I);if(d>3)pix(x+1,y,c,I*.8f);if(d>4)pix(x,y+1,c,I*.6f);}}}
@@ -154,6 +154,6 @@ int main(int ac,char**av){int N=atoi(av[1]);float fps=atof(av[2]);
      float e=cl(fminf(fminf(x,w-1-x),fminf(y,h-1-y))/8.f,0,1);op[3]=255*e;}
    fwrite(head,4,8,fo);fwrite(o,1,w*h*4,fo);cnt++;free(o);free(q);free(wide);}
  fseek(fo,0,SEEK_SET);fwrite(&cnt,4,1,fo);fclose(fo);
- /* where something that flies is hidden: by the towers in the middle, or only by the ones right in front */
- {static unsigned char h8[(W/4)*(H/4)];fo=fopen("hide.raw","wb");for(int m=0;m<2;m++){float*a=m?nearm:mk;for(int y=0;y<H/4;y++)for(int x=0;x<W/4;x++)h8[y*(W/4)+x]=255*a[(int)(OY+y*2+1)*SW+(int)(OX+x*2+1)];fwrite(h8,1,sizeof h8,fo);}fclose(fo);}
+ /* where the towers hide what flies far away */
+ {static unsigned char h8[(W/4)*(H/4)];fo=fopen("hide.raw","wb");for(int y=0;y<H/4;y++)for(int x=0;x<W/4;x++)h8[y*(W/4)+x]=255*mk[(int)(OY+y*2+1)*SW+(int)(OX+x*2+1)];fwrite(h8,1,sizeof h8,fo);fclose(fo);}
  fprintf(stderr,"%d layers, %d kept\n",nl,cnt);return 0;}

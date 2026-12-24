@@ -2,7 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* The empty space of the mixer is a window: a dark city behind wet glass. The picture is baked (tools/citywindow);
  * what lives in it is drawn here: signs that all glow a little differently, rooms where somebody comes home or goes to bed,
- * light in the clouds and one flying car now and then, drops that run. The glass stays while the
+ * light in the clouds and now and then the lights of one car, far away, drops that run. The glass stays while the
  * city behind it moves a little when you do (parallax), the channels mirror in it while they sound, and its light falls on
  * the channels next to it (shine), so it has no edge. It stands still when the synths need the computer (LIGHT GRAPHICS).
  * SETUP > LOOK: CITY IN THE MIXER. */
@@ -40,7 +40,7 @@ private:
     static inline CityWindow* front = nullptr;
     double storm = -1, nextStorm = 70;                /* seconds since the light in the clouds began */
     /* one car at a time, never the same way twice */
-    struct Car { bool on = false; juce::Point<float> a, b, c; float u = 0, length = 1, speed = 0, size = 1, bright = 1; int behind = 0; juce::Image im; } car;
+    struct Car { bool on = false; juce::Point<float> a, b, c; float u = 0, length = 1, speed = 0, bright = 1; juce::Image im; } car;
     double nextCar = 14; float lastHeights[3] { -1, -1, -1 };
     void takeOff(); void carStep (double dt); void paintCar (juce::Graphics&);
     std::vector<Mirror> mirrors; std::vector<float> shown;
