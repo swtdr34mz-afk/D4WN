@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- MIX: the city behind the mixer is a dark one now. Black towers, a few signs, small lights far away, and no more grey veil on the glass
+- MIX: no more traffic rushing past while you mix. Only now and then the lights of one car, very far away, each time on another way
+- MIX: the window has no hard edge any more. The city sinks into the dark, its light falls on the channels next to it, and it goes on behind the FX channels
+- MIX: there is depth behind the glass. Move the mouse and the city shifts a little while the drops stay where they are. When your song plays, the channels mirror softly in the window. And every few minutes there is light in the clouds, far away
 
 ## 9.8
 - D1GG3R in SAMPLES: click the two waves on any sample and your folders are sorted by what sounds like it, best match first. It listens to the files themselves, so names don't matter, and neither does how loud they are. The first time takes a moment for big folders, after that it remembers. Folders, tags and search still narrow it down, ESC brings your list back
