@@ -11,6 +11,19 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
+## START HERE - state on 24.12.2026 (morning)
+- Released: 8.7 (9 files, homepage and Discord post done). 8.4 Mac/small-window fixes + automation only written by hand, 8.5 LOOP button in
+  Beginner too (arrow only, no word: his decision), 8.6 several drum machines (one BEAT track each), 8.7 safer plugin search.
+- Waiting for an answer: jeshuahaparua (Discord) - crash while scanning VST3s. NOT reproduced; system, plugin name and crash.txt asked for.
+- Not tested on a real Mac: drawing load (2015 MacBook), song from a PC, recording, plugin search. Only Linux was measured.
+- Next (weekly plan): input section 29.12. (d4wn-input-section; recording stays dry, PRINT is a switch). BEAT link + MIDI drag for the other
+  drum machines (drums-beat-link, 28.12.): only after his okay on ENDEGELAENDE 2.4, HERZRASEN first, together with UNDO|REDO, one PR per repo.
+  d4wn-paid-check is open.
+- Idea, not planned: 15 synths show a wrong preset name when the preset file is missing on that computer (the sound is right).
+- Decided: CONSOLE sound is always on. Silent synths are not put to sleep (risk for machines with their own sequencer).
+- Branch `wip/holo-groove`: an unfinished hologram experiment, kept only so it is not lost. Don't merge.
+- Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
+
 ## Soft switching of inserts (22.12.2026)
 - Tracktion switched plugins from one block to the next (and reset them at that moment): every insert clicked. tools/engine_patch.cmake
   (included by CMakeLists.txt, runs once per engine checkout) changes three engine files: crossfade of 15 ms against the input, after the
