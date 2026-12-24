@@ -7,6 +7,7 @@
 #include "ChordMode.h"
 #include "NoteFx.h"
 #include "MicroTune.h"
+#include "BodyFx.h"
 
 class NoteFxPlugin : public te::Plugin
 {
@@ -25,9 +26,10 @@ public:
             par[i]->attachToCurrentValue (value[i]);
         }
         if (kind == notefx::TOXIC && ! state.hasProperty ("steps")) state.setProperty ("steps", toText (notefx::firstSteps()), nullptr);
+        if (notefx::isBody (kind)) { hub = std::make_unique<SharedResourcePointer<body::Hub>>(); movers = std::make_unique<body::Movers> (*this, [this] { return body::movesOf ((*hub)->look()); }); }
         copyDown();
     }
-    ~NoteFxPlugin() override { notifyListenersOfDeletion(); for (auto& p : par) if (p != nullptr) p->detachFromCurrentValue(); }
+    ~NoteFxPlugin() override { movers.reset(); notifyListenersOfDeletion(); for (auto& p : par) if (p != nullptr) p->detachFromCurrentValue(); }
 
     static ValueTree create (int kind)
     {
@@ -71,6 +73,13 @@ public:
         if (fc.bufferForMidiMessages == nullptr || rate <= 0 || fc.bufferNumSamples <= 0) return;
         auto& midi = *fc.bufferForMidiMessages;
         if (kind == notefx::TUNING) { retune (fc, midi); return; }
+        if (notefx::isBody (kind))
+        {
+            if (fc.isRendering) return;
+            if (wantStop.exchange (false)) player.stop();
+            player.render (**hub, midi, fc.editTime.getStart().inSeconds(), fc.isPlaying);
+            return;
+        }
         if (fresh.exchange (false))
         {
             const SpinLock::ScopedTryLockType l (lock);
@@ -121,10 +130,24 @@ public:
     void put (const Identifier& id, int v) { state.setProperty (id, v, getUndoManager()); }
     notefx::Steps steps() const { return fromText (state.getProperty ("steps").toString()); }
     void setSteps (const notefx::Steps& s) { state.setProperty ("steps", toText (s), getUndoManager()); }
-    void setSongKey (int k) { songKey = k; }
+    void setSongKey (int k) { if (songKey.exchange (k) != k && notefx::isBody (kind)) copyDown(); }
     int getSongKey() const { return songKey.load(); }
     /* everything as it stands now, for TO CLIP */
     notefx::Settings settings() const { auto s = read(); for (int i = 0; i < knobs; ++i) s.k[(size_t) i] = par[i]->getCurrentValue(); s.songKey = songKey.load(); return s; }
+
+    /* ------------------------------------------------------------------------------ H4ND --- */
+    body::Player player;
+    std::unique_ptr<SharedResourcePointer<body::Hub>> hub;
+    std::unique_ptr<body::Movers> movers;
+    /* AUTO: the song's key, in its five-note scale - no chord of the hand is a wrong one */
+    body::Setup handSetup() const
+    {
+        body::Setup b; const int song = songKey.load(), k = get ("key");
+        b.notes = (int) state.getProperty ("notes", 1) != 0; b.freeze = (int) state.getProperty ("freeze", 1);
+        b.key = k >= 0 ? jmin (11, k) : song >= 0 ? song % 12 : 9; b.scale = k >= 0 ? jlimit (0, 8, get ("scale")) : song >= 0 && song < 12 ? 7 : 8;
+        b.octave = jlimit (1, 6, (int) state.getProperty ("oct", 3)); b.range = jlimit (1, 3, (int) state.getProperty ("range", 2));
+        return b;
+    }
 
     /* ------------------------------------------------------------------------------ M1CR0 --- */
     String scaleTitle() const { return state["scl"].toString().isNotEmpty() ? state["sclName"].toString() : state.getProperty ("lib", "Just Intonation").toString(); }
@@ -258,6 +281,7 @@ private:
 
     void copyDown()
     {
+        if (notefx::isBody (kind)) { player.set (handSetup()); return; }
         if (kind == notefx::TUNING)
         {
             auto t = table(); t.name.clear();

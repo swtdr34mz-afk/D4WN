@@ -293,7 +293,7 @@ private:
         if (noteAdd().contains (e.getPosition()))
         {
             PopupMenu m;
-            static const char* what[] = { "ARP  -  a chord becomes a pattern", "SCALE  -  no wrong notes", "NOTE ECHO  -  notes that come back", "HUMANIZE  -  less like a machine", "T0X1C  -  sixteen steps from one key", "M1CR0  -  other tunings: maqam, gamelan, .scl" };
+            static const char* what[] = { "ARP  -  a chord becomes a pattern", "SCALE  -  no wrong notes", "NOTE ECHO  -  notes that come back", "HUMANIZE  -  less like a machine", "T0X1C  -  sixteen steps from one key", "M1CR0  -  other tunings: maqam, gamelan, .scl", "H4ND  -  play and turn knobs with your hand, by webcam" };
             SafePointer<DeviceList> safe (this);
             for (int k = 0; k < notefx::numKinds; ++k) m.addItem (what[k], [safe, k] { if (safe != nullptr) if (auto* t = safe->target()) if (auto* n = safe->s.addNoteFx (*t, k)) openPluginWindow (*n); });
             m.showMenuAsync ({});

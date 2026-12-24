@@ -2514,6 +2514,54 @@ private:
                     auto sv = m->state.createCopy(); m->setLibrary ("Just Intonation"); m->restorePluginStateFromValueTree (sv); expect (m->scale().size() == 5, "m1cr0: saved with the song");
                     se.stepBack(); m->deleteFromParent(); late->deleteFromParent(); wait (100);
                 }
+                {   /* H4ND: a hand comes in over the socket, like from the browser: notes, knobs, a fist, gone */
+                    for (auto* n : Session::noteFx (*t)) n->deleteFromParent();
+                    auto* h = se.addNoteFx (*t, notefx::HAND);
+                    expect (h != nullptr && h->movers != nullptr && h->movers->target (0) != nullptr, "h4nd: HEIGHT has the synth's filter right away");
+                    openPluginWindow (*h); wait (300);
+                    auto& hub = **h->hub;
+                    for (int i = 0; i < 40 && hub.port() == 0; ++i) wait (50);
+                    expect (hub.port() > 0, "h4nd: it listens");
+                    StreamingSocket sk; expect (sk.connect ("127.0.0.1", hub.port(), 1000), "h4nd: the browser gets through");
+                    const String hello = "GET /h4nd HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: https://swtdr34mz-afk.github.io\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+                    sk.write (hello.toRawUTF8(), (int) hello.getNumBytesAsUTF8()); wait (200);
+                    char back[2048] {}; if (sk.waitUntilReady (true, 1000) == 1) sk.read (back, 2047, false);
+                    expect (String (CharPointer_ASCII (back)).contains ("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && hub.linked(), "h4nd: the handshake");
+                    auto hand = [&] (float x, float y, float fist, int fingers, int ms) {
+                        for (int k = 0; k * 16 < ms; ++k)
+                        {
+                            String j = "{\"type\":\"frame\",\"t\":1,\"aspect\":1.7778,\"hands\":[{\"side\":\"R\",\"x\":" + String (x) + ",\"y\":" + String (y) + ",\"dist\":0.6,\"fist\":" + String (fist) + ",\"fingers\":" + String (fingers) + ",\"lm\":[";
+                            static const float px[21] = { 0, -.05f, -.09f, -.12f, -.15f, -.035f, -.045f, -.05f, -.055f, 0, 0, 0, 0, .03f, .035f, .04f, .045f, .06f, .075f, .085f, .095f }, py[21] = { .25f, .2f, .13f, .07f, .02f, 0, -.1f, -.17f, -.23f, -.02f, -.13f, -.21f, -.28f, 0, -.1f, -.17f, -.23f, .04f, -.03f, -.08f, -.13f };
+                            for (int i = 0; i < 21; ++i) j << (i ? "," : "") << String (0.25f + x * 0.5f + px[i], 3) << "," << String (0.75f - y * 0.4f + py[i] * (fist > 0.5f ? 0.4f : 1.0f), 3);
+                            j << "]}]}";
+                            const int n = (int) j.getNumBytesAsUTF8(); MemoryOutputStream o; o.writeByte ((char) 0x81);
+                            o.writeByte ((char) (0x80 | 126)); o.writeByte ((char) (n >> 8)); o.writeByte ((char) (n & 255)); o.writeInt (0); o.write (j.toRawUTF8(), (size_t) n);
+                            sk.write (o.getData(), (int) o.getDataSize()); wait (16);
+                        } };
+                    auto play = [&] { tracktion::MidiMessageArray m; std::vector<int> pl; h->player.render (hub, m, 0, false, &pl); return pl; };
+                    auto cut = h->movers->target (0); const float home = cut->getCurrentNormalisedValue();
+                    hand (0.3f, 0.9f, 0, 3, 900); const auto on = play(); const float up = cut->getCurrentNormalisedValue();
+                    { Image img (Image::RGB, v.getWidth(), v.getHeight(), true); Graphics g (img); v.paintEntireComponent (g, true); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("h4nd.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                    hand (0.3f, 0.1f, 0, 3, 900); const float down = cut->getCurrentNormalisedValue();
+                    std::printf ("h4nd: filter %.2f, hand up %.2f, down %.2f, %d notes\n", home, up, down, (int) on.size());
+                    expect (std::abs (up - 0.865f) < 0.03f && std::abs (down - 0.185f) < 0.03f, "h4nd: the height turns the filter");
+                    const bool audio = h->player.held.load() == 3 || on.size() == 3; expect (audio, "h4nd: three fingers, three notes");
+                    hand (0.3f, 0.12f, 1.0f, 0, 250); play(); hand (0.9f, 0.9f, 1.0f, 0, 500); play();
+                    expect (std::abs (cut->getCurrentNormalisedValue() - down) < 0.04f && h->player.held.load() == 3, "h4nd: a fist holds everything");
+                    wait (1500); play();
+                    expect (std::abs (cut->getCurrentNormalisedValue() - home) < 0.01f && h->player.held.load() == 0, "h4nd: hand gone, the knob is back and nothing hangs");
+                    expect (noteFxTest (v, "HAND GONE: BACK", 0, 0) && h->get ("stay") == 1, "h4nd: STAYS"); hand (0.5f, 0.7f, 0, 1, 600); wait (700); play();
+                    expect (std::abs (cut->getCurrentNormalisedValue() - 0.695f) < 0.03f, "h4nd: it stays");
+                    /* TURN THE KNOB */
+                    te::AutomatableParameter* other = nullptr; for (auto* q : t->pluginList.getPlugins()) if (q->isSynth()) for (auto* a : q->getAutomatableParameters()) if (a != cut.get()) { other = a; break; }
+                    h->movers->listen (2); wait (100); other->setNormalisedParameter (other->getCurrentNormalisedValue() > 0.5f ? 0.1f : 0.9f, sendNotification); wait (200);
+                    expect (h->movers->listening < 0 && h->movers->target (2).get() == other, "h4nd: the knob you turn is the one");
+                    auto keepState = h->state.createCopy(); h->movers->take (2); expect (h->movers->target (2) == nullptr, "h4nd: turn nothing"); h->restorePluginStateFromValueTree (keepState); expect (h->movers->target (2).get() == other, "h4nd: saved with the song");
+                    expect (noteFxTest (v, "fits", 0, 0), "h4nd: every word fits");
+                    expect (! se.noteFxToClip (*t) && h->isEnabled(), "h4nd: TO CLIP leaves it alone");
+                    if (args.contains ("h4ndshot")) hand (0.45f, 0.8f, 0, 5, 1500);
+                    else { sk.close(); wait (500); expect (! hub.linked(), "h4nd: the browser is gone"); h->deleteFromParent(); wait (100); }
+                }
                 std::printf ("notefx: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                 for (int k = 0; k < notefx::numKinds; ++k) if (args.contains ("nfx" + String (k)))
                 {

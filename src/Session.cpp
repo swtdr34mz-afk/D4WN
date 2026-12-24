@@ -911,8 +911,10 @@ NoteFxPlugin* Session::addNoteFx (te::AudioTrack& t, int kind)
         n->instrumentIs (instrumentName (t));
         if (n->getSongKey() >= 0) n->put ("root", n->getSongKey() % 12);   /* the scale starts on the song's key */
     }
+    if (auto* n = dynamic_cast<NoteFxPlugin*> (p.get()); n != nullptr && n->movers != nullptr)
+        for (auto* q : t.pluginList.getPlugins()) if (q->isSynth()) { if (auto* a = body::filterOf (*q)) n->movers->give (0, *a); break; }
     static const char* hint[] = { "ARP: hold a chord", "SCALE: wrong notes go to the right ones", "NOTE ECHO: every note comes back, quieter", "HUMANIZE: a little late, a little softer or louder",
-                                  "T0X1C: hold a key - the steps climb from it", "M1CR0: pick a scale - the synth plays its notes" };
+                                  "T0X1C: hold a key - the steps climb from it", "M1CR0: pick a scale - the synth plays its notes", "H4ND: START opens it in your browser - your hand plays this track" };
     say (hint[jlimit (0, notefx::numKinds - 1, kind)]);
     changed();
     return dynamic_cast<NoteFxPlugin*> (p.get());
@@ -923,8 +925,12 @@ bool Session::noteFxToClip (te::AudioTrack& t)
 {
     std::vector<notefx::Settings> chain;
     bool runsFree = false;
-    for (auto* n : noteFx (t)) if (n->isEnabled() && n->kind != notefx::TUNING) { chain.push_back (n->settings()); runsFree = runsFree || chain.back().free; }
-    if (chain.empty()) { say ("TO CLIP: no NOTE FX is on"); return false; }
+    for (auto* n : noteFx (t)) if (n->isEnabled() && n->kind != notefx::TUNING && ! notefx::isBody (n->kind)) { chain.push_back (n->settings()); runsFree = runsFree || chain.back().free; }
+    if (chain.empty())
+    {
+        for (auto* n : noteFx (t)) if (n->isEnabled() && notefx::isBody (n->kind)) { selectTrack (&t); say (captureMidi()); return false; }   /* what the body played last */
+        say ("TO CLIP: no NOTE FX is on"); return false;
+    }
     Array<te::MidiClip*> clips;
     if (auto* c = selectedClip(); c != nullptr && c->getTrack() == &t) clips.add (c);
     else for (auto* c2 : t.getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c2)) clips.add (m);
@@ -962,7 +968,7 @@ bool Session::noteFxToClip (te::AudioTrack& t)
         for (auto& n : now) seq.addNote (n.note, te::BeatPosition::fromBeats (n.start - toSong), te::BeatDuration::fromBeats (n.len), n.vel, 0, &um);
         made += (int) now.size();
     }
-    for (auto* n : noteFx (t)) if (n->kind != notefx::TUNING) n->setEnabled (false);   /* (a clip cannot hold a tuning) */
+    for (auto* n : noteFx (t)) if (n->kind != notefx::TUNING && ! notefx::isBody (n->kind)) n->setEnabled (false);   /* (a clip cannot hold a tuning) */
     say ("TO CLIP: " + String (made) + " notes written, the NOTE FX are off now. Undo brings both back");
     changed();
     return made > 0;

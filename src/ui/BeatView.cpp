@@ -4,6 +4,7 @@
 #include "KitView.h"
 #include "VoiceView.h"
 #include "NoteFxView.h"
+#include "BodyFxView.h"
 #include "Views.h"
 
 using namespace theme;
@@ -1090,6 +1091,7 @@ void DockedPlugin::show (te::Plugin* p)
     if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); placeOwn(); return; }
     if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); placeOwn(); return; }
     if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) { own = std::make_unique<VoiceView> (*v); placeOwn(); return; }
+    if (auto* n = dynamic_cast<NoteFxPlugin*> (p); n != nullptr && notefx::isBody (n->kind)) { own = std::make_unique<BodyFxView> (*n, session); placeOwn(); return; }
     if (auto* n = dynamic_cast<NoteFxPlugin*> (p)) { own = std::make_unique<NoteFxView> (*n, session); placeOwn(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
@@ -1463,6 +1465,7 @@ bool voiceClick (Component& c, const String& label)
 bool noteFxTest (Component& c, const String& what, int a, int b)
 {
     if (auto* n = dynamic_cast<NoteFxView*> (&c)) { if (what == "step") { n->testStep (a, b); return true; } return n->testClick (what); }
+    if (auto* n = dynamic_cast<BodyFxView*> (&c)) { if (what == "fits") return n->outside().isEmpty(); return n->testClick (what); }
     for (auto* k : c.getChildren()) if (noteFxTest (*k, what, a, b)) return true;
     return false;
 }

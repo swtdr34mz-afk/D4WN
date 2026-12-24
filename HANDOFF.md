@@ -35,6 +35,12 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
 - Self-tests: ctest (43); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
 
+## Played with the body (chosen 25.12.2026): H4ND, 3Y3, T1LT as NOTE FX - branch `bodyfx`, one PR (hold + test), out only when approved
+- src/BodyFx.h: Hub (one socket for the program, 127.0.0.1:47861-47868, third_party/h4nd unchanged), Player (notes, audio thread, silent in an export), Movers (4 movements turn
+  knobs, message thread; `to/lo/hi<m>` in the plugin's state). src/ui/BodyFxView.h. Kinds >= notefx::HAND (`isBody`). Self-test `notefx` (+ `h4ndshot` leaves the panel open).
+- The page is the published H4ND app, unchanged: D4WN answers like H4ND LINK does. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
+- Not tried with a real camera and a real browser yet.
+
 ## New parts (chosen 24.12.2026): D1GG3R, BL1ND, F1N1SH out in 9.8; 3Y3 is an app of its own
 1. D1GG3R - built. src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),
    Digger in src/ui/SampleBrowser.h, self-test `digger`. Only tested with made-up kicks, snares and hats; weights are in samplematch::distance. Changed how it listens = new `magic`.

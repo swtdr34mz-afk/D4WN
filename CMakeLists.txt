@@ -121,6 +121,7 @@ target_sources(SwtdDaw PRIVATE
     src/Assist.cpp
     src/Print.cpp
     src/SongFinish.cpp
+    third_party/h4nd/src/LinkServer.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp
