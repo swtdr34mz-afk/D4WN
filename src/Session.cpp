@@ -2204,6 +2204,7 @@ void Session::applyLocks()
 /* ------------------------------------------------------------------------------ sends, sidechain --- */
 static const Identifier returnID ("d4wnReturn");
 
+const Identifier& Session::returnProperty() { return returnID; }
 bool Session::isReturnTrack (te::AudioTrack& t) { return t.state.hasProperty (returnID); }
 
 te::AudioTrack* Session::returnTrack (int bus, bool create)
@@ -5102,6 +5103,31 @@ GatePlugin* Session::gateOf (te::AudioTrack* t) const
 }
 
 /* first in the chain, before the EQ and the compressor; off until switched on */
+PrePlugin* Session::preOf (te::AudioTrack* t) const
+{
+    if (t == nullptr) return nullptr;
+    for (auto* p : t->pluginList.getPlugins()) if (auto* g = dynamic_cast<PrePlugin*> (p)) return g;
+    return nullptr;
+}
+
+/* right after the instrument (or what brings the sound in), before everything that shapes it */
+PrePlugin* Session::ensurePre (te::AudioTrack& t)
+{
+    if (auto* g = preOf (&t)) return g;
+    int at = 0;
+    auto& l = t.pluginList;
+    for (int i = 0; i < l.size(); ++i)
+        if (l[i]->isSynth() || dynamic_cast<te::SamplerPlugin*> (l[i]) != nullptr || dynamic_cast<KitPlugin*> (l[i]) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (l[i]) != nullptr
+            || dynamic_cast<ChordModePlugin*> (l[i]) != nullptr || dynamic_cast<NoteFxPlugin*> (l[i]) != nullptr) at = i + 1;
+    if (auto p = edit->getPluginCache().createNewPlugin (PrePlugin::xmlTypeName, {}))
+    {
+        p->state.setProperty (stripID, true, nullptr);
+        l.insertPlugin (p, at, nullptr);
+        return dynamic_cast<PrePlugin*> (p.get());
+    }
+    return nullptr;
+}
+
 GatePlugin* Session::ensureGate (te::AudioTrack& t)
 {
     if (auto* g = gateOf (&t)) return g;

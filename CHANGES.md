@@ -1,6 +1,15 @@
 # Changes
 
 ## Unreleased
+- FOLLOW in the channel EQ: a middle band goes along with the note that is played, so a bass has the same weight on every note and a voice keeps its body. One click in the corner of the EQ, then pull the ring up or down. Right-click: which band, and the note itself or its 2nd to 6th harmonic. On chords and drums it waits, it never jumps around
+- MIX: where the mixer is empty there is a window now: a city at night behind wet glass. Signs that all glow a little differently, some with a letter that is on its way out, rooms that go dark after a while, traffic in the air, and drops that run. SETUP > LOOK > City in the mixer switches it off, CALM LIGHTS calms it
+- MIX: channels fold to a thin line (the middle button under the name), one by one, and open again with a click. Drag a channel's right edge to make it wider, double-click it for the usual width. The arrows under the name move a channel left and right
+- MIX: FX REVERB and FX DELAY belong to all channels, so they stand left of the MASTER now, and fold too. Right-click the name to remove one nobody sends to
+- MIX: PRE, in front of the inserts: GAIN, GATE, LOW, MID, HIGH. Closed until you open it
+- MIX: WAVE on tall screens: the sound of every channel rises in its colour like light in smoke, sharp where it is new, out of focus where it is old. Click the word to hide it
+- MIX: the little machine right of the last channel adds one: instrument, audio track or drum machine
+- MASTERING: six machines behind glass that show what they do to your song. EQ is a night horizon made of its spectrum, DYNAMICS three pressure tubes, GLUE an eye that closes as it grips, EXCITER sparks from a hot wire, WIDTH a cloud of light, MAXIMIZER a furnace. They strike one after the other when you switch the master on. Bigger knobs, and lamps for loudness, peak and limiter
+- MASTERING: BEFORE | AFTER. Your mix runs out to the left, the same moment mastered to the right, with level, peak and punch, and how much louder it got
 
 ## 9.5
 - KAVIAR is called PEQUOD now: it keeps its place under INSTR

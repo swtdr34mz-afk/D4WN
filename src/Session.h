@@ -8,6 +8,7 @@
 #include "AudioInputs.h"
 #include "SwtdLink.h"
 #include "StripEq.h"
+#include "PrePlugin.h"
 #include "Vca.h"
 #include "Console.h"
 #include "FourAmPlugin.h"
@@ -86,6 +87,8 @@ public:
     void setInstrument (te::AudioTrack&, const PluginDescription*);
     GatePlugin* gateOf (te::AudioTrack*) const;                        /* audio tracks only (voice, guitar): made when first needed */
     GatePlugin* ensureGate (te::AudioTrack&);
+    PrePlugin* preOf (te::AudioTrack*) const;                          /* PRE: gain, gate and EQ in front of the inserts, made when first needed */
+    PrePlugin* ensurePre (te::AudioTrack&);
     PumpPlugin* pumpOf (te::AudioTrack*) const;
     PumpPlugin* ensurePump (te::AudioTrack&);
     void pumpAllLike (te::AudioTrack& from);    /* same pump on every instrument track */
@@ -358,6 +361,7 @@ public:
     void setSendLevel (te::AudioTrack&, int bus, float);
     te::AudioTrack* returnTrack (int bus, bool create);
     static bool isReturnTrack (te::AudioTrack&);
+    static const Identifier& returnProperty();
     /* SIDECHAIN: one track's compressor ducks under another track (kick -> bass) */
     void setSidechain (te::AudioTrack& target, te::AudioTrack* source);   /* null: off */
     te::AudioTrack* sidechainOf (te::AudioTrack&) const;

@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* D4WN MASTER as a plugin on the master bus (see MasterDsp.h). Its settings live in the song. */
 #pragma once
+#include "DuelTap.h"
 #include "Common.h"
 #include "MasterDsp.h"
 #include "MasterCheck.h"
@@ -22,7 +23,7 @@ public:
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
     double getLatencySeconds() override { return 0.002; }
 
-    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
+    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); before.prepare (info.sampleRate); after.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
     void deinitialise() override {}
     void reset() override { dsp.reset(); }
     void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); load(); }
@@ -34,8 +35,11 @@ public:
         /* an export may go up to -1 dBFS; listening stays under the ear protection at -3 dBFS */
         params.ceilingDb = fc.isRendering ? -1.0f : -3.2f;
         params.ditherBits = fc.isRendering ? 24 : 0;   /* the master export is a 24-bit file */
+        const bool look = watched.load (std::memory_order_relaxed) && ! fc.isRendering;     /* BEFORE | AFTER is on the screen */
+        if (look) before.push (ch[0], ch[1], fc.bufferNumSamples);
         dsp.process (ch, 2, fc.bufferNumSamples, params, meters, &listen);
         if (fc.isRendering) return;
+        if (look) after.push (ch[0], ch[1], fc.bufferNumSamples);
         /* CHECK: hear it on a phone, in a car ... and the way a streaming service would play it - never in an export */
         const float want = std::pow (10.0f, mastercheck::serviceGainDb (service.load(), meters.integrated.load()) / 20.0f);
         if (std::abs (want - streamGain) > 1e-4f || std::abs (streamGain - 1.0f) > 1e-4f)
@@ -47,6 +51,8 @@ public:
         sim.process (ch[0], ch[1], fc.bufferNumSamples, place.load());
     }
 
+    DuelTap before, after;
+    std::atomic<bool> watched { false };
     std::atomic<int> place { 0 }, service { 0 };   /* CHECK: where you listen, which service's normalisation */
 
     /* the knobs: name -> value, kept in the song */

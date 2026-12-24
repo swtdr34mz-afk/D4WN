@@ -167,7 +167,10 @@ void Assistant::restore (te::AudioTrack& t, const String& text)
         put (*e->hpFreq, next());
         for (auto* p : { e->loFreq.get(), e->loGain.get(), e->loQ.get(), e->midFreq1.get(), e->midGain1.get(), e->midQ1.get(),
                          e->midFreq2.get(), e->midGain2.get(), e->midQ2.get(), e->hiFreq.get(), e->hiGain.get(), e->hiQ.get() })
-            put (*p, next());
+        {
+            const float x = next();
+            if (e->followOf ((i - 3) / 3) == 0) put (*p, x);      /* a band that goes along with the note is yours, ASSIST leaves it alone */
+        }
         if (e->isEnabled() != on) e->setEnabled (on);
     }
     i = 14;
@@ -197,7 +200,7 @@ void Assistant::write (te::AudioTrack& t, const assist::Settings& x)
         te::AutomatableParameter* p[4][3] = { { e->loFreq.get(), e->loGain.get(), e->loQ.get() }, { e->midFreq1.get(), e->midGain1.get(), e->midQ1.get() },
                                               { e->midFreq2.get(), e->midGain2.get(), e->midQ2.get() }, { e->hiFreq.get(), e->hiGain.get(), e->hiQ.get() } };
         put (*e->hpFreq, x.hp);
-        for (int b = 0; b < 4; ++b) { put (*p[b][0], x.freq[b]); put (*p[b][1], x.gain[b]); put (*p[b][2], x.q[b]); }
+        for (int b = 0; b < 4; ++b) if (e->followOf (b) == 0) { put (*p[b][0], x.freq[b]); put (*p[b][1], x.gain[b]); put (*p[b][2], x.q[b]); }
         if (e->isEnabled() != x.eq) e->setEnabled (x.eq);
     }
     auto* c = s.compOf (&t);
