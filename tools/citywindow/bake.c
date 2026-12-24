@@ -98,11 +98,10 @@ int main(int ac,char**av){int N=atoi(av[1]);float fps=atof(av[2]);
   banner(1,182,372,.86f,red,1.9f,0);banner(4,316,505,.60f,jade,1.0f,0);banner(4,690,455,.80f,cy,1.6f,0);banner(6,800,262,.92f,amb,1.8f,0);banner(14,40,170,.80f,mag,1.6f,0);banner(14,948,190,.92f,cy,1.4f,0);
   int cx4[]={-4,128,890,1004},k4[]={5,3,4,5},t4[]={-40,455,400,-40},w4[]={78,58,60,72};for(int i=0;i<4;i++)mega(k4[i],cx4[i],w4[i],t4[i],4,hz[4],80+i);
   mega(5,612,92,330,4,hz[4],85);
-  for(int y=360;y<664;y++)for(int x=544;x<680;x++){int e=(x<547||x>=677||y<363||y>=661);float led=((x&1)?.8f:1.f)*((y%3)==2?.6f:1.f);S[y*SW+x]=e?(V){.010f,.05f,.06f}:(V){.0022f*led,.0085f*led,.0115f*led};cov[y*SW+x]=++clockn;}
-  for(int j=-70;j<374;j++)for(int i2=-70;i2<206;i2++){float dx=i2<0?-i2:i2>=136?i2-135:0,dy=j<0?-j:j>=304?j-303:0;if(dx+dy>0)pix(544+i2,360+j,(V){.08f,.62f,.80f},.020f*expf(-(dx*dx+dy*dy)/900.f));}
+  banner(13,574,400,.98f,red,1.8f,0);
   mega(1,452,64,600,4,hz[4],86);mega(4,730,46,560,4,hz[4],87);
   bridge(150,400,628,9,4,hz[4]);bridge(700,860,668,9,4,hz[4]);
-  banner(2,96,470,1.05f,amb,2.0f,0);banner(9,868,430,1.05f,red,2.1f,0);banner(8,22,360,1.10f,cy,1.5f,0);banner(12,948,470,1.15f,mag,1.6f,0);banner(16,190,596,.70f,amb,1.5f,0);banner(17,716,700,.66f,cy,1.5f,0);banner(6,424,655,.8f,mag,1.6f,0);banner(5,372,560,.55f,mag,1.6f,0);{for(int k=0;k<46;k++){float x=30+R()*940,y=360+R()*330;V c=(V[]){red,amb,cy,mag,amb,red}[(int)(R()*5.99f)];if(x>505&&x<700)continue;banner((int)(R()*14.9f),x,y,.20f+.22f*R(),c,1.1f+.9f*R(),0);}}
+  banner(2,96,470,1.05f,amb,2.0f,0);banner(9,868,430,1.05f,red,2.1f,0);banner(8,22,360,1.10f,cy,1.5f,0);banner(12,948,470,1.15f,mag,1.6f,0);banner(16,190,596,.70f,amb,1.5f,0);banner(17,716,700,.66f,cy,1.5f,0);banner(6,424,655,.8f,mag,1.6f,0);banner(5,372,560,.55f,mag,1.6f,0);{for(int k=0;k<46;k++){float x=30+R()*940,y=360+R()*330;V c=(V[]){red,amb,cy,mag,amb,red}[(int)(R()*5.99f)];if(x>560&&x<650)continue;banner((int)(R()*14.9f),x,y,.20f+.22f*R(),c,1.1f+.9f*R(),0);}}
   mega(0,560,84,742,5,hz[5],92);mega(3,214,54,640,5,hz[5],90);mega(1,800,62,650,5,hz[5],91);mega(5,360,58,720,5,hz[5],93);mega(4,664,50,730,5,hz[5],94);banner(11,344,772,.8f,amb,1.6f,0);banner(5,204,690,1.1f,red,1.7f,0);banner(10,790,700,1.2f,jade,1.1f,0);
  }
  disc(S,B0,3.3f);disc(S,M0,1.7f);memcpy(S0,S,sizeof S);disc(S0,T,1.2f);memcpy(S0,T,sizeof S);

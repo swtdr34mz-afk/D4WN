@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "CityWindow.h"
-#include "Hologram.h"
 #include "Light.h"
 #include <BinaryData.h>
 using namespace theme;
@@ -9,7 +8,6 @@ using namespace theme;
 namespace
 {
 constexpr int picW = 1770, picH = 1546, numLanes = 5;
-const Rectangle<float> board ((544 - 57) * 2.0f, (360 - 53) * 2.0f, 136 * 2.0f, 304 * 2.0f);      /* the wall of light (tools/citywindow/bake.c) */
 float hash (int n) { uint32 h = (uint32) n * 374761393u; h = (h ^ (h >> 13)) * 1274126177u; return (float) ((h ^ (h >> 16)) & 0xffff) / 65536.0f; }
 float noise (float x) { const int i = (int) std::floor (x); float f = x - (float) i; f = f * f * (3 - 2 * f); return hash (i) * (1 - f) + hash (i + 1) * f; }
 File cityFile() { return d4wnHome().getChildFile ("city.txt"); }
@@ -210,54 +208,6 @@ void CityWindow::paintCars (Graphics& g)
     g.setOpacity (1.0f);
 }
 
-void CityWindow::paintHer (Graphics& g)
-{
-    const auto r = Rectangle<float> (board.getWidth(), board.getHeight()).withPosition (board.getPosition()).reduced (7.0f);
-    const auto box = Rectangle<float> (at (r.getX(), r.getY()), at (r.getRight(), r.getBottom()));
-    if (! g.getClipBounds().toFloat().intersects (box)) return;
-    const int clips = Hologram::clipCount();
-    float tear = 0;
-    if (clips > 0)
-    {
-        const int fps = Hologram::clipRate();
-        if (herClip < 0 || now - herStart > 7.5 + 4.0 * hash (herClip + (int) herStart)) { const int was = herClip; do herClip = rnd.nextInt (clips); while (clips > 1 && herClip == was); herStart = now; herFrom = 0.15f + 0.3f * rnd.nextFloat(); herFrame = -1; }
-        const int n = Hologram::clipFrames (herClip), f = n > 0 ? (int) (herFrom * (float) n + (now - herStart) * fps) % n : -1;
-        if (f >= 0 && (f != herFrame || ! her.isValid())) { her = NativeImageType().convert (Hologram::clipPicture (herClip, f, 120)); herFrame = f; }      /* (small: she is far away and out of focus) */
-        const double since = now - herStart;
-        if (since < 0.35 || noise ((float) now * 0.8f) > 0.94f) tear = 1.0f;
-    }
-    Graphics::ScopedSaveState st (g);
-    g.reduceClipRegion (box.toNearestInt());
-    const float bright = 0.85f + 0.15f * noise ((float) now * 7.0f);
-    g.setGradientFill (ColourGradient (Colour (0xff1fb6d8).withAlpha (0.20f * bright), box.getCentreX(), box.getCentreY(), Colour (0xff0a2b3a).withAlpha (0.10f), box.getCentreX(), box.getBottom(), true)); g.fillRect (box);
-    if (her.isValid())
-    {
-        const float h = box.getHeight() * 1.10f, w = h * (float) her.getWidth() / (float) her.getHeight();
-        const auto place = Rectangle<float> (w, h).withCentre ({ box.getCentreX(), box.getY() + h * 0.5f - box.getHeight() * 0.035f });
-        g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
-        const int bands = tear > 0 ? 7 : 1;
-        for (int b = 0; b < bands; ++b)                    /* the wall loses its lines for a moment: a cut */
-        {
-            Graphics::ScopedSaveState s2 (g);
-            const auto band = Rectangle<float> (box.getX(), box.getY() + box.getHeight() * (float) b / (float) bands, box.getWidth(), box.getHeight() / (float) bands + 1.0f);
-            if (bands > 1) g.reduceClipRegion (band.toNearestInt());
-            const float dx = bands > 1 ? (hash ((int) (now * 18) * 7 + b) - 0.5f) * 0.28f * box.getWidth() : 0.0f;
-            g.setOpacity (0.95f * bright); g.drawImage (her, place.translated (dx, 0));
-            g.setOpacity (0.35f * bright); g.drawImage (her, place.translated (dx + 1.5f * k(), 0));
-        }
-    }
-    g.setOpacity (1.0f);
-    /* rows of light, a darker one that wanders, and her name */
-    for (float y = box.getY(); y < box.getBottom(); y += jmax (2.0f, 5.0f * k())) { g.setColour (Colours::black.withAlpha (0.20f)); g.fillRect (box.getX(), y, box.getWidth(), jmax (0.8f, 1.6f * k())); }
-    const float roll = box.getY() + (float) std::fmod (now * 0.11, 1.0) * box.getHeight();
-    g.setGradientFill (ColourGradient (Colours::white.withAlpha (0.0f), 0, roll - 40 * k(), Colours::white.withAlpha (0.05f), 0, roll, false)); g.fillRect (box.getX(), roll - 40 * k(), box.getWidth(), 40 * k());
-    const auto name = box.withTop (box.getBottom() - 74.0f * k());
-    g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.0f), 0, name.getY() - 40 * k(), Colours::black.withAlpha (0.55f), 0, name.getBottom(), false)); g.fillRect (name.withTop (name.getY() - 40 * k()));
-    g.setFont (font (50.0f * k()));
-    for (float o : { 3.0f, 1.5f }) for (int q = 0; q < 6; ++q) { g.setColour (Colour (0xffff2f8a).withAlpha (0.10f * bright)); g.drawText ("D4WN", name.translated (o * k() * std::cos ((float) q), o * k() * std::sin ((float) q)), Justification::centred, false); }
-    g.setColour (Colour (0xffff9cc8).withAlpha (0.75f * bright)); g.drawText ("D4WN", name, Justification::centred, false);
-}
-
 void CityWindow::paintDrops (Graphics& g)
 {
     const auto place = AffineTransform::scale (k()).translated (pic.getX(), pic.getY());
@@ -303,7 +253,6 @@ void CityWindow::paint (Graphics& g)
     if (lamps.empty()) step (0.04);
     g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
     g.drawImage (pack->on, pic);
-    paintHer (g);
     const auto clip = g.getClipBounds().toFloat();
     for (auto& l : lamps)
     {
