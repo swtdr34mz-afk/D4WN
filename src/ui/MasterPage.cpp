@@ -7,6 +7,7 @@
 #include "MasterUnits.h"
 #include "Views.h"
 #include "../MasterPlugin.h"
+#include "../Say.h"
 
 using namespace theme;
 
@@ -72,7 +73,43 @@ String MasterPage::check()
     setBounds (was);
     return bad;
 }
-MasterPage::~MasterPage() { if (auto* mp = s.masterPlugin()) mp->watched = false; }
+MasterPage::~MasterPage() { endThinking(); if (auto* mp = s.masterPlugin()) mp->stopListening(); if (auto* mp = s.masterPlugin()) mp->watched = false; }
+
+/* which tracks can be heard while it listens: the song knows what they are, that is worth more than any ear */
+struct MasterPage::Ears
+{
+    struct One { te::EditItemID id; te::Plugin::Ptr keep; te::LevelMeterPlugin* meter = nullptr; te::LevelMeasurer::Client client; float top = -100; };
+    OwnedArray<One> all;
+    explicit Ears (Session& s)
+    {
+        for (auto* t : s.tracks()) if (auto* m = t->getLevelMeterPlugin(); m != nullptr && ! Session::isReturnTrack (*t)) { auto* o = all.add (new One()); o->id = t->itemID; o->keep = m; o->meter = m; m->measurer.addClient (o->client); }
+    }
+    ~Ears() { for (auto* o : all) o->meter->measurer.removeClient (o->client); }
+    void poll() { for (auto* o : all) for (int c = 0; c < 2; ++c) o->top = jmax (o->top, o->client.getAndClearAudioLevel (c).dB); }
+    mind::Hint result (Session& s) const
+    {
+        mind::Hint h; float loudest = -100; for (auto* o : all) loudest = jmax (loudest, o->top);
+        if (loudest < -60) { h.unknown = true; return h; }
+        for (auto* o : all)
+        {
+            if (o->top < loudest - 30.0f) continue;      /* that quiet it doesn't decide anything */
+            te::AudioTrack* t = nullptr; for (auto* x : s.tracks()) if (x->itemID == o->id) t = x;
+            if (t == nullptr) continue;
+            ++h.count;
+            const unsigned k = say::kindsOf (t->getName()); const String inst = Session::instrumentName (*t).toUpperCase();
+            static const char* winds[] = { "HEISSE LUFT", "PUSTEKUCHEN", "BLECHLE", "TRAUERKLOSS", "STENWIND", "PEQUOD", "KAVIAR" };
+            bool wind = false; for (auto* w : winds) wind = wind || inst.contains (w);
+            if (Session::isDrums (*t) || s.isRack (*t) || (k & say::kDrums) != 0) h.drums = true;
+            else if ((k & say::kBass) != 0) h.bass = true;
+            else if ((k & (say::kVocals | say::kChoir)) != 0) h.voice = true;
+            else if (wind || (k & (say::kBrass | say::kLead)) != 0) h.single = true;
+            else if ((k & (say::kPad | say::kKeys | say::kGuitar | say::kStrings | say::kArp)) != 0) h.tones = true;
+            else h.unknown = true;      /* a synth can be anything, an audio track too: then the ear decides */
+        }
+        return h;
+    }
+};
+static String subject (Session& s) { const String n = s.edit->getName().toUpperCase().substring (0, 22); return n.trim().isEmpty() ? String ("THIS SONG") : n; }
 
 MasterPage::MasterPage (Session& se) : s (se)
 {
@@ -120,14 +157,14 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 12.0f;
         b->isOn = [this, i] { auto* mp = s.masterPlugin(); return lastPreset == i && mp != nullptr && mp->isActive(); };
-        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { mp->preset (i); mp->setActive (true); lastPreset = i; repaint(); } };
+        b->onClick = [this, i] { if (auto* mp = s.masterPlugin()) { lastPreset = i; if (plan.ok && mp->heardSomething()) think(); else { mp->preset (i); mp->setActive (true); } repaint(); } };
         b->setTooltip ("Switches the mastering on with a starting point for this kind of music: then adjust to taste");
     }
     addAndMakeVisible (autoBtn);
     autoBtn.textHeight = 12.0f;
     autoBtn.isOn = [this] { return autoLoud; };
     autoBtn.onClick = [this] { autoLoud = ! autoLoud; if (auto* mp = s.masterPlugin(); autoLoud && mp != nullptr) mp->setActive (true); repaint(); };
-    s.beforeSongChange.push_back ([me = Component::SafePointer<MasterPage> (this)] { if (me != nullptr) { me->autoLoud = false; me->lastPreset = 4; } });   /* never carried into the next song */
+    s.beforeSongChange.push_back ([me = Component::SafePointer<MasterPage> (this)] { if (me != nullptr) { me->autoLoud = false; me->lastPreset = 4; me->endThinking(); me->plan = {}; me->ears.reset(); me->heardBtn.setVisible (false); } });   /* never carried into the next song */
     autoBtn.setTooltip ("Play the loudest part of the song: D4WN switches the mastering on and turns DRIVE until the target loudness is reached");
     /* the switch for the whole D4WN MASTER: off until you want it, and the quick before / after */
     addAndMakeVisible (activeBtn);
@@ -149,15 +186,22 @@ MasterPage::MasterPage (Session& se) : s (se)
     assistant.onClick = [this] {
         auto* mp = s.masterPlugin();
         if (mp == nullptr) return;
-        if (mp->isListening()) { mp->listen.active = false; assistantText = "Stopped."; return; }
+        if (mp->isListening()) { mp->stopListening(); ears.reset(); scanOpen = false; assistantText = "Stopped."; repaint(); return; }
         if (! mp->isEnabled()) mp->setEnabled (true);   /* it hears nothing while the plugin is off */
-        mp->startListening();
-        scanLog.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
-        scanLog.add ("SUBJECT ............... " + s.edit->getName().toUpperCase().substring (0, 22));
+        endThinking(); forced = -1; mp->startListening(); listenFrom();
+        scanLog.clear(); scanQueue.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
+        scanLog.add ("SUBJECT ............... " + subject (s));
         if (! s.edit->getTransport().isPlaying()) s.edit->getTransport().play (false);
         assistantText = "Listening ... play the loudest, fullest part of your song.";
     };
-    assistant.setTooltip ("D4WN listens to your mix for 15 seconds and sets every module for it, like a mastering engineer would start");
+    assistant.setTooltip ("D4WN listens to your mix for 15 seconds and finds out what kind of music it is, tries several masters on it and keeps the best: the bass and the punch of your mix have to be there at the end");
+    addChildComponent (heardBtn); heardBtn.textHeight = 11.0f;
+    heardBtn.setTooltip ("What LISTEN AND MASTER took your music for. Wrong? Click, say what it is, and it thinks again");
+    heardBtn.onClick = [this] {
+        PopupMenu m; m.addSectionHeader ("This is ...");
+        for (int k = 0; k < mind::numMaterials; ++k) m.addItem (k + 1, mind::materialName (k), true, plan.material == k);
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (heardBtn), [me = Component::SafePointer<MasterPage> (this)] (int k) { if (me != nullptr && k > 0) { me->forced = k - 1; me->think(); } });
+    };
     addAndMakeVisible (back);
     back.onClick = [this] { if (onClose) onClose(); };
     for (auto* b : { &refLoad, &refAB, &phone }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
@@ -189,7 +233,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         addAndMakeVisible (b);
         b->textHeight = 11.0f;
         b->isOn = [this, i] { return target == (i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f); };
-        b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); };
+        b->onClick = [this, i] { target = i == 0 ? -14.0f : i == 1 ? -10.0f : -8.0f; for (auto* t : targets) t->repaint(); if (auto* mp = s.masterPlugin(); plan.ok && mp != nullptr && mp->heardSomething()) think(); };
     }
     /* CHECK: listen on a phone, in a car ... / hear what a streaming service does to the loudness */
     for (int i = 0; i < mastercheck::numPlaces; ++i)
@@ -223,10 +267,63 @@ MasterPlugin* MasterPage::masterOn()
     return mp;
 }
 
+void MasterPage::attend()
+{
+    auto* mp = s.masterPlugin();
+    if (mp != nullptr && mp->isListening())
+    {
+        if (ears != nullptr) ears->poll();
+        const double secs = mp->take.seconds();
+        /* a short loop, a song that has ended, a voice with long pauses: a few seconds are enough too */
+        const double waited = (Time::getMillisecondCounterHiRes() - scanStart) / 1000.0;
+        const bool ended = waited > 2.0 && ! s.edit->getTransport().isPlaying();
+        if (secs < MasterPlugin::enough && (ended || waited > 40.0))
+        {
+            mp->stopListening(); ears.reset(); scanOpen = false;
+            assistantText = "I heard too little to judge. Play the fullest part of your song and try again."; repaint();
+        }
+        else if (mp->take.full() || (secs >= MasterPlugin::enough && (ended || waited > 30.0)))
+        {
+            mp->stopListening();
+            if (ears != nullptr) { hint = ears->result (s); ears.reset(); }
+            scanUpdate (secs, true); think();
+        }
+        else
+        {
+            scanUpdate (secs);
+            assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) MasterPlugin::listenSeconds) + " s  -  play the loudest, fullest part of your song.";
+        }
+        repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
+    }
+    if (thinking && thought.load())
+    {
+        thinker.join(); thinking = false; thought = false;
+        if (fresh.ok && mp != nullptr)
+        {
+            plan = fresh;
+            auto& um = s.edit->getUndoManager(); um.beginNewTransaction ("LISTEN AND MASTER");
+            mp->use (plan); for (int m = 0; m < 6; ++m) mp->setOn (m, true); mp->setActive (true); um.beginNewTransaction();
+            mp->meters.resetIntegrated = true;
+            heardBtn.text = String ("HEARD: ") + mind::materialName (plan.material); heardBtn.setVisible (true);
+            auto all = findings();
+            if (scanOpen) { scanLog.removeRange (2, scanLog.size()); scanQueue = all; scanQueue.removeRange (0, 2); if (scanLog.size() < 2) { scanLog = all; scanLog.removeRange (2, all.size()); } scanCloseAt = 0; }
+            assistantText = String (plan.before, 1) + " to " + String (plan.after, 1) + " LUFS" + (plan.heard.lowShare > -9 ? String (", bass ") + (plan.bassChange >= 0 ? "+" : "") + String (plan.bassChange, 1) + " dB" : String()) + ". Ctrl+Z takes it back.";
+        }
+        else { assistantText = "I heard nothing to master. Play your song and try again."; scanOpen = false; }
+        repaint();
+    }
+    if (scanOpen && ! scanQueue.isEmpty() && Time::getMillisecondCounterHiRes() > scanNext)
+    {
+        scanLog.add (scanQueue[0]); scanQueue.remove (0); scanTypedAt = Time::getMillisecondCounterHiRes(); scanNext = scanTypedAt + 22.0 * scanLog[scanLog.size() - 1].length() * 0.55 + 120.0;
+        if (scanQueue.isEmpty()) scanCloseAt = scanTypedAt + 9000.0;
+    }
+}
+
 void MasterPage::timerCallback()
 {
     auto* mp = s.masterPlugin();
     if (mp != nullptr) mp->watched = isShowing();
+    attend();      /* also while you look at something else */
     if (! isShowing()) return;
     if (mp != nullptr)
     {
@@ -246,23 +343,6 @@ void MasterPage::timerCallback()
         bool moved = false;
         for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
         if (moved) for (int m = 0; m < 6; ++m) repaint (moduleArea (m).withHeight (46));   /* (the machines paint themselves) */
-    }
-    if (mp != nullptr && mp->isListening())
-    {
-        const double secs = mp->listen.seconds.load();
-        if (secs >= listenSeconds)
-        {
-            auto sug = mp->finishListening (lastPreset, target);
-            scanUpdate (secs, true, &sug);
-            auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
-            assistantText = "Done. Your mix: " + String (sug.measuredLoud, 1) + " LUFS, dynamics " + String (sug.crestDb, 1) + " dB."
-                          + "  Set: low end " + db (sug.lowEnd) + ", air " + db (sug.air) + ", dynamics " + String ((int) (sug.dynamics * 100)) + " %, glue "
-                          + String ((int) (sug.glue * 100)) + " %, exciter " + String ((int) (sug.exciter * 100)) + " %, width " + String ((int) (sug.width * 100))
-                          + " %, drive " + db (sug.drive) + (sug.bassSideRatio > 0.2f ? ".  Note: your bass is wide, WIDTH keeps it mono now." : ".");
-        }
-        else scanUpdate (secs, false, nullptr);
-        if (secs < listenSeconds) assistantText = "Listening ... " + String ((int) secs) + " / " + String ((int) listenSeconds) + " s  -  play the loudest, fullest part of your song.";
-        repaint (getLocalBounds().withTrimmedTop (90).withHeight (40));
     }
     if (mp != nullptr && autoLoud && mp->isActive() && ! mp->isListening() && s.edit->getTransport().isPlaying())
     {
@@ -288,51 +368,59 @@ void MasterPage::timerCallback()
     }
 }
 
-/* what D4WN hears, said the way a scanner would: one finding after another while it listens */
-void MasterPage::scanUpdate (double secs, bool done, const MasterSuggestion* final)
+void MasterPage::listenFrom() { ears = std::make_unique<Ears> (s); }
+
+void MasterPage::endThinking()
 {
-    auto* mp = s.masterPlugin();
-    if (mp == nullptr) return;
-    MasterSuggestion sug = final != nullptr ? *final : suggestMaster (mp->listen, lastPreset, target);
-    const bool heard = final != nullptr || mp->listen.count >= 1000;
-    const char* targetName = target <= -13.0f ? "STREAMING" : target <= -9.5f ? "LOUD" : "CLUB";
+    if (! thinker.joinable()) return;
+    stopThinking = true; thinker.join(); thinking = false; thought = false; stopThinking = false;
+}
+
+/* tries its masters on what it heard, on a thread of its own; the timer takes the result */
+void MasterPage::think()
+{
+    auto* mp = s.masterPlugin(); if (mp == nullptr || ! mp->heardSomething()) return;
+    endThinking();
+    std::vector<float> l, r; double fs = 48000; mp->copyTake (l, r, fs);
+    thinking = true; assistantText = "Thinking: three masters compete, the best one stays ..."; repaint();
+    thinker = std::thread ([this, l = std::move (l), r = std::move (r), fs, h = hint, c = lastPreset, t = (double) target, f = forced] {
+        fresh = mind::think (l, r, fs, h, c, t, -3.2f, f, &stopThinking); thought = true; });
+}
+
+/* what it found and did, line by line, the way a scanner would say it */
+StringArray MasterPage::findings() const
+{
+    auto line = [] (const String& name, const String& value) { return name + " " + String::repeatedString (".", jmax (2, 22 - name.length())) + " " + value; };
+    auto db = [] (double v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
+    const auto& p = plan; const auto& h = p.heard; StringArray o;
+    o.add (line ("SUBJECT", subject (s)));
+    o.add (line ("LISTENING", "00:" + String ((int) (s.masterPlugin() != nullptr && s.masterPlugin()->heardSomething() ? s.masterPlugin()->take.seconds() + 0.01 : 15.0)).paddedLeft ('0', 2) + "  COMPLETE"));
+    o.add (line ("THIS IS", mind::materialName (p.material)));
+    const bool low = h.lowShare > -9;
+    if (low) o.add (line ("LOW END", p.lowEnd < -0.3 ? "HEAVY  " + db (p.lowEnd) : p.lowEnd > 0.3 ? "ROOM FOR MORE  " + db (p.lowEnd) : String ("GOOD - STAYS AS IT IS")));
+    else o.add (line ("LOW END", p.lowCut > 8 ? "EMPTY - CUT BELOW " + String (roundToInt (p.lowCut)) + " HZ" : String ("NONE - NOTHING ADDED")));
+    if (h.sideLow > 0.2) o.add (line ("SIDES BELOW 120 HZ", "WIDE - WILL BE MONO"));
+    o.add (line ("TOP END", p.air > 0.3 ? "DULL   " + db (p.air) : p.air < -0.3 ? "HARSH  " + db (p.air) : h.topShare < -40 ? String ("DARK ON PURPOSE - STAYS") : String ("OPEN - STAYS AS IT IS")));
+    if (p.material == mind::song && (std::abs (p.bellDb[0]) > 0.4 || std::abs (p.bellDb[2]) > 0.4)) o.add (line ("BODY / PRESENCE", db (p.bellDb[0]) + " / " + db (p.bellDb[2])));
+    o.add (line ("MASTERS TRIED", String (p.trials) + (p.hand > 0.9 ? "  -  FULL HAND WON" : p.hand > 0.1 ? "  -  LIGHT HAND WON" : "  -  HANDS OFF WON")));
+    o.add (line ("LOUDNESS", String (p.before, 1) + "  >  " + String (p.after, 1) + " LUFS"));
+    if (low) o.add (line ("BASS AFTERWARDS", (std::abs (p.bassChange) < 0.05 ? String ("0.0 dB") : db (p.bassChange)) + (p.bassChange > -0.6 || p.lowEnd < -0.3 ? "  STILL THERE" : "")));
+    o.add (line ("PUNCH", String (p.punchBefore, 1) + "  >  " + String (p.punchAfter, 1) + " dB" + (p.punchBefore - p.punchAfter < 1.2 ? "  KEPT" : "")));
+    o.add (line ("VERDICT", ! p.reached ? "HUMAN. LOUDER WOULD HURT IT." : p.hand < 0.1 && std::abs (p.lowEnd) < 0.3 && p.limiter < 0.3 ? String ("HUMAN. GOOD AS IT IS.") : String ("HUMAN. ON TARGET.")));
+    o.add ("DONE.");
+    return o;
+}
+
+/* while it listens */
+void MasterPage::scanUpdate (double secs, bool done)
+{
+    auto* mp = s.masterPlugin(); if (mp == nullptr || ! scanOpen) return;
     auto line = [] (const String& name, const String& value) { return name + " " + String::repeatedString (".", jmax (2, 22 - name.length())) + " " + value; };
     StringArray want;
-    want.add (scanLog[0]);
-    want.add (line ("SCANNING", (done ? String ("00:") + String ((int) listenSeconds).paddedLeft ('0', 2) + "  COMPLETE" : String ("00:") + String ((int) secs).paddedLeft ('0', 2))));
-    const double step = listenSeconds / 8.0;
-    auto db = [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
-    if (heard && (done || secs > step * 1))
-        want.add (line ("LOW END", sug.lowEnd > 1.0f ? "THIN   " + db (sug.lowEnd) : sug.lowEnd < -1.0f ? "HEAVY  " + db (sug.lowEnd) : String ("BALANCED")));
-    if (heard && (done || secs > step * 2))
-        want.add (line ("SIDES BELOW 120 HZ", sug.bassSideRatio > 0.2f ? String ("WIDE - WILL BE MONO") : String ("CLEAN")));
-    if (heard && (done || secs > step * 3))
-        want.add (line ("TOP END", sug.air > 1.0f ? "DULL   " + db (sug.air) : sug.air < -1.0f ? "HARSH  " + db (sug.air) : String ("OPEN")));
-    if (heard && (done || secs > step * 4))
-        want.add (line ("DYNAMICS", String (sug.crestDb, 1) + " dB  " + (sug.crestDb > 12.0f ? "WIDE OPEN" : sug.crestDb > 7.0f ? "ALIVE" : "SQUASHED")));
-    if (heard && (done || secs > step * 5))
-        want.add (line ("LOUDNESS", String (sug.measuredLoud, 1) + " LUFS"));
-    if (heard && (done || secs > step * 6))
-        want.add (line ("TARGET (" + String (targetName) + ")", String (target, 1) + " LUFS"));
-    if (heard && (done || secs > step * 7))
-    {
-        /* translation: what survives a phone speaker (the bass only through its harmonics) and a car (cabin boom) */
-        const auto& b = mp->listen.bandMs;
-        auto dbOf = [] (double v) { return 10.0 * std::log10 (std::max (1e-12, v)); };
-        const double bass = dbOf (b[0] + b[1]), harm = dbOf (b[2] + b[3]), sub = dbOf (b[0]), mids = dbOf ((b[4] + b[5] + b[6]) / 3.0);
-        want.add (line ("ON A PHONE", bass - harm > 8.0 ? String ("BASS MOSTLY GONE") : String ("BASS STAYS AUDIBLE")));
-        want.add (line ("IN A CAR", sub - mids > 14.0 ? String ("BOOMY") : String ("TIGHT")));
-    }
-    if (done)
-    {
-        const float need = target - sug.measuredLoud;
-        want.add (line ("VERDICT", need > 1.0f ? "HUMAN. NEEDS " + String (roundToInt (need)) + " dB." : need < -1.0f ? String ("HUMAN. ALREADY LOUD.") : String ("HUMAN. ON TARGET.")));
-        want.add (line ("APPLYING", "LOW END, AIR, GLUE, DRIVE"));
-        want.add ("DONE.");
-        scanCloseAt = Time::getMillisecondCounterHiRes() + 9000.0;
-    }
-    if (! heard && ! done) want.add ("PLAY THE LOUDEST PART OF YOUR SONG");
-    if (want.size() != scanLog.size() || want[want.size() - 1].substring (0, 10) != scanLog[scanLog.size() - 1].substring (0, 10)) scanTypedAt = Time::getMillisecondCounterHiRes();
+    want.add (line ("SUBJECT", subject (s)));
+    want.add (line ("LISTENING", String ("00:") + String ((int) secs).paddedLeft ('0', 2) + (done ? "  COMPLETE" : "")));
+    if (secs < 0.3) want.add ("PLAY THE LOUDEST PART OF YOUR SONG");
+    if (want.size() != scanLog.size()) scanTypedAt = Time::getMillisecondCounterHiRes();
     scanLog = want;
 }
 
@@ -401,6 +489,7 @@ void MasterPage::resized()
     row.removeFromLeft (110);
     const int pw = jmin (96, (row.getWidth() - 6 * jmax (0, presets.size() - 1)) / jmax (1, presets.size()));
     for (auto* b : presets) { b->setBounds (row.removeFromLeft (pw)); row.removeFromLeft (6); }
+    heardBtn.setBounds (row.getWidth() >= 150 ? row.removeFromRight (jmin (240, row.getWidth() - 10)) : Rectangle<int>());
 
     {
         auto c = checkArea().reduced (14, 10);
@@ -571,7 +660,7 @@ void MasterPage::paintOverChildren (Graphics& g)
             const bool newest = i == scanLog.size() - 1;
             if (newest) l = l.substring (0, jmax (1, (int) (since / 22.0)));
             const bool verdict = l.startsWith ("VERDICT") || l.startsWith ("DONE");
-            const bool value = l.contains ("HEAVY") || l.contains ("THIN") || l.contains ("DULL") || l.contains ("HARSH") || l.contains ("WIDE -") || l.contains ("SQUASHED");
+            const bool value = l.contains ("HEAVY") || l.contains ("THIN") || l.contains ("DULL") || l.contains ("HARSH") || l.contains ("WIDE -") || l.contains ("WOULD HURT") || l.contains ("SQUASHED");
             const Colour ink = verdict ? TEXT : value ? Colour (0xffd9a441) : GLOW.withAlpha (0.85f);
             g.setColour (ink);
             auto row = txt.removeFromTop (22);

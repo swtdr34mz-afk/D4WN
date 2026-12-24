@@ -101,7 +101,7 @@ public:
     String presetName() const { return state.getProperty ("presetName", "Init").toString(); }
     void applyValues (const std::function<float (int)>& value, const String& name)
     {
-        if (auto* u = getUndoManager()) u->beginNewTransaction();
+        if (auto* u = getUndoManager(); u != nullptr && oneUndoStep() == 0) u->beginNewTransaction();
         for (int p = 0; p < fouram::NPAR; ++p) params[p]->setParameter (value (p), sendNotification);
         state.setProperty ("presetName", name, getUndoManager());
     }

@@ -6,6 +6,14 @@
 - F1N1SH next to IDEA: turns your loop into a whole song. CLUB, SONG, SHORT or SLOW - you see the plan first, every track in every part. Click a field to switch it on or off, OTHER VERSION for another idea, BUILD IT writes it into the arrangement with named parts. Drums are taken apart (kick, snare, hats), and they stop for a bar before the drop. One CTRL+Z brings the loop back
 - T34CH beside 4AM and U-BOOT: short lessons on the real knobs. It says what to turn, waits until you are there and then explains what you hear. SHOW ME turns it for you. 4AM teaches how a synth works, U-BOOT its shadows and polyrhythms. Your sound comes back afterwards, or you keep the new one
 
+## 9.7
+- Fixed: LISTEN AND MASTER could take the bass out of a beat and press it flat. It measured every sound against a finished song, and a beat alone is not one. The mastering is new from the ground up. A song you already mastered keeps its sound until you click LISTEN AND MASTER or a character again
+- LISTEN AND MASTER knows what it hears: only drums, only a bass, a voice alone, one instrument alone, chords, drums and bass, or a whole song. It also asks your tracks which of them are sounding. Wrong? Click HEARD and tell it
+- LISTEN AND MASTER tries several masters on your music, compares each with your mix at the same loudness and keeps the best. If a change doesn't help, it leaves your sound alone, and it stops getting louder where the music would suffer. The report shows what bass and punch are like afterwards
+- MASTERING: new DYNAMICS and GLUE that give back what they take and no longer duck to the kick, a cleaner EXCITER, a MAXIMIZER that keeps the punch
+- MASTERING: undo and redo work on every change
+- Ctrl+K understands sentences, in English and German: "group kick, snare and hats", "duck the bass to the kick", "mute alles ausser drums", "reverb on the vocals". You see what will happen before you press Enter, it asks when two tracks could be meant, and one undo takes all of it back. Works without internet
+
 ## 9.6
 - FOLLOW in the channel EQ: a middle band goes along with the note that is played, so a bass has the same weight on every note and a voice keeps its body. One click in the corner of the EQ, then pull the ring up or down. Right-click: which band, and the note itself or its 2nd to 6th harmonic. On chords and drums it waits, it never jumps around
 - MIX: where the mixer is empty there is a window now: a city at night behind wet glass. Signs that all glow a little differently, some with a letter that is on its way out, rooms that go dark after a while, traffic in the air, and drops that run. SETUP > LOOK > City in the mixer switches it off, CALM LIGHTS calms it

@@ -6,6 +6,8 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
 #include "ui/Views.h"
+#include "SayDo.h"
+#include "ui/CommandPalette.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
 #include "StateBridge.h"
@@ -709,8 +711,7 @@ private:
                     mp->restorePluginStateFromValueTree (old);
                     expect (mp->isActive(), "a song from before the switch keeps its mastering");
                     mp->setActive (false);
-                    mp->startListening(); mp->finishListening (4, -14.0f);
-                    expect (mp->isActive(), "LISTEN AND MASTER switches it on");
+                    mp->preset (0); expect (mp->params.engine.load() == 2 && ! mp->isActive(), "a character: the new chain"); mp->setActive (true);
                     mp->setActive (false);
                 }
                 std::printf ("masteroff: done\n");
@@ -3043,6 +3044,134 @@ private:
                         }
                 }
                 v.keyPressed (KeyPress ('3', 0, 0));
+            }
+            if (args.contains ("listen"))   /* LISTEN AND MASTER, the whole way: a beat with a big kick keeps its bass. D4WN_WAV: listen to this file instead */
+            {
+                v.setView (2);
+                auto wait = [] { MessageManager::getInstance()->runDispatchLoopUntil (300); };
+                auto* page = v.masterPageNow(); auto* mp = v.session.masterPlugin();
+                expect (page != nullptr && mp != nullptr, "the MASTERING page is there");
+                if (page != nullptr && mp != nullptr)
+                {
+                    AudioBuffer<float> beat (2, (int) (48000 * 16)); beat.clear();
+                    const String wav = SystemStats::getEnvironmentVariable ("D4WN_WAV", {});
+                    AudioFormatManager fm; fm.registerBasicFormats();
+                    if (std::unique_ptr<AudioFormatReader> rd (wav.isNotEmpty() ? fm.createReaderFor (File (wav)) : nullptr); rd != nullptr) rd->read (&beat, 0, beat.getNumSamples(), 0, true, true);
+                    else
+                    {
+                        Random rnd (5);
+                        for (int i = 0; i < beat.getNumSamples(); ++i)
+                        {
+                            const double t = std::fmod (i / 48000.0, 0.5), h = std::fmod (t + 0.25, 0.5);
+                            const float x = (float) (0.7 * std::sin (6.2831853 * (50 * t + 6 * (1 - std::exp (-t * 40)))) * std::exp (-t * 9)), n = (rnd.nextFloat() - 0.5f) * 0.3f * (float) std::exp (-h * 60);
+                            beat.setSample (0, i, x + n); beat.setSample (1, i, x + 0.8f * n);
+                        }
+                    }
+                    mp->set (MasterPlugin::lowEnd, -6.0f); mp->setActive (false); v.session.edit->getUndoManager().beginNewTransaction();
+                    page->listenNow();
+                    for (int i = 0; i + 512 <= beat.getNumSamples(); i += 512) mp->hear (beat.getReadPointer (0, i), beat.getReadPointer (1, i), 512);
+                    auto until = [page] { for (int k = 0; k < 600 && page->busy(); ++k) MessageManager::getInstance()->runDispatchLoopUntil (100); };
+                    until();
+                    const auto p = page->found();
+                    for (auto& l : page->lines()) std::printf ("   %s\n", l.toRawUTF8());
+                    expect (p.ok && mp->isActive() && mp->params.engine.load() == 2, "it listens, thinks and switches the mastering on");
+                    if (wav.isEmpty()) expect (p.material == mind::drums, "it knows a beat when it hears one");
+                    expect (p.bassChange > -1.5 && mp->params.lowEnd.load() > -3.0f, "the bass is still there");
+                    /* the song remembers all of it */
+                    auto copy = mp->state.createCopy(); const float in = mp->params.inGain.load(), ref = mp->params.bandRef[0].load(), drive = mp->params.drive.load();
+                    mp->params.inGain = 0; mp->params.bandRef[0] = 0; mp->restorePluginStateFromValueTree (copy);
+                    expect (std::abs (mp->params.inGain.load() - in) < 0.01f && std::abs (mp->params.bandRef[0].load() - ref) < 0.01f, "the song remembers what was found");
+                    v.session.edit->getUndoManager().undo(); wait();
+                    expect (std::abs (mp->params.lowEnd.load() + 6.0f) < 0.01f && ! mp->isActive(), "one undo takes it back");
+                    v.session.edit->getUndoManager().redo(); wait();
+                    expect (std::abs (mp->params.drive.load() - drive) < 0.01f && mp->isActive(), "and redo brings it again");
+                    page->thinkAs (3, mind::song); until();
+                    expect (page->found().material == mind::song, "told that it is a song, it believes it");
+                    MessageManager::getInstance()->runDispatchLoopUntil (wav.isNotEmpty() ? 9000 : 100);
+                }
+                std::printf ("listen: done\n");
+            }
+            if (args.contains ("sayit"))   /* SAY IT: a sentence does what its preview says, and one undo takes all of it back */
+            {
+                auto& se = v.session;
+                auto named = [&se] (const char* n) -> te::AudioTrack* { for (auto* t : se.tracks()) if (t->getName() == n) return t; return nullptr; };
+                for (auto* n : { "KICK", "SNARE", "HATS", "LEAD VOX", "BACKING VOX" }) se.addAudioTrack()->setName (n);
+                for (auto* n : { "BASS", "LEAD", "PAD" }) se.addTrack (nullptr)->setName (n);
+                se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (400);
+                /* the song as a list of what counts: names, order, groups, mutes, levels, sends, effects, what is on */
+                auto facts = [&se] {
+                    String o; o << se.bpm() << "\n";
+                    for (auto* t : te::getAllTracks (*se.edit)) if (dynamic_cast<te::AudioTrack*> (t) != nullptr || dynamic_cast<te::FolderTrack*> (t) != nullptr)
+                    {
+                        o << t->getName() << " in " << (t->getParentFolderTrack() != nullptr ? t->getParentFolderTrack()->getName() : String ("-")) << (t->isMuted (false) ? " muted" : "") << (t->isSolo (false) ? " solo" : "");
+                        for (auto* p : t->pluginList) { o << " [" << p->getName() << (p->isEnabled() ? "" : " off"); for (auto* a : p->getAutomatableParameters()) o << " " << String (a->getCurrentValue(), 2); o << (p->getSidechainSourceID().isValid() ? " sc]" : "]"); }
+                        if (auto* at = dynamic_cast<te::AudioTrack*> (t)) o << " clips " << at->getClips().size();
+                        o << "\n";
+                    }
+                    return o;
+                };
+                int done = 0;
+                auto say = [&] (const char* text, const char* preview, std::function<bool()> ok) {
+                    const auto before = facts();
+                    v.openPalette(); auto* p = v.commandPalette(); if (p == nullptr) { expect (false, "SAY IT: Ctrl+K opens"); return; }
+                    p->type (text);
+                    const auto line = p->topLine();
+                    if (line != preview) { std::printf ("say: %s\n  want %s\n  got  %s\n", text, preview, line.toRawUTF8()); expect (false, "SAY IT: the preview"); }
+                    p->enter(); MessageManager::getInstance()->runDispatchLoopUntil (120);
+                    if (! ok()) { std::printf ("say: %s did not do it\n", text); expect (false, "SAY IT: done"); }
+                    const auto after = facts();
+                    if (after == before) return;      /* nothing happened: nothing to take back */
+                    se.stepBack(); MessageManager::getInstance()->runDispatchLoopUntil (120);
+                    const auto back = facts();
+                    if (back != before)
+                    {
+                        std::printf ("say: %s: one undo is not enough\n", text);
+                        auto x = StringArray::fromLines (before), y = StringArray::fromLines (back); for (int i = 0; i < jmax (x.size(), y.size()); ++i) if (x[i] != y[i]) std::printf ("   was  %s\n   now  %s\n", x[i].toRawUTF8(), y[i].toRawUTF8());
+                        expect (false, "SAY IT: one undo takes it back");
+                        se.stepBack (true);
+                    }
+                    else if (after != before) { se.stepBack (true); MessageManager::getInstance()->runDispatchLoopUntil (120); if (! ok()) { std::printf ("say: %s: redo\n", text); expect (false, "SAY IT: redo brings it back"); } se.stepBack(); MessageManager::getInstance()->runDispatchLoopUntil (120); }
+                    ++done;
+                };
+                auto inGroup = [&] (const char* n, const char* g) { auto* t = named (n); return t != nullptr && se.groupOf (*t) != nullptr && se.groupOf (*t)->getName() == g; };
+                say ("group kick, snare and hats", "Groups KICK, SNARE, HATS as DRUMS", [&] { return inGroup ("KICK", "DRUMS") && inGroup ("SNARE", "DRUMS") && inGroup ("HATS", "DRUMS"); });
+                say ("group vocals as Choir", "Groups LEAD VOX, BACKING VOX as Choir", [&] { return inGroup ("LEAD VOX", "Choir") && inGroup ("BACKING VOX", "Choir"); });
+                say ("mute vocals", "Mutes LEAD VOX, BACKING VOX", [&] { return named ("LEAD VOX")->isMuted (false) && named ("BACKING VOX")->isMuted (false) && ! named ("BASS")->isMuted (false); });
+                say ("solo bass", "Solos BASS", [&] { return named ("BASS")->isSolo (false); });
+                say ("duck bass to snare", "Ducks BASS whenever SNARE plays", [&] { return se.sidechainOf (*named ("BASS")) == named ("SNARE") && se.compOf (named ("BASS"))->isEnabled(); });
+                say ("duck pad to the tempo", "Ducks PAD on every beat of the song", [&] { auto* g = se.pumpOf (named ("PAD")); return g != nullptr && g->isEnabled() && g->getSource() == PumpPlugin::tempo; });
+                say ("rename pad to Clouds", "Renames PAD to Clouds", [&] { return named ("Clouds") != nullptr && named ("PAD") == nullptr; });
+                say ("tempo 128", "Sets the tempo from 120 to 128 BPM", [&] { return std::abs (se.bpm() - 128.0) < 0.01; });
+                say ("reverb on the snare", "Sends SNARE to the reverb, 30 %", [&] { return std::abs (se.sendLevel (*named ("SNARE"), Session::busReverb) - 0.3f) < 0.02f && se.returnTrack (Session::busReverb, false) != nullptr; });
+                say ("delay 50% on pad", "Sends PAD to the delay, 50 %", [&] { return std::abs (se.sendLevel (*named ("PAD"), Session::busDelay) - 0.5f) < 0.02f; });
+                say ("bass 3 db louder", "Turns up BASS by 3 dB (0 dB to +3 dB)", [&] { return std::abs (named ("BASS")->getVolumePlugin()->getVolumeDb() - 3.0f) < 0.1f; });
+                say ("drums leiser", "Turns down BEAT, KICK, SNARE, HATS by 2 dB", [&] { return std::abs (named ("HATS")->getVolumePlugin()->getVolumeDb() + 2.0f) < 0.1f; });
+                say ("pan hats 40 left", "Pans HATS 40 % to the left", [&] { return std::abs (named ("HATS")->getVolumePlugin()->getPan() + 0.4f) < 0.02f; });
+                say ("delete the pad", "Deletes PAD", [&] { return named ("PAD") == nullptr; });
+                say ("new audio track called Choir", "Adds an audio track called Choir", [&] { return named ("Choir") != nullptr; });
+                const int n0 = se.tracks().size();
+                say ("add a synth track called Growl", "Adds a synth track (4AM) called Growl", [&] { return named ("Growl") != nullptr; });
+                say ("make a techno bass", ("IDEA writes BASS in the style of " + Session::ideaGenreOf ("techno")).toRawUTF8(), [&] { int clips = 0; for (auto* t : se.tracks()) clips += t->getClips().size(); return se.tracks().size() > n0 || clips > 2; });
+                say ("mute drums and solo bass, tempo 90", "Mutes BEAT, KICK, SNARE, HATS, then solos BASS, then sets the tempo from 120 to 90 BPM", [&] { return named ("KICK")->isMuted (false) && named ("BASS")->isSolo (false) && std::abs (se.bpm() - 90.0) < 0.01; });
+
+                /* a question: nothing happens until it is answered, then the right one */
+                v.openPalette(); v.commandPalette()->type ("mute the lead");
+                expect (v.commandPalette()->numAnswers() == 3, "SAY IT: LEAD or LEAD VOX: it asks");
+                v.commandPalette()->next(); v.commandPalette()->enter(); MessageManager::getInstance()->runDispatchLoopUntil (100);
+                expect ((named ("LEAD VOX")->isMuted (false)) != (named ("LEAD")->isMuted (false)), "SAY IT: the answer, and only that one");
+                se.stepBack();
+                v.openPalette(); v.commandPalette()->type ("duck bass to the kick");      /* the kit's kick or the track */
+                expect (v.commandPalette()->numAnswers() == 2, "SAY IT: two kicks: it asks");
+                v.commandPalette()->enter(); MessageManager::getInstance()->runDispatchLoopUntil (100);
+                expect (se.pumpOf (named ("BASS")) != nullptr && se.pumpOf (named ("BASS"))->isEnabled() && se.pumpOf (named ("BASS"))->getSource() == PumpPlugin::kick, "SAY IT: the kit's kick");
+                se.stepBack();
+                /* a refusal does nothing, and never something else */
+                { const auto was = facts(); v.openPalette(); v.commandPalette()->type ("mute trombone"); v.commandPalette()->enter(); expect (v.commandPalette() != nullptr && facts() == was, "SAY IT: unknown track: nothing happens, the field stays"); v.closePalette(); }
+                /* the search is what it was */
+                v.openPalette(); v.commandPalette()->type ("tap tempo"); expect (v.commandPalette()->topLine().isEmpty(), "SAY IT: the search stays the search"); v.closePalette();
+                std::printf ("sayit: %d sentences done and undone\n", done);
+                const auto pic = SystemStats::getEnvironmentVariable ("D4WN_SAY", {});
+                if (pic.isNotEmpty()) { v.openPalette(); v.commandPalette()->type (pic); }
             }
             if (args.contains ("groups"))
             {

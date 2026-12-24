@@ -7,7 +7,9 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
-Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
+Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything or say what to do (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
+
+**Say it**: Ctrl+K takes sentences too, in English and German, without internet. *group kick, snare and hats* - *duck the bass to the kick* - *mute alles ausser drums* - *reverb on the vocals* - *tempo 124*. The first line says what will happen, **Enter** does it. Two tracks could be meant? Then you pick one, it never guesses. One **Ctrl+Z** takes the whole sentence back.
 
 Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
@@ -226,8 +228,13 @@ where it lands: between two effects or at the end, never in front of the instrum
 The voice tuner that is built in: FX on the right, on an audio track or a clip. **RETUNE**: how fast a note is pulled right (soft keeps vibrato and slides, HARD is at once), **AMOUNT** how far, **THROAT** the size of the singer, **LEAD** your own level. **KEY**: AUTO takes it from the song (chord lane and notes), else from the voice; or pick one. **HARMONY**: four voices, each counted in the key (click one or turn the wheel), NONE / DUO / TRIO / FULL set them for you, **FOLLOW CHORDS** puts them on the chord that is playing. **VOICE TYPE**: LOW for deep voices, HIGH has the shortest delay (about 20 ms) for singing along live; played back, the delay is always made good. One voice at a time, as dry as you can record it.
 
 ## MASTERING
-EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. Each is a machine behind glass that shows what it does right now: **EQ** the spectrum as a night horizon, the bright line above it is the curve. **DYNAMICS** three tubes: the higher the plasma, the louder the band; the piston pushes down as far as the band is held back. **GLUE** an eye that closes as it grips, the ring counts the dB. **EXCITER** more sparks, more sparkle. **WIDTH** the wider the cloud, the wider the song; the line in the middle is the bass. **MAXIMIZER** the song between two plates: where they glow, the limiter works. **BEFORE | AFTER** below them (on screens with the room for it): the song starts at the blade in the middle and runs out to both sides, your mix to the left, the same moment mastered to the right. *Punch* is the distance between peak and level: the smaller, the more squashed. **LISTEN AND MASTER** listens to your mix
-and sets everything; targets -14 / -10 / -8 LUFS. **REFERENCE**: load a song you like and switch A/B at the same
+EQ, 3-band DYNAMICS, GLUE, EXCITER, WIDTH (bass stays mono), MAXIMIZER. Each is a machine behind glass that shows what it does right now: **EQ** the spectrum as a night horizon, the bright line above it is the curve. **DYNAMICS** three tubes: the higher the plasma, the louder the band; the piston pushes down as far as the band is held back. **GLUE** an eye that closes as it grips, the ring counts the dB. **EXCITER** more sparks, more sparkle. **WIDTH** the wider the cloud, the wider the song; the line in the middle is the bass. **MAXIMIZER** the song between two plates: where they glow, the limiter works. **BEFORE | AFTER** below them (on screens with the room for it): the song starts at the blade in the middle and runs out to both sides, your mix to the left, the same moment mastered to the right. *Punch* is the distance between peak and level: the smaller, the more squashed. 
+
+**LISTEN AND MASTER**: play the loudest, fullest part. D4WN listens for 15 seconds (a shorter loop is fine too), finds out what it is - only drums, only a bass, a voice alone, one instrument alone, chords, drums and bass, or a whole song - and thinks for a few seconds: it tries several masters, holds each against your mix at the same loudness and keeps the one that is left with the bass and the punch of your mix. Sometimes that is your sound as it is, only at the right level. The report tells you what it found and what bass and punch are like afterwards. **HEARD** names what it took your music for: click it if that is wrong. **Ctrl+Z** takes the master back.
+Targets **-14 / -10 / -8 LUFS**: it goes there as long as the music stands it. *LOUDER WOULD HURT IT* means it stopped before. A louder master starts with a mix that has fewer peaks. The CHARACTER buttons are a taste on top: after listening they think again with the same 15 seconds.
+Songs you mastered before version 9.7 sound as they did, until you click LISTEN AND MASTER or a CHARACTER.
+
+**REFERENCE**: load a song you like and switch A/B at the same
 loudness. **PHONE**: hear the mix on your phone (STR34M1X).
 
 ## To another computer

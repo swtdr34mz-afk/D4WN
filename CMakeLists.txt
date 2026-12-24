@@ -122,6 +122,8 @@ target_sources(SwtdDaw PRIVATE
     src/Print.cpp
     src/SongFinish.cpp
     src/Ideas.cpp
+    src/Say.cpp
+    src/SayDo.cpp
     src/WinKeys.cpp
     src/micro/Tuning.cpp
     src/ui/Theme.cpp
@@ -206,6 +208,11 @@ add_test(NAME safety COMMAND SafetyTest)
 add_executable(MasterTest tests/master_test.cpp)
 target_compile_features(MasterTest PRIVATE cxx_std_20)
 add_test(NAME master COMMAND MasterTest)
+find_package(Threads REQUIRED)
+add_executable(MindTest tests/mind_test.cpp)
+target_compile_features(MindTest PRIVATE cxx_std_20)
+target_link_libraries(MindTest PRIVATE Threads::Threads)
+add_test(NAME mind COMMAND MindTest)
 add_executable(HoloTest tests/holo_test.cpp)
 target_compile_features(HoloTest PRIVATE cxx_std_20)
 add_test(NAME holo COMMAND HoloTest)
@@ -265,6 +272,11 @@ add_test(NAME samplematch COMMAND SampleMatchTest)
 add_executable(AssistTest tests/assist_test.cpp)
 target_compile_features(AssistTest PRIVATE cxx_std_20)
 add_test(NAME assist COMMAND AssistTest)
+add_executable(SayTest tests/say_test.cpp src/Say.cpp)
+target_compile_features(SayTest PRIVATE cxx_std_20)
+target_link_libraries(SayTest PRIVATE juce::juce_core)
+target_compile_definitions(SayTest PRIVATE JUCE_STANDALONE_APPLICATION=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+add_test(NAME say COMMAND SayTest)
 add_executable(LoudnessTest tests/loudness_test.cpp)
 target_compile_features(LoudnessTest PRIVATE cxx_std_20)
 target_link_libraries(LoudnessTest PRIVATE juce::juce_audio_basics)
@@ -291,6 +303,8 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_tools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x tools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_glide COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x glide WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_repeat COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x repeatsteps uisize WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_say COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x sayit WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_listen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x listen WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_groups COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x groups WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_racks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x racks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
