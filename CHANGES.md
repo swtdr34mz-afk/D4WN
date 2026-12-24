@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- KAVIAR stands under INSTR, with the other instruments
 
 ## 9.2
 - PRINT on tracks that record audio (mixer and inspector): new takes are also written with GATE, EQ and COMP in them, on a track of their own right below. The dry take is kept, muted
