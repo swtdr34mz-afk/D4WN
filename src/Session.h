@@ -425,6 +425,7 @@ public:
     void exportSong (const File& wav);
     void exportStems (const File& folder);
     void bounceInPlace (te::AudioTrack&);
+    void renderPiece (const File& wav, te::TimeRange, std::function<void (const File&)> done);   /* a stretch of the song as you hear it (BL1ND) */
     bool exporting() const { return renderHandle != nullptr || ! renderQueue.empty() || renderHold != nullptr; }
     void cancelExport();
     bool revealExports = true;

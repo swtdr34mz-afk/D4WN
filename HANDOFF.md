@@ -28,7 +28,9 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 ## Six new parts (chosen 24.12.2026), in this order
 1. D1GG3R - built, PR `digg3r` (labels test + hold: waits for his ears on real folders, then hold off). src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),
    Digger in src/ui/SampleBrowser.h, self-test `digger`. Only tested with made-up kicks, snares and hats; weights are in samplematch::distance. Changed how it listens = new `magic`.
-2. BL1ND - two mixes blind and equally loud. A/B is there (Session::selectMixVersion), loudness too (Loudness.h). New: random order, match the level, several rounds, then the answer.
+2. BL1ND - built, same PR. src/Blind.h (rules, tests/blind_test.cpp), src/ui/BlindWindow.h, button in the CONTROL ROOM (MIX), Session::renderPiece, self-test `blind`.
+   Plays straight to the interface's first pair (like the sample preview), not through ALT / PHONES or the speaker trim.
+   All six go into this one PR and out as one release when he says so. After every part: push, new Windows test build.
 3. F1N1SH - a song from an 8-bar loop: builds intro / build / drop / break / outro out of the loop's own clips, as an arrangement you can undo; drums, bass, chords are told apart by role.
 4. T34CH - lessons that turn the real knobs, step by step (Tour.h is the base). First U-BOOT inside D4WN; the plugins on their own later through swtd-common.
 5. V1BR4 - feel the music: a bass-shaker output and big light per track; the phone as a vibration pad (Android). Needs someone who is deaf or hard of hearing to try it.

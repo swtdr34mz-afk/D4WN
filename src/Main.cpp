@@ -12,6 +12,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/InstrumentIcons.h"
 #include "ui/PluginWindow.h"
 #include "ui/SampleBrowser.h"
+#include "ui/BlindWindow.h"
 #include "ui/CyberAlert.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -996,6 +997,107 @@ private:
                     expect (takes (pt) >= 3 && end > 20.4, "PRINT REC: a take in the loop is printed too");
                     std::printf ("printrec: ok, %d takes, %d printed\n", takes (t), takes (pt));
                 }
+            }
+            if (args.contains ("blind"))   /* BL1ND: only one mix, two versions of the song, equal loudness, six rounds, the song unchanged; two files; closed half way */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& se = v.session;
+                auto shotOf = [] (Component& c, const String& name) {
+                    Image img (Image::RGB, c.getWidth(), c.getHeight(), true);
+                    Graphics g (img); c.paintEntireComponent (g, true);
+                    FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile (name)); os.setPosition (0); os.truncate();
+                    PNGImageFormat().writeImageToStream (img, os);
+                };
+                {
+                    BlindWindow w (se); w.open (v); w.compareVersions();
+                    expect (w.phase == BlindWindow::idle && w.note.contains ("only one mix"), "BL1ND: one mix is not enough");
+                    shotOf (w, "blind0.png");
+                }
+                te::AudioTrack* loudest = nullptr;
+                for (auto* t : se.tracks()) if (! t->getClips().isEmpty()) { loudest = t; break; }
+                expect (loudest != nullptr, "BL1ND: the test song has a clip");
+                if (loudest != nullptr)
+                {
+                    auto* vol = loudest->getVolumePlugin();
+                    const float was = vol->getVolumeDb();
+                    se.selectMixVersion (1); vol->setVolumeDb (was - 9.0f); se.selectMixVersion (0);
+                    auto w = std::make_unique<BlindWindow> (se);
+                    w->open (v); w->compareVersions();
+                    for (int i = 0; i < 600 && w->phase == BlindWindow::working; ++i) wait (50);
+                    std::printf ("blind: %s, clips %d at %.1f s, song %.1f s, A %.2f B %.2f LUFS\n", loudest->getName().toRawUTF8(), loudest->getClips().size(), loudest->getClips()[0]->getPosition().getStart().inSeconds(), se.edit->getLength().inSeconds(), w->loudness[0], w->loudness[1]);
+                    expect (w->phase == BlindWindow::play, ("BL1ND: rendered (" + w->note + ")").toRawUTF8());
+                    expect (se.mixVersion() == 0 && std::abs (vol->getVolumeDb() - was) < 0.05f, "BL1ND: the song has its mix back");
+                    if (w->phase == BlindWindow::play)
+                    {
+                        float after[2];
+                        for (int i = 0; i < 2; ++i)
+                        {
+                            LoudnessMeter lm; lm.prepare (w->player.rate);
+                            lm.process (w->player.mix[i].getReadPointer (0), w->player.mix[i].getReadPointer (1), w->player.length());
+                            after[i] = lm.integrated();
+                        }
+                        std::printf ("blind: A %.1f B %.1f LUFS, after %.1f / %.1f\n", w->loudness[0], w->loudness[1], after[0], after[1]);
+                        expect (w->loudness[0] > w->loudness[1] + 0.3f, "BL1ND: A was louder");
+                        expect (std::abs (after[0] - after[1]) < 0.2f, "BL1ND: now both are equally loud");
+                        w->keyPressed (KeyPress (KeyPress::returnKey));
+                        expect (w->game.round() == 0, "BL1ND: no vote before both were heard");
+                        while (! w->game.over() && w->phase == BlindWindow::play)
+                        {
+                            const int r = w->game.round();
+                            w->keyPressed (KeyPress ('1', 0, '1')); wait (950); w->keyPressed (KeyPress (KeyPress::spaceKey)); wait (950);
+                            if (r == 0) shotOf (*w, "blind1.png");
+                            if (w->game.behind (1) != 0) w->keyPressed (KeyPress (KeyPress::leftKey));   /* always the one with A behind it */
+                            w->keyPressed (KeyPress (KeyPress::returnKey));
+                            if (w->game.round() == r) { expect (false, "BL1ND: the vote counts"); break; }
+                        }
+                        expect (w->phase == BlindWindow::result && w->game.votes[0] == 6 && w->game.clear(), "BL1ND: A wins 6 : 0");
+                        shotOf (*w, "blind2.png");
+                    }
+                    w.reset();
+                    /* closed in the middle of the second mix: back to the version it was, no matter which one that is */
+                    se.selectMixVersion (1);
+                    {
+                        BlindWindow q (se); q.open (v); q.compareVersions();
+                        for (int i = 0; i < 400 && q.phase == BlindWindow::working && se.mixVersion() == 1; ++i) wait (10);
+                        q.keyPressed (KeyPress (KeyPress::escapeKey));
+                    }
+                    for (int i = 0; i < 100 && se.exporting(); ++i) wait (50);
+                    expect (se.mixVersion() == 1 && ! se.exporting(), "BL1ND: closed half way, and nothing has changed");
+                    se.selectMixVersion (0);
+                }
+                {   /* two files with different rates, one is 6 dB louder; then the same one twice */
+                    auto dir = File::createTempFile ("bl1nd"); dir.createDirectory();
+                    auto write = [&] (const String& n, double sr, float gain, double hz) {
+                        AudioBuffer<float> b (2, (int) (sr * 3)); for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, gain * (float) std::sin (i * hz * MathConstants<double>::twoPi / sr));
+                        auto f = dir.getChildFile (n);
+                        if (auto* os = f.createOutputStream().release()) if (std::unique_ptr<AudioFormatWriter> wr { WavAudioFormat().createWriterFor (os, sr, 2, 24, {}, 0) }) wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                        return f;
+                    };
+                    const auto a = write ("one.wav", 44100, 0.2f, 440), b = write ("two.wav", 96000, 0.4f, 660);
+                    BlindWindow w (se); w.open (v);
+                    w.compareFiles (a, b);
+                    expect (w.phase == BlindWindow::play && std::abs (w.loudness[1] - w.loudness[0] - 6.0f) < 1.0f && std::abs (w.player.length() - 3 * 44100) < 50, "BL1ND: two files of different rates");
+                    {   /* switching and going round again: no click (a sine's own step is the limit), never out of bounds, never louder */
+                        auto& pl = w.player;
+                        pl.prepareToPlay (512, 48000);
+                        AudioBuffer<float> o (2, 512);
+                        float last = 0, jump = 0, top = 0;
+                        for (int k = 0; k < 48000 * 8 / 512; ++k)
+                        {
+                            if (k % 37 == 0) pl.hear = 1 - pl.hear.load();
+                            pl.getNextAudioBlock (AudioSourceChannelInfo (o));
+                            for (int i = 0; i < 512; ++i) { const float x = o.getSample (0, i); jump = jmax (jump, std::abs (x - last)); top = jmax (top, std::abs (x)); last = x; }
+                        }
+                        std::printf ("blind: biggest step %.4f, peak %.3f\n", jump, top);
+                        expect (jump < 0.03f && top > 0.1f && top < 0.3f, "BL1ND: switching doesn't click");
+                    }
+                    w.compareFiles (a, a);
+                    expect (w.phase == BlindWindow::idle && w.note.contains ("exactly the same"), "BL1ND: the same file twice");
+                    w.compareFiles (a, dir.getChildFile ("gone.wav"));
+                    expect (w.phase == BlindWindow::idle && w.note.contains ("can't be read"), "BL1ND: a missing file");
+                    dir.deleteRecursively();
+                }
+                std::printf ("blind: ok\n");
             }
             if (args.contains ("digger"))   /* D1GG3R: badly named samples find their own kind; close, folder, search, a sample without sound */
             {
