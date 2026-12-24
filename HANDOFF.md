@@ -11,8 +11,12 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
-## START HERE - state on 24.12.2026 (10:00)
-- Released: 8.9 (9 files, homepage, manual and Discord post done). 8.9 CALM LIGHTS (SETUP > LOOK, theme::calm / lamp / calmed, lights.txt; new
+## START HERE - state on 24.12.2026 (12:15)
+- 9.1 (SETUP window, no HIM figure): 9 files, homepage, manual and Discord post finished by the old D4WN chat, which is CLOSED now (24.12.).
+- 9.2 (LOW CUT, PRINT, quiet MIX lines): released, at 12:15 the Mac files were still missing. Its homepage run and Discord post belong to the chat
+  that built it, or to the next D4WN chat.
+- SETUP window: not tried on a real Windows / Mac yet (ASIO switching, menus in front of the window, plugin windows behind it).
+- 9.0: M1CR0 as a NOTE FX. 8.9: 9 files, homepage, manual and Discord post done. 8.9 CALM LIGHTS (SETUP > LOOK, theme::calm / lamp / calmed, lights.txt; new
   colours go through theme::lamp), 8.8 HEILANDZACK on the INSTR shelf. 8.4 Mac/small-window fixes + automation only written by hand, 8.5 LOOP button in
   Beginner too (arrow only, no word: his decision), 8.6 several drum machines (one BEAT track each), 8.7 safer plugin search.
 - Waiting for an answer: jeshuahaparua (Discord) - crash while scanning VST3s. NOT reproduced; system, plugin name and crash.txt asked for.
@@ -25,7 +29,7 @@
 - Decided: CONSOLE sound is always on. Silent synths are not put to sleep (risk for machines with their own sequencer).
 - Branch `wip/holo-groove`: an unfinished hologram experiment, kept only so it is not lost. Don't merge.
 - Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
-- Open PRs from other chats: #90 (M1CR0 as a NOTE FX), #91 (SETUP as a window of its own, on hold). CALM LIGHTS is not checked with plugin windows.
+- CALM LIGHTS is not checked with plugin windows.
 
 ## M1CR0 as a NOTE FX (24.12.2026)
 - src/MicroTune.h (retuner, plain C++, tests/microtune_test.cpp), src/micro/Tuning.* (copied unchanged from the M1CR0 repo's core/), kind TUNING in
