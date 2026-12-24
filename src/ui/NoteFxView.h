@@ -6,7 +6,7 @@
 #include "KitView.h"
 #include "../NoteFxPlugin.h"
 
-class NoteFxView : public Component, private Timer, public SettableTooltipClient
+class NoteFxView : public Component, public FileDragAndDropTarget, private Timer, public SettableTooltipClient
 {
 public:
     NoteFxView (NoteFxPlugin& plug, Session* se) : p (&plug), keep (&plug), s (se), tox (plug.kind == notefx::TOXIC)
@@ -82,6 +82,10 @@ public:
         if (h != hover) { hover = h; setTooltip (tip); redraw(); }
     }
     void mouseExit (const MouseEvent&) override { if (hover >= 0) { hover = -1; redraw(); } }
+
+    /* M1CR0: .scl and .kbm files */
+    bool isInterestedInFileDrag (const StringArray& f) override { return p->kind == notefx::TUNING && (f.joinIntoString (" ").containsIgnoreCase (".scl") || f.joinIntoString (" ").containsIgnoreCase (".kbm")); }
+    void filesDropped (const StringArray& f, int, int) override { for (auto& x : f) if (File (x).hasFileExtension ("scl;kbm")) take (File (x)); }
 
     /* for the self-test */
     bool testClick (const String& label) { for (auto& c : chips) if (c.label() == label) { begin(); c.click(); redraw(); return true; } return false; }
@@ -212,13 +216,104 @@ private:
             chip ({ 684, 524, 300, 82 }, "SILENT", "A wrong note does not play", [this] { return p->get ("choice") == 1; }, [this] { p->put ("choice", 1); });
         }
         if (p->kind == ECHO) keyChips (44, 524, 300);
+        if (p->kind == TUNING) { buildTuning(); return; }
         chip ({ 1064, 536, 492, 64 }, "TO CLIP", clipTip, none, [this] { toClip(); });
     }
+    /* ------------------------------------------------------------------------------ M1CR0 --- */
+    void take (const File& f)
+    {
+        begin();
+        const auto wrong = p->loadFile (f);
+        if (s != nullptr) s->say (wrong.isEmpty() ? "M1CR0: " + f.getFileName() : f.getFileName() + ": " + wrong);
+        redraw();
+    }
+    void browse()
+    {
+        chooser = std::make_unique<FileChooser> ("Load a scale (.scl) or a keyboard map (.kbm)", File::getSpecialLocation (File::userHomeDirectory).getChildFile ("Downloads"), "*.scl;*.kbm");
+        SafePointer<NoteFxView> safe (this);
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles | FileBrowserComponent::canSelectMultipleItems, [safe] (const FileChooser& c) { if (safe != nullptr) for (auto& f : c.getResults()) safe->take (f); });
+    }
+    static String cut (const String& t, int n) { return t.length() > n ? t.substring (0, n - 2).trimEnd() + ".." : t; }
+    void buildTuning()
+    {
+        auto none = [] { return false; };
+        chip ({ 44, 524, 300, 82 }, std::function<String()> ([this] { return cut (p->scaleTitle(), 28); }), "The scale: 27 are built in, or your own .scl", none, [this] {
+            PopupMenu m, sub; std::string cat; int id = 0;
+            const auto now = p->scaleTitle();
+            auto flush = [&] { if (sub.getNumItems() > 0) m.addSubMenu (String (cat).toUpperCase(), sub); sub.clear(); };
+            for (auto& l : m1cr0::library()) { if (l.category != cat) { flush(); cat = l.category; } const auto n = String::fromUTF8 (l.scale.name.c_str()); sub.addItem (++id, n, true, n == now); }
+            flush();
+            show (m, [this] (int r) { p->setLibrary (String::fromUTF8 (m1cr0::library()[(size_t) (r - 1)].scale.name.c_str())); }); });
+        chip ({ 364, 524, 300, 82 }, "LOAD .SCL / .KBM", "Your own scales. There are thousands in the Scala archive - or drop the files on this panel", none, [this] { browse(); });
+        chip ({ 684, 524, 300, 36 }, std::function<String()> ([this] { return p->hasMap() ? String ("ROOT: FROM THE KEY MAP") : "ROOT  " + MidiMessage::getMidiNoteName (p->get ("root"), true, false, 3); }), "The key that plays the first note of the scale", none, [this] {
+            PopupMenu m; for (int i = 0; i < 12; ++i) m.addItem (1 + i, MidiMessage::getMidiNoteName (i, true, false, 3), ! p->hasMap(), p->get ("root") == i);
+            show (m, [this] (int r) { p->put ("root", r - 1); }); });
+        chip ({ 684, 570, 300, 36 }, std::function<String()> ([this] { return p->hasMap() ? "KEY MAP  " + cut (p->state["kbmName"].toString(), 18) + "   X" : String ("NO KEY MAP"); }), "A .kbm says which key plays which note, and the pitch. Click: away with it", [this] { return p->hasMap(); }, [this] { p->state.removeProperty ("kbm", p->getUndoManager()); });
+        chip ({ 1064, 322, 238, 56 }, "MPE SYNTH", "Every note is bent on its own channel: chords. The synth has to know MPE", [this] { return p->get ("mono") == 0; }, [this] { p->put ("mono", 0); });
+        chip ({ 1318, 322, 238, 56 }, "MONO SYNTH", "One note at a time, for synths without MPE", [this] { return p->get ("mono") != 0; }, [this] { p->put ("mono", 1); });
+        chip ({ 1064, 392, 492, 44 }, std::function<String()> ([this] { return p->get ("mono") != 0 ? "BEND RANGE  " + String (p->bendRange()) : String ("BEND RANGE  48  (MPE)"); }), "MONO: the same number as the pitch bend range in the synth", none, [this] {
+            if (p->get ("mono") == 0) return;
+            PopupMenu m; for (int r : { 1, 2, 3, 4, 5, 7, 12, 24, 48 }) m.addItem (r, String (r) + (r == 1 ? " semitone" : " semitones"), true, r == p->bendRange());
+            show (m, [this] (int r) { p->put ("bendRange", r); }); });
+    }
+    String synthHint() const
+    {
+        auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack());
+        const String n = t != nullptr ? Session::instrumentName (*t) : String();
+        switch (microtune::fits (n.toStdString()))
+        {
+            case microtune::Fits::NOBEND: return n + " has no pitch bend:|M1CR0 cannot tune it. Take another synth.";
+            case microtune::Fits::SWITCH: return n + " can do it:|switch MPE on in the synth itself first.";
+            case microtune::Fits::MONO: return p->get ("mono") != 0 ? n + " plays one note at a time here.|Same bend range in the synth, then it is in tune." : n + " has no MPE:|chords will sound wrong. Take MONO SYNTH.";
+            default: return p->get ("mono") != 0 ? String ("One note at a time.|Same bend range in the synth, then it is in tune.") : String ("Chords and MPE keyboards work.|If all notes bend together: switch MPE on in the synth.");
+        }
+    }
+    /* two octaves of keys and what they play: how far each one is from the piano */
+    void drawTuning (Graphics& g)
+    {
+        const auto w = window();
+        g.setColour (Colour (0xff04090e)); g.fillRect (w);
+        const auto t = p->table();
+        const double shift = p->detune();
+        const float cw = w.getWidth() / 25.0f, mid = w.getY() + 112.0f, half = 74.0f, keysY = w.getY() + 236.0f;
+        for (int c : { -50, -25, 0, 25, 50 })
+        {
+            const float y = mid - (float) c / 50.0f * half;
+            g.setColour (ON().withAlpha (c == 0 ? 0.34f : 0.10f)); g.fillRect (w.getX(), y, w.getWidth(), 1.0f);
+        }
+        const int root = 48 + (p->hasMap() ? 0 : p->get ("root"));
+        for (int i = 0; i < 25; ++i)
+        {
+            const int k = 48 + i;
+            const float x = w.getX() + (float) i * cw;
+            const bool black = MidiMessage::isMidiNoteBlack (k), down = p->isDown (k), on = t.mapped[(size_t) k];
+            const Rectangle<float> key (x + 2, keysY, cw - 4, black ? 46.0f : 62.0f);
+            g.setColour (down ? ON() : black ? Colour (0xff101a24) : Colour (0xff2a3947)); g.fillRect (key);
+            g.setColour ((i % 12 == (root - 48) % 12 && ! p->hasMap() ? ACC() : ON()).withAlpha (i % 12 == (root - 48) % 12 && ! p->hasMap() ? 0.9f : 0.25f)); g.drawRect (key, 1.2f);
+            if (! on) { txt (g, "-", x + cw * 0.5f, mid + 5, 15.0f, LEG().withAlpha (0.4f), 0, Justification::horizontallyCentred); continue; }
+            const double sem = t.semitones (k) + shift;
+            const int near = roundToInt (sem);
+            const float cents = (float) ((sem - near) * 100.0), y = mid - cents / 50.0f * half;
+            const Colour col = down ? Colours::white : std::abs (cents) < 0.5f ? ON().withAlpha (0.55f) : ON();
+            g.setColour (col.withMultipliedAlpha (0.20f)); g.fillRect (Rectangle<float>::leftTopRightBottom (x + 7, jmin (y, mid), x + cw - 7, jmax (y, mid)));
+            g.setColour (col); g.fillRect (x + 6, y - 2.0f, cw - 12, 4.0f);
+            if (near >= 0 && near < 128) txt (g, MidiMessage::getMidiNoteName (near, true, false, 3), x + cw * 0.5f, keysY - 28, 13.5f, down ? Colours::white : LEG(), 1, Justification::horizontallyCentred);
+            const int c = roundToInt (cents);
+            txt (g, c == 0 ? String ("0") : (c > 0 ? "+" : "") + String (c), x + cw * 0.5f, keysY - 10, 11.5f, c == 0 ? LEG().withAlpha (0.5f) : ACC(), 0, Justification::horizontallyCentred);
+        }
+        const auto sc = p->scale();
+        txt (g, cut (String::fromUTF8 (sc.description.c_str()), 110), w.getX() + 14, w.getBottom() - 11, 12.5f, LEG().withAlpha (0.85f), 0);
+        txt (g, String (sc.size()) + (sc.size() == 1 ? " NOTE" : " NOTES") + "   KEYS C3 - C5   CENTS", 1004, 114, 11.0f, ACC(), 0, Justification::right);
+        StringArray h; h.addTokens (synthHint(), "|", {});
+        for (int i = 0; i < h.size(); ++i) txt (g, h[i], 1310, 478.0f + (float) i * 24.0f, 14.0f, i == 0 ? LEG() : LEG().withAlpha (0.7f), i == 0 ? 1 : 0, Justification::horizontallyCentred);
+    }
+    std::unique_ptr<FileChooser> chooser;
+
     String knobTip (int i) const
     {
         const String id (notefx::knobInfo (p->kind, i).id);
         const String more = "  |  right-click: LEARN a controller knob";
-        const char* t = id == "rate" ? "How fast" : id == "gate" ? "How long each note is" : id == "octaves" ? "How many octaves it climbs" : id == "swing" ? "Every second step comes later. 50: straight"
+        const char* t = id == "a4" ? "The concert pitch. 440 is normal" : id == "rate" ? "How fast" : id == "gate" ? "How long each note is" : id == "octaves" ? "How many octaves it climbs" : id == "swing" ? "Every second step comes later. 50: straight"
                       : id == "accent" ? "How much softer the notes between the beats are" : id == "steps" ? "Every note moves up or down, note by note of the key" : id == "octave" ? "Octaves up or down"
                       : id == "time" ? "How long until the note comes back" : id == "repeats" ? "How many times" : id == "fade" ? "How much quieter each time" : id == "pitch" ? "Each repeat goes up or down by this, in the key"
                       : id == "timing" ? "How late a note may come" : id == "velocity" ? "How different the notes' loudness is" : id == "length" ? (p->kind == notefx::TOXIC ? "How many steps, then it starts again" : "Some notes end earlier")
@@ -258,6 +353,12 @@ private:
     void timerCallback() override
     {
         String now; now << p->getSongKey() << (p->isEnabled() ? "+" : "-") << p->state["steps"].toString() << "/" << p->get ("choice") << "/" << p->get ("key") << "/" << p->get ("scale") << "/" << p->get ("hold") << p->get ("chord") << p->get ("free");
+        if (p->kind == notefx::TUNING)
+        {
+            now << p->scaleTitle() << p->state["scl"].toString().hashCode() << "k" << p->state["kbm"].toString().hashCode() << "r" << p->get ("root") << "m" << p->get ("mono") << "b" << p->bendRange();
+            for (int k = 48; k <= 72; ++k) now << (p->isDown (k) ? "1" : "0");
+            if (auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack())) now << Session::instrumentName (*t);
+        }
         for (int i = 0; i < p->knobs; ++i) now << "," << roundToInt (norm (i) * 1000);
         if (now != sig) { sig = now; redraw(); }
         const int st = playing();
@@ -294,8 +395,8 @@ private:
             g.setColour (ACC()); g.fillRect (r.getX(), r.getY(), 6.0f, 24.0f);
             txt (g, n, r.getX() + 16, r.getY() + 20, 15.0f, LEG(), 1, Justification::left, 1.5f); };
         const bool low = p->kind != notefx::HUMAN;
-        section ({ 24, 94, 1000, low ? 384.0f : 524.0f }, "WHAT COMES OUT");
-        if (low) section ({ 24, 490, 1000, 128 }, p->kind == notefx::ARP ? "ORDER" : p->kind == notefx::SCALE ? "KEY  /  WRONG NOTES" : "KEY OF THE REPEATS");
+        section ({ 24, 94, 1000, low ? 384.0f : 524.0f }, p->kind == notefx::TUNING ? "WHAT THE KEYS PLAY" : "WHAT COMES OUT");
+        if (low) section ({ 24, 490, 1000, 128 }, p->kind == notefx::ARP ? "ORDER" : p->kind == notefx::SCALE ? "KEY  /  WRONG NOTES" : p->kind == notefx::TUNING ? "SCALE  /  ROOT" : "KEY OF THE REPEATS");
         section ({ 1044, 94, 532, 524 }, "SETTINGS");
         {
             GlyphArrangement ga; ga.addLineOfText (theme::fontPt (46.0f, 1), notefx::kindName (p->kind), 26.0f, 66.0f);
@@ -313,7 +414,7 @@ private:
 
     void drawLive (Graphics& g)
     {
-        if (tox) drawGrid (g); else drawWindow (g);
+        if (tox) drawGrid (g); else if (p->kind == notefx::TUNING) drawTuning (g); else drawWindow (g);
         for (int i = 0; i < (int) knobs.size(); ++i) drawKnob (g, i);
         for (int i = 0; i < (int) chips.size(); ++i)
         {
@@ -335,7 +436,7 @@ private:
             else KitView::worn (g, KitView::chamferPts (c.r, 6), (t == "TO CLIP" ? ACC() : ON()).withAlpha (hov ? 0.85f : t == "TO CLIP" ? 0.6f : 0.36f), 1.2f, 5200 + i);
             txt (g, t, c.r.getCentreX(), c.r.getCentreY() + pt * 0.38f, pt, on ? Colours::black : LEG(), on ? 1 : 0, Justification::horizontallyCentred);
         }
-        if (! p->isEnabled()) txt (g, "SWITCHED OFF", tox ? 1004.0f : 1008.0f, tox ? 56.0f : 114.0f, 12.0f, tox ? ORANGE() : ACC(), 1, Justification::right, 0.6f);
+        if (! p->isEnabled()) txt (g, "SWITCHED OFF", tox ? 1004.0f : 1008.0f, tox ? 56.0f : p->kind == notefx::TUNING ? 84.0f : 114.0f, 12.0f, tox ? ORANGE() : ACC(), 1, Justification::right, 0.6f);
     }
 
     void drawKnob (Graphics& g, int i)

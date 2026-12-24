@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New NOTE FX: M1CR0. Other tunings right in the track: 27 scales (just intonation, maqam, gamelan, 31 notes per octave ...) or your own .scl and .kbm files, dropped on the panel. The picture shows what each key plays. Chords on every synth that knows MPE, one note at a time on the others, and every track can have its own scale
+- Fixed: 4AM forgot a pitch bend that came just before its note. MPE keyboards start in tune now
 
 ## 8.7
 - Plugin search made safer: a plugin that crashes while D4WN looks at it can no longer take D4WN down at the very end of its helper, gets a second look before it is skipped, and on a Mac no more "quit unexpectedly" message for it

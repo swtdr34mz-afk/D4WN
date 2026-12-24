@@ -47,7 +47,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest")
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -205,6 +205,7 @@ public:
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
+        if (args[0] == "--tunetest") { tuneTest (args); return; }
         if (args[0] == "--switchtest") { setApplicationReturnValue (switchtest::run (*engine, args.size() > 1 ? args[1].unquoted() : String())); quit(); return; }
         if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
         {
@@ -1956,6 +1957,21 @@ private:
                 /* saved and read again */
                 auto st = tx->state.createCopy(); const auto steps = tx->steps(); tx->setSteps ({}); tx->restorePluginStateFromValueTree (st);
                 expect (tx->steps() == steps, "notefx: its steps are saved");
+                {   /* M1CR0: always last, not on drums, survives TO CLIP and another instrument, files */
+                    auto* m = se.addNoteFx (*t, notefx::TUNING); auto* late = se.addNoteFx (*t, notefx::SCALE);
+                    expect (m != nullptr && late != nullptr && Session::noteFx (*t).getLast() == m && t->pluginList.indexOf (m) < inst(), "m1cr0: the last one, in front of the synth");
+                    expect (se.addNoteFx (*t, notefx::TUNING) == m, "m1cr0: only one per track");
+                    se.setInstrument (*t, nullptr); wait (200);
+                    expect (Session::noteFx (*t).getLast() == m && m->get ("mono") == 0 && t->pluginList.indexOf (m) < inst(), "m1cr0: another instrument goes behind it");
+                    openPluginWindow (*m); wait (300);
+                    expect (noteFxTest (v, "MONO SYNTH", 0, 0) && m->get ("mono") == 1 && noteFxTest (v, "MPE SYNTH", 0, 0) && m->get ("mono") == 0, "m1cr0: MPE and MONO");
+                    m->setLibrary ("31-EDO"); expect (m->scale().size() == 31, "m1cr0: a scale from the library");
+                    const File f = File::createTempFile (".scl"); f.replaceWithText ("! x\nfive\n 5\n 240.\n 480.\n 720.\n 960.\n 2/1\n");
+                    expect (m->loadFile (f).isEmpty() && m->scale().size() == 5 && std::abs (m->table().semitones (61) - 62.4) < 0.001, "m1cr0: a .scl file");
+                    f.replaceWithText ("nothing"); expect (m->loadFile (f).isNotEmpty() && m->scale().size() == 5, "m1cr0: a broken file changes nothing"); f.deleteFile();
+                    auto sv = m->state.createCopy(); m->setLibrary ("Just Intonation"); m->restorePluginStateFromValueTree (sv); expect (m->scale().size() == 5, "m1cr0: saved with the song");
+                    se.stepBack(); m->deleteFromParent(); late->deleteFromParent(); wait (100);
+                }
                 std::printf ("notefx: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                 for (int k = 0; k < notefx::numKinds; ++k) if (args.contains ("nfx" + String (k)))
                 {
@@ -1963,6 +1979,7 @@ private:
                     if (k != 0) se.addNoteFx (*t, 0);
                     auto* n = se.addNoteFx (*t, k);
                     if (k == 4) { auto x = notefx::randomSteps (11); n->setSteps (x); }
+                    if (k == notefx::TUNING && args.contains ("nfxmaqam")) n->setLibrary ("Maqam Rast (on C)");
                     if (k == 2) n->par[3]->setParameter (3.0f, sendNotification);
                     openPluginWindow (*n); wait (700);
                     if (args.contains ("nfxlane")) { noteFxTest (v, "VEL", 0, 0); wait (200); }
@@ -2784,6 +2801,71 @@ private:
             if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
         }
         if (selfTestFails > 0) setApplicationReturnValue (1);
+        quit();
+    }
+
+    /* D4WN --tunetest <plugin.vst3|builtin> [mono] [out folder]: a chord (mono: its E) with M1CR0 off and on (Just Intonation),
+       listened to: how many cents each note moved. Fails if it is not what the scale says */
+    void tuneTest (const StringArray& args)
+    {
+        const bool mono = args.contains ("mono");
+        bool ok = true;
+        std::array<std::array<double, 3>, 2> hz {};
+        const int keys[3] = { 60, 64, 67 };
+        for (int on = 0; on < 2; ++on)
+        {
+            Session s (*engine);
+            s.setupSong (Session::synths, Session::Mode::pro);
+            for (auto* x : s.tracks()) if (Session::isInstrumentTrack (*x)) x->setMute (true);
+            const PluginDescription* d = nullptr;
+            OwnedArray<PluginDescription> found;
+            auto& pm = engine->getPluginManager();
+            if (args[1] != "builtin")
+            {
+                for (auto* f : pm.pluginFormatManager.getFormats()) if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (args[1], true, found, *f);
+                if (found.isEmpty()) { std::printf ("tunetest: plugin not loaded\n"); setApplicationReturnValue (1); quit(); return; }
+                d = found[0];
+            }
+            auto* t = s.addTrack (d);
+            auto* c = t != nullptr ? s.addClip (*t, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (16)) : nullptr;
+            if (c == nullptr) { ok = false; break; }
+            for (auto* p : t->pluginList.getPlugins()) if (auto* a = dynamic_cast<FourAmPlugin*> (p)) for (int q : { (int) fouram::DETUNE, (int) fouram::MIX }) a->params[q]->setParameter (0.0f, dontSendNotification);
+            for (int k : keys) if (! mono || k == 64) c->getSequence().addNote (k, te::BeatPosition::fromBeats (1), te::BeatDuration::fromBeats (14), 100, 0, nullptr);
+            if (on != 0) if (auto* m = s.addNoteFx (*t, notefx::TUNING)) { m->put ("root", 0); m->put ("mono", mono ? 1 : 0); }
+            MessageManager::getInstance()->runDispatchLoopUntil (300);
+            const File out = args[args.size() - 1].endsWith ("/") ? File::getCurrentWorkingDirectory().getChildFile (args[args.size() - 1]).getChildFile (on != 0 ? "on.wav" : "off.wav") : File::createTempFile (".wav");
+            out.deleteFile();
+            ok = te::Renderer::renderToFile (*s.edit, out, false) && ok;
+            AudioFormatManager fm; fm.registerBasicFormats();
+            if (std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (out)); rd != nullptr)
+            {
+                constexpr int order = 17, N = 1 << order;
+                std::vector<float> x ((size_t) N * 2, 0.0f);
+                AudioBuffer<float> b ((int) rd->numChannels, N); b.clear();
+                rd->read (&b, 0, N, (int64) (rd->sampleRate * 1.5), true, true);
+                for (int i = 0; i < N; ++i) x[(size_t) i] = b.getSample (0, i) * (0.5f - 0.5f * std::cos (MathConstants<float>::twoPi * (float) i / (float) N));
+                dsp::FFT (order).performFrequencyOnlyForwardTransform (x.data());
+                for (int k = 0; k < 3; ++k)
+                {
+                    const double f0 = MidiMessage::getMidiNoteInHertz (keys[k]), bin = rd->sampleRate / N;
+                    int best = 0; float top = 0;
+                    for (int i = (int) (f0 * 0.975 / bin); i < (int) (f0 * 1.025 / bin); ++i) if (x[(size_t) i] > top) { top = x[(size_t) i]; best = i; }
+                    if (best < 1) continue;
+                    const double l = std::log (x[(size_t) best - 1] + 1e-9), m = std::log (top + 1e-9), r = std::log (x[(size_t) best + 1] + 1e-9);
+                    hz[(size_t) on][(size_t) k] = (best + 0.5 * (l - r) / (l - 2 * m + r)) * bin;
+                }
+            }
+        }
+        const double want[3] = { 0.0, -13.686, 1.955 };
+        for (int k = 0; k < 3; ++k)
+        {
+            if (mono && k != 1) continue;
+            const double moved = 1200.0 * std::log2 (jmax (1.0, hz[1][(size_t) k]) / jmax (1.0, hz[0][(size_t) k]));
+            std::printf ("tunetest: key %d  %.2f Hz -> %.2f Hz  %+.1f cents (the scale: %+.1f)\n", keys[k], hz[0][(size_t) k], hz[1][(size_t) k], moved, want[k]);
+            ok = ok && std::abs (moved - want[k]) < 1.5;
+        }
+        std::printf ("tunetest: %s\n", ok ? "ok" : "FAILED");
+        setApplicationReturnValue (ok ? 0 : 1);
         quit();
     }
 

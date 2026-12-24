@@ -192,7 +192,7 @@ public:
                     : quick().contains (e.getPosition()) ? (int) hotQuick : addRow.contains (e.getPosition()) ? (int) hotAdd : rowAt (e.getPosition());
         if (h == hot) return;
         hot = h;
-        setTooltip (h == hotNoteAdd ? "NOTE FX sit in front of the instrument and change the notes: ARP, SCALE, NOTE ECHO, HUMANIZE, T0X1C" : h == hotNoteClip ? "Writes what the NOTE FX play into the clip as normal notes and switches them off. Undo brings it back"
+        setTooltip (h == hotNoteAdd ? "NOTE FX sit in front of the instrument and change the notes: ARP, SCALE, NOTE ECHO, HUMANIZE, T0X1C, M1CR0" : h == hotNoteClip ? "Writes what the NOTE FX play into the clip as normal notes and switches them off. Undo brings it back"
                     : h >= hotNote ? "Click: open it below  |  the dot: on / off  |  drag it up or down: another order  |  right-click: more"
                     : h == hotQuick ? "One click: duck, space, echo, dirt, low cut" : h == hotAdd ? "Add an effect at the end - or drag one from EFFECTS on the right to where you want it"
                     : h >= 0 && h < (int) rows.size() && rows[(size_t) h].p->isSynth() ? "Click: open it below  |  the dot: on / off  |  right-click: more"
@@ -293,7 +293,7 @@ private:
         if (noteAdd().contains (e.getPosition()))
         {
             PopupMenu m;
-            static const char* what[] = { "ARP  -  a chord becomes a pattern", "SCALE  -  no wrong notes", "NOTE ECHO  -  notes that come back", "HUMANIZE  -  less like a machine", "T0X1C  -  sixteen steps from one key" };
+            static const char* what[] = { "ARP  -  a chord becomes a pattern", "SCALE  -  no wrong notes", "NOTE ECHO  -  notes that come back", "HUMANIZE  -  less like a machine", "T0X1C  -  sixteen steps from one key", "M1CR0  -  other tunings: maqam, gamelan, .scl" };
             SafePointer<DeviceList> safe (this);
             for (int k = 0; k < notefx::numKinds; ++k) m.addItem (what[k], [safe, k] { if (safe != nullptr) if (auto* t = safe->target()) if (auto* n = safe->s.addNoteFx (*t, k)) openPluginWindow (*n); });
             m.showMenuAsync ({});
@@ -338,6 +338,7 @@ private:
         s.edit->getUndoManager().beginNewTransaction ("Move note fx");
         p->removeFromParent();
         t->pluginList.insertPlugin (p, b != nullptr ? t->pluginList.indexOf (b.get()) : Session::noteFxEnd (t->pluginList), nullptr);
+        Session::tuneLast (*t);
         s.changed();
         update();
     }

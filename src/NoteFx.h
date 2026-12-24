@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* NOTE FX: what sits in front of an instrument and changes the notes before it plays them - ARP, SCALE, NOTE ECHO,
- * HUMANIZE and the small T0X1C (its steps, ratchets, accumulators and its "random"). Plain C++, no JUCE.
+ * HUMANIZE, M1CR0 (its own engine: MicroTune.h) and the small T0X1C (its steps, ratchets, accumulators and its "random"). Plain C++, no JUCE.
  * Time is counted in beats of the song. Everything random is a hash of the place in the song (as in T0X1C), so a loop,
  * an export and TO CLIP play exactly what you heard. */
 #pragma once
@@ -14,10 +14,10 @@
 
 namespace notefx
 {
-enum Kind { ARP, SCALE, ECHO, HUMAN, TOXIC, numKinds };
+enum Kind { ARP, SCALE, ECHO, HUMAN, TOXIC, TUNING, numKinds };
 constexpr int numKnobs = 6, numSteps = 16, numRows = 8;
 
-inline const char* kindName (int k) { static const char* n[] = { "ARP", "SCALE", "NOTE ECHO", "HUMANIZE", "T0X1C" }; return n[std::clamp (k, 0, (int) numKinds - 1)]; }
+inline const char* kindName (int k) { static const char* n[] = { "ARP", "SCALE", "NOTE ECHO", "HUMANIZE", "T0X1C", "M1CR0" }; return n[std::clamp (k, 0, (int) numKinds - 1)]; }
 
 constexpr int numRates = 9;
 inline double rateBeats (int r) { static const double b[numRates] = { 2.0, 1.0, 2.0 / 3.0, 0.75, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 }; return b[std::clamp (r, 0, numRates - 1)]; }
@@ -108,7 +108,8 @@ inline const Knob& knobInfo (int kind, int i)
         { { "steps", "MOVE", -7, 7, 0, 1 }, { "octave", "OCTAVE", -3, 3, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } },
         { { "time", "TIME", 0, 8, 3, 1 }, { "repeats", "REPEATS", 1, 8, 3, 1 }, { "fade", "FADE", 0, 100, 35, 1 }, { "pitch", "PITCH", -12, 12, 0, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "", "", 0, 1, 0, 1 } },
         { { "timing", "TIMING", 0, 40, 10, 0 }, { "velocity", "VELOCITY", 0, 100, 25, 1 }, { "length", "LENGTH", 0, 100, 15, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } },
-        { { "rate", "RATE", 0, 8, 6, 1 }, { "length", "STEPS", 1, 16, 16, 1 }, { "gate", "GATE", 10, 200, 100, 1 }, { "swing", "SWING", 50, 75, 50, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "variation", "VARIATION", 0, 100, 0, 1 } } };
+        { { "rate", "RATE", 0, 8, 6, 1 }, { "length", "STEPS", 1, 16, 16, 1 }, { "gate", "GATE", 10, 200, 100, 1 }, { "swing", "SWING", 50, 75, 50, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "variation", "VARIATION", 0, 100, 0, 1 } },
+        { { "a4", "A4", 415, 466, 440, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } } };
     return n[std::clamp (kind, 0, (int) numKinds - 1)][std::clamp (i, 0, numKnobs - 1)];
 }
 inline int knobCount (int kind) { int n = 0; while (n < numKnobs && knobInfo (kind, n).id[0] != 0) ++n; return n; }
