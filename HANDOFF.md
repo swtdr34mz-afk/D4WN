@@ -34,7 +34,9 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 3. F1N1SH - built, same PR. src/Finish.h (the plan: forms, roles, drum lanes; tests/finish_test.cpp), src/SongFinish.cpp (reads the loop, writes the clips),
    src/ui/FinishWindow.h, button next to IDEA + FILE menu entry, self-test `finish`. Repeating patterns and one-clip MIDI get longer, everything else is copied loop by loop.
    Doesn't do yet: automation inside the loop (stays where it was), machines on their own sequencer (the window says so), new notes or fills.
-4. T34CH - lessons that turn the real knobs, step by step (Tour.h is the base). First U-BOOT inside D4WN; the plugins on their own later through swtd-common.
+4. T34CH - built, same PR. src/Lessons.h (plain data: a new synth = a new block), src/ui/LessonWindow.h, button beside the docked synth, LEARN in the palette,
+   self-test `teach` (D4WN_TEACH=<path to a .vst3> runs its lessons on the real plugin and measures that they sound; done with U-BOOT 1.6 on Linux).
+   U-BOOT's cables are not touched by a lesson: a patched cable can change what you hear. Lessons in the plugins themselves: later, through swtd-common.
 5. V1BR4 - feel the music: a bass-shaker output and big light per track; the phone as a vibration pad (Android). Needs someone who is deaf or hard of hearing to try it.
 6. 3Y3 - play with eyes and voice: a browser app like H4ND that plays D4WN over MIDI (big fields, dwell time; a webcam is not precise). Own repo.
 

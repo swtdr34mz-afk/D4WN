@@ -1172,6 +1172,8 @@ public:
     void showTab (int which, bool big) { maxed = big; setLower (which); }
     void openBig (int which) { showTab (which, false); }   /* never big by itself: the height stays the one you set (or a third) */
     void finishSong() { tools.finishSong(); }   /* F1N1SH */
+    void teach (te::Plugin&);            /* T34CH: the lessons for this synth, if there are any */
+    ~TrackView() override;
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
@@ -1206,7 +1208,8 @@ private:
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, teachBtn { "T34CH", 96 };
+    std::unique_ptr<class LessonWindow> lessonWin;
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;
