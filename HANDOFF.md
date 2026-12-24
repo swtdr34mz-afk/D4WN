@@ -35,6 +35,12 @@
 - `D4WN --tunetest <plugin.vst3|builtin> [mono] [folder/]` plays a chord with it off and on and measures the cents (runs in CI on Linux).
 - Next: MTS-ESP in the synths themselves (weekly plan, 31.12.).
 
+## SETUP window (24.12.2026)
+- src/ui/SetupWindow.h/.cpp: a desktop window (a plugin's editor would cover a panel). `build (page)` lists cards and rows; a new setting = one row there
+  (title, hint, search words, control Seg/Switch/Push/Drop/Pick/Info). The search and the self-test `setup` (pictures in /tmp/setup) take it from there.
+- What opens another window closes SETUP first (`leaveFor`), else it would sit behind it. The old JUCE window is still there as ALL CHANNELS.
+- HIM (the male figure) is gone: pictures, setting and the tour's question.
+
 ## Soft switching of inserts (22.12.2026)
 - Tracktion switched plugins from one block to the next (and reset them at that moment): every insert clicked. tools/engine_patch.cmake
   (included by CMakeLists.txt, runs once per engine checkout) changes three engine files: crossfade of 15 ms against the input, after the

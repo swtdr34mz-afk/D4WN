@@ -2,7 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* LIGHT GRAPHICS: the sound comes first. When the synths need the processor (or the drawing eats a core), the show steps
  * back by itself - the hologram stands still, the neon stops breathing, the song scrolls with half the pictures - and comes
- * back when there is room again. SETUP > Light graphics: AUTO, ALWAYS, NEVER. */
+ * back when there is room again. SETUP > LOOK: AUTO, ALWAYS, NEVER. */
 #pragma once
 #include "../Common.h"
 #include "LightJudge.h"

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* What D4WN says when someone clicks her (or him): cheeky, never more than a wink. One shuffled bag, no repeats. */
+/* What D4WN says when someone clicks her: cheeky, never more than a wink. One shuffled bag, no repeats. */
 #pragma once
 
 namespace nova

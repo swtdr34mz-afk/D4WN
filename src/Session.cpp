@@ -109,7 +109,7 @@ Array<File> Session::drumKit()
 }
 
 /* --------------------------------------------------------------------------------- session --- */
-/* where new songs go: Documents/D4WN, or the folder set in SETUP > Songs folder (songs-folder.txt holds its path) */
+/* where new songs go: Documents/D4WN, or the folder set in SETUP > SONGS (songs-folder.txt holds its path) */
 File Session::songsFolderSetting() { return d4wnHome().getChildFile ("songs-folder.txt"); }
 File Session::songsFolder()
 {

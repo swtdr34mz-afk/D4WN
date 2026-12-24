@@ -1387,7 +1387,7 @@ struct ControlRoom : Component, private Timer
                 }
                 return;
             }
-        s.say ("V0LN4 is not installed yet: get it in P0RT4L (free), then SETUP > Find plugins");
+        s.say ("V0LN4 is not installed yet: get it in P0RT4L (free), then SETUP > PLUGINS");
     }
 
     void loadRef()
@@ -1411,7 +1411,7 @@ struct ControlRoom : Component, private Timer
             const auto id = o.upToFirstOccurrenceOf ("|", false, false), name = o.fromFirstOccurrenceOf ("|", false, false);
             m.addItem (name, true, id == cur, [this, set, id] { s.setSpeakerOutput (set, id); s.selectSpeakers (set); repaintAll(); });
         }
-        if (s.outputNames().isEmpty()) m.addItem ("No outputs: SETUP > Audio and MIDI", false, false, {});
+        if (s.outputNames().isEmpty()) m.addItem ("No outputs: SETUP > AUDIO", false, false, {});
         for (float db : { -12.0f, -9.0f, -6.0f, -3.0f, 0.0f, 3.0f, 6.0f })
             trim.addItem ((db > 0 ? "+" : "") + String ((int) db) + " dB", true, std::abs (s.speakerTrim (set) - db) < 0.1f, [this, set, db] { s.setSpeakerTrim (set, db); repaintAll(); });
         m.addSeparator();

@@ -13,33 +13,21 @@
 static File holoFile() { return d4wnHome().getChildFile ("hologram.txt"); }
 bool Hologram::touring = false;
 bool Hologram::enabled() { static int on = holoFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
+bool Hologram::enabledNext() { return holoFile().loadFileAsString().trim() != "0"; }
 void Hologram::setEnabled (bool on)
 {
     holoFile().getParentDirectory().createDirectory();
     holoFile().replaceWithText (on ? "1" : "0");
 }
 
-static File whoFile() { return d4wnHome().getChildFile ("hologram_who.txt"); }
-bool Hologram::male() { return whoFile().loadFileAsString().trim() == "m"; }
-bool Hologram::chosen() { return whoFile().existsAsFile(); }
-void Hologram::setMale (bool m)
-{
-    whoFile().getParentDirectory().createDirectory();
-    whoFile().replaceWithText (m ? "m" : "f");
-    for (auto* h : all()) { h->loadFigure(); h->repaint(); }
-}
 Array<Hologram*>& Hologram::all() { static Array<Hologram*> a; return a; }
 Hologram::~Hologram() { all().removeFirstMatchingValue (this); }
 
 void Hologram::loadFigure()
 {
-    /* her (the default) or him: the same D4WN, the same shimmer */
-    const bool m = male();
-    img = m ? ImageCache::getFromMemory (BinaryData::hologram_m_png, BinaryData::hologram_m_pngSize)
-            : ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
-    glow = m ? ImageCache::getFromMemory (BinaryData::hologram_m_glow_png, BinaryData::hologram_m_glow_pngSize)
-             : ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
-    headEnd = m ? 0.15f : 0.175f;   /* head and hair: top of the picture down to the neck */
+    img = ImageCache::getFromMemory (BinaryData::hologram_png, BinaryData::hologram_pngSize);
+    glow = ImageCache::getFromMemory (BinaryData::hologram_glow_png, BinaryData::hologram_glow_pngSize);
+    headEnd = 0.175f;   /* head and hair: top of the picture down to the neck */
 }
 
 double Hologram::clockOverride = -1.0;
@@ -483,7 +471,7 @@ void Hologram::paint (Graphics& g)
     /* the director: what she does right now (see HoloDirector.h) */
     {
         auto& tr = s.edit->getTransport();
-        const bool canMove = ! light::now() && ! guide && ! male() && dances() && ! ClipPack::get().clips.empty();
+        const bool canMove = ! light::now() && ! guide && dances() && ! ClipPack::get().clips.empty();
         holo::DirectorIn in;
         in.nowMs = now;
         in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
@@ -548,7 +536,7 @@ void Hologram::paint (Graphics& g)
     const Image& fig = showPrev ? (prevStill ? img : prevFig) : (still ? img : clipImg);
     const bool figStill = showPrev ? prevStill : still;
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
-    const float sc = (float) getWidth() * (male() ? 1.45f : 1.55f) / ((float) img.getWidth() * 0.84f);
+    const float sc = (float) getWidth() * 1.55f / ((float) img.getWidth() * 0.84f);
     const float w = img.getWidth() * sc, h = img.getHeight() * sc;
     const float breathe = 1.0f + 0.006f * std::sin (t * MathConstants<float>::twoPi / 5.5f);
     const float sway = 1.4f * std::sin (t * MathConstants<float>::twoPi / 9.0f);

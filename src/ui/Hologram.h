@@ -15,9 +15,6 @@ public:
     explicit Hologram (Session&);
     ~Hologram() override;
     static int clipCount();        /* how many dance clips the file next to the program has (0: it is missing) */
-    static bool male();            /* the figure: her (default) or him - D4WN either way */
-    static bool chosen();          /* asked on the first start already? */
-    static void setMale (bool);    /* switches every D4WN on screen at once */
     static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
     static inline int shotPlaying = -1;               /* shots: 0 stopped, 1 playing */
     static inline int shotClip = -1; static inline double shotPos = 0;   /* pictures: exactly this moment of this clip */
@@ -30,7 +27,8 @@ public:
     void parentHierarchyChanged() override { update(); }
     void resized() override;
     void mouseUp (const MouseEvent&) override;   /* click her: a cheeky line */
-    static bool enabled();
+    static bool enabled();         /* as D4WN started */
+    static bool enabledNext();     /* after the next start */
     static void setEnabled (bool);
     static bool talks();
     static void setTalks (bool);

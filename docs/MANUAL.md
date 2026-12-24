@@ -26,13 +26,13 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   them in. Right-click: presets, move, remove.
 - Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
-  plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP: "Plugins open inside D4WN" off = windows.
+  plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
 The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
 a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** off: D4WN puts the plugin's
-main knobs on them by itself. SETUP: "Forget the learned knobs of this track".
+main knobs on them by itself. SETUP > RECORDING: "Forget the learned knobs".
 
 ## SAFE BY ITSELF
 - Saving writes a copy first and swaps it in only when it reads back; the last 10 versions of each song are in
@@ -233,6 +233,18 @@ FILE > Export song: a mastered WAV. Export stems: one WAV per track (32-bit floa
 ## Ear protection
 Whatever happens, D4WN never plays louder than -3 dBFS, and broken numbers become silence. Exports go up to -1 dBFS.
 
+## SETUP
+The SETUP button opens a window with seven places, in BEGINNER and PRO. Every setting counts at once; the few that need a restart say so.
+- **AUDIO**: sound card, input, sample rate, buffer. What STOP does with the playhead. It crackles: SAFE AUDIO. A note hangs: PANIC. ALL CHANNELS picks single ins, outs and MIDI inputs.
+- **RECORDING**: your notes land late or early? EARLIER / LATER moves them. Learn and forget controller knobs.
+- **PLUGINS**: find, hide, remove them; inside D4WN or in windows of their own.
+- **CONTROLLERS**: which keyboard was found, teach its knobs and buttons, the MIDI ports, the MIDI monitor.
+- **SONGS**: the folder new songs go to.
+- **LOOK**: the size of everything, GRAPHITE, CALM LIGHTS, LIGHT GRAPHICS.
+- **HOLOGRAM**: show her, let her dance, let her talk, take the tour again.
+
+The search on top finds every setting (Ctrl+F). Up / Down changes the place, Esc or a click beside the window closes it, Space still plays.
+
 ## Bugs and ideas
 The bug button on the top right sends a report straight into the Discord forum - no login.
 
@@ -240,5 +252,5 @@ The bug button on the top right sends a report straight into the Discord forum -
 
 - **LIGHT GRAPHICS** (SETUP): when your synths need the processor, D4WN stops the show by itself. The hologram stands still, the neon rests, the song scrolls with half the pictures. ALWAYS is right for an old laptop, NEVER keeps the show.
 - **CALM LIGHTS** (SETUP > LOOK): softer, dimmer lights with less blue, no flicker and no pulsing - for long nights. Works with GRAPHITE too. After a restart; your songs keep their own colours.
-- SETUP > Draw with the graphics card (Mac, Linux) should be on. Without it the processor draws every picture.
+- SETUP > LOOK > Draw with the graphics card (Mac, Linux) should be on. Without it the processor draws every picture.
 - A bigger buffer in the audio settings gives the synths more time.

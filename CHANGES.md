@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- [minor] **SETUP is a window of its own now.** The long menu is gone: seven places on the left (AUDIO, RECORDING, PLUGINS, CONTROLLERS, SONGS, LOOK, HOLOGRAM), one at a time on the right, with a line that says what each setting does
+- SETUP > AUDIO: sound card, input, sample rate and buffer right there, no second window. SAFE AUDIO and PANIC sit next to them
+- SETUP has a search: type "buffer" or "size" and there it is
+- SETUP is in BEGINNER too now
+- The hologram is always her now, the HIM figure is gone
 
 ## 9.0
 - New NOTE FX: M1CR0. Other tunings right in the track: 27 scales (just intonation, maqam, gamelan, 31 notes per octave ...) or your own .scl and .kbm files, dropped on the panel. The picture shows what each key plays. Chords on every synth that knows MPE, one note at a time on the others, and every track can have its own scale
