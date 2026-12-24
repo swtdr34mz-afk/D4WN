@@ -8,14 +8,14 @@
 
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
-## State, 24.12.2026 late evening
+## State, 25.12.2026
 - 9.7 (new mastering + SAY IT) is out everywhere: release with 9 files, homepage (manual, MASTERING pictures), Discord. Nothing of it waits.
 - 9.8 (F1N1SH, D1GG3R, BL1ND) is out everywhere: release with 9 files, manual, Discord. Watch for: F1N1SH with real loops, D1GG3R with big real folders.
 - Watch for: what people say about LISTEN AND MASTER with sung vocals, wind instruments and dense mixes (tested least).
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
-- Branch `d4wn/city-dark`: the darker city, labels `test` + `hold` until the word to release it. Then: mixer picture and manual on the homepage, Discord.
+- 9.9 (the darker city) and 10.0 (T34CH gone) are out everywhere: release with 9 files, mixer pictures, manual, one Discord post for both. The homepage tour.mp4 still shows the older city.
 
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
@@ -40,6 +40,7 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
   knobs, message thread; `to/lo/hi<m>` in the plugin's state). src/ui/BodyFxView.h. Kinds >= notefx::HAND (`isBody`). Self-test `notefx` (+ `h4ndshot` leaves the panel open).
 - The page is the published H4ND app, unchanged: D4WN answers like H4ND LINK does. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
 - Not tried with a real camera and a real browser yet.
+- 25.12.: merged with 10.0 (a conflict in CHANGES.md had kept the build from starting). Next: 3Y3 (needs its own public repo), then T1LT (page on the homepage + a relay for phone and PC).
 
 ## New parts (chosen 24.12.2026): D1GG3R, BL1ND, F1N1SH out in 9.8; 3Y3 is an app of its own
 1. D1GG3R - built. src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 - New NOTE FX: H4ND. Play any synth with your hand in front of the webcam: height, distance and side turn the knobs you pick, the fingers play chords in the key of your song, a fist freezes everything. START opens the camera page in your browser, D4WN finds it by itself, no MIDI port needed. The picture stays on your computer
+
+## 10.0
 - T34CH, the lessons beside 4AM and U-BOOT, is gone again
 
 ## 9.9
