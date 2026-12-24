@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 9.7
 - Fixed: LISTEN AND MASTER could take the bass out of a beat and press it flat. It measured every sound against a finished song, and a beat alone is not one. The mastering is new from the ground up. A song you already mastered keeps its sound until you click LISTEN AND MASTER or a character again
 - LISTEN AND MASTER knows what it hears: only drums, only a bass, a voice alone, one instrument alone, chords, drums and bass, or a whole song. It also asks your tracks which of them are sounding. Wrong? Click HEARD and tell it
 - LISTEN AND MASTER tries several masters on your music, compares each with your mix at the same loudness and keeps the best. If a change doesn't help, it leaves your sound alone, and it stops getting louder where the music would suffer. The report shows what bass and punch are like afterwards
