@@ -136,7 +136,7 @@ Drum Machine ...): **MIX** (the faders, F3), **EDIT** (the notes of a clip), **D
 big. LIVE stays apart, for the stage.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
-right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all four. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first.
+right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all four. Click: a new track / onto the selected track; drag onto a track. Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first. **One missing? FIND PLUGINS** under the last tile opens the plugin search: SCAN FOR NEW looks for plugins of every maker (D4WN only looks for the SWTD ones by itself, also for those you install while it is open). A plugin that was skipped is named there, with a button to try it again.
 
 Key editor: **F** folds it to the pitches the clip uses, **I** is step input (play notes in one grid step at a time, right arrow = rest). Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 

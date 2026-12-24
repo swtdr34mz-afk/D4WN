@@ -13,6 +13,7 @@
 
 ## START HERE - state on 24.12.2026 (12:15)
 - 9.1 (SETUP window, no HIM figure): 9 files, homepage, manual and Discord post finished by the old D4WN chat, which is CLOSED now (24.12.).
+- 9.3 (missing instruments): 9 files, homepage, manual and Discord post done.
 - 9.2 (LOW CUT, PRINT, quiet MIX lines): 9 files, homepage, manual and Discord post done.
 - SETUP window: not tried on a real Windows / Mac yet (ASIO switching, menus in front of the window, plugin windows behind it).
 - 9.0: M1CR0 as a NOTE FX. 8.9: 9 files, homepage, manual and Discord post done. 8.9 CALM LIGHTS (SETUP > LOOK, theme::calm / lamp / calmed, lights.txt; new
