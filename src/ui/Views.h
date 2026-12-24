@@ -12,6 +12,7 @@
 #include "../PluginLibrary.h"
 #include "Frame.h"
 #include "Tour.h"
+#include "SetupWindow.h"
 #include "TrigStrip.h"
 #include "BeatGrid.h"
 #include "SongBar.h"
@@ -104,7 +105,7 @@ public:
     void itemDragMove (const SourceDetails&) override;
     void itemDropped (const SourceDetails&) override {}
     std::function<void()> onOpenPlugin;   /* FILE > Open a plugin file */
-    std::function<void()> onPlugins, onNew, onOpen, onSave, onSettings, onMode, onBug, onChords, onTour;
+    std::function<void()> onPlugins, onNew, onOpen, onSave, onSetup, onMode, onBug, onChords;
     std::function<bool()> chordsShown;
     std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
     int sepX = -1;
@@ -126,7 +127,6 @@ public:
     /* the display counts bars, or minutes and seconds (right-click it) */
     static String clockText (double seconds, bool tenths = true);
     void positionMenu();
-    PopupMenu sizeMenu();
     void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
     std::function<void (bool presets)> onPack;
@@ -1343,6 +1343,9 @@ public:
     void exportDialog (bool stems);
     void openPalette();
     void startTour (int from = 0);
+    void openSetup (int page = 0);
+    void closeSetup();
+    SetupWindow* setup() { return setupWin.get(); }
     void lowerTab (int which) { track.setLower (which); }   /* (tests) */
     int routingTest() { return inspector.routingSelfTest(); }
     Inspector& insp() { return inspector; }
@@ -1350,6 +1353,8 @@ public:
     static bool& noTour() { static bool b = false; return b; }   /* self-tests: no offer on the first start */
 private:
     std::unique_ptr<Tour> tour;
+    std::unique_ptr<SetupWindow> setupWin;
+    std::unique_ptr<Component> setupShade;     /* D4WN goes darker behind SETUP; a click on it closes SETUP */
     void buildTour();
     void offerTour();
     /* the neon clock: breath on the beat, a tube that flickers now and then */
@@ -1374,7 +1379,7 @@ private:
                    whenever it changes, with the dropouts the driver counts. */
                 auto& dm = s.engine.getDeviceManager().deviceManager;
                 auto* dev = dm.getCurrentAudioDevice();
-                if (dev == nullptr) s.say ("NO AUDIO - no audio interface open: SETUP > Audio and MIDI");
+                if (dev == nullptr) s.say ("NO AUDIO - no audio interface open: SETUP > AUDIO");
                 else
                 {
                     const String now = dev->getName() + "  |  " + String (dev->getCurrentSampleRate(), 0) + " Hz  |  " + String (dev->getCurrentBufferSizeSamples()) + " samples";
@@ -1382,7 +1387,7 @@ private:
                     if (now != lastAudio) { lastAudio = now; lastXruns = xr; Logger::writeToLog ("AUDIO: " + now); s.say ("AUDIO: " + now); }
                     else if (xr > lastXruns + 4)
                     {
-                        s.say ("DROPOUTS (" + String (xr) + ") - the computer cannot keep up: a bigger buffer (SETUP > Audio and MIDI) or fewer plugins");
+                        s.say ("DROPOUTS (" + String (xr) + ") - the computer cannot keep up: a bigger buffer (SETUP > AUDIO) or fewer plugins");
                         Logger::writeToLog ("AUDIO dropouts: " + String (xr) + " on " + now);
                         lastXruns = xr;
                     }

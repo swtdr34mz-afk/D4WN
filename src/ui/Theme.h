@@ -21,6 +21,7 @@ namespace theme
 {
     /* GRAPHITE look (SETUP): every dark surface lifted to a neutral graphite, the lights stay. Read once at start. */
     bool graphite();
+    bool graphiteNext();                                  /* what it will be after a restart */
     void setGraphite (bool);
     Colour dark (uint32 argb);
     /* CALM LIGHTS (SETUP): easier on the eyes for long nights. The lamps are dimmer, less saturated and lean from blue

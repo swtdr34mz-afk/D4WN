@@ -2,7 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* The tour for the first start: everything goes dark except one spot, D4WN stands next to it and explains it.
    Most steps wait until you have really done the thing (clicked PLAY, made a track, ...), then she says
-   something nice and the next spot lights up. SKIP ends it at any time; SETUP > Tour starts it again. */
+   something nice and the next spot lights up. SKIP ends it at any time; SETUP > HOLOGRAM starts it again. */
 #pragma once
 #include "../Common.h"
 #include "Theme.h"
@@ -16,8 +16,6 @@ struct TourStep
     std::function<bool()> done;                 /* null: a NEXT button */
     bool clickInside = false;                   /* done once you clicked into the lit spot */
     std::function<void()> enter;                /* runs when the step starts (open the right view ...) */
-    StringArray choices;                        /* two buttons instead of NEXT (left, right) */
-    std::function<void (int)> onChoice;
 };
 
 class Tour : public Component, private Timer

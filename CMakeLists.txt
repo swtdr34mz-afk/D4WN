@@ -69,8 +69,6 @@ juce_add_binary_data(D4wnData SOURCES
     res/swtdr34mz-tag.png
     res/hologram.png
     res/hologram_glow.png
-    res/hologram_m.png
-    res/hologram_m_glow.png
     res/devices.json)
 
 # Dawn's dance clips (about 50 of the 62 MB of a download, and they hardly ever change) are a file of their own next to
@@ -126,6 +124,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/Hologram.cpp
     src/ui/Tour.cpp
     src/ui/TopBar.cpp
+    src/ui/SetupWindow.cpp
     src/ui/BeatView.cpp
     src/ui/BeatGrid.cpp
     src/ui/BeatHands.cpp
@@ -270,7 +269,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_presets COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x presets WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_fold COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x fold WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit masteroff panelgone livegrid beatgrid scrollbars focustest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip male routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip setup routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 

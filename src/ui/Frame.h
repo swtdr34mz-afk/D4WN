@@ -633,7 +633,7 @@ inline void Inspector::inMenu()
     {
         const auto now = s.inputOf (*t);
         for (auto& in : s.audioInputs()) m.addItem (in, true, in == now, [this, t, in] { s.setInput (*t, in); sig = {}; });
-        if (s.audioInputs().isEmpty()) m.addItem ("No interface inputs - SETUP > Audio and MIDI", false, false, [] {});
+        if (s.audioInputs().isEmpty()) m.addItem ("No interface inputs - SETUP > AUDIO", false, false, [] {});
     }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (inBtn));
 }

@@ -123,7 +123,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
             if (want != light::now())
             {
                 light::now() = want;
-                if (light::mode() == light::automatic && want && ! lightSaid) { lightSaid = true; session.say ("The sound needs the processor: light graphics for now (SETUP > Light graphics)"); }
+                if (light::mode() == light::automatic && want && ! lightSaid) { lightSaid = true; session.say ("The sound needs the processor: light graphics for now (SETUP > LOOK)"); }
                 for (auto* c : CapButton::all()) if (c->isShowing()) c->repaint();
             }
         }
@@ -190,7 +190,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         return top.view == v; };
     top.onPlugins = [this] { scanPlugins(); };
     top.onOpenPlugin = [this] { openPluginFile(); };
-    top.onSettings = [this] { audioSettings(); };
+    top.onSetup = [this] { openSetup(); };
+    setupui::rememberStart();
     top.onBug = [this] { reportBug(); };
     top.onChords = [this] { toggleChords(); };
     top.chordsShown = [this] { return top.view == 1 && track.lowerTab() == TrackView::chordsT; };
@@ -216,7 +217,6 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     applyMode();
     swtdScan = std::make_unique<SwtdScan> (engine);
     swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
-    top.onTour = [this] { startTour (1); };
     offerTour();
     const auto cmd = JUCEApplicationBase::getCommandLineParameters();
     if (! cmd.contains ("--shot") && ! cmd.contains ("--export") && ! cmd.contains ("--render"))
@@ -370,7 +370,7 @@ public:
         locDefault.isOn = [this] { return useDefault; };
         locOther.isOn = [this] { return ! useDefault; };
         locDefault.onClick = [this] { useDefault = true; repaint(); };
-        locDefault.setTooltip (Session::songsFolder().getFullPathName() + " - change it in SETUP > Songs folder");
+        locDefault.setTooltip (Session::songsFolder().getFullPathName() + " - change it in SETUP > SONGS");
         locOther.onClick = [this] {
             chooser = std::make_unique<FileChooser> ("Where should the song go?", otherDir.isDirectory() ? otherDir : Session::songsFolder());
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& f) {
@@ -825,6 +825,7 @@ void MainView::applyMode()
 
 MainView::~MainView()
 {
+    setupWin.reset();
     floatPluginHook() = nullptr;
     session.beforeSongGoes = nullptr;
     floats.clear();   /* the floating plugin windows go before the song they show */
@@ -868,6 +869,7 @@ void MainView::resized()
     if (boot) { boot->setBounds (getLocalBounds()); boot->toFront (false); }
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
+    if (setupShade) setupShade->setBounds (getLocalBounds());
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
 }
 
@@ -936,7 +938,11 @@ void MainView::openPalette()
     for (int k = 0; k < notefx::numKinds; ++k) add ("NOTE FX", String ("In front of the synth: ") + notefx::kindName (k), "", [this, k] { if (auto* t = session.selectedTrack()) if (auto* n = session.addNoteFx (*t, k)) openPluginWindow (*n); });
     for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
     for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
-    add ("SETUP", "Audio and MIDI", "", [this] { audioSettings(); });
+    {
+        const char* what[] = { "AUDIO: sound card, buffer, panic", "RECORDING: MIDI timing, learned knobs", "PLUGINS: find them, their windows", "CONTROLLERS: keyboards, MIDI in and out",
+                               "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, graphics", "HOLOGRAM: dance, talk, the tour" };
+        for (int i = 0; i < setupui::numPages; ++i) add ("SETUP", what[i], "", [this, i] { openSetup (i); });
+    }
     add ("SETUP", "Find plugins", "", [this] { scanPlugins(); });
     if (session.surfaceName.isNotEmpty()) add ("SETUP", "Controller " + session.surfaceName + ": teach the knobs again", "", [this] { session.surfaceRelearn(); });
     add ("SETUP", "Report a bug or an idea", "", [this] { reportBug(); });
@@ -1414,6 +1420,39 @@ void MainView::scanPlugins()
     o.launchAsync();
 }
 
+/* SETUP: a window of its own over a darker D4WN */
+void MainView::openSetup (int page)
+{
+    if (setupWin != nullptr) { setupWin->show (page); setupWin->toFront (true); return; }
+    struct Shade : Component
+    {
+        std::function<void()> gone;
+        void paint (Graphics& g) override { g.fillAll (Colours::black.withAlpha (0.66f)); }
+        void mouseDown (const MouseEvent&) override { if (gone) gone(); }
+    };
+    auto shade = std::make_unique<Shade>();
+    shade->gone = [this] { if (setupWin != nullptr) setupWin->close(); };
+    setupShade = std::move (shade);
+    addAndMakeVisible (*setupShade);
+    setupShade->setBounds (getLocalBounds());
+    SetupWindow::Hooks h;
+    h.plugins  = [this] { scanPlugins(); };
+    h.allAudio = [this] { audioSettings(); };
+    h.tour     = [this] { startTour (1); };
+    h.closed   = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this), w = Component::SafePointer<SetupWindow> (setupWin.get())] { if (sp != nullptr && w != nullptr && sp->setupWin.get() == w) sp->closeSetup(); }); };
+    h.reopen   = [sp = Component::SafePointer<MainView> (this)] (int p) { if (sp != nullptr) sp->openSetup (p); };
+    h.key      = [this] (const KeyPress& k) { return keyPressed (k); };
+    setupWin = std::make_unique<SetupWindow> (session, h);
+    setupWin->open (*this, page);
+}
+
+void MainView::closeSetup()
+{
+    setupWin.reset();
+    setupShade.reset();
+    grabKeyboardFocus();
+}
+
 void MainView::audioSettings()
 {
     /* while this window is open the audio guard's file says so: a driver that crashes while it opens (ASIO) makes the
@@ -1547,14 +1586,7 @@ void MainView::buildTour()
     auto cap = [this] (const char* t) { return [this, t] { return areaOf (*this, capIn (top, t)); }; };
     auto lit = [this] (const char* t) { return [this, t] { auto* c = capIn (top, t); return c != nullptr && c->lit(); }; };
     auto& st = tour->steps;
-    if (! Hologram::chosen())
-    {
-        TourStep who { "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. Before we start - who do you want in here with you? You can switch any time in SETUP." };
-        who.choices = { "HER", "HIM" };
-        who.onChoice = [] (int i) { Hologram::setMale (i == 1); };
-        st.push_back (who);
-    }
-    st.push_back ({ String (st.empty() ? "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. " : "Good choice. ") + "Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
+    st.push_back ({ "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
                     [this] { setView (1); } });
     st.push_back ({ "Up here you switch rooms: BEAT for patterns, TRACK for your song, MIX for the mixer, RIG for your hardware, LIVE for jamming.", {},
                     [this] { Rectangle<int> r; for (auto* t : { "BEAT", "TRACK", "MIX", "RIG", "LIVE" }) { auto a = areaOf (*this, capIn (top, t)); if (! a.isEmpty()) r = r.isEmpty() ? a : r.getUnion (a); } return r; } });
@@ -1599,7 +1631,7 @@ void MainView::buildTour()
                     [this] { if (! mixRoom.isVisible()) setView (2); } });
     st.push_back ({ "When you want to record: pick a track and hit REC. Nothing armed? I arm the selected track for you.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
                     [this] { setView (1); } });
-    st.push_back ({ "SETUP has audio and MIDI, the folder your songs go to, the GRAPHITE look, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
+    st.push_back ({ "SETUP has your sound card, the folder your songs go to, how D4WN looks, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }
 

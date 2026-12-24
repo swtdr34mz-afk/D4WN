@@ -182,7 +182,6 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSeparator();
         m.addItem ("Open a plugin file ... (only that file is scanned)", [this] { if (onOpenPlugin) onOpenPlugin(); });
         m.addSeparator();
-        if (! s.pro()) { m.addSubMenu ("Size of everything", sizeMenu()); m.addSeparator(); }   /* no SETUP there */
         {
             PopupMenu pk;
             pk.addItem ("With my presets of its SWTD plugins ...", [this] { if (onPack) onPack (true); });
@@ -194,117 +193,7 @@ TopBar::TopBar (Session& se) : s (se)
         if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (fileMenu));
     };
-    setupMenu.onClick = [this] {
-        /* in groups with a heading each, so it reads at a glance */
-        PopupMenu m;
-        m.addItem ("Tour with D4WN - a walk through everything", [this] { if (onTour) onTour(); });
-
-        m.addSectionHeader ("AUDIO");
-        m.addItem ("Audio and MIDI ...", [this] { if (onSettings) onSettings(); });
-        m.addItem ("Safe audio settings (restart the interface, 256 samples)", [this] {
-            /* after a driver got confused (crackle that stays, whatever is picked): close, reopen, a safe buffer */
-            auto& dm = s.engine.getDeviceManager().deviceManager;
-            auto setup = dm.getAudioDeviceSetup();
-            int best = 256;
-            if (auto* d = dm.getCurrentAudioDevice())
-            {
-                auto sizes = d->getAvailableBufferSizes();
-                for (int b : sizes) if (b >= 256) { best = b; break; }
-                if (! sizes.isEmpty() && sizes.getLast() < 256) best = sizes.getLast();
-            }
-            setup.bufferSize = best;
-            dm.closeAudioDevice();
-            const auto err = dm.setAudioDeviceSetup (setup, true);
-            if (err.isNotEmpty()) dm.restartLastAudioDevice();
-            s.say (err.isNotEmpty() ? "Audio: " + err : "Audio restarted with " + String (best) + " samples");
-        });
-        m.addItem ("PANIC: every note off (Shift+Esc)", [this] { s.panic(); });
-        PopupMenu os;
-        const char* stopNames[3] = { "Back to the start (or the loop's start)", "Back to where PLAY began", "Stay where it stopped" };
-        for (int k = 0; k < 3; ++k) os.addItem (stopNames[k], true, s.onStopMode() == k, [this, k] { s.setOnStopMode (k); });
-        m.addSubMenu ("When you stop", os);
-
-        m.addSectionHeader ("PLUGINS");
-        m.addItem ("Find plugins ...", [this] { if (onPlugins) onPlugins(); });
-        m.addItem ("Plugins open inside D4WN", true, pluginsDocked(), [] { setPluginsDocked (! pluginsDocked()); });
-        {
-            /* MIDI timing: recordings are moved back by the sound card's delay (you play to a click you hear late) */
-            PopupMenu tm;
-            const int outMs = (int) std::round (1000.0 * s.engine.getDeviceManager().getOutputLatencySeconds());
-            tm.addItem ("The sound card's delay is taken off by itself: " + String (outMs) + " ms", false, true, nullptr);
-            tm.addSeparator();
-            tm.addSectionHeader ("STILL TOO LATE OR EARLY? EXTRA:");
-            for (int ms : { -40, -30, -20, -10, 0, 10, 20, 30, 40, 60, 80 })
-                tm.addItem ((ms > 0 ? "+" : "") + String (ms) + " ms" + (ms == 0 ? "  (none)" : ms > 0 ? "  (notes landed late)" : "  (notes landed early)"),
-                            true, s.midiTimingExtraMs() == ms, [this, ms] { s.setMidiTimingExtraMs (ms); s.say ("MIDI recordings are moved back " + String ((int) std::round (s.midiTimingMs())) + " ms now"); });
-            m.addSubMenu ("MIDI recording timing (" + String ((int) std::round (s.midiTimingMs())) + " ms)", tm);
-        }
-        m.addItem ("Open an instrument when I add it", true, openNewInstrument(), [] { setOpenNewInstrument (! openNewInstrument()); });
-        m.addSectionHeader ("SONGS");
-        m.addItem ("Songs folder: " + Session::songsFolder().getFullPathName() + " ...", [this] {
-            static std::unique_ptr<FileChooser> fc;
-            fc = std::make_unique<FileChooser> ("Where should new songs go?", Session::songsFolder());
-            fc->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectDirectories, [this] (const FileChooser& f) {
-                if (! f.getResult().isDirectory()) return;
-                Session::setSongsFolder (f.getResult());
-                s.say ("New songs go to " + Session::songsFolder().getFullPathName() + " now");
-            });
-        });
-        if (Session::songsFolderSetting().existsAsFile())
-            m.addItem ("Songs folder back to Documents/D4WN", [this] { Session::setSongsFolder ({}); s.say ("New songs go to " + Session::songsFolder().getFullPathName() + " again"); });
-        m.addItem ("LEARN: a plugin knob to a controller knob (L)", [this] { s.startKnobLearn(); });
-        m.addItem ("Forget the learned knobs of this track", [this] { s.forgetLearnedKnobs(); });
-
-        m.addSectionHeader ("CONTROLLERS AND MIDI");
-        m.addItem (s.surfaceName.isNotEmpty() ? "Controller: " + s.surfaceName : String ("Controller: none found"), false, false, nullptr);
-        m.addItem ("Look for controllers again", [this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [this] { s.enableInputs(); s.refreshLiveInputs(); }); });
-        if (s.surfaceName.isNotEmpty())
-        {
-            m.addItem ("Teach the knobs again", [this] { s.surfaceRelearn(); });
-            PopupMenu teach;
-            teach.addItem ("PLAY", [this] { s.teachTransport (1); });
-            teach.addItem ("STOP", [this] { s.teachTransport (2); });
-            teach.addItem ("REC", [this] { s.teachTransport (3); });
-            teach.addItem ("LOOP", [this] { s.teachTransport (4); });
-            m.addSubMenu ("Teach the controller's transport buttons", teach);
-        }
-        if (s.surfaceName.startsWith ("Launchkey")) m.addItem ("Launchkey: switch on its DAW mode again", [this] { s.launchkeyHandshake(); });
-        m.addItem ("MIDI monitor (in the help line)", true, s.midiMonitor, [this] { s.midiMonitor = ! s.midiMonitor; s.say (s.midiMonitor ? "MIDI monitor on: play something" : "MIDI monitor off"); });
-        PopupMenu ins;
-        for (auto& d : s.engine.getDeviceManager().getMidiInDevices())
-            if (d != nullptr) ins.addItem (d->getName(), false, d->isEnabled(), nullptr);
-        if (ins.getNumItems() == 0) ins.addItem ("No MIDI input found", false, false, nullptr);
-        m.addSubMenu ("MIDI inputs D4WN sees", ins);
-        PopupMenu outs;
-        for (int oi = 0; oi < s.engine.getDeviceManager().getNumMidiOutDevices(); ++oi)
-            if (auto* o = s.engine.getDeviceManager().getMidiOutDevice (oi)) outs.addItem (o->getName(), false, o->isEnabled(), nullptr);
-        if (outs.getNumItems() == 0) outs.addItem ("No MIDI output found", false, false, nullptr);
-        m.addSubMenu ("MIDI outputs D4WN sees", outs);
-
-        m.addSectionHeader ("LOOK");
-        m.addSubMenu ("Size of everything (" + String (roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %)", sizeMenu());
-        m.addItem ("GRAPHITE: lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "GRAPHITE" : "NIGHT") + " after a restart"); });
-        m.addItem ("CALM LIGHTS: softer, less blue, no flicker (after a restart)", true, theme::calmNext(), [this] { theme::setCalm (! theme::calmNext()); s.say (theme::calmNext() ? "Calm lights after a restart" : "Neon lights after a restart"); });
-       #if ! JUCE_WINDOWS   /* (Windows: Direct2D, always the card) */
-        m.addItem ("Draw with the graphics card (off for old drivers, after a restart)", true, gpuDrawing(),
-                   [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });
-       #endif
-
-        {
-            PopupMenu lg;
-            const char* names[] = { "AUTO: when the sound needs the processor", "ALWAYS (old computers, long battery)", "NEVER" };
-            for (int i = 0; i < 3; ++i) lg.addItem (names[i], true, light::mode() == i, [this, i] { light::setMode (i); s.say (i == light::always ? "Light graphics: she stands still, the neon rests" : i == light::never ? "Light graphics: never" : "Light graphics: by itself"); });
-            m.addSubMenu (String ("Light graphics") + (light::now() ? "  (on now)" : ""), lg);
-        }
-
-        m.addSectionHeader ("THE HOLOGRAM");
-        m.addItem ("Hologram in the inspector (after a restart)", true, Hologram::enabled(), [this] { Hologram::setEnabled (! Hologram::enabled()); s.say ("Hologram " + String (Hologram::enabled() ? "off" : "on") + " after a restart"); });
-        m.addItem ("D4WN talks (compliments, tips, questions)", true, Hologram::talks(), [] { Hologram::setTalks (! Hologram::talks()); });
-        m.addItem ("She dances to the beat while the song plays", ! Hologram::male(), Hologram::dances(), [] { Hologram::setDances (! Hologram::dances()); });
-        m.addItem ("D4WN as her", true, ! Hologram::male(), [] { Hologram::setMale (false); });
-        m.addItem ("D4WN as him", true, Hologram::male(), [] { Hologram::setMale (true); });
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (setupMenu));
-    };
+    setupMenu.onClick = [this] { if (onSetup) onSetup(); };
 
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
@@ -312,7 +201,7 @@ TopBar::TopBar (Session& se) : s (se)
     beat.setTooltip ("BEAT: channel rack and playlist (F2)");
     track.setTooltip ("TRACK: arrangement and key editor (F1)");
     mix.setTooltip ("MIX: the mixer (F3)");
-    setupMenu.setTooltip ("Audio/MIDI devices and the plugin scanner (SWTD plugins are listed first everywhere)");
+    setupMenu.setTooltip ("SETUP: sound card, recording, plugins, controllers, songs folder, look, hologram");
     startTimerHz (30);
 }
 
@@ -442,23 +331,6 @@ void applyUiSize (Component* window, int percent)
     w->repaint();
 }
 
-PopupMenu TopBar::sizeMenu()
-{
-    PopupMenu m;
-    const auto screen = screenAt100 (this);
-    const int now = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f);
-    for (int p : uiSizes)
-    {
-        const bool fits = uiSizeFits (p, screen);
-        m.addItem (String (p) + " %" + (p == 100 ? "  (as it was)" : fits ? "" : "  (too big for this screen)"), fits, p == now, [this, p] {
-            uiSizeFile().getParentDirectory().createDirectory(); uiSizeFile().replaceWithText (String (p));
-            /* once the menu is gone: it stands on the old size */
-            Timer::callAfterDelay (60, [w = Component::SafePointer<Component> (getTopLevelComponent()), p] { if (w != nullptr) applyUiSize (w, p); });
-            s.say ("Size: " + String (p) + " %"); });
-    }
-    return m;
-}
-
 String TopBar::clockText (double seconds, bool tenths)
 {
     const int64 t = (int64) std::floor (jmax (0.0, seconds) * 10.0 + 1.0e-6);
@@ -537,7 +409,7 @@ void TopBar::typeBpm()
 void TopBar::applyMode()
 {
     const bool pro = s.pro();
-    setupMenu.setVisible (pro);
+    setupMenu.setVisible (true);   /* a beginner needs the sound card first of all */
     beat.setVisible (true);   /* BEAT and MIX open TRACK's lower zone big (DRUMS, MIX tabs) */
     mix.setVisible (true);
     rig.setVisible (false);   /* RIG (DAWless) comes back later; its code stays */

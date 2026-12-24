@@ -139,7 +139,7 @@ public:
                 AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "AUDIO",
                     "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
                     "So it starts with the standard audio device now. Your songs are fine.\n\n"
-                    "Try the interface again in SETUP > Audio and MIDI - or use Windows Audio, that works with every interface.");
+                    "Try the interface again in SETUP > AUDIO - or use Windows Audio, that works with every interface.");
             });
         }
         d4wn::inputs::start (*engine);   /* the stored (or, after a crash, the standard) device - inputs only if wanted */
@@ -295,7 +295,7 @@ private:
     {
         explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
         {
-            Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);   /* SETUP > Size of everything */
+            Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);   /* SETUP > LOOK */
             setUsingNativeTitleBar (true);
             MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
@@ -372,7 +372,7 @@ private:
                 AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "GRAPHICS",
                     "Last time D4WN crashed inside the graphics card's driver.\n\n"
                     "So it draws without the graphics card now - a little less smooth, but safe. Your songs are fine.\n\n"
-                    "Updated your graphics driver? Switch it back on in SETUP > \"Draw with the graphics card\".");
+                    "Updated your graphics driver? Switch it back on in SETUP > LOOK.");
             });
         }
         /* a computer without a real graphics card (Windows Sandbox, remote desktop, a virtual machine: "GDI Generic" /
@@ -820,7 +820,7 @@ private:
                 expect (f.existsAsFile(), "FRESH: saved once by you - it stays");
                 Session::forgetRecent (f);
                 dir.deleteRecursively();
-                /* SETUP > Songs folder: new songs go there; back to the default when cleared */
+                /* SETUP > SONGS: new songs go there; back to the default when cleared */
                 const auto mine = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-my-songs");
                 mine.createDirectory();
                 const auto before = Session::songsFolderSetting().loadFileAsString();
@@ -1341,18 +1341,64 @@ private:
                 Hologram::shotPlaying = -1; Hologram::shotEnergy = -1; Hologram::shotInputMs = -1;
                 std::printf ("holofilm: %d frames, %.0f BPM\n", frames, bpm);
             }
-            if (args.contains ("male"))   /* D4WN as him: a picture of the inspector, then back to her */
+            if (args.contains ("setup"))   /* the SETUP window: every page in a picture, every switch there and back, the search */
             {
-                Hologram::setMale (true);
-                MessageManager::getInstance()->runDispatchLoopUntil (300);
-                auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
-                PNGImageFormat png;
-                FileOutputStream os (File ("/tmp/holo_male.png"));
-                if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
-                expect (Hologram::male(), "hologram: switched to him");
-                Hologram::setMale (false);
-                expect (! Hologram::male(), "hologram: back to her");
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                File ("/tmp/setup").createDirectory();
+                auto picture = [&] (const String& name)
+                {
+                    auto& w = *v.setup();
+                    auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
+                    { Graphics g (img); g.drawImageAt (w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f), (v.getWidth() - w.getWidth()) / 2, (v.getHeight() - w.getHeight()) / 2); }
+                    PNGImageFormat png;
+                    FileOutputStream os (File ("/tmp/setup").getChildFile (name + ".png"));
+                    if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (img, os); }
+                };
+                const char* names[] = { "1-audio", "2-recording", "3-plugins", "4-controllers", "5-songs", "6-look", "7-hologram" };
+                v.openSetup();
+                expect (v.setup() != nullptr, "setup: opens");
+                for (int i = 0; i < setupui::numPages; ++i)
+                {
+                    v.openSetup (i);
+                    wait (250);
+                    expect (v.setup()->page() == i && v.setup()->rowsShown() > 0, "setup: the page is there");
+                    expect (v.setup()->overlaps() == 0, "setup: nothing touches or is cut off");
+                    picture (names[i]);
+                    const bool before = setupui::restartPending();
+                    expect (v.setup()->pressAll() >= 0, "setup: every switch goes there and back");
+                    wait (100);
+                    expect (setupui::restartPending() == before, "setup: nothing stays changed");
+                }
+                v.setup()->find ("buffer");
+                wait (100);
+                if (auto* d = v.session.engine.getDeviceManager().deviceManager.getCurrentAudioDevice())   /* the buffer really changes, and back */
+                {
+                    const int was = d->getCurrentBufferSizeSamples();
+                    const int row = v.setup()->pressOther ("Buffer");
+                    wait (300);
+                    d = v.session.engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+                    expect (row >= 0 && d != nullptr && d->getCurrentBufferSizeSamples() != was, "setup: the buffer changes");
+                    v.setup()->pressRow ("Buffer", row);
+                    wait (300);
+                    d = v.session.engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+                    expect (d != nullptr && d->getCurrentBufferSizeSamples() == was, "setup: and back");
+                }
+                expect (v.setup()->rowsShown() >= 1 && v.setup()->rowsShown() < 8, "setup: the search finds it");
+                expect (v.setup()->overlaps() == 0, "setup: the search page is tidy");
+                picture ("8-search");
+                v.setup()->find ("xyzzy");
+                wait (50);
+                expect (v.setup()->rowsShown() == 0, "setup: nothing found is said");
+                theme::setGraphite (! theme::graphite());
+                expect (setupui::restartPending(), "setup: a restart is asked for");
+                theme::setGraphite (theme::graphite());
+                expect (! setupui::restartPending(), "setup: and not any more");
+                v.setup()->show (0);
+                v.setup()->keyPressed (KeyPress (KeyPress::escapeKey));
+                wait (150);
+                expect (v.setup() == nullptr, "setup: Esc closes it");
                 expect (Hologram::clipCount() > 0, "hologram: her dance clips are there");
+                std::printf ("setup: ok\n");
             }
             if (args.contains ("synthtip"))   /* D4WN knows which SWTD synth is for what */
             {

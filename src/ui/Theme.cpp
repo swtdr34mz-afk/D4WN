@@ -8,6 +8,7 @@ namespace theme
 {
 static File lookFile() { return d4wnHome().getChildFile ("look.txt"); }
 bool graphite() { static const bool on = lookFile().loadFileAsString().trim() == "graphite"; return on; }
+bool graphiteNext() { return lookFile().loadFileAsString().trim() == "graphite"; }
 void setGraphite (bool on) { lookFile().getParentDirectory().createDirectory(); lookFile().replaceWithText (on ? "graphite" : "night"); }
 static File lightsFile() { return d4wnHome().getChildFile ("lights.txt"); }
 bool calm() { static const bool on = lightsFile().loadFileAsString().trim() == "calm"; return on; }
