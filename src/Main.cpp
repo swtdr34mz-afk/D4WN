@@ -2253,6 +2253,46 @@ private:
                     if (args.contains ("nfxlane")) { noteFxTest (v, "VEL", 0, 0); wait (200); }
                 }
             }
+            if (args.contains ("secondlook"))   /* self-test (a user's report: "not all installed instruments appear"): a plugin that was only cut off gets one more look -
+                                                   once per file and D4WN version. D4WN_NEW=<vst3>: put into the VST3 folder while D4WN runs, it must appear by itself */
+            {
+                auto dir = File::createTempFile ("look"); dir.createDirectory();
+                auto a = dir.getChildFile ("A.vst3"), b = dir.getChildFile ("B.vst3"), pedal = dir.getChildFile ("pedal"), rec = dir.getChildFile ("rec");
+                a.replaceWithText ("a"); b.replaceWithText ("b");
+                KnownPluginList l; l.addToBlacklist (b.getFullPathName());
+                pedal.replaceWithText (a.getFullPathName() + "\n");      /* D4WN was closed while it looked at A */
+                expect (pluginscan::secondChance (l, pedal, rec, "1") == 2 && l.getBlacklistedFiles().isEmpty() && ! pedal.exists(), "secondlook: cut off and skipped ones come back");
+                l.addToBlacklist (a.getFullPathName()); l.addToBlacklist (b.getFullPathName());
+                expect (pluginscan::secondChance (l, pedal, rec, "1") == 0 && l.getBlacklistedFiles().size() == 2, "secondlook: only once, not at every start");
+                a.setLastModificationTime (Time (2027, 0, 1, 0, 0));
+                expect (pluginscan::secondChance (l, pedal, rec, "1") == 1 && ! l.getBlacklistedFiles().contains (a.getFullPathName()), "secondlook: an updated plugin is looked at again");
+                expect (pluginscan::secondChance (l, pedal, rec, "2") == 1 && l.getBlacklistedFiles().isEmpty(), "secondlook: a new D4WN looks again");
+                l.addToBlacklist (b.getFullPathName()); pluginscan::forgetSkipped (l, pedal, rec);
+                expect (l.getBlacklistedFiles().isEmpty() && ! rec.exists(), "secondlook: the button forgets them all");
+                dir.deleteRecursively();
+                if (const File fresh (SystemStats::getEnvironmentVariable ("D4WN_NEW", "/none")); fresh.exists())
+                {
+                    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                    wait (6000);
+                    const auto to = File ("~/.vst3/SWTDR34MZ/SYNTHS").getChildFile (fresh.getFileName());
+                    auto there = [&] { for (auto& d : v.session.swtdInstruments()) if (d.fileOrIdentifier.startsWith (to.getFullPathName())) return true; return false; };
+                    expect (! there(), "secondlook: not there before");
+                    to.getParentDirectory().createDirectory(); fresh.copyDirectoryTo (to);
+                    v.backInFront();
+                    for (int i = 0; i < 60 && ! there(); ++i) wait (500);
+                    expect (there(), "secondlook: installed while D4WN is open, it appears");
+                    to.deleteRecursively();
+                }
+                if (const File pic (SystemStats::getEnvironmentVariable ("D4WN_PIC", "/none")); pic.getParentDirectory() != File ("/"))   /* the plugin window with two skipped ones */
+                {
+                    auto& kl = v.session.engine.getPluginManager().knownPluginList;
+                    for (auto* n : { "ONE", "TWO" }) { auto f = File::getSpecialLocation (File::tempDirectory).getChildFile (String (n) + ".vst3"); f.create(); kl.addToBlacklist (f.getFullPathName()); }
+                    auto w = makePluginFolders (v.session.engine, {}); w->setSize (900, 560);
+                    pic.deleteFile(); FileOutputStream o (pic); PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), o);
+                    kl.clearBlacklistedFiles();
+                }
+                std::printf ("secondlook: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+            }
             if (args.contains ("shelves"))   /* self-test: SYNTH, INSTR, DRUM, FX - who stands where (a few plugins made up) */
             {
                 auto& list = v.session.engine.getPluginManager().knownPluginList;
@@ -2374,30 +2414,6 @@ private:
                     }
             }
             if (args.contains ("duel")) v.demoDuel();
-            if (args.contains ("leftout"))   /* self-test (a user's report): a plugin that crashed once was never looked at again. Now: with a new version, or when its file changed */
-            {
-                auto& kl = v.session.engine.getPluginManager().knownPluginList;
-                kl.clearBlacklistedFiles();
-                auto dir = File::getCurrentWorkingDirectory().getChildFile ("leftout/SWTD PLUGINS/SYNTHS");
-                dir.createDirectory();
-                auto ours = dir.getChildFile ("NEW ONE.vst3"), other = dir.getParentDirectory().getParentDirectory().getChildFile ("Else.vst3");
-                ours.replaceWithText ("x"); other.replaceWithText ("x");
-                v.session.setUiSetting ("plugins.secondLook", 0);
-                auto miss = [&] { kl.addToBlacklist (ours.getFullPathName()); kl.addToBlacklist (other.getFullPathName()); };
-                miss(); expect (MainView::secondLook (v.session), "LEFT OUT: a new look with a new version");
-                expect (kl.getBlacklistedFiles().size() == 1 && kl.getBlacklistedFiles()[0] == other.getFullPathName(), "LEFT OUT: ours only");
-                miss(); expect (! MainView::secondLook (v.session) && kl.getBlacklistedFiles().size() == 2, "LEFT OUT: not at every start");
-                ours.setLastModificationTime (ours.getLastModificationTime() + RelativeTime::seconds (90));
-                expect (MainView::secondLook (v.session), "LEFT OUT: a new look when the file has changed");
-                miss();
-                auto dlg = makePluginFolders (v.session.engine, File());
-                dlg->setSize (760, 560);
-                auto im = dlg->createComponentSnapshot (dlg->getLocalBounds(), true, 1.0f);
-                File out = File::getCurrentWorkingDirectory().getChildFile ("leftout.png"); out.deleteFile();
-                if (auto os = out.createOutputStream()) PNGImageFormat().writeImageToStream (im, *os);
-                dlg = nullptr; kl.clearBlacklistedFiles();
-                dir.getParentDirectory().getParentDirectory().deleteRecursively();
-            }
             if (args.contains ("scanstress"))   /* self-test (a user's report): a folder full of plugins that crash, quit, throw or hang while they are looked at.
                                                   D4WN_BAD=<folder>, D4WN_GOOD=<vst3> */
             {

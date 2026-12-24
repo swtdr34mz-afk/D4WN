@@ -1108,6 +1108,7 @@ private:
     int tab = 0, shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
+    Rectangle<float> findRow;   /* under the last tile: something missing? */
     void rebuild();
     void layoutTiles();
     bool shows (const Item&) const;
@@ -1341,8 +1342,20 @@ private:
         std::function<void (int)> onDone;
     };
     std::unique_ptr<SwtdScan> swtdScan;
+    /* installed while D4WN is open (P0RT4L): back in D4WN, the new ones are looked at right away, not at the next start */
+    struct FolderWatch : Timer
+    {
+        explicit FolderWatch (MainView& m) : main (m) { startTimer (1000); }
+        void timerCallback() override;
+        MainView& main;
+        StringArray seen;
+        bool front = true, check = false, primed = false;
+    };
+    std::unique_ptr<FolderWatch> folderWatch;
+    void lookForSwtd();
 public:
-    static bool secondLook (Session&);   /* our own plugins that were left out after a crash get a new look */
+    void backInFront() { if (folderWatch != nullptr) { folderWatch->check = true; } }   /* (the self-test) */
+    static StringArray swtdFiles();   /* every .vst3 in the VST3 folders, by path (nothing is opened) */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
     void demoScan() { setView (2); mix.demoScan(); }

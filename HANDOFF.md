@@ -9,9 +9,9 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 evening
-- 9.2 is out and complete. **PR #94 (branch d4wn/follow, labels test + hold): waits for his Windows test and his okay.** Then: take `hold` and `test`
+- 9.3 (missing instruments, from the bug chat) is released. **PR #94 (branch d4wn/follow, labels test + hold): waits for his Windows test and his okay.** Then: take `hold` and `test`
   off, set `mac`; after the release homepage card + picture, manual (docs/MANUAL.md is up to date), Discord post, P0RT4L, week plan item fx-follow-eq.
-- In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, plugins left out.
+- In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER.
 - Not tried on a real Windows / Mac: drawing load of the city (24 pictures a second over a big area) and of BEFORE | AFTER, dragging by hand.
 
 ## Where things are
@@ -21,8 +21,14 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
   Decided: no fish, no street, no figure of D4WN in it. Only in the MIX room, from 420 px height. Drops on the glass are wanted here (only here).
 - Mixer: MixStrip `foldID` / `wideID` in the track's state, `docked` = FX channels, AddMachine, `MixView::selfCheck()`. PRE = src/PrePlugin.h, made on first use.
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
-- Left-out plugins: `MainView::secondLook`, PluginFolders "COULD NOT BE LOADED". Bug #369: a possible cause only, the reporter has not said which ones are missing.
-- Self-tests: ctest (39); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow | leftout`, film: `city cityfilm` -> /tmp/film.
+- Self-tests: ctest (39); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
+
+## Missing instruments (24.12.2026, issue #369)
+- D4WN closed in the middle of the plugin search = the plugin of that moment was on JUCE's skip list for ever (reproduced with 9.2). `pluginscan::secondChance`
+  gives every skipped plugin one more look per file version and D4WN version (plugin-second-look.txt in the D4WN folder).
+- `MainView::FolderWatch`: back in front, new .vst3 files start a search. "One missing? FIND PLUGINS" under the shelves, TRY n SKIPPED AGAIN in the plugin window.
+- Test `secondlook` (D4WN_NEW=<vst3> installs one while it runs, D4WN_PIC=<png> draws the plugin window). Not tried on a real Windows / Mac.
+- Only SWTD plugins are searched by themselves; other makers need FIND PLUGINS > SCAN FOR NEW.
 
 ## Open
 - BEAT link checked with the released machines (songlink + ALSA null device): HERZRASEN 2.4 passes all. DRUMFRUIT 2.7: steps, own patterns, DAW switch work,
