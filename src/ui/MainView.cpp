@@ -2,7 +2,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
-#include "../Lessons.h"
 #include "InstrumentIcons.h"
 #include "FloatPanel.h"
 #include "CommandPalette.h"
@@ -979,14 +978,6 @@ void MainView::openPalette()
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
     add ("TRACK", "Audio track (mic, guitar, hardware)", "", [this] { session.addAudioTrack(); session.changed(); });
     add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
-    /* T34CH: on a new track, so nothing of yours is touched */
-    auto teachOn = [this] (te::AudioTrack* t) {
-        if (t == nullptr) return;
-        setView (1);
-        for (auto* p : t->pluginList) if (lessons::courseFor (p->getName().toStdString()) != nullptr) { openPluginWindow (*p); track.teach (*p); return; }
-    };
-    add ("LEARN", "T34CH: how a synth works (4AM)", "", [this, teachOn] { teachOn (session.addTrack (nullptr)); });
-    for (auto& d : session.swtdInstruments()) if (lessons::courseFor (d.name.toStdString()) != nullptr) add ("LEARN", "T34CH: lessons on " + d.name, "", [this, teachOn, d] { teachOn (session.addTrack (&d)); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
     add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });

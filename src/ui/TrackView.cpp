@@ -8,7 +8,6 @@
 #include "LaneEdit.h"
 #include "SampleBrowser.h"
 #include "FinishWindow.h"
-#include "LessonWindow.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -3298,12 +3297,9 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     docked.onGone = [this] { closePlugin(); };
     /* only where the old panel was open: another tab stays in front */
     docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
-    for (auto* b : { &plugTab, &popOut, &sizeBtn, &teachBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    for (auto* b : { &plugTab, &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
-    teachBtn.light = theme::WARN;
-    teachBtn.setTooltip ("T34CH: short lessons on the real knobs. It says what to turn, waits for you, and explains what you hear");
-    teachBtn.onClick = [this] { if (auto* p = docked.shown()) teach (*p); };
     plugTab.isOn = [this] { return lower == pluginT; };
     plugTab.onClick = [this] { tabClick (pluginT); };
     plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
@@ -3400,7 +3396,6 @@ void TrackView::setLower (int which)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
-    teachBtn.setVisible (which == pluginT && docked.shown() != nullptr && lessons::courseFor (docked.shown()->getName().toStdString()) != nullptr);
     if (docked.hasOwnPanel())
     {
         const int pc = docked.ownSize();
@@ -3468,8 +3463,7 @@ void TrackView::resized()
         auto pb = tabs.removeFromLeft (wide (110));
         popOut.setBounds (pb);
         tabs.removeFromLeft (4);
-        if (sizeBtn.isVisible()) { sizeBtn.setBounds (tabs.removeFromLeft (wide (110))); tabs.removeFromLeft (4); }
-        teachBtn.setBounds (tabs.removeFromLeft (wide (74)));
+        sizeBtn.setBounds (tabs.removeFromLeft (wide (110)));
     }
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { upper.setBounds (r); return; }
@@ -4342,16 +4336,6 @@ File ideaFile() { return d4wnHome().getChildFile ("idea.txt"); }
 
 TrackView::Tools::Tools (Session& se, Arrange& a) : s (se), arr (a) {}
 TrackView::Tools::~Tools() = default;
-TrackView::~TrackView() = default;
-void TrackView::teach (te::Plugin& p)
-{
-    auto* c = lessons::courseFor (p.getName().toStdString());
-    if (c == nullptr) return;
-    lessonWin.reset();
-    lessonWin = std::make_unique<LessonWindow> (s_, p, *c);
-    lessonWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<TrackView> (this)] { if (sp != nullptr) sp->lessonWin.reset(); }); };
-    lessonWin->open (*this);
-}
 void TrackView::Tools::finishSong()
 {
     if (finishWin != nullptr) { finishWin->toFront (true); return; }
