@@ -4,6 +4,7 @@
  * sampler, like FL Studio's channel rack); the other tracks are instrument / audio tracks (like Cubase). The views
  * only read and change the song through here. */
 #pragma once
+#include "Finish.h"
 #include "Common.h"
 #include "AudioInputs.h"
 #include "SwtdLink.h"
@@ -374,6 +375,18 @@ public:
     void deleteSection (te::Clip&);
     void moveSection (te::Clip&, bool later);        /* swaps it with its neighbour */
     void loopSection (te::Clip&);
+    /* F1N1SH (SongFinish.cpp): a song out of the loop */
+    struct FinishLoop
+    {
+        double start = 0, barBeats = 4;                 /* beats */
+        int bars = 0;
+        bool fromLoop = false, more = false;            /* LOOP was on; there is more on the timeline than this */
+        std::vector<finish::Track> tracks;
+        Array<te::EditItemID> ids;
+        String ownSequencer;                            /* a machine that plays its own pattern, whatever the clips say */
+    };
+    FinishLoop finishLoop() const;
+    bool finishSong (const FinishLoop&, const finish::Plan&);   /* one step to undo */
 
     /* LIVE: performance effects on the mix, scene mixes and morphing, the flow from scene to scene */
     PerformPlugin* perform();
@@ -426,6 +439,7 @@ public:
     void exportSong (const File& wav);
     void exportStems (const File& folder);
     void bounceInPlace (te::AudioTrack&);
+    void renderPiece (const File& wav, te::TimeRange, std::function<void (const File&)> done);   /* a stretch of the song as you hear it (BL1ND) */
     bool exporting() const { return renderHandle != nullptr || ! renderQueue.empty() || renderHold != nullptr; }
     void cancelExport();
     bool revealExports = true;

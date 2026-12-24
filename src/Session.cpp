@@ -4305,6 +4305,17 @@ void Session::exportSong (const File& f)
     nextRender();
 }
 
+void Session::renderPiece (const File& f, te::TimeRange range, std::function<void (const File&)> done)
+{
+    edit->getTransport().stop (false, true);
+    auto p = renderParams (f, true);
+    p.bitDepth = 32;
+    p.time = range;
+    p.endAllowance = {};
+    renderQueue.push_back ({ p, std::move (done), "BL1ND" });
+    nextRender();
+}
+
 void Session::exportStems (const File& folder)
 {
     edit->getTransport().stop (false, true);

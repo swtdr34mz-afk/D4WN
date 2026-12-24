@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- D1GG3R in SAMPLES: click the two waves on any sample and your folders are sorted by what sounds like it, best match first. It listens to the files themselves, so names don't matter, and neither does how loud they are. The first time takes a moment for big folders, after that it remembers. Folders, tags and search still narrow it down, ESC brings your list back
+- BL1ND in the CONTROL ROOM (MIX): your mix versions A and B, or any two files, equally loud and in random order. Six rounds, then it tells you which one you really prefer, how likely that is by pure luck, and which mix was simply louder
+- F1N1SH next to IDEA: turns your loop into a whole song. CLUB, SONG, SHORT or SLOW - you see the plan first, every track in every part. Click a field to switch it on or off, OTHER VERSION for another idea, BUILD IT writes it into the arrangement with named parts. Drums are taken apart (kick, snare, hats), and they stop for a bar before the drop. One CTRL+Z brings the loop back
+- T34CH beside 4AM and U-BOOT: short lessons on the real knobs. It says what to turn, waits until you are there and then explains what you hear. SHOW ME turns it for you. 4AM teaches how a synth works, U-BOOT its shadows and polyrhythms. Your sound comes back afterwards, or you keep the new one
 
 ## 9.7
 - Fixed: LISTEN AND MASTER could take the bass out of a beat and press it flat. It measured every sound against a finished song, and a beat alone is not one. The mastering is new from the ground up. A song you already mastered keeps its sound until you click LISTEN AND MASTER or a character again
