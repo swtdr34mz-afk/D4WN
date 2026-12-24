@@ -31,7 +31,9 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 2. BL1ND - built, same PR. src/Blind.h (rules, tests/blind_test.cpp), src/ui/BlindWindow.h, button in the CONTROL ROOM (MIX), Session::renderPiece, self-test `blind`.
    Plays straight to the interface's first pair (like the sample preview), not through ALT / PHONES or the speaker trim.
    All six go into this one PR and out as one release when he says so. After every part: push, new Windows test build.
-3. F1N1SH - a song from an 8-bar loop: builds intro / build / drop / break / outro out of the loop's own clips, as an arrangement you can undo; drums, bass, chords are told apart by role.
+3. F1N1SH - built, same PR. src/Finish.h (the plan: forms, roles, drum lanes; tests/finish_test.cpp), src/SongFinish.cpp (reads the loop, writes the clips),
+   src/ui/FinishWindow.h, button next to IDEA + FILE menu entry, self-test `finish`. Repeating patterns and one-clip MIDI get longer, everything else is copied loop by loop.
+   Doesn't do yet: automation inside the loop (stays where it was), machines on their own sequencer (the window says so), new notes or fills.
 4. T34CH - lessons that turn the real knobs, step by step (Tour.h is the base). First U-BOOT inside D4WN; the plugins on their own later through swtd-common.
 5. V1BR4 - feel the music: a bass-shaker output and big light per track; the phone as a vibration pad (Android). Needs someone who is deaf or hard of hearing to try it.
 6. 3Y3 - play with eyes and voice: a browser app like H4ND that plays D4WN over MIDI (big fields, dwell time; a webcam is not precise). Own repo.

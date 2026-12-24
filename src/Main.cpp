@@ -13,6 +13,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/PluginWindow.h"
 #include "ui/SampleBrowser.h"
 #include "ui/BlindWindow.h"
+#include "ui/FinishWindow.h"
 #include "ui/CyberAlert.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -997,6 +998,120 @@ private:
                     expect (takes (pt) >= 3 && end > 20.4, "PRINT REC: a take in the loop is printed too");
                     std::printf ("printrec: ok, %d takes, %d printed\n", takes (t), takes (pt));
                 }
+            }
+            if (args.contains ("finish"))   /* F1N1SH: every form, with clips that repeat, clips that don't, and audio; what plays where; one undo brings the loop back */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& se = v.session;
+                auto shotOf = [] (Component& c, const String& name) {
+                    Image img (Image::RGB, c.getWidth(), c.getHeight(), true);
+                    Graphics g (img); c.paintEntireComponent (g, true);
+                    FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile (name)); os.setPosition (0); os.truncate();
+                    PNGImageFormat().writeImageToStream (img, os);
+                };
+                auto& ts = se.edit->tempoSequence;
+                auto beat = [&] (te::TimePosition t) { return ts.toBeats (t).inBeats(); };
+                auto range = [&] (double a, double b) { return te::TimeRange (ts.toTime (te::BeatPosition::fromBeats (a)), ts.toTime (te::BeatPosition::fromBeats (b))); };
+                /* a bass in two clips (one starts late), a drum track of notes, a recording of two bars */
+                auto* bass = se.addTrack (nullptr); bass->setName ("SUB BASS");
+                for (auto [a, b] : { std::pair (0.0, 8.0), std::pair (10.0, 16.0) })
+                    if (auto mc = bass->insertMIDIClip ("bass", range (a, b), nullptr)) for (double x = 0; x < b - a; x += 1.0) mc->getSequence().addNote (36, te::BeatPosition::fromBeats (x), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
+                auto* perc = se.addTrack (nullptr); perc->setName ("DRUM NOTES");
+                if (auto mc = perc->insertMIDIClip ("gm", range (0, 16), nullptr)) for (int i = 0; i < 16; ++i) mc->getSequence().addNote (i % 4 == 0 ? 36 : i % 4 == 2 ? 38 : 42, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.25), 100, 0, nullptr);
+                auto wavFile = File::createTempFile (".wav");
+                {
+                    AudioBuffer<float> b (1, 44100 * 4); for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.1f * (float) std::sin (i * 0.05));
+                    if (auto* os = wavFile.createOutputStream().release()) if (std::unique_ptr<AudioFormatWriter> w { WavAudioFormat().createWriterFor (os, 44100, 1, 16, {}, 0) }) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                auto* rec = se.addAudioTrack(); rec->setName ("TAKE");
+                rec->insertWaveClip ("take", wavFile, { range (4, 12), te::TimeDuration() }, false);
+                auto dump = [&] {
+                    String o;
+                    for (auto* t : se.tracks()) { o << t->getName() << ":"; for (auto* c : t->getClips()) { o << " " << String (beat (c->getPosition().getStart()), 2) << "-" << String (beat (c->getPosition().getEnd()), 2);
+                        if (auto* mc = dynamic_cast<te::MidiClip*> (c)) o << "n" << mc->getSequence().getNumNotes();
+                        if (auto* sc = dynamic_cast<te::StepClip*> (c)) { int n = 0; for (auto pat : sc->getPatterns()) for (int ch = 0; ch < sc->getChannels().size(); ++ch) n += pat.getChannel (ch).countNumberOfSetBits(); o << "s" << n; } } o << "\n"; }
+                    return o + String (se.sections().size());
+                };
+                wait (300);
+                const auto before = dump();
+                auto loop = se.finishLoop();
+                expect (loop.bars == 4 && loop.start == 0.0 && loop.tracks.size() == 5 && ! loop.more, "F1N1SH: four bars, five tracks");
+                for (auto& t : loop.tracks) std::printf ("finish: %s = %s, lanes %d\n", t.name.c_str(), finish::roleName (t.role), t.lanes);
+                {
+                    FinishWindow w (se); w.open (v);
+                    shotOf (w, "finish1.png");
+                    w.form = finish::song; w.version = 1; w.think(); shotOf (w, "finish2.png");
+                    w.form = finish::club; w.version = 0; w.think();
+                    const int was = w.plan.blocks[0].on[0]; w.clickCell (0, 0); expect (w.plan.blocks[0].on[0] == 0 && was != 0, "F1N1SH: a click switches a field off");
+                }
+                for (int form = 0; form < finish::numForms; ++form)
+                {
+                    const auto plan = finish::plan (form, loop.bars, loop.tracks, 0);
+                    expect (se.finishSong (loop, plan), "F1N1SH: written");
+                    const double end = plan.bars() * 4.0;
+                    std::vector<double> starts; double at = 0; for (auto& b : plan.blocks) { starts.push_back (at); at += b.bars * 4.0; }
+                    int wrong = 0, clips = 0;
+                    for (size_t i = 0; i < loop.tracks.size(); ++i)
+                    {
+                        auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, loop.ids[(int) i]));
+                        for (auto* c : t->getClips())
+                        {
+                            ++clips;
+                            const double a = beat (c->getPosition().getStart()), b = beat (c->getPosition().getEnd());
+                            if (a < -0.01 || b > end + 0.01) ++wrong;
+                            for (size_t k = 0; k < plan.blocks.size(); ++k)   /* never a clip where the plan says silence */
+                                if (plan.blocks[k].on[i] == 0 && a < starts[k] + plan.blocks[k].bars * 4.0 - 0.01 && b > starts[k] + 0.01) ++wrong;
+                        }
+                        for (size_t k = 0; k < plan.blocks.size(); ++k)       /* and something where it says there is */
+                        {
+                            bool any = false;
+                            for (auto* c : t->getClips()) any |= beat (c->getPosition().getStart()) < starts[k] + 13.0 && beat (c->getPosition().getEnd()) > starts[k] + 0.01;
+                            if (any != (plan.blocks[k].on[i] != 0)) ++wrong;
+                        }
+                    }
+                    expect (wrong == 0, ("F1N1SH: " + String (finish::formName (form)) + " plays what the plan says (" + String (wrong) + " wrong)").toRawUTF8());
+                    expect (! se.sections().isEmpty() && std::abs (beat (se.sections().getLast()->getPosition().getEnd()) - end) < 0.01, "F1N1SH: the parts are named to the end");
+                    std::printf ("finish: %s %d bars, %d clips, %d parts\n", finish::formName (form), plan.bars(), clips, se.sections().size());
+                    if (form == finish::club)
+                    {
+                        for (auto* c : bass->getClips()) if (auto* mc = dynamic_cast<te::MidiClip*> (c)) expect (mc->getSequence().getNumNotes() > 0, "F1N1SH: the bass has its notes");
+                        int hits = 0; if (auto* mc = dynamic_cast<te::MidiClip*> (perc->getClips()[0])) hits = mc->getSequence().getNumNotes();
+                        expect (hits == 4, "F1N1SH: the intro keeps only the kick of the drum notes");
+                        /* what you hear: intro thinner than the drop; the same bar of the drop twice is the same music */
+                        auto level = [&] (double a, double b) {
+                            File f = File::createTempFile (".wav");
+                            se.renderPiece (f, range (a, b), [] (const File&) {});
+                            for (int i = 0; i < 600 && se.exporting(); ++i) wait (25);
+                            AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f)); double sum = 0;
+                            if (r != nullptr) { AudioBuffer<float> x (2, (int) r->lengthInSamples); r->read (&x, 0, x.getNumSamples(), 0, true, true); for (int i = 0; i < x.getNumSamples(); ++i) sum += x.getSample (0, i) * x.getSample (0, i); sum /= jmax (1, x.getNumSamples()); }
+                            r.reset(); f.deleteFile();
+                            return 10.0 * std::log10 (sum + 1.0e-10);
+                        };
+                        const auto written = dump();
+                        se.stepBack(); expect (dump() == before, "F1N1SH: one undo, and the loop is back");
+                        se.stepBack (true); expect (dump() == written, "F1N1SH: redo, and the song is back");
+                        const double intro = level (0, 16), gap = level (125, 128), drop = level (128, 144), later = level (144, 160), over = level (end + 8, end + 12);
+                        std::printf ("finish: intro %.1f, gap %.1f, drop %.1f, next loop %.1f, after the end %.1f dB\n", intro, gap, drop, later, over);
+                        expect (intro < drop - 0.3 && gap < drop - 3.0 && std::abs (drop - later) < 1.0 && over < -60.0, "F1N1SH: you can hear the shape");
+                        v.arrangement().fitSong(); wait (400);
+                        { Image img (Image::RGB, v.getWidth(), v.getHeight(), true); Graphics g (img); v.paintEntireComponent (g, true); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("finish3.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                    }
+                    se.stepBack();
+                    for (int i = 0; form == finish::club && i < 6 && dump() != before; ++i) se.stepBack();   /* the renders above left steps of their own */
+                    const auto back = dump();
+                    if (back != before) std::printf ("before:\n%s\nafter undo:\n%s\n", before.toRawUTF8(), back.toRawUTF8());
+                    expect (back == before, "F1N1SH: one undo, and the loop is back");
+                }
+                /* only one bar, taken with LOOP out of the middle */
+                se.edit->getTransport().setLoopRange (range (4, 8)); se.edit->getTransport().looping = true;
+                loop = se.finishLoop();
+                expect (loop.bars == 1 && loop.start == 4.0 && loop.more && loop.fromLoop, "F1N1SH: LOOP decides");
+                expect (se.finishSong (loop, finish::plan (finish::brief, loop.bars, loop.tracks, 0)), "F1N1SH: from one bar");
+                expect (std::abs (beat (se.edit->getLength().inSeconds() > 0 ? te::toPosition (se.edit->getLength()) : te::TimePosition()) - 160.0) < 0.1, "F1N1SH: 40 bars");
+                se.stepBack();
+                expect (dump() == before, "F1N1SH: and back again");
+                wavFile.deleteFile();
+                std::printf ("finish: ok\n");
             }
             if (args.contains ("blind"))   /* BL1ND: only one mix, two versions of the song, equal loudness, six rounds, the song unchanged; two files; closed half way */
             {

@@ -120,6 +120,7 @@ target_sources(SwtdDaw PRIVATE
     src/SongPack.cpp
     src/Assist.cpp
     src/Print.cpp
+    src/SongFinish.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
     src/micro/Tuning.cpp
@@ -252,6 +253,9 @@ add_test(NAME notefx COMMAND NoteFxTest)
 add_executable(MicroTuneTest tests/microtune_test.cpp src/micro/Tuning.cpp)
 target_compile_features(MicroTuneTest PRIVATE cxx_std_20)
 add_test(NAME microtune COMMAND MicroTuneTest)
+add_executable(FinishTest tests/finish_test.cpp)
+target_compile_features(FinishTest PRIVATE cxx_std_20)
+add_test(NAME finish COMMAND FinishTest)
 add_executable(BlindTest tests/blind_test.cpp)
 target_compile_features(BlindTest PRIVATE cxx_std_20)
 add_test(NAME blind COMMAND BlindTest)
@@ -274,6 +278,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_mixroom COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 900 x abmix arranger WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_print COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x print printrec WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_finish COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 950 x finish WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_blind COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1500 950 x blind WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_digger COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x digger WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_rows COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x rows WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

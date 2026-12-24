@@ -974,6 +974,7 @@ void MainView::openPalette()
     add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
     add ("TRACK", "Audio track (mic, guitar, hardware)", "", [this] { session.addAudioTrack(); session.changed(); });
+    add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
     add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });

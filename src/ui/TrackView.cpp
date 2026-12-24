@@ -7,6 +7,7 @@
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
 #include "SampleBrowser.h"
+#include "FinishWindow.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -4086,7 +4087,7 @@ void Arrange::sweep (Point<int> p)
 Rectangle<float> TrackView::Tools::item (int i) const
 {
     const float x0 = toolRect (8).getRight() + 22.0f;
-    const float ws[] = { 58, 64, 34, 70, 74, 64 };
+    const float ws[] = { 58, 64, 34, 70, 74, 64, 70 };
     float x = x0;
     for (int k = 0; k < i; ++k) x += ws[k] + (k == 1 ? 14.0f : 6.0f);
     return { x, 6.0f, ws[i], 22.0f };
@@ -4128,7 +4129,9 @@ void TrackView::Tools::paint (Graphics& g)
     chip (item (4), "FOLLOW", s.follow());
     cap (g, item (5), 0.0f, 0, WARN);
     print (g, "IDEA", item (5), Justification::centred, 10.5f, WARN);
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (5).getRight() + 16, 0, (float) getWidth() - item (5).getRight() - 24, (float) getHeight()),
+    cap (g, item (6), 0.0f, 0, WARN);
+    print (g, "F1N1SH", item (6), Justification::centred, 10.5f, WARN);
+    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (6).getRight() + 16, 0, (float) getWidth() - item (6).getRight() - 24, (float) getHeight()),
            Justification::centredLeft, 11.0f, DIM);
 }
 
@@ -4176,6 +4179,7 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
     if (item (5).contains (e.position)) { idea (e.mods.isPopupMenu()); return; }
+    if (item (6).contains (e.position)) { finishSong(); return; }
 }
 
 /* IDEA: a menu of tags - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
@@ -4330,6 +4334,17 @@ struct IdeaPanel : Component
 File ideaFile() { return d4wnHome().getChildFile ("idea.txt"); }
 }
 
+TrackView::Tools::Tools (Session& se, Arrange& a) : s (se), arr (a) {}
+TrackView::Tools::~Tools() = default;
+void TrackView::Tools::finishSong()
+{
+    if (finishWin != nullptr) { finishWin->toFront (true); return; }
+    finishWin = std::make_unique<FinishWindow> (s);
+    finishWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<Tools> (this)] { if (sp != nullptr) sp->finishWin.reset(); }); };
+    finishWin->onBuilt = [this] { arr.fitSong(); };
+    finishWin->open (*this);
+}
+
 void TrackView::Tools::idea (bool again)
 {
     if (! ideaLoaded)
@@ -4392,6 +4407,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
     if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
+    if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
     if (item (5).contains (e.position)) t = "IDEA: pick a genre and what you want - get parts to start from, free and offline (right-click: AGAIN)";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
