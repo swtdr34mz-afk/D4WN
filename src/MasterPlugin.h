@@ -94,9 +94,9 @@ public:
     void use (const mind::Plan& p)
     {
         const float c = params.ceilingDb.load(); mind::into (p, params); params.ceilingDb = c;
-        auto* um = getUndoManager();
+        const ScopedValueSetter<bool> mine (writing, true); auto* um = getUndoManager();
         for (int k = 0; k < ceiling; ++k) state.setProperty (knobName (k), knob (k).load(), um);
-        for (auto& f : found()) state.setProperty (f.first, f.second->load(), um);
+        for (auto& f : found (params)) state.setProperty (f.first, f.second->load(), um);
         state.setProperty ("engine", 2, um);
     }
 
@@ -110,15 +110,16 @@ public:
         double seconds() const { return at.load() / rate; }
         bool full() const { return at.load() >= (int) l.size() && ! l.empty(); }
     } take;
-    static constexpr double listenSeconds = 15.0;
+    static constexpr double listenSeconds = 15.0, enough = 4.0;
     void startListening()
     {
         take.on = false; take.rate = rate; const auto n = (size_t) (rate * listenSeconds);
         take.l.assign (n, 0.0f); take.r.assign (n, 0.0f); take.at = 0; take.on.store (true, std::memory_order_release);
     }
+    void hear (const float* l, const float* r, int n) { if (take.on) record (l, r, n); }      /* (the self-test plays a beat to it) */
     void stopListening() { take.on = false; }
     bool isListening() const { return take.on; }
-    bool heardSomething() const { return ! take.on && take.full(); }
+    bool heardSomething() const { return ! take.on && take.seconds() >= enough; }
     /* what was recorded, at 44 or 48 kHz (twice as fine only takes twice as long) */
     void copyTake (std::vector<float>& l, std::vector<float>& r, double& fs) const
     {
@@ -140,20 +141,22 @@ private:
         if (pk < 1.0e-4f || m <= 0) return;
         std::copy (l, l + m, take.l.begin() + at); std::copy (r, r + m, take.r.begin() + at); take.at.store (at + m, std::memory_order_release);
     }
-    std::vector<std::pair<Identifier, std::atomic<float>*>> found()
+    std::vector<std::pair<Identifier, std::atomic<float>*>> found (MasterParams& p)
     {
-        auto& p = params;
         return { { "mIn", &p.inGain }, { "mCut", &p.lowCut }, { "mBell0", &p.bellDb[0] }, { "mBell1", &p.bellDb[1] }, { "mBell2", &p.bellDb[2] }, { "mRef0", &p.bandRef[0] }, { "mRef1", &p.bandRef[1] }, { "mRef2", &p.bandRef[2] },
                  { "mMake0", &p.bandMake[0] }, { "mMake1", &p.bandMake[1] }, { "mMake2", &p.bandMake[2] }, { "mGlueRef", &p.glueRef }, { "mGlueMake", &p.glueMake }, { "mClip", &p.clip } };
     }
     mastercheck::ListenSim sim;
     float streamGain = 1.0f;
+    /* undo and redo change the song's notes about it: then the sound follows */
+    bool writing = false;
+    void valueTreePropertyChanged (ValueTree& v, const Identifier& i) override { te::Plugin::valueTreePropertyChanged (v, i); if (v == state && ! writing) load(); }
     void load()
     {
         for (int k = 0; k < numKnobs; ++k)
             if (state.hasProperty (knobName (k))) knob (k) = (float) state[knobName (k)];
         params.active = (bool) state.getProperty ("active", true);
-        for (auto& f : found()) if (state.hasProperty (f.first)) *f.second = (float) state[f.first];
+        { MasterParams fresh; auto here = found (params), plain = found (fresh); for (size_t k = 0; k < here.size(); ++k) *here[k].second = (float) state.getProperty (here[k].first, plain[k].second->load()); }
         /* a song from before the second chain that was mastered with the first one keeps its sound */
         params.engine = (int) state.getProperty ("engine", params.active ? 1 : 2);
         for (int m = 0; m < 6; ++m)

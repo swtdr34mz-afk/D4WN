@@ -73,7 +73,7 @@ String MasterPage::check()
     setBounds (was);
     return bad;
 }
-MasterPage::~MasterPage() { endThinking(); if (auto* mp = s.masterPlugin()) mp->watched = false; }
+MasterPage::~MasterPage() { endThinking(); if (auto* mp = s.masterPlugin()) mp->stopListening(); if (auto* mp = s.masterPlugin()) mp->watched = false; }
 
 /* which tracks can be heard while it listens: the song knows what they are, that is worth more than any ear */
 struct MasterPage::Ears
@@ -109,6 +109,8 @@ struct MasterPage::Ears
         return h;
     }
 };
+static String subject (Session& s) { const String n = s.edit->getName().toUpperCase().substring (0, 22); return n.trim().isEmpty() ? String ("THIS SONG") : n; }
+
 MasterPage::MasterPage (Session& se) : s (se)
 {
     for (int m = 0; m < 6; ++m)
@@ -188,7 +190,7 @@ MasterPage::MasterPage (Session& se) : s (se)
         if (! mp->isEnabled()) mp->setEnabled (true);   /* it hears nothing while the plugin is off */
         endThinking(); forced = -1; mp->startListening(); listenFrom();
         scanLog.clear(); scanQueue.clear(); scanOpen = true; scanCloseAt = 0; scanStart = Time::getMillisecondCounterHiRes();
-        scanLog.add ("SUBJECT ............... " + s.edit->getName().toUpperCase().substring (0, 22));
+        scanLog.add ("SUBJECT ............... " + subject (s));
         if (! s.edit->getTransport().isPlaying()) s.edit->getTransport().play (false);
         assistantText = "Listening ... play the loudest, fullest part of your song.";
     };
@@ -265,39 +267,26 @@ MasterPlugin* MasterPage::masterOn()
     return mp;
 }
 
-void MasterPage::timerCallback()
+void MasterPage::attend()
 {
     auto* mp = s.masterPlugin();
-    if (mp != nullptr) mp->watched = isShowing();
-    if (! isShowing()) return;
-    if (mp != nullptr)
-    {
-        auto& me = mp->meters;
-        const bool playing = s.edit->getTransport().isPlaying();
-        const String state = mp->isActive() ? "MASTER ON" : "MASTER OFF";
-        if (activeBtn.text != state) { activeBtn.text = state; repaint(); }
-        if (playing && ! wasPlaying) me.resetIntegrated = true;   /* integrated loudness: from this play on */
-        wasPlaying = playing;
-        auto& p = mp->params;
-        const float bandGr = jmax (me.bandGrDb[0].load(), me.bandGrDb[1].load(), me.bandGrDb[2].load());
-        const bool live = playing && mp->isActive();
-        const float want[6] = { live ? jmin (1.0f, (std::abs (p.lowEnd.load()) + std::abs (p.air.load())) / 6.0f) : 0.0f,
-                                live ? jmin (1.0f, bandGr / 4.0f) : 0.0f, live ? jmin (1.0f, me.glueGrDb.load() / 4.0f) : 0.0f,
-                                live ? jmin (1.0f, p.exciter.load() * 2.0f) : 0.0f, live ? jmin (1.0f, std::abs (p.width.load() - 1.0f) * 2.0f) : 0.0f,
-                                live ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
-        bool moved = false;
-        for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
-        if (moved) for (int m = 0; m < 6; ++m) repaint (moduleArea (m).withHeight (46));   /* (the machines paint themselves) */
-    }
     if (mp != nullptr && mp->isListening())
     {
         if (ears != nullptr) ears->poll();
         const double secs = mp->take.seconds();
-        if (mp->take.full())
+        /* a short loop, a song that has ended, a voice with long pauses: a few seconds are enough too */
+        const double waited = (Time::getMillisecondCounterHiRes() - scanStart) / 1000.0;
+        const bool ended = waited > 2.0 && ! s.edit->getTransport().isPlaying();
+        if (secs < MasterPlugin::enough && (ended || waited > 40.0))
+        {
+            mp->stopListening(); ears.reset(); scanOpen = false;
+            assistantText = "I heard too little to judge. Play the fullest part of your song and try again."; repaint();
+        }
+        else if (mp->take.full() || (secs >= MasterPlugin::enough && (ended || waited > 30.0)))
         {
             mp->stopListening();
             if (ears != nullptr) { hint = ears->result (s); ears.reset(); }
-            scanUpdate (MasterPlugin::listenSeconds); think();
+            scanUpdate (secs, true); think();
         }
         else
         {
@@ -317,9 +306,8 @@ void MasterPage::timerCallback()
             mp->meters.resetIntegrated = true;
             heardBtn.text = String ("HEARD: ") + mind::materialName (plan.material); heardBtn.setVisible (true);
             auto all = findings();
-            if (scanOpen) { scanQueue = all; for (int i = 0; i < scanLog.size() && ! scanQueue.isEmpty() && scanLog[i].substring (0, 9) == scanQueue[0].substring (0, 9); ++i) scanQueue.remove (0); scanCloseAt = 0; }
-            assistantText = String ("Heard: ") + mind::materialName (plan.material) + ".  " + all[all.size() - 2].fromFirstOccurrenceOf (" .", false, false).trimCharactersAtStart (" .")
-                          + "  " + String (plan.before, 1) + " to " + String (plan.after, 1) + " LUFS, bass " + (plan.bassChange >= 0 ? "+" : "") + String (plan.bassChange, 1) + " dB. Ctrl+Z takes it back.";
+            if (scanOpen) { scanLog.removeRange (2, scanLog.size()); scanQueue = all; scanQueue.removeRange (0, 2); if (scanLog.size() < 2) { scanLog = all; scanLog.removeRange (2, all.size()); } scanCloseAt = 0; }
+            assistantText = String (plan.before, 1) + " to " + String (plan.after, 1) + " LUFS" + (plan.heard.lowShare > -9 ? String (", bass ") + (plan.bassChange >= 0 ? "+" : "") + String (plan.bassChange, 1) + " dB" : String()) + ". Ctrl+Z takes it back.";
         }
         else { assistantText = "I heard nothing to master. Play your song and try again."; scanOpen = false; }
         repaint();
@@ -328,6 +316,33 @@ void MasterPage::timerCallback()
     {
         scanLog.add (scanQueue[0]); scanQueue.remove (0); scanTypedAt = Time::getMillisecondCounterHiRes(); scanNext = scanTypedAt + 22.0 * scanLog[scanLog.size() - 1].length() * 0.55 + 120.0;
         if (scanQueue.isEmpty()) scanCloseAt = scanTypedAt + 9000.0;
+    }
+}
+
+void MasterPage::timerCallback()
+{
+    auto* mp = s.masterPlugin();
+    if (mp != nullptr) mp->watched = isShowing();
+    attend();      /* also while you look at something else */
+    if (! isShowing()) return;
+    if (mp != nullptr)
+    {
+        auto& me = mp->meters;
+        const bool playing = s.edit->getTransport().isPlaying();
+        const String state = mp->isActive() ? "MASTER ON" : "MASTER OFF";
+        if (activeBtn.text != state) { activeBtn.text = state; repaint(); }
+        if (playing && ! wasPlaying) me.resetIntegrated = true;   /* integrated loudness: from this play on */
+        wasPlaying = playing;
+        auto& p = mp->params;
+        const float bandGr = jmax (me.bandGrDb[0].load(), me.bandGrDb[1].load(), me.bandGrDb[2].load());
+        const bool live = playing && mp->isActive();
+        const float want[6] = { live ? jmin (1.0f, (std::abs (p.lowEnd.load()) + std::abs (p.air.load())) / 6.0f) : 0.0f,
+                                live ? jmin (1.0f, bandGr / 4.0f) : 0.0f, live ? jmin (1.0f, me.glueGrDb.load() / 4.0f) : 0.0f,
+                                live ? jmin (1.0f, p.exciter.load() * 2.0f) : 0.0f, live ? jmin (1.0f, std::abs (p.width.load() - 1.0f) * 2.0f) : 0.0f,
+                                live ? jmin (1.0f, me.gainReductionDb.load() / 6.0f) : 0.0f };
+        bool moved = false;
+        for (int m = 0; m < 6; ++m) { const float v = activity[m] + (want[m] - activity[m]) * 0.3f; moved = moved || std::abs (v - activity[m]) > 0.003f; activity[m] = v; }
+        if (moved) for (int m = 0; m < 6; ++m) repaint (moduleArea (m).withHeight (46));   /* (the machines paint themselves) */
     }
     if (mp != nullptr && autoLoud && mp->isActive() && ! mp->isListening() && s.edit->getTransport().isPlaying())
     {
@@ -378,8 +393,8 @@ StringArray MasterPage::findings() const
     auto line = [] (const String& name, const String& value) { return name + " " + String::repeatedString (".", jmax (2, 22 - name.length())) + " " + value; };
     auto db = [] (double v) { return (v > 0 ? "+" : "") + String (v, 1) + " dB"; };
     const auto& p = plan; const auto& h = p.heard; StringArray o;
-    o.add (line ("SUBJECT", s.edit->getName().toUpperCase().substring (0, 22)));
-    o.add (line ("LISTENING", "00:15  COMPLETE"));
+    o.add (line ("SUBJECT", subject (s)));
+    o.add (line ("LISTENING", "00:" + String ((int) (s.masterPlugin() != nullptr && s.masterPlugin()->heardSomething() ? s.masterPlugin()->take.seconds() + 0.01 : 15.0)).paddedLeft ('0', 2) + "  COMPLETE"));
     o.add (line ("THIS IS", mind::materialName (p.material)));
     const bool low = h.lowShare > -9;
     if (low) o.add (line ("LOW END", p.lowEnd < -0.3 ? "HEAVY  " + db (p.lowEnd) : p.lowEnd > 0.3 ? "ROOM FOR MORE  " + db (p.lowEnd) : String ("GOOD - STAYS AS IT IS")));
@@ -397,12 +412,12 @@ StringArray MasterPage::findings() const
 }
 
 /* while it listens */
-void MasterPage::scanUpdate (double secs)
+void MasterPage::scanUpdate (double secs, bool done)
 {
     auto* mp = s.masterPlugin(); if (mp == nullptr || ! scanOpen) return;
     auto line = [] (const String& name, const String& value) { return name + " " + String::repeatedString (".", jmax (2, 22 - name.length())) + " " + value; };
-    const bool done = secs >= MasterPlugin::listenSeconds - 0.01; StringArray want;
-    want.add (line ("SUBJECT", s.edit->getName().toUpperCase().substring (0, 22)));
+    StringArray want;
+    want.add (line ("SUBJECT", subject (s)));
     want.add (line ("LISTENING", String ("00:") + String ((int) secs).paddedLeft ('0', 2) + (done ? "  COMPLETE" : "")));
     if (secs < 0.3) want.add ("PLAY THE LOUDEST PART OF YOUR SONG");
     if (want.size() != scanLog.size()) scanTypedAt = Time::getMillisecondCounterHiRes();

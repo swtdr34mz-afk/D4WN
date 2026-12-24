@@ -709,6 +709,11 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     std::function<void()> onClose;
+    void listenNow() { assistant.onClick(); }      /* self-test */
+    bool busy() const { return thinking || ears != nullptr; }
+    const mind::Plan& found() const { return plan; }
+    void thinkAs (int character, int material) { lastPreset = character; forced = material; think(); }
+    StringArray lines() const { return findings(); }
     void demoScan()   /* screenshots: a finished scan */
     {
         plan = {}; plan.ok = true; plan.material = mind::song; plan.before = -18.4; plan.after = -14.1; plan.lowEnd = -0.8; plan.air = 1.4; plan.dynamics = 0.2; plan.glue = 0.3; plan.bassChange = 0.1; plan.punchBefore = 5.8; plan.punchAfter = 5.5; plan.trials = 24; plan.heard.noteMid = 55;
@@ -749,6 +754,7 @@ private:
     std::thread thinker; std::atomic<bool> stopThinking { false }, thought { false }; bool thinking = false;
     void think (); void endThinking();
     void listenFrom();
+    void attend();
     StringArray findings() const, scanQueue; double scanNext = 0;
     CapButton heardBtn { "", 1706 };
     bool autoLoud = false;
@@ -759,7 +765,7 @@ private:
     double scanStart = 0, scanTypedAt = 0, scanCloseAt = 0;
     bool scanOpen = false;
     MasterPlugin* masterOn();   /* switched on if it was off */
-    void scanUpdate (double secs);
+    void scanUpdate (double secs, bool done = false);
     Rectangle<int> scanArea() const;
     void mouseDown (const MouseEvent&) override;
     void paintOverChildren (Graphics&) override;
@@ -803,6 +809,7 @@ public:
     void openMastering (bool);
     void demoMeters();
     void demoScan() { openMastering (true); if (masterPage) masterPage->demoScan(); }
+    MasterPage* masterPageNow() { openMastering (true); return masterPage.get(); }
     void demoDuel() { openMastering (true); if (masterPage) masterPage->demoDuel(); }
     String checkMastering() { return masterPage != nullptr ? masterPage->check() : String ("no page"); }
     void demoWave();
@@ -1371,6 +1378,7 @@ public:
     static StringArray swtdFiles();   /* every .vst3 in the VST3 folders, by path (nothing is opened) */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
+    MasterPage* masterPageNow() { setView (2); return mix.masterPageNow(); }
     void demoScan() { setView (2); mix.demoScan(); }
     void demoDuel() { setView (2); mix.demoDuel(); }
     String checkMastering() { return mix.checkMastering(); }

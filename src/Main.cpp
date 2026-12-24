@@ -2675,6 +2675,52 @@ private:
                 }
                 v.keyPressed (KeyPress ('3', 0, 0));
             }
+            if (args.contains ("listen"))   /* LISTEN AND MASTER, the whole way: a beat with a big kick keeps its bass. D4WN_WAV: listen to this file instead */
+            {
+                v.setView (2);
+                auto wait = [] { MessageManager::getInstance()->runDispatchLoopUntil (300); };
+                auto* page = v.masterPageNow(); auto* mp = v.session.masterPlugin();
+                expect (page != nullptr && mp != nullptr, "the MASTERING page is there");
+                if (page != nullptr && mp != nullptr)
+                {
+                    AudioBuffer<float> beat (2, (int) (48000 * 16)); beat.clear();
+                    const String wav = SystemStats::getEnvironmentVariable ("D4WN_WAV", {});
+                    AudioFormatManager fm; fm.registerBasicFormats();
+                    if (std::unique_ptr<AudioFormatReader> rd (wav.isNotEmpty() ? fm.createReaderFor (File (wav)) : nullptr); rd != nullptr) rd->read (&beat, 0, beat.getNumSamples(), 0, true, true);
+                    else
+                    {
+                        Random rnd (5);
+                        for (int i = 0; i < beat.getNumSamples(); ++i)
+                        {
+                            const double t = std::fmod (i / 48000.0, 0.5), h = std::fmod (t + 0.25, 0.5);
+                            const float x = (float) (0.7 * std::sin (6.2831853 * (50 * t + 6 * (1 - std::exp (-t * 40)))) * std::exp (-t * 9)), n = (rnd.nextFloat() - 0.5f) * 0.3f * (float) std::exp (-h * 60);
+                            beat.setSample (0, i, x + n); beat.setSample (1, i, x + 0.8f * n);
+                        }
+                    }
+                    mp->set (MasterPlugin::lowEnd, -6.0f); mp->setActive (false); v.session.edit->getUndoManager().beginNewTransaction();
+                    page->listenNow();
+                    for (int i = 0; i + 512 <= beat.getNumSamples(); i += 512) mp->hear (beat.getReadPointer (0, i), beat.getReadPointer (1, i), 512);
+                    auto until = [page] { for (int k = 0; k < 600 && page->busy(); ++k) MessageManager::getInstance()->runDispatchLoopUntil (100); };
+                    until();
+                    const auto p = page->found();
+                    for (auto& l : page->lines()) std::printf ("   %s\n", l.toRawUTF8());
+                    expect (p.ok && mp->isActive() && mp->params.engine.load() == 2, "it listens, thinks and switches the mastering on");
+                    if (wav.isEmpty()) expect (p.material == mind::drums, "it knows a beat when it hears one");
+                    expect (p.bassChange > -1.5 && mp->params.lowEnd.load() > -3.0f, "the bass is still there");
+                    /* the song remembers all of it */
+                    auto copy = mp->state.createCopy(); const float in = mp->params.inGain.load(), ref = mp->params.bandRef[0].load(), drive = mp->params.drive.load();
+                    mp->params.inGain = 0; mp->params.bandRef[0] = 0; mp->restorePluginStateFromValueTree (copy);
+                    expect (std::abs (mp->params.inGain.load() - in) < 0.01f && std::abs (mp->params.bandRef[0].load() - ref) < 0.01f, "the song remembers what was found");
+                    v.session.edit->getUndoManager().undo(); wait();
+                    expect (std::abs (mp->params.lowEnd.load() + 6.0f) < 0.01f && ! mp->isActive(), "one undo takes it back");
+                    v.session.edit->getUndoManager().redo(); wait();
+                    expect (std::abs (mp->params.drive.load() - drive) < 0.01f && mp->isActive(), "and redo brings it again");
+                    page->thinkAs (3, mind::song); until();
+                    expect (page->found().material == mind::song, "told that it is a song, it believes it");
+                    MessageManager::getInstance()->runDispatchLoopUntil (wav.isNotEmpty() ? 9000 : 100);
+                }
+                std::printf ("listen: done\n");
+            }
             if (args.contains ("sayit"))   /* SAY IT: a sentence does what its preview says, and one undo takes all of it back */
             {
                 auto& se = v.session;

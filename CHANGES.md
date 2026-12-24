@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- Fixed: LISTEN AND MASTER could take the bass out of a beat and press it flat. It measured every sound against a finished song, and a beat alone is not one. The mastering is new from the ground up. A song you already mastered keeps its sound until you click LISTEN AND MASTER or a character again
+- LISTEN AND MASTER knows what it hears: only drums, only a bass, a voice alone, one instrument alone, chords, drums and bass, or a whole song. It also asks your tracks which of them are sounding. Wrong? Click HEARD and tell it
+- LISTEN AND MASTER tries several masters on your music, compares each with your mix at the same loudness and keeps the best. If a change doesn't help, it leaves your sound alone, and it stops getting louder where the music would suffer. The report shows what bass and punch are like afterwards
+- MASTERING: new DYNAMICS and GLUE that give back what they take and no longer duck to the kick, a cleaner EXCITER, a MAXIMIZER that keeps the punch
+- MASTERING: undo and redo work on every change
+- Ctrl+K understands sentences, in English and German: "group kick, snare and hats", "duck the bass to the kick", "mute alles ausser drums", "reverb on the vocals". You see what will happen before you press Enter, it asks when two tracks could be meant, and one undo takes all of it back. Works without internet
 
 ## 9.6
 - FOLLOW in the channel EQ: a middle band goes along with the note that is played, so a bass has the same weight on every note and a voice keeps its body. One click in the corner of the EQ, then pull the ring up or down. Right-click: which band, and the note itself or its 2nd to 6th harmonic. On chords and drums it waits, it never jumps around

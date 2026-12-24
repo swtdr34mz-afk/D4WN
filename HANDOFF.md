@@ -9,9 +9,9 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 late evening
-- PR #94 becomes 9.6 (9.5 was PEQUOD). It was approved at 17:35, then WAVE / BEFORE | AFTER / MASTERING were redone on request: approved again at 18:47.
-  Homepage part (pictures, manual, announcements/2026-12-d4wn-9.6.md) waits on the homepage branch `d4wn-9.5`: merge it when the release has 9 files, then run "Discord post".
-- In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
+- 9.6 is out everywhere (release, homepage, Discord). Next is 9.7, branch `d4wn/master2`: new mastering + SAY IT. Labels `test` + `hold` until the word to release it.
+  After the release: homepage manual, picture of the MASTERING page, Discord post, week plan item d4wn-say-it.
+- In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
 ## Where things are
@@ -22,8 +22,13 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - Mixer: MixStrip `foldID` / `wideID` in the track's state, `docked` = FX channels, AddMachine, `MixView::selfCheck()`. PRE = src/PrePlugin.h, made on first use.
 - Light: src/ui/LightWave.h (one number per point -> `Lamp` colours it; `across` = one moment of sound, `Sheet::bloom`, `Beat` = screen clock, `Tube` = WAVE).
 - MASTERING: src/ui/MasterUnits.h (six machines, 30 pictures a second, at most 27000 points each), metal in MasterPage::paintRack, `MasterPage::check()` in the self-test `duel`.
+- LISTEN AND MASTER: src/MasterEar.h (measures) -> MasterMind.h (`materialOf`, `rules`, `settle` = closed loop on 15 s of the mix, three hands compete) -> MasterDsp.h
+  (chain, engine 2). MasterClassic.h = the chain up to 9.6 (engine 1), frozen, only for songs mastered with it. `MasterPage::Ears` = which tracks sound.
+  Rule: the bass and the punch of the mix must be there afterwards. tests/mind_test.cpp, self-test `listen` (D4WN_WAV=<file> listens to that file).
+  Measured with real beats, speech, songs made with IDEA; not with sung vocals or real wind recordings beyond one trumpet.
+- SAY IT: src/Say.* (`understand`, no JUCE GUI), src/SayDo.* (look, run), CommandPalette.h; tests/say_test.cpp (203 sentences), self-test `sayit` (D4WN_SAY=<text>).
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
-- Self-tests: ctest (39); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
+- Self-tests: ctest (43); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
 
 ## Missing instruments (24.12.2026, issue #369)
 - D4WN closed in the middle of the plugin search = the plugin of that moment was on JUCE's skip list for ever (reproduced with 9.2). `pluginscan::secondChance`

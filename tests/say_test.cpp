@@ -37,6 +37,11 @@ int main()
 
     /* the six examples */
     c ("group drums", "Groups KICK, SNARE, HATS as DRUMS");
+    /* the examples in the manual */
+    c ("group kick, snare and hats", "Groups KICK, SNARE, HATS as DRUMS");
+    c ("duck the bass to the kick", "Ducks BASS whenever KICK plays");
+    c ("mute alles ausser drums", "Mutes BASS, LEAD, PAD, LEAD VOX, BACKING VOX, Gitarre links");
+    c ("reverb on the vocals", "Sends LEAD VOX, BACKING VOX to the reverb, 30 %");
     c ("duck bass to kick", "Ducks BASS whenever KICK plays");
     c ("mute vocals", "Mutes LEAD VOX, BACKING VOX");
     c ("rename track 3 to lead", "Renames HATS to lead");
