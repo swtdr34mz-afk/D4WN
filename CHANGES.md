@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- T34CH, the lessons beside 4AM and U-BOOT, is gone again
 
 ## 9.9
 - MIX: the city behind the mixer is a dark one now. Black towers, a few signs, small lights far away, and no more grey veil on the glass
