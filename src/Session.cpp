@@ -849,6 +849,35 @@ int Session::noteFxEnd (te::PluginList& l)
     return at;
 }
 
+void Session::tuneLast (te::AudioTrack& t)
+{
+    const auto all = noteFx (t);
+    for (int i = 0; i < all.size() - 1; ++i)
+        if (all[i]->kind == notefx::TUNING)
+        {
+            te::Plugin::Ptr p = all[i];
+            p->removeFromParent();
+            t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr);
+            return;
+        }
+}
+
+bool Session::isDrums (te::AudioTrack& t)
+{
+    for (auto* q : t.pluginList.getPlugins())
+    {
+        if (dynamic_cast<KitPlugin*> (q) != nullptr) return true;
+        if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && (x->desc.category.containsIgnoreCase ("drum") || isLinkMachine (x->desc.name))) return true;
+    }
+    return false;
+}
+
+String Session::instrumentName (te::AudioTrack& t)
+{
+    for (auto* q : t.pluginList.getPlugins()) if (q->isSynth()) return q->getName();
+    return {};
+}
+
 Array<NoteFxPlugin*> Session::noteFx (te::AudioTrack& t)
 {
     Array<NoteFxPlugin*> out;
@@ -866,14 +895,25 @@ bool Session::takesNoteFx (te::AudioTrack& t) const
 NoteFxPlugin* Session::addNoteFx (te::AudioTrack& t, int kind)
 {
     if (! takesNoteFx (t)) { say ("NOTE FX need a track with an instrument"); return nullptr; }
+    if (kind == notefx::TUNING)
+    {
+        if (isDrums (t)) { say ("M1CR0 tunes synths - drums have no scale"); return nullptr; }
+        for (auto* n : noteFx (t)) if (n->kind == kind) { say ("M1CR0 is already on this track"); return n; }
+    }
     edit->getUndoManager().beginNewTransaction ("Add note fx");
     auto p = edit->getPluginCache().createNewPlugin (NoteFxPlugin::create (kind));
     if (p == nullptr) return nullptr;
     t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr);
+    tuneLast (t);
     feedVoices();
+    if (auto* n = dynamic_cast<NoteFxPlugin*> (p.get()); n != nullptr && kind == notefx::TUNING)
+    {
+        n->instrumentIs (instrumentName (t));
+        if (n->getSongKey() >= 0) n->put ("root", n->getSongKey() % 12);   /* the scale starts on the song's key */
+    }
     static const char* hint[] = { "ARP: hold a chord", "SCALE: wrong notes go to the right ones", "NOTE ECHO: every note comes back, quieter", "HUMANIZE: a little late, a little softer or louder",
-                                  "T0X1C: hold a key - the steps climb from it" };
-    say (hint[jlimit (0, 4, kind)]);
+                                  "T0X1C: hold a key - the steps climb from it", "M1CR0: pick a scale - the synth plays its notes" };
+    say (hint[jlimit (0, notefx::numKinds - 1, kind)]);
     changed();
     return dynamic_cast<NoteFxPlugin*> (p.get());
 }
@@ -883,7 +923,7 @@ bool Session::noteFxToClip (te::AudioTrack& t)
 {
     std::vector<notefx::Settings> chain;
     bool runsFree = false;
-    for (auto* n : noteFx (t)) if (n->isEnabled()) { chain.push_back (n->settings()); runsFree = runsFree || chain.back().free; }
+    for (auto* n : noteFx (t)) if (n->isEnabled() && n->kind != notefx::TUNING) { chain.push_back (n->settings()); runsFree = runsFree || chain.back().free; }
     if (chain.empty()) { say ("TO CLIP: no NOTE FX is on"); return false; }
     Array<te::MidiClip*> clips;
     if (auto* c = selectedClip(); c != nullptr && c->getTrack() == &t) clips.add (c);
@@ -922,7 +962,7 @@ bool Session::noteFxToClip (te::AudioTrack& t)
         for (auto& n : now) seq.addNote (n.note, te::BeatPosition::fromBeats (n.start - toSong), te::BeatDuration::fromBeats (n.len), n.vel, 0, &um);
         made += (int) now.size();
     }
-    for (auto* n : noteFx (t)) n->setEnabled (false);
+    for (auto* n : noteFx (t)) if (n->kind != notefx::TUNING) n->setEnabled (false);   /* (a clip cannot hold a tuning) */
     say ("TO CLIP: " + String (made) + " notes written, the NOTE FX are off now. Undo brings both back");
     changed();
     return made > 0;
@@ -948,6 +988,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
     te::Plugin::Ptr p = d != nullptr ? edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d)
                                      : edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
     if (p != nullptr) { t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
+    if (p != nullptr) for (auto* n : noteFx (t)) if (n->kind == notefx::TUNING) n->instrumentIs (instrumentName (t));
     if (hadWindow && d != nullptr && p != nullptr) p->showWindowExplicitly();
     t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();

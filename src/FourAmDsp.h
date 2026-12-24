@@ -271,7 +271,8 @@ public:
         }
         const bool fresh = ! v->on;
         v->on = v->held = true; v->note = note; v->vel = vel; v->age = 0; v->ch = std::clamp (ch, 1, 16);
-        if (v->ch > 1) { chBend[v->ch] = 0; chPress[v->ch] = 0; chSlide[v->ch] = 0.5f; }
+        /* MPE: what its channel said just before the note counts from its first sample (a controller sets the pitch first, then the note) */
+        if (const int c = v->ch; c > 1) { chBendS[c] = chBend[c]; chPressS[c] = chPress[c]; chSlideS[c] = chSlide[c]; }
         v->rnd = 0x9E3779B9u * (uint32_t) (note + 1) + (uint32_t) ++count;
         v->pan = ((float) ((v->rnd >> 9) & 1023) / 1023.0f) * 2.0f - 1.0f;
         if (fresh)

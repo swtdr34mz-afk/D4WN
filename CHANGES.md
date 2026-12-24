@@ -7,6 +7,10 @@
 - SETUP is in BEGINNER too now
 - The hologram is always her now, the HIM figure is gone
 
+## 9.0
+- New NOTE FX: M1CR0. Other tunings right in the track: 27 scales (just intonation, maqam, gamelan, 31 notes per octave ...) or your own .scl and .kbm files, dropped on the panel. The picture shows what each key plays. Chords on every synth that knows MPE, one note at a time on the others, and every track can have its own scale
+- Fixed: 4AM forgot a pitch bend that came just before its note. MPE keyboards start in tune now
+
 ## 8.9
 - SETUP > LOOK: CALM LIGHTS for long nights. The neon gets softer, dimmer and less blue, and nothing flickers or pulses. Goes together with GRAPHITE. Takes effect after a restart, your songs keep their own colours
 

@@ -120,6 +120,7 @@ target_sources(SwtdDaw PRIVATE
     src/Assist.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
+    src/micro/Tuning.cpp
     src/ui/Theme.cpp
     src/ui/Hologram.cpp
     src/ui/Tour.cpp
@@ -242,6 +243,9 @@ add_test(NAME voice COMMAND VoiceTest)
 add_executable(NoteFxTest tests/notefx_test.cpp)
 target_compile_features(NoteFxTest PRIVATE cxx_std_20)
 add_test(NAME notefx COMMAND NoteFxTest)
+add_executable(MicroTuneTest tests/microtune_test.cpp src/micro/Tuning.cpp)
+target_compile_features(MicroTuneTest PRIVATE cxx_std_20)
+add_test(NAME microtune COMMAND MicroTuneTest)
 add_executable(AssistTest tests/assist_test.cpp)
 target_compile_features(AssistTest PRIVATE cxx_std_20)
 add_test(NAME assist COMMAND AssistTest)

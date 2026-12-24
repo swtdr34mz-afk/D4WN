@@ -11,18 +11,29 @@
 > commit or PR text, the bot then closes the issue and tells the reporter on Discord.
 
 
-## START HERE - state on 24.12.2026 (morning)
-- Released: 8.7 (9 files, homepage and Discord post done). 8.4 Mac/small-window fixes + automation only written by hand, 8.5 LOOP button in
+## START HERE - state on 24.12.2026 (10:00)
+- Released: 8.9 (9 files, homepage, manual and Discord post done). 8.9 CALM LIGHTS (SETUP > LOOK, theme::calm / lamp / calmed, lights.txt; new
+  colours go through theme::lamp), 8.8 HEILANDZACK on the INSTR shelf. 8.4 Mac/small-window fixes + automation only written by hand, 8.5 LOOP button in
   Beginner too (arrow only, no word: his decision), 8.6 several drum machines (one BEAT track each), 8.7 safer plugin search.
 - Waiting for an answer: jeshuahaparua (Discord) - crash while scanning VST3s. NOT reproduced; system, plugin name and crash.txt asked for.
 - Not tested on a real Mac: drawing load (2015 MacBook), song from a PC, recording, plugin search. Only Linux was measured.
-- Next (weekly plan): input section 29.12. (d4wn-input-section; recording stays dry, PRINT is a switch). BEAT link + MIDI drag for the other
+- Next (weekly plan): 29.12. PRINT switch (records the channel's sound; without it the recording stays dry) + LOW CUT button in the
+  channel. Decided 24.12.: no input section of its own, EQ, GATE and ASSIST are already there. BEAT link + MIDI drag for the other
   drum machines (drums-beat-link, 28.12.): only after his okay on ENDEGELAENDE 2.4, HERZRASEN first, together with UNDO|REDO, one PR per repo.
   d4wn-paid-check is open.
 - Idea, not planned: 15 synths show a wrong preset name when the preset file is missing on that computer (the sound is right).
 - Decided: CONSOLE sound is always on. Silent synths are not put to sleep (risk for machines with their own sequencer).
 - Branch `wip/holo-groove`: an unfinished hologram experiment, kept only so it is not lost. Don't merge.
 - Discord post only when the release has all 9 files AND the "Update website" log shows the new version.
+- Open PRs from other chats: #90 (M1CR0 as a NOTE FX), #91 (SETUP as a window of its own, on hold). CALM LIGHTS is not checked with plugin windows.
+
+## M1CR0 as a NOTE FX (24.12.2026)
+- src/MicroTune.h (retuner, plain C++, tests/microtune_test.cpp), src/micro/Tuning.* (copied unchanged from the M1CR0 repo's core/), kind TUNING in
+  NoteFx.h, NoteFxPlugin::retune, panel in NoteFxView (drawTuning). Always the last NOTE FX (Session::tuneLast), one per track, not on drums, TO CLIP leaves it on.
+- MPE (channels 2-16, +-48) or MONO (channel 1, the synth's bend range). microtune::fits() lists which SWTD synths have MPE / only mono / no bend: keep it up to date.
+- The MPE set-up goes out one message group per block: a VST3 host keeps only the last value of a controller per block.
+- `D4WN --tunetest <plugin.vst3|builtin> [mono] [folder/]` plays a chord with it off and on and measures the cents (runs in CI on Linux).
+- Next: MTS-ESP in the synths themselves (weekly plan, 31.12.).
 
 ## SETUP window (24.12.2026)
 - src/ui/SetupWindow.h/.cpp: a desktop window (a plugin's editor would cover a panel). `build (page)` lists cards and rows; a new setting = one row there
