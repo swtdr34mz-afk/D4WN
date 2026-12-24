@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- HEILANDZACK, the organ, stands on the INSTR shelf now instead of SYNTH
 
 ## 8.7
 - Plugin search made safer: a plugin that crashes while D4WN looks at it can no longer take D4WN down at the very end of its helper, gets a second look before it is skipped, and on a Mac no more "quit unexpectedly" message for it
