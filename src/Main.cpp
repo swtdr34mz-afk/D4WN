@@ -555,6 +555,24 @@ private:
                 }
                 Hologram::clockOverride = -1.0;
             }
+            if (args.contains ("holodance"))   /* the hologram moving to a 120 BPM beat: /tmp/holo/dance */
+            {
+                File dir ("/tmp/holo/dance"); dir.deleteRecursively(); dir.createDirectory();
+                Hologram h (v.session);
+                h.setBounds (0, 0, 300, 760);
+                h.setVisible (true);
+                for (int f = 0; f < 30 * 8; ++f)
+                {
+                    Hologram::clockOverride = 1000.0 + f / 30.0;
+                    Hologram::beatOverride = f / 30.0 * 2.0;   /* 120 BPM */
+                    auto img = h.createComponentSnapshot (h.getLocalBounds(), true, 2.0f);
+                    Image out (Image::RGB, img.getWidth(), img.getHeight(), true);
+                    { Graphics g2 (out); g2.fillAll (theme::dark (0xff0d0f12)); g2.drawImageAt (img, 0, 0); }
+                    FileOutputStream fo (dir.getChildFile (String::formatted ("f%04d.png", f))); PNGImageFormat().writeImageToStream (out, fo);
+                }
+                Hologram::clockOverride = -1.0;
+                Hologram::beatOverride = -1.0;
+            }
             if (args.contains ("flow"))
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);

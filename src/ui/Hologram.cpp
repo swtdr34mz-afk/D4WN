@@ -76,6 +76,12 @@ static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, fl
 }
 
 static File novaFile() { return d4wnHome().getChildFile ("nova.txt"); }
+static File grooveFile() { return d4wnHome().getChildFile ("holo-groove.txt"); }
+bool& Hologram::groovesFlag() { static bool on = grooveFile().loadFileAsString().trim() != "0"; return on; }
+bool Hologram::grooves() { return groovesFlag(); }
+void Hologram::setGrooves (bool on) { groovesFlag() = on; grooveFile().getParentDirectory().createDirectory(); grooveFile().replaceWithText (on ? "1" : "0"); }
+double Hologram::beatOverride = -1.0;
+
 bool Hologram::talks() { static int on = novaFile().loadFileAsString().trim() == "0" ? 0 : 1; return on != 0; }
 void Hologram::setTalks (bool on) { novaFile().getParentDirectory().createDirectory(); novaFile().replaceWithText (on ? "1" : "0"); }
 
@@ -344,13 +350,32 @@ void Hologram::paint (Graphics& g)
     float alpha = 0.42f + 0.03f * std::sin (t * 1.7f);
     if (glitch) alpha *= 0.55f + 0.45f * rnd.nextFloat();
     const float hover = 2.5f * std::sin (t * MathConstants<float>::twoPi / 6.5f);   /* she floats, barely */
-    const float x = (getWidth() - w) * 0.5f + sway, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover;
-    auto dest = Rectangle<float> (x, y, w, h * breathe);
+    /* she grooves while the song plays: a dip on every beat, a sway from side to side over two beats, the light
+       pulses with the kick (SETUP > THE HOLOGRAM). Faded in and out so she never jumps. */
+    double beats = beatOverride;
+    if (beats < 0.0 && grooves() && s.edit != nullptr && s.edit->getTransport().isPlaying()) beats = s.beatsNow();
+    const float target = (beats >= 0.0 && (grooves() || beatOverride >= 0.0)) ? 1.0f : 0.0f;
+    grooveAmt += (target - grooveAmt) * (beatOverride >= 0.0 ? 1.0f : 0.12f);
+    float dip = 0.0f, swing = 0.0f, tilt = 0.0f, pulse = 0.0f;
+    if (grooveAmt > 0.001f && beats >= 0.0)
+    {
+        const float frac = (float) (beats - std::floor (beats));
+        pulse = std::exp (-frac * 5.0f) * grooveAmt;                                   /* the hit, then it fades */
+        const float half = (float) std::sin (beats * MathConstants<double>::pi);       /* left on 1, right on 2 */
+        dip = (std::exp (-frac * 4.0f) - 0.12f) * 7.0f * grooveAmt;                     /* down on the beat, back up */
+        swing = half * 7.0f * grooveAmt;
+        tilt = half * 0.022f * grooveAmt;
+        alpha *= 1.0f + 0.28f * pulse;
+    }
+    const float x = (getWidth() - w) * 0.5f + sway + swing, y = 18.0f - img.getHeight() * 0.02f * sc - h * (breathe - 1.0f) + hover + dip;
+    auto dest = Rectangle<float> (x, y, w, h * (breathe + 0.008f * pulse));
+    Graphics::ScopedSaveState grooveState (g);
+    if (tilt != 0.0f) g.addTransform (AffineTransform::rotation (tilt, dest.getCentreX(), dest.getY() + dest.getHeight() * 0.62f));
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     /* the bloom: a soft halo that breathes with her */
     if (glow.isValid())
     {
-        g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
+        g.setOpacity (jmin (1.0f, alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f) + 0.5f * pulse)));
         g.drawImage (glow, dest.expanded (w * 0.06f, h * 0.02f), RectanglePlacement::stretchToFit);
     }
     /* the projector is never steady: slow drift plus now and then a short dip, like a lamp that hiccups */
@@ -428,6 +453,7 @@ void Hologram::paint (Graphics& g)
         g.setOpacity (alpha * 1.3f);
         drawFigure (g, img, dest.translated (glitchDx, 0), t, headEnd);
     }
+    g.addTransform (AffineTransform::rotation (-tilt, dest.getCentreX(), dest.getY() + dest.getHeight() * 0.62f));   /* the edges stay straight */
     /* she melts into the panel at the top and bottom edge */
     g.setOpacity (1.0f);
     const Colour bgc = theme::dark (0xff0d0f12);

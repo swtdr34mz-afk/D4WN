@@ -23,6 +23,9 @@ public:
     void mouseUp (const MouseEvent&) override;   /* click her: a cheeky line */
     static bool enabled();
     static void setEnabled (bool);
+    static bool grooves();         /* she moves to the beat while the song plays */
+    static void setGrooves (bool);
+    static double beatOverride;    /* >= 0: a fixed beat position (the animation preview) */
     static bool talks();
     static void setTalks (bool);
     void say (const String& text, int question = -1);   /* also for tests */
@@ -44,6 +47,8 @@ private:
     float headEnd = 0.175f;
     void loadFigure();
     static Array<Hologram*>& all();
+    static bool& groovesFlag();
+    float grooveAmt = 0.0f;
     double t0 = Time::getMillisecondCounterHiRes();
     double glitchAt = 0, glitchUntil = 0;
     float glitchY = 0, glitchH = 0, glitchDx = 0;
