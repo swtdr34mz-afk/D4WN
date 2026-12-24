@@ -46,6 +46,7 @@ inline Look lookOf (const String& nameIn, bool isDrum)
         { "GRAIN PIANO", keys, 0xff17191d, 0xffffe2a8 }, { "PUSTEKUCHEN", desk, 0xff1d2420, 0xff8ee6b0 },
         { "BLECHLE", desk, 0xff241e12, 0xffffc53d }, { "GELSCHLAG", keys, 0xff101012, 0xfff2ead8 },
         { "KLAPPERSCHLANGE", desk, 0xff231d14, 0xffd9e05a }, { "SAITENSPRUNG", desk, 0xff241712, 0xffe8894a },
+        { "HEILANDZACK", keys, 0xff231a12, 0xffe3c27a }, { "HEISSE LUFT", desk, 0xff1b1c1e, 0xffd9a441 },
         { "SAMPLER", drums, 0xff23262b, 0xffff4d6d },
     };
     for (auto& e : table) if (n.contains (e.key)) return { e.k, e.body, e.accent };
@@ -63,7 +64,7 @@ inline Shelf shelfOf (const PluginDescription& d)
 {
     const String n = d.name.toUpperCase();
     if (d.manufacturerName.containsIgnoreCase ("swtd"))
-        for (auto* k : { "HEULSUSE", "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG" })
+        for (auto* k : { "HEULSUSE", "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "HEILANDZACK", "HEISSE LUFT" })
             if (n.contains (k)) return instrShelf;
     if (d.category.containsIgnoreCase ("drum") || lookOf (d.name, false).kind == drums) return drumShelf;
     if (d.category.containsIgnoreCase ("piano") || d.category.containsIgnoreCase ("sampler")) return instrShelf;
