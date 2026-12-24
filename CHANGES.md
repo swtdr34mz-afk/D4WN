@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- KAVIAR stands under INSTR, with the other instruments
 
 ## 9.3
 - Fixed: instruments that stayed missing for good. If D4WN was closed while it was still looking through the plugins, the one it was at counted as crashed and never came back. Those get a second look now, and so does every skipped plugin after an update
