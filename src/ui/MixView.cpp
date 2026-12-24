@@ -5,6 +5,7 @@
  * beside the meter, level and peak readouts, the name in the track colour. The master carries the MASTERING chain
  * (EQ, GLUE, STR34M1X). Compact strips for the lower zone of the TRACK view. */
 #include "../MasterPlugin.h"
+#include "BlindWindow.h"
 #include "Views.h"
 #include "ChannelButtons.h"
 #include "ChannelRows.h"
@@ -1718,6 +1719,8 @@ struct ControlRoom : Component, private Timer
         }
         copy.onClick = [this] { s.copyMixVersion(); s.say ("This mix copied onto " + String (s.mixVersion() == 0 ? "B" : "A")); repaintAll(); };
         copy.setTooltip ("Copy the version you hear onto the other one");
+        blind.onClick = [this] { openBlind(); };
+        blind.setTooltip ("BL1ND: A and B (or two files) equally loud and in random order - which one do you like when you can't see it?");
         const char* spk[] = { "MAIN", "ALT", "PHONES" };
         for (int i = 0; i < 3; ++i)
         {
@@ -1756,7 +1759,7 @@ struct ControlRoom : Component, private Timer
         for (auto* b : ab) addAndMakeVisible (b);
         for (auto* b : speakers) addAndMakeVisible (b);
         for (auto* b : checks) addAndMakeVisible (b);
-        for (auto* b : { &copy, &resetBtn }) addAndMakeVisible (b);
+        for (auto* b : { &copy, &blind, &resetBtn }) addAndMakeVisible (b);
         for (auto* c : getChildren()) if (auto* b = dynamic_cast<CapButton*> (c)) b->textHeight = 10.5f;
         startTimerHz (20);
     }
@@ -1767,6 +1770,15 @@ struct ControlRoom : Component, private Timer
         return nullptr;
     }
     void repaintAll() { repaint(); for (auto* c : getChildren()) c->repaint(); }
+
+    void openBlind()
+    {
+        if (blindWin != nullptr) { blindWin->toFront (true); return; }
+        blindWin = std::make_unique<BlindWindow> (s);
+        blindWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<ControlRoom> (this)] { if (sp != nullptr) { sp->blindWin.reset(); sp->repaintAll(); } }); };
+        blindWin->open (*this);
+        blindWin->compareVersions();
+    }
 
     void openVisual()
     {
@@ -1940,7 +1952,8 @@ struct ControlRoom : Component, private Timer
             auto x = r.removeFromTop (26);
             ab[0]->setBounds (x.removeFromLeft (54)); x.removeFromLeft (6);
             ab[1]->setBounds (x.removeFromLeft (54)); x.removeFromLeft (12);
-            copy.setBounds (x.removeFromLeft (jmin (140, x.getWidth())));
+            blind.setBounds (x.removeFromRight (64)); x.removeFromRight (6);
+            copy.setBounds (x);
             r.removeFromTop (38);
         }
         row (speakers, 26, 16 + 22);
@@ -1957,6 +1970,8 @@ struct ControlRoom : Component, private Timer
     Session& s;
     OwnedArray<CapButton> src, ab, speakers, checks;
     CapButton copy { "COPY TO OTHER", 938 }, resetBtn { "RESET", 939 }, visual { "V0LN4", 958 };
+    CapButton blind { "BL1ND", 962 };
+    std::unique_ptr<BlindWindow> blindWin;
     OwnedArray<CapButton> views;
     bool showScope = true;
     Image scope;

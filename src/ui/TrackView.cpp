@@ -7,6 +7,8 @@
 #include "InstrumentIcons.h"
 #include "LaneEdit.h"
 #include "SampleBrowser.h"
+#include "FinishWindow.h"
+#include "LessonWindow.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -3289,16 +3291,19 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
     chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
     remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
-    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, drag onto a track or lane  |  double-click: big");
+    samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, the two waves = what else sounds like this, drag onto a track or lane  |  double-click: big");
     modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
     addChildComponent (docked);
     docked.session = &s;
     docked.onGone = [this] { closePlugin(); };
     /* only where the old panel was open: another tab stays in front */
     docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
-    for (auto* b : { &plugTab, &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    for (auto* b : { &plugTab, &popOut, &sizeBtn, &teachBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
+    teachBtn.light = theme::WARN;
+    teachBtn.setTooltip ("T34CH: short lessons on the real knobs. It says what to turn, waits for you, and explains what you hear");
+    teachBtn.onClick = [this] { if (auto* p = docked.shown()) teach (*p); };
     plugTab.isOn = [this] { return lower == pluginT; };
     plugTab.onClick = [this] { tabClick (pluginT); };
     plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
@@ -3395,6 +3400,7 @@ void TrackView::setLower (int which)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
     sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
+    teachBtn.setVisible (which == pluginT && docked.shown() != nullptr && lessons::courseFor (docked.shown()->getName().toStdString()) != nullptr);
     if (docked.hasOwnPanel())
     {
         const int pc = docked.ownSize();
@@ -3462,7 +3468,8 @@ void TrackView::resized()
         auto pb = tabs.removeFromLeft (wide (110));
         popOut.setBounds (pb);
         tabs.removeFromLeft (4);
-        sizeBtn.setBounds (tabs.removeFromLeft (wide (110)));
+        if (sizeBtn.isVisible()) { sizeBtn.setBounds (tabs.removeFromLeft (wide (110))); tabs.removeFromLeft (4); }
+        teachBtn.setBounds (tabs.removeFromLeft (wide (74)));
     }
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { upper.setBounds (r); return; }
@@ -4086,7 +4093,7 @@ void Arrange::sweep (Point<int> p)
 Rectangle<float> TrackView::Tools::item (int i) const
 {
     const float x0 = toolRect (8).getRight() + 22.0f;
-    const float ws[] = { 58, 64, 34, 70, 74, 64 };
+    const float ws[] = { 58, 64, 34, 70, 74, 64, 70 };
     float x = x0;
     for (int k = 0; k < i; ++k) x += ws[k] + (k == 1 ? 14.0f : 6.0f);
     return { x, 6.0f, ws[i], 22.0f };
@@ -4128,7 +4135,9 @@ void TrackView::Tools::paint (Graphics& g)
     chip (item (4), "FOLLOW", s.follow());
     cap (g, item (5), 0.0f, 0, WARN);
     print (g, "IDEA", item (5), Justification::centred, 10.5f, WARN);
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (5).getRight() + 16, 0, (float) getWidth() - item (5).getRight() - 24, (float) getHeight()),
+    cap (g, item (6), 0.0f, 0, WARN);
+    print (g, "F1N1SH", item (6), Justification::centred, 10.5f, WARN);
+    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (6).getRight() + 16, 0, (float) getWidth() - item (6).getRight() - 24, (float) getHeight()),
            Justification::centredLeft, 11.0f, DIM);
 }
 
@@ -4176,6 +4185,7 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
     if (item (5).contains (e.position)) { idea (e.mods.isPopupMenu()); return; }
+    if (item (6).contains (e.position)) { finishSong(); return; }
 }
 
 /* IDEA: a menu of tags - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
@@ -4330,6 +4340,27 @@ struct IdeaPanel : Component
 File ideaFile() { return d4wnHome().getChildFile ("idea.txt"); }
 }
 
+TrackView::Tools::Tools (Session& se, Arrange& a) : s (se), arr (a) {}
+TrackView::Tools::~Tools() = default;
+TrackView::~TrackView() = default;
+void TrackView::teach (te::Plugin& p)
+{
+    auto* c = lessons::courseFor (p.getName().toStdString());
+    if (c == nullptr) return;
+    lessonWin.reset();
+    lessonWin = std::make_unique<LessonWindow> (s_, p, *c);
+    lessonWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<TrackView> (this)] { if (sp != nullptr) sp->lessonWin.reset(); }); };
+    lessonWin->open (*this);
+}
+void TrackView::Tools::finishSong()
+{
+    if (finishWin != nullptr) { finishWin->toFront (true); return; }
+    finishWin = std::make_unique<FinishWindow> (s);
+    finishWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<Tools> (this)] { if (sp != nullptr) sp->finishWin.reset(); }); };
+    finishWin->onBuilt = [this] { arr.fitSong(); };
+    finishWin->open (*this);
+}
+
 void TrackView::Tools::idea (bool again)
 {
     if (! ideaLoaded)
@@ -4392,6 +4423,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
     if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
+    if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
     if (item (5).contains (e.position)) t = "IDEA: pick a genre and what you want - get parts to start from, free and offline (right-click: AGAIN)";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);

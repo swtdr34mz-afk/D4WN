@@ -3,11 +3,15 @@
 /* SAMPLES: the sample browser (Splice style) - folders and FAVOURITES on the left, search and chips on top, one row per
    sample: play, waveform, name with its tags, format, key, BPM, star. DOWN / UP: the next / previous one plays at once,
    LEFT: stop, RIGHT: again. Drag a row onto a track, a BEAT lane or the SAMPLER. Tags, key and BPM come from the file
-   and folder names - nothing to set up. */
+   and folder names - nothing to set up.
+   D1GG3R (the two waves on every row): your samples sorted by how much they sound like that one, best first. It listens to the
+   files in the background (src/SampleMatch.h) and remembers them in sample-ears.bin, so the next time is quick. */
 #pragma once
 #include "SearchField.h"
+#include "../SampleMatch.h"
 #include "../Session.h"
 #include "Theme.h"
+#include <unordered_map>
 
 /* the preview's way to the speakers: your volume, the sample's own level evened out (AUTO), and a limiter that never
    lets anything past -1 dBFS - a hot sample can't hurt your ears any more */
@@ -48,7 +52,7 @@ struct PreviewGuard : AudioSource
 class SampleBrowser : public Component, private Timer
 {
 public:
-    explicit SampleBrowser (Session& se) : s (se), scanner (*this), peaker (*this)
+    explicit SampleBrowser (Session& se) : s (se), scanner (*this), peaker (*this), digger (*this)
     {
         fmt.registerBasicFormats();
         addAndMakeVisible (search);
@@ -72,6 +76,7 @@ public:
     {
         scanner.stopThread (3000);
         peaker.stopThread (3000);
+        digger.stopThread (5000);
         transport.stop();
         transport.setSource (nullptr);
         s.engine.getDeviceManager().deviceManager.removeAudioCallback (&player);
@@ -89,6 +94,9 @@ public:
         std::array<uint8, 96> peaks {};
         std::atomic<int> peakState { 0 };   /* 0 not read, 1 queued, 2 done */
         double secs = 0;
+        samplematch::Print ears {};
+        std::atomic<int> heard { 0 };       /* 0 not yet, 1 listened to, 2 nothing to hear in it */
+        float dist = 9.0f;                  /* to the one you dig for */
     };
     static const char* const* categories()
     {
@@ -182,7 +190,44 @@ public:
             cx += w + 5.0f;
         }
         list = r.withTrimmedTop (8 + 24 + 6 + 14).withTrimmedRight (6);
+        digR = {};
+        if (like != nullptr) { digR = list.withHeight (26).translated (0, -12).toFloat().withTrimmedLeft (4); list.removeFromTop (30); }
     }
+
+    /* ------------------------------------------------------------------------------------ D1GG3R --- */
+    void dig (Entry* e)
+    {
+        if (e == nullptr || scanning) return;
+        digger.stopThread (5000);
+        if (like == nullptr) folderBefore = folder;
+        like = e;
+        folder = -2;                        /* everywhere; a click on a folder narrows it down */
+        scroll = 0; sel = 0;
+        digger.startThread (Thread::Priority::background);
+        resized();
+        refilter();
+    }
+    void digDone()
+    {
+        if (like == nullptr) return;
+        digger.signalThreadShouldExit();
+        auto* was = like;
+        like = nullptr;
+        folder = folderBefore;
+        resized();
+        refilter();
+        sel = shown.indexOf (was);
+        if (sel >= 0) ensureVisible (sel);
+        repaint();
+    }
+    int heardCount() const { int n = 0; for (auto* e : entries) if (e->heard.load() != 0) ++n; return n; }
+    /* for the self-test */
+    bool busy() const { return scanning || digger.isThreadRunning(); }
+    Entry* find (const String& name) const { for (auto* e : entries) if (e->name == name) return e; return nullptr; }
+    StringArray names() const { StringArray n; for (auto* e : shown) n.add (e->name); return n; }
+    Rectangle<float> digButton (int i) const { return { (float) xDig, rowRect (i).getY(), 24.0f, rowRect (i).getHeight() }; }
+    Rectangle<float> digClose() const { return digR.withLeft (digR.getRight() - 74.0f); }
+    void lookAgain() { rescan(); }
 
     void paint (Graphics& g) override
     {
@@ -234,14 +279,31 @@ public:
             print (g, "VOL", volR.reduced (8, 0), Justification::centredLeft, 10.0f, TEXT);
             print (g, volDb <= -47.5f ? String ("off") : (volDb > 0 ? "+" : "") + String (volDb, 1) + " dB", volR.reduced (8, 0), Justification::centredRight, 10.0f, TEXT);
         }
+        if (like != nullptr)
+        {
+            g.setColour (GLOW.withAlpha (0.10f)); g.fillRoundedRectangle (digR, 4);
+            g.setColour (GLOW.withAlpha (0.55f)); g.drawRoundedRectangle (digR.reduced (0.5f), 4, 1);
+            waves (g, digR.withWidth (24.0f).translated (4.0f, 0.0f), GLOW);
+            auto t = digR.withTrimmedLeft (34.0f).withTrimmedRight (82.0f);
+            const int n = heardCount();
+            const String state = n < entries.size() ? "listening  " + String (n) + " / " + String (entries.size()) : String (entries.size()) + " samples compared";
+            const float sw = jmin (t.getWidth() * 0.4f, GlyphArrangement::getStringWidth (font (10.0f), state) + 12.0f);
+            print (g, state, t.removeFromRight (sw), Justification::centredRight, 10.0f, DIM);
+            print (g, "SOUNDS LIKE  " + like->name, t, Justification::centredLeft, 11.5f, TEXT);
+            g.setColour (GLOW.withAlpha (0.35f)); g.drawVerticalLine ((int) digClose().getX(), digR.getY() + 5, digR.getBottom() - 5);
+            print (g, "CLOSE", digClose(), Justification::centred, 10.5f, GLOW);
+        }
         /* header */
         auto hdr = Rectangle<float> ((float) list.getX(), (float) list.getY() - 14.0f, (float) list.getWidth(), 12.0f);
         cols (list.getX());
+        if (like == nullptr)
+        {
         print (g, "SAMPLE", hdr.withX ((float) xWave).withWidth (80), Justification::centredLeft, 8.5f, DIM);
         print (g, "FORMAT", hdr.withX ((float) xFmt).withWidth (60), Justification::centredLeft, 8.5f, DIM);
         print (g, "KEY", hdr.withX ((float) xKey).withWidth (40), Justification::centredLeft, 8.5f, DIM);
         print (g, "BPM", hdr.withX ((float) xBpm).withWidth (40), Justification::centredLeft, 8.5f, DIM);
         print (g, String (shown.size()) + " samples", hdr.withTrimmedRight (6), Justification::centredRight, 8.5f, DIM);
+        }
         /* rows */
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (list);
@@ -260,6 +322,12 @@ public:
         volDrag = false;
         if (autoR.contains (e.position)) { autoLevel = ! autoLevel; applyGain(); saveVolume(); repaint(); return; }
         if (volR.contains (e.position)) { volDrag = true; volFrom = volDb; return; }
+        if (like != nullptr && digR.contains (e.position))
+        {
+            if (digClose().contains (e.position)) digDone();
+            else if (playing == like) stop(); else play (like);
+            return;
+        }
         for (auto& [id, r] : folderR)
             if (r.contains (e.position))
             {
@@ -280,6 +348,12 @@ public:
         else if (e.position.x > rr.getRight() - 30)                          /* star */
         {
             toggleFav (*en);
+        }
+        else if (e.position.x >= (float) xDig)                               /* what else sounds like this? */
+        {
+            dragged = true;
+            dig (en);
+            return;
         }
         else if (e.position.x < (float) xName && e.position.x >= (float) xWave)   /* click in the waveform: play from there */
         {
@@ -307,6 +381,7 @@ public:
     }
     bool keyPressed (const KeyPress& k) override
     {
+        if (k == KeyPress::escapeKey && like != nullptr) { digDone(); return true; }
         if (shown.isEmpty()) return false;
         if (k == KeyPress::downKey || k == KeyPress::upKey)
         {
@@ -348,6 +423,11 @@ private:
     Array<File> folders;
     StringArray favs;
     Entry* playing = nullptr;
+    Entry* like = nullptr;                  /* D1GG3R: the one everything is compared with */
+    int folderBefore = 0, xDig = 0;
+    Rectangle<float> digR;
+    uint32 lastSort = 0;
+    std::atomic<bool> heardMore { false };
     int folder = 0, cat = 0, sel = -1, scroll = 0;
     static constexpr int rowH = 34;
     bool scanning = false, dragged = false;
@@ -408,6 +488,7 @@ private:
     void rowMenu (Entry& e)
     {
         PopupMenu m;
+        m.addItem ("What else sounds like this?", [this, sb = Component::SafePointer<SampleBrowser> (this), f = e.file] { if (sb != nullptr) for (auto* x : entries) if (x->file == f) { dig (x); break; } });
         m.addItem (favs.contains (e.file.getFullPathName()) ? "Out of FAVOURITES" : "Into FAVOURITES", [this, &e] { toggleFav (e); });
         m.addItem ("Show in the file browser", [&e] { e.file.revealToUser(); });
         if (auto* bi = s.beatInstrument())
@@ -427,7 +508,8 @@ private:
         xWave = x0 + 34;
         xName = xWave + jlimit (110, 220, w / 6) + 12;
         xStar = x0 + w - 30;
-        xBpm = xStar - 54;
+        xDig = xStar - 28;
+        xBpm = xDig - 54;
         xKey = xBpm - 50;
         xFmt = xKey - 60;
     }
@@ -478,8 +560,11 @@ private:
             g.fillRect (x, cy - h, jmax (1.0f, ww / 96.0f - 0.6f), h * 2.0f);
         }
         /* name and tags */
-        const float nw = (float) (xFmt - 10 - xName);
-        print (g, e->name, Rectangle<float> ((float) xName, r.getY() + 2, nw, 15), Justification::centredLeft, 11.5f, TEXT);
+        const float nw = (float) (xFmt - 10 - xName), pw = like != nullptr ? 42.0f : 0.0f;
+        print (g, e->name, Rectangle<float> ((float) xName, r.getY() + 2, nw - pw, 15), Justification::centredLeft, 11.5f, TEXT);
+        if (like != nullptr)
+            print (g, e == like ? String ("this") : String (samplematch::percent (e->dist)) + " %", Rectangle<float> ((float) xName + nw - pw, r.getY() + 2, pw - 4, 15), Justification::centredRight, 11.0f, GLOW);
+        waves (g, digButton (i), e == like ? GLOW : Colour (0xff5a5f69));
         float tx = (float) xName;
         StringArray chips; chips.add (e->loop ? "loop" : "oneshot"); chips.addArray (e->tags);
         for (auto& c : chips)
@@ -498,6 +583,20 @@ private:
         const bool fav = favs.contains (e->file.getFullPathName());
         print (g, String::fromUTF8 (fav ? "\xe2\x98\x85" : "\xe2\x98\x86"), Rectangle<float> ((float) xStar, r.getY(), 24, r.getHeight()), Justification::centred, 15.0f,
                fav ? Colour (0xffffc94a) : Colour (0xff5a5f69));
+    }
+
+    /* D1GG3R's sign: two waves, one above the other */
+    static void waves (Graphics& g, Rectangle<float> r, Colour c)
+    {
+        Path p;
+        const auto m = r.getCentre();
+        for (float dy : { -3.0f, 3.0f })
+        {
+            p.startNewSubPath (m.x - 6.5f, m.y + dy + 1.0f);
+            p.cubicTo (m.x - 3.0f, m.y + dy - 4.0f, m.x + 3.0f, m.y + dy + 4.0f, m.x + 6.5f, m.y + dy - 1.0f);
+        }
+        g.setColour (c);
+        g.strokePath (p, PathStrokeType (1.4f, PathStrokeType::curved, PathStrokeType::rounded));
     }
 
     /* ----------------------------------------------------------------------------------- preview --- */
@@ -534,6 +633,20 @@ private:
     void timerCallback() override
     {
         if (playing != nullptr && ! transport.isPlaying()) playing = nullptr;
+        if (like != nullptr && heardMore.load() && Time::getMillisecondCounter() - lastSort > 700)   /* new ones: sort them in, your row stays yours */
+        {
+            heardMore = false;
+            lastSort = Time::getMillisecondCounter();
+            auto* mine = isPositiveAndBelow (sel, shown.size()) ? shown[sel] : nullptr;
+            const int y = sel * rowH - scroll;
+            const bool atTop = scroll == 0;
+            refilter();
+            if (mine != nullptr && shown.contains (mine))
+            {
+                sel = shown.indexOf (mine);
+                if (! atTop) scroll = jlimit (0, jmax (0, shown.size() * rowH - list.getHeight()), sel * rowH - y);
+            }
+        }
         if (playing != nullptr || peaksChanged.exchange (false) || scanDone.exchange (false)) repaint();
     }
 
@@ -547,11 +660,17 @@ private:
         {
             if (folder == -1 ? ! favs.contains (e->file.getFullPathName()) : (folder >= 0 && e->folder != folder)) continue;
             if (! isCategory (*e, cat)) continue;
+            if (like != nullptr && e != like && (like->heard.load() != 1 || e->heard.load() != 1)) continue;
             bool ok = true;
             for (auto& w : words)
                 if (! e->name.toLowerCase().contains (w) && ! e->tags.contains (w) && e->key.toLowerCase() != w && String (e->bpm) != w
                     && ! e->file.getParentDirectory().getFileName().toLowerCase().contains (w)) { ok = false; break; }
             if (ok) shown.add (e);
+        }
+        if (like != nullptr)
+        {
+            for (auto* e : shown) e->dist = e == like ? -1.0f : samplematch::distance (like->ears, e->ears);
+            std::stable_sort (shown.begin(), shown.end(), [] (Entry* a, Entry* b) { return a->dist < b->dist; });
         }
         sel = jmin (sel, shown.size() - 1);
         scroll = jlimit (0, jmax (0, shown.size() * rowH - list.getHeight()), scroll);
@@ -562,6 +681,8 @@ private:
         stop();
         scanner.stopThread (3000);
         peaker.stopThread (3000);
+        digger.stopThread (5000);
+        if (like != nullptr) { like = nullptr; folder = folderBefore; resized(); }
         entries.clear();
         shown.clear();
         scanning = true;
@@ -639,4 +760,83 @@ private:
             }
         }
     } peaker;
+
+    /* D1GG3R's ears: listens to every sample once - the ones with the same tags first - and keeps what it heard */
+    struct Digger : Thread
+    {
+        SampleBrowser& b;
+        explicit Digger (SampleBrowser& x) : Thread ("D4WN D1GG3R"), b (x) {}
+        struct Known { samplematch::Print p; bool ok; };
+        std::unordered_map<int64, Known> known;
+        bool loaded = false;
+        static File file() { return d4wnHome().getChildFile ("sample-ears.bin"); }
+        static constexpr int magic = 0x44473301;   /* another way of listening = another number */
+        void load()
+        {
+            loaded = true;
+            FileInputStream in (file());
+            if (! in.openedOk() || in.readInt() != magic || in.readInt() != samplematch::SIZE) return;
+            while (in.getNumBytesRemaining() >= 9 + samplematch::SIZE)
+            {
+                const int64 id = in.readInt64();
+                Known k; k.ok = in.readBool();
+                in.read (k.p.data(), samplematch::SIZE);
+                known[id] = k;
+            }
+        }
+        void save()
+        {
+            d4wnHome().createDirectory();
+            TemporaryFile tmp (file());
+            {
+                FileOutputStream out (tmp.getFile());
+                if (! out.openedOk()) return;
+                out.writeInt (magic); out.writeInt (samplematch::SIZE);
+                for (auto& [id, k] : known) { out.writeInt64 (id); out.writeBool (k.ok); out.write (k.p.data(), (size_t) samplematch::SIZE); }
+            }
+            tmp.overwriteTargetFileWithTemporary();
+        }
+        void hear (Entry& e, AudioFormatManager& f, bool& fresh)
+        {
+            const int64 id = (e.file.getFullPathName() + "|" + String (e.file.getSize()) + "|" + String (e.file.getLastModificationTime().toMilliseconds())).hashCode64();
+            auto it = known.find (id);
+            if (it == known.end())
+            {
+                Known k { {}, false };
+                std::unique_ptr<AudioFormatReader> r (f.createReaderFor (e.file));
+                if (r != nullptr && r->lengthInSamples > 0 && r->sampleRate > 1000.0 && r->numChannels > 0)
+                {
+                    const int n = (int) jmin (r->lengthInSamples, (int64) (r->sampleRate * (samplematch::SECONDS + 1.0)));   /* + a second of silence in front */
+                    AudioBuffer<float> buf ((int) jmin (2u, r->numChannels), n);
+                    buf.clear();
+                    r->read (&buf, 0, n, 0, true, true);
+                    if (buf.getNumChannels() > 1) buf.addFrom (0, 0, buf, 1, 0, n);
+                    k.ok = samplematch::listen (buf.getReadPointer (0), n, r->sampleRate, k.p);
+                }
+                it = known.emplace (id, k).first;
+                fresh = true;
+            }
+            e.ears = it->second.p;
+            e.heard = it->second.ok ? 1 : 2;
+            b.heardMore = true;
+        }
+        void run() override
+        {
+            if (! loaded) load();
+            AudioFormatManager f;
+            f.registerBasicFormats();
+            bool fresh = false;
+            Entry* like = b.like;
+            if (like != nullptr && like->heard.load() == 0) hear (*like, f, fresh);
+            for (int pass = 0; pass < 2; ++pass)
+                for (auto* e : b.entries)
+                {
+                    if (threadShouldExit()) break;
+                    if (e->heard.load() != 0) continue;
+                    if (pass == 0 && (like == nullptr || like->tags.isEmpty() || ! e->tags.contains (like->tags[0]))) continue;
+                    hear (*e, f, fresh);
+                }
+            if (fresh) save();
+        }
+    } digger;
 };

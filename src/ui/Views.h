@@ -1190,6 +1190,9 @@ public:
     BeatGrid& beatGrid() { return grid; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
     void openBig (int which) { showTab (which, false); }   /* never big by itself: the height stays the one you set (or a third) */
+    void finishSong() { tools.finishSong(); }   /* F1N1SH */
+    void teach (te::Plugin&);            /* T34CH: the lessons for this synth, if there are any */
+    ~TrackView() override;
     void adopt (Component& drums, MixView& mix);   /* MainView's beat rack and its full mixer live down here */
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
@@ -1206,7 +1209,10 @@ private:
     bool beatOn = false; int lowerBefore = 0;
     struct Tools : Component, TooltipClient
     {
-        Tools (Session& se, Arrange& a) : s (se), arr (a) {}
+        Tools (Session& se, Arrange& a);
+        ~Tools() override;
+        void finishSong();                     /* F1N1SH: the window with the plan */
+        std::unique_ptr<class FinishWindow> finishWin;
         Session& s; Arrange& arr;
         String tip;
         String getTooltip() override { return tip; }
@@ -1214,14 +1220,15 @@ private:
         void mouseDown (const MouseEvent&) override;
         void mouseMove (const MouseEvent&) override;
         Rectangle<float> toolRect (int t) const { return { 10.0f + (t - 1) * 38.0f, 4.0f, 34.0f, 26.0f }; }
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW, 5 IDEA */
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW, 5 IDEA, 6 F1N1SH */
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
         void makeIdea (Session::IdeaChoice, bool again);
         static Image ideaMenuPicture();
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, teachBtn { "T34CH", 96 };
+    std::unique_ptr<class LessonWindow> lessonWin;
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;
