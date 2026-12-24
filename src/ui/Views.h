@@ -802,6 +802,7 @@ private:
     Array<Component*> docked;             /* the FX channels: they belong to all, so they stand left of the MASTER */
     std::unique_ptr<class CityWindow> city;   /* the empty space is a window onto the city */
     void placeCity();
+    void lightOnChannels();
     int endOfStrips = 0;                  /* where the free space begins */
     void moveStrip (te::EditItemID, int dir);
     std::unique_ptr<MasterPage> masterPage;
@@ -816,6 +817,9 @@ public:
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
     void cityAfter (double seconds);      /* pictures */
+    Rectangle<int> cityArea() const;
+    void cityFly();
+    void cityLook (float x, float y, bool storm);
 private:
     void rebuild();
     void timerCallback() override;

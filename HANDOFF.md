@@ -15,11 +15,15 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
+- Branch `d4wn/city-dark`: the darker city, labels `test` + `hold` until the word to release it. Then: mixer picture and manual on the homepage, Discord.
+
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
-- City: src/ui/CityWindow.*, baked by tools/citywindow (sprites.py, `gcc -O3 -march=native -ffast-math bake.c -o bake -lm`, `./bake 1 24`,
-  `pack.py res/city.bin`). Every switchable light is a patch with its "off" picture: 1 room, 2 red eye, 3 big sign, 4 small sign, 5 one letter.
-  Decided: no fish, no street, no figure of D4WN in it. Only in the MIX room, from 420 px height. Drops on the glass are wanted here (only here).
+- City: src/ui/CityWindow.*, baked by tools/citywindow (sprites.py, `gcc -O3 -march=native -ffast-math bake.c -o bake -lm`, `./bake 1 24`, `pack.py res/city.bin`).
+  Pictures are kept as 255*(v/255)^0.55 (no blocks in the dark), `Pack::night` undoes it. City, drops (own layer), light in the clouds (2), patches = one light off each.
+  Drawn: city -> patches -> `paintStorm` -> fades -> drops -> `paintMirrors`. `shine()` = its light on the channels, called after coat().
+  Decided: no fish, no street, no traffic (not even far away), only the lights of one car, tiny and far away, every 30 to 90 s on a way of its own (`takeOff`, hidden by towers via `Pack::seen`), no figure, dark (self-test `city`: under 30 of 255 on average), nothing fast in front. Only in the MIX room, from 420 px height.
+  Pictures: `x mixer2 city citystorm citysound`, film: `city citysound cityfilm citylook` -> /tmp/film.
 - Mixer: MixStrip `foldID` / `wideID` in the track's state, `docked` = FX channels, AddMachine, `MixView::selfCheck()`. PRE = src/PrePlugin.h, made on first use.
 - Light: src/ui/LightWave.h (one number per point -> `Lamp` colours it; `across` = one moment of sound, `Sheet::bloom`, `Beat` = screen clock, `Tube` = WAVE).
 - MASTERING: src/ui/MasterUnits.h (six machines, 30 pictures a second, at most 27000 points each), metal in MasterPage::paintRack, `MasterPage::check()` in the self-test `duel`.

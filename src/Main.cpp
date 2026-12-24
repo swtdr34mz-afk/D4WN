@@ -2677,10 +2677,36 @@ private:
             if (args.contains ("city"))   /* the window: whole, and it lives */
             {
                 expect (CityWindow::check().isEmpty(), "CITY: the baked pictures");
+                if (args.contains ("citysound")) v.mixer().demoMeters();
+                if (args.contains ("cityleft")) v.mixer().cityLook (-1, 0, false);
                 v.mixer().cityAfter (30.0);
+                if (args.contains ("citystorm")) { v.mixer().cityLook (0, 0, true); v.mixer().cityAfter (1.25); }
+                if (args.contains ("cityfly")) { v.mixer().cityFly(); v.mixer().cityAfter (4.0); }
+                if (args.contains ("citycars"))      /* pictures of eight of them, one after the other */
+                    for (int i = 0; i < 8; ++i)
+                    {
+                        v.mixer().cityFly(); v.mixer().cityAfter (3.0 + i % 3 * 2.5);
+                        File f ("/tmp/film/car" + String (i) + ".png"); f.getParentDirectory().createDirectory(); f.deleteFile();
+                        PNGImageFormat png; if (auto os = f.createOutputStream()) png.writeImageToStream (v.mixer().createComponentSnapshot (v.mixer().cityArea(), true, 1.0f), *os);
+                        v.mixer().cityAfter (75.0);
+                    }
+                {   /* dark, but a city; and quick to paint (here without a graphics card) */
+                    const auto r = v.mixer().cityArea();
+                    if (! r.isEmpty() && ! args.contains ("citystorm") && ! args.contains ("citysound"))
+                    {
+                        const double t0 = Time::getMillisecondCounterHiRes(); Image im;
+                        for (int i = 0; i < 10; ++i) im = v.mixer().createComponentSnapshot (r, true, 1.0f);
+                        const double ms = (Time::getMillisecondCounterHiRes() - t0) / 10.0; double sum = 0, bright = 0; int n = 0;
+                        for (int y = 0; y < im.getHeight(); y += 3) for (int x = 0; x < im.getWidth(); x += 3) { const double b = im.getPixelAt (x, y).getPerceivedBrightness() * 255.0; sum += b; bright += b > 110 ? 1 : 0; ++n; }
+                        std::printf ("CITY: %d x %d, brightness %.1f of 255, %.1f %% bright, %.1f ms a picture\n", im.getWidth(), im.getHeight(), sum / n, 100.0 * bright / n, ms);
+                        expect (sum / n < 30.0 && bright / n < 0.05, "CITY: it is night out there"); expect (sum / n > 8.0, "CITY: somebody is awake");
+                    }
+                }
                 if (args.contains ("cityfilm"))      /* a film of the mixer, frame by frame */
                     for (int i = 0; i < 168; ++i)
                     {
+                        if (args.contains ("citylook")) v.mixer().cityLook ((float) -std::cos (i * 0.037), 0, i == 84);
+                        if (args.contains ("cityfly") && i == 44) v.mixer().cityFly();
                         v.mixer().cityAfter (0.05); v.mixer().cityAfter (0.034);
                         auto im = v.createComponentSnapshot (v.getLocalBounds(), true, 0.668f);
                         File f ("/tmp/film/" + String (i).paddedLeft ('0', 4) + ".jpg"); f.getParentDirectory().createDirectory(); f.deleteFile();
