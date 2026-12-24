@@ -10,6 +10,9 @@
 - MIX: the little machine right of the last channel adds one: instrument, audio track or drum machine
 - MASTERING: BEFORE | AFTER. Your mix runs out to the left, the same moment mastered to the right, with level, peak and punch, and how much louder it got
 
+## 9.4
+- KAVIAR stands under INSTR, with the other instruments
+
 ## 9.3
 - Fixed: instruments that stayed missing for good. If D4WN was closed while it was still looking through the plugins, the one it was at counted as crashed and never came back. Those get a second look now, and so does every skipped plugin after an update
 - Installed something while D4WN is open? Switch back to D4WN and it shows up, no restart
