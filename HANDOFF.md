@@ -8,10 +8,11 @@
 
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
-## State, 24.12.2026 evening
-- PR #94 was approved on 24.12.2026 (17:35) and becomes 9.5. After the release: homepage card + picture, manual, Discord post, P0RT4L, week plan item fx-follow-eq.
-- In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER.
-- Not tried on a real Windows / Mac: drawing load of the city (24 pictures a second over a big area) and of BEFORE | AFTER, dragging by hand.
+## State, 24.12.2026 late evening
+- PR #94 becomes 9.6 (9.5 was PEQUOD). It was approved at 17:35, then WAVE / BEFORE | AFTER / MASTERING were redone on request: on `hold`, Windows test build,
+  waiting for "raus". Then: label `mac` on, `hold` and `test` off. Homepage part is ready on its branch `d4wn-9.5` (rename to 9.6, new pictures of mixer and mastering).
+- In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
+- Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
@@ -19,6 +20,8 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
   `pack.py res/city.bin`). Every switchable light is a patch with its "off" picture: 1 room, 2 red eye, 3 big sign, 4 small sign, 5 one letter.
   Decided: no fish, no street, no figure of D4WN in it. Only in the MIX room, from 420 px height. Drops on the glass are wanted here (only here).
 - Mixer: MixStrip `foldID` / `wideID` in the track's state, `docked` = FX channels, AddMachine, `MixView::selfCheck()`. PRE = src/PrePlugin.h, made on first use.
+- Light: src/ui/LightWave.h (one number per point -> `Lamp` colours it; `across` = one moment of sound, `Sheet::bloom`, `Beat` = screen clock, `Tube` = WAVE).
+- MASTERING: src/ui/MasterUnits.h (six machines, 30 pictures a second, at most 27000 points each), metal in MasterPage::paintRack, `MasterPage::check()` in the self-test `duel`.
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
 - Self-tests: ctest (39); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
 

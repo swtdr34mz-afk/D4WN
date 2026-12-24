@@ -11,6 +11,9 @@
 - MASTERING: six machines behind glass that show what they do to your song. EQ is a night horizon made of its spectrum, DYNAMICS three pressure tubes, GLUE an eye that closes as it grips, EXCITER sparks from a hot wire, WIDTH a cloud of light, MAXIMIZER a furnace. They strike one after the other when you switch the master on. Bigger knobs, and lamps for loudness, peak and limiter
 - MASTERING: BEFORE | AFTER. Your mix runs out to the left, the same moment mastered to the right, with level, peak and punch, and how much louder it got
 
+## 9.5
+- KAVIAR is called PEQUOD now: it keeps its place under INSTR
+
 ## 9.4
 - KAVIAR stands under INSTR, with the other instruments
 
