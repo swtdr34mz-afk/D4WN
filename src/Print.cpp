@@ -194,5 +194,7 @@ void Session::printTakes()
             for (auto* c : t->getClips())
                 if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
                     if (! recBefore.contains (c->itemID.toString()) && ! c->isMuted()) fresh.add (w);
+    /* several rounds of a loop: in the order they were played, so the newest is what is heard */
+    std::sort (fresh.begin(), fresh.end(), [] (te::WaveAudioClip* x, te::WaveAudioClip* y) { return x->itemID.getRawID() < y->itemID.getRawID(); });
     for (auto* w : fresh) { recBefore.add (w->itemID.toString()); printClip (*w); }
 }

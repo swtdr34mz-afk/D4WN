@@ -946,6 +946,55 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("printrec"))   /* PRINT on a real recording: REC, STOP, and again as a loop (only where there is an audio input) */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& tr = se.edit->getTransport();
+                auto* t = se.addAudioTrack(); t->setName ("VOICE");
+                wait (5000);
+                bool input = false;
+                for (auto* in : se.edit->getAllInputDevices()) input = input || in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice;
+                if (! input) std::printf ("printrec: no audio input here, nothing checked\n");
+                else
+                {
+                    se.edit->setCountInMode (te::Edit::CountIn::none);
+                    se.setLowCut (*t, 100.0f); se.setPrinting (*t, true);
+                    auto takes = [] (te::AudioTrack* x) { int n = 0; if (x != nullptr) for (auto* c : x->getClips()) n += dynamic_cast<te::WaveAudioClip*> (c) != nullptr ? 1 : 0; return n; };
+                    auto record = [&] (double at, bool stopAll) {
+                        tr.stop (false, false); wait (200);
+                        tr.setPosition (te::TimePosition::fromSeconds (at));
+                        se.toggleRecord(); wait (300);
+                        expect (tr.isRecording(), "PRINT REC: it records");
+                        wait (1200);
+                        if (stopAll) se.stopPlay(); else se.toggleRecord();
+                        wait (2500);
+                    };
+                    tr.looping = false;
+                    record (0.0, true);
+                    auto* pt = se.printTrackOf (*t, false);
+                    expect (takes (t) == 1 && takes (pt) == 1, "PRINT REC: STOP leaves the dry take and the printed one");
+                    if (pt != nullptr && takes (pt) == 1 && takes (t) == 1)
+                    {
+                        auto* d = dynamic_cast<te::WaveAudioClip*> (t->getClips()[0]); auto* q = dynamic_cast<te::WaveAudioClip*> (pt->getClips()[0]);
+                        const double a = te::AudioFile (se.engine, d->getCurrentSourceFile()).getLength(), b = te::AudioFile (se.engine, q->getCurrentSourceFile()).getLength();
+                        std::printf ("printrec: dry %.3f s, printed %.3f s\n", a, b);
+                        expect (a > 0.5 && std::abs (a - b) < 0.001 && d->isMuted() && ! q->isMuted() && q->getPosition().time == d->getPosition().time, "PRINT REC: as long as the dry one, in the same place");
+                    }
+                    record (6.0, false);                      /* punched out, the song plays on */
+                    expect (se.printTrackOf (*t, false) == pt && takes (pt) == 2, "PRINT REC: the second take lands on the same track");
+                    se.setPrinting (*t, false);
+                    record (12.0, true);
+                    expect (takes (t) == 3 && takes (pt) == 2 && ! t->getClips().getLast()->isMuted(), "PRINT REC: PRINT off, the take stays dry");
+                    se.setPrinting (*t, true);
+                    tr.stop (false, false); wait (200);
+                    tr.setLoopRange ({ te::TimePosition::fromSeconds (20.0), te::TimeDuration::fromSeconds (4.0) }); tr.looping = true;
+                    record (20.0, true);
+                    double end = 0; for (auto* c : pt->getClips()) end = jmax (end, c->getPosition().getEnd().inSeconds());
+                    expect (takes (pt) >= 3 && end > 20.4, "PRINT REC: a take in the loop is printed too");
+                    std::printf ("printrec: ok, %d takes, %d printed\n", takes (t), takes (pt));
+                }
+            }
             if (args.contains ("rows"))   /* the channel's lines: every one switches, moves and comes back; what a channel does not have is not there */
             {
                 auto& se = v.session;
