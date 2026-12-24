@@ -9,7 +9,7 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 evening
-- 9.3 (missing instruments, from the bug chat) is released. **PR #94 (branch d4wn/follow, labels test + hold): waits for his Windows test and his okay.** Then: take `hold` and `test`
+- 9.3 (missing instruments, from the bug chat) is out and finished. **PR #94 (branch d4wn/follow, labels test + hold): waits for his Windows test and his okay.** Then: take `hold` and `test`
   off, set `mac`; after the release homepage card + picture, manual (docs/MANUAL.md is up to date), Discord post, P0RT4L, week plan item fx-follow-eq.
 - In it: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER.
 - Not tried on a real Windows / Mac: drawing load of the city (24 pictures a second over a big area) and of BEFORE | AFTER, dragging by hand.
