@@ -782,6 +782,8 @@ private:
     int stripW() const { return compact ? 76 : 118; }
     std::unique_ptr<class AddMachine> adder;   /* the little machine right of the last channel: + */
     Array<Component*> docked;             /* the FX channels: they belong to all, so they stand left of the MASTER */
+    std::unique_ptr<class CityWindow> city;   /* the empty space is a window onto the city */
+    void placeCity();
     int endOfStrips = 0;                  /* where the free space begins */
     void moveStrip (te::EditItemID, int dir);
     std::unique_ptr<MasterPage> masterPage;
@@ -793,6 +795,7 @@ public:
     void demoWave();
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
+    void cityAfter (double seconds);      /* pictures */
 private:
     void rebuild();
     void timerCallback() override;

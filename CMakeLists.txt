@@ -69,6 +69,7 @@ juce_add_binary_data(D4wnData SOURCES
     res/swtdr34mz-tag.png
     res/hologram.png
     res/hologram_glow.png
+    res/city.bin
     res/devices.json)
 
 # Dawn's dance clips (about 50 of the 62 MB of a download, and they hardly ever change) are a file of their own next to
@@ -124,6 +125,7 @@ target_sources(SwtdDaw PRIVATE
     src/micro/Tuning.cpp
     src/ui/Theme.cpp
     src/ui/Hologram.cpp
+    src/ui/CityWindow.cpp
     src/ui/Tour.cpp
     src/ui/TopBar.cpp
     src/ui/SetupWindow.cpp
@@ -267,7 +269,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_print COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x print printrec WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_rows COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x rows WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_follow COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 1000 x follow leftout mixer2 WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_follow COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 1000 x follow leftout mixer2 city duel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_plocks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x plocks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_voicetune COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x voicetune WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_dropfx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x dropfx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

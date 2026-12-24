@@ -123,6 +123,26 @@ namespace
 }
 
 int Hologram::clipCount() { return (int) ClipPack::get().clips.size(); }
+int Hologram::clipRate() { return jmax (1, ClipPack::get().fps); }
+int Hologram::clipFrames (int c) { auto& p = ClipPack::get(); return isPositiveAndBelow (c, (int) p.clips.size()) ? (int) p.clips[(size_t) c].frames.size() : 0; }
+Image Hologram::clipPicture (int c, int frame, int height)
+{
+    if (! isPositiveAndBelow (frame, clipFrames (c))) return {};
+    const auto& f = ClipPack::get().clips[(size_t) c].frames[(size_t) frame];
+    auto im = ImageFileFormat::loadFrom (f.first, (size_t) f.second);
+    if (! im.isValid()) return {};
+    im = im.rescaled (jmax (1, height * im.getWidth() / im.getHeight()), height, Graphics::mediumResamplingQuality).convertedToFormat (Image::RGB);
+    Image out (Image::ARGB, im.getWidth(), im.getHeight(), true, SoftwareImageType());
+    Image::BitmapData s (im, Image::BitmapData::readOnly), d (out, Image::BitmapData::writeOnly);
+    for (int y = 0; y < s.height; ++y)
+        for (int x = 0; x < s.width; ++x)
+        {
+            const auto p = s.getPixelColour (x, y);
+            const uint8 a = jmax (p.getRed(), p.getGreen(), p.getBlue());
+            if (a >= 8) reinterpret_cast<PixelARGB*> (d.getPixelPointer (x, y))->setARGB (a, p.getRed(), p.getGreen(), p.getBlue());
+        }
+    return out;
+}
 
 Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {

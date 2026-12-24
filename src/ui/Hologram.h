@@ -14,6 +14,8 @@ class Hologram : public Component, private Timer
 public:
     explicit Hologram (Session&);
     ~Hologram() override;
+    static int clipRate(), clipFrames (int clip);
+    static Image clipPicture (int clip, int frame, int height);   /* one moment of a clip, black is air (the city in the mixer) */
     static int clipCount();        /* how many dance clips the file next to the program has (0: it is missing) */
     static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
     static inline int shotPlaying = -1;               /* shots: 0 stopped, 1 playing */

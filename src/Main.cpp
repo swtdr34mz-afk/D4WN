@@ -22,6 +22,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "Surface.h"
 #include "BinaryData.h"
 #include "ui/Hologram.h"
+#include "ui/CityWindow.h"
 #include "ui/BugReport.h"
 #include "PluginScan.h"
 #include "SwitchTest.h"
@@ -2358,6 +2359,19 @@ private:
                 se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); v.mixer().resized();
                 if (args.contains ("addopen")) v.mixer().openAdder();
                 v.mixer().demoWave();
+            }
+            if (args.contains ("city"))   /* the window: whole, and it lives */
+            {
+                expect (CityWindow::check().isEmpty(), "CITY: the baked pictures");
+                v.mixer().cityAfter (30.0);
+                if (args.contains ("cityfilm"))      /* a film of the mixer, frame by frame */
+                    for (int i = 0; i < 168; ++i)
+                    {
+                        v.mixer().cityAfter (0.05); v.mixer().cityAfter (0.034);
+                        auto im = v.createComponentSnapshot (v.getLocalBounds(), true, 0.668f);
+                        File f ("/tmp/film/" + String (i).paddedLeft ('0', 4) + ".jpg"); f.getParentDirectory().createDirectory(); f.deleteFile();
+                        JPEGImageFormat j; j.setQuality (0.93f); if (auto os = f.createOutputStream()) j.writeImageToStream (im, *os);
+                    }
             }
             if (args.contains ("duel")) v.demoDuel();
             if (args.contains ("leftout"))   /* self-test (a user's report): a plugin that crashed once was never looked at again. Now: with a new version, or when its file changed */

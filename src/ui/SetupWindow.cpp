@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "CityWindow.h"
 #include "Views.h"
 #include "Hologram.h"
 #include "Light.h"
@@ -805,6 +806,7 @@ Page SetupWindow::build (int id)
             leaveFor ([o, q, back = hooks.reopen] { if (o != nullptr) applyUiSize (o->getTopLevelComponent(), q); Timer::callAfterDelay (150, [back] { if (back) back (look); }); }); })) });
         auto& c = card ("COLOUR");
         c.rows.push_back ({ "GRAPHITE", "lighter, neutral grey - " + restart, "graphite grey night dark theme colour", ctl<Switch> (theme::graphiteNext(), std::function<void (bool)> ([] (bool o) { theme::setGraphite (o); })) });
+        c.rows.push_back ({ "City in the mixer", "a window onto the city at night where the mixer is empty", "city window rain background mixer blade night", ctl<Switch> (CityWindow::wanted(), std::function<void (bool)> ([this] (bool o) { CityWindow::setWanted (o); s.changed(); })) });
         c.rows.push_back ({ "CALM LIGHTS", "softer, less blue, no flicker - " + restart, "calm lights blue flicker eyes neon", ctl<Switch> (theme::calmNext(), std::function<void (bool)> ([] (bool o) { theme::setCalm (o); })) });
         auto& g = card ("GRAPHICS");
         g.rows.push_back ({ "Light graphics", light::now() ? "on right now: she stands still" : "AUTO: when the sound needs the power", "light graphics cpu slow old laptop battery", ctl<Seg> (std::vector<Seg::Item> { { "AUTO" }, { "ALWAYS" }, { "NEVER" } }, light::mode(), std::function<void (int)> ([] (int i) { light::setMode (i); })) });

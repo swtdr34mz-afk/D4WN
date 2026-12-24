@@ -8,6 +8,7 @@
 #include "Views.h"
 #include "ChannelButtons.h"
 #include "ChannelRows.h"
+#include "CityWindow.h"
 
 using namespace theme;
 
@@ -1386,6 +1387,16 @@ StringArray MixView::selfCheck()
     resized();
     return bad;
 }
+void MixView::placeCity()
+{
+    if (city == nullptr) return;
+    const auto room = viewport.getBounds();
+    const auto space = room.withLeft (jmin (room.getRight(), room.getX() + endOfStrips - AddMachine::size - 6));
+    const bool show = CityWindow::wanted() && space.getWidth() >= 150 && space.getHeight() >= 420 && content.getWidth() <= room.getWidth();
+    if (show) { city->setBounds (space); city->setPlace (room); }
+    city->setVisible (show);
+}
+void MixView::cityAfter (double secs) { if (city != nullptr) city->jump (secs); }
 void MixView::demoWave() { for (auto* st : strips) st->demoWave(); }
 void MixView::openAdder() { adder->jump(); }
 
@@ -1393,6 +1404,7 @@ MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), co
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
     s.beforeSongChange.push_back ([this] { order.clear(); docked.clear(); strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
+    if (! compact) { city = std::make_unique<CityWindow>(); addChildComponent (*city); }
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
@@ -1423,6 +1435,7 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
     for (auto& x : s.vcas()) v.add (x.id);
     Array<te::EditItemID> gids;
     for (auto* gt : s.groups()) gids.add (gt->itemID);
+    placeCity();
     if (ids != shown || shownPro != s.pro() || v != shownVcas || gids != shownGroups) rebuild();
     for (auto* st : groupStrips) st->repaint();
     for (auto* st : vcaStrips) st->repaint();
@@ -1519,6 +1532,7 @@ void MixView::resized()
     x += 8;
     for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
     endOfStrips = x + AddMachine::size;
+    placeCity();
     adder->setBounds (vcaStrips.isEmpty() ? x - 2 : x + 4, content.getHeight() - AddMachine::size - 6, adder->wanted(), AddMachine::size);
 }
 
@@ -1526,7 +1540,7 @@ void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
     auto free = Rectangle<int>::leftTopRightBottom (jmin (viewport.getRight(), endOfStrips + 340), 0, viewport.getRight(), getHeight()).toFloat();
-    if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
+    if (! compact && free.getWidth() > 200 && (city == nullptr || ! city->isVisible())) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }
 
 /* ============================================================================== MIX ROOM === */
