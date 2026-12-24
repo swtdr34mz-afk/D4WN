@@ -135,7 +135,7 @@ private:
     KitPlugin* kit() const { return s.kit(); }
     int machine() const { return lp.machine(); }
 
-    static Colour ON()  { return Colour (0xff19f2ff); }
+    static Colour ON()  { return theme::lamp (Colour (0xff19f2ff)); }
     static Colour ACC() { return Colour (0xffff2a4f); }
     static Colour LEG() { return Colour (0xe6bff6ff); }
     static Colour LOCK() { return Colour (0xffffb020); }   /* a value that belongs to one step */

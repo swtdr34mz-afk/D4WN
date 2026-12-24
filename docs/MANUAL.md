@@ -237,5 +237,6 @@ The bug button on the top right sends a report straight into the Discord forum -
 ## Old computer, many synths
 
 - **LIGHT GRAPHICS** (SETUP): when your synths need the processor, D4WN stops the show by itself. The hologram stands still, the neon rests, the song scrolls with half the pictures. ALWAYS is right for an old laptop, NEVER keeps the show.
+- **CALM LIGHTS** (SETUP > LOOK): softer, dimmer lights with less blue, no flicker and no pulsing - for long nights. Works with GRAPHITE too. After a restart; your songs keep their own colours.
 - SETUP > Draw with the graphics card (Mac, Linux) should be on. Without it the processor draws every picture.
 - A bigger buffer in the audio settings gives the synths more time.

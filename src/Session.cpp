@@ -1894,8 +1894,8 @@ void Session::setComp (te::CompressorPlugin& c, int type, float amount)
 Colour Session::colourOf (te::AudioTrack& t) const
 {
     auto c = t.getColour();
-    if (c.isTransparent() || c == Colour()) return theme::trackColour (tracks().indexOf (&t));
-    return c;
+    if (c.isTransparent() || c == Colour()) return theme::lamp (theme::trackColour (tracks().indexOf (&t)));
+    return theme::lamp (c);   /* (CALM LIGHTS: only on the screen) */
 }
 
 /* ---------------------------------------------------------------------------------- hardware --- */
@@ -3607,7 +3607,7 @@ void Session::eraseClip (te::Clip& c)
 Colour Session::clipColour (const te::Clip& c, Colour fallback)
 {
     const String v = c.state.getProperty ("d4wnCol", String()).toString();
-    return v.isEmpty() ? fallback : Colour::fromString (v);
+    return v.isEmpty() ? fallback : theme::lamp (Colour::fromString (v));
 }
 
 void Session::colourClips (Colour col)

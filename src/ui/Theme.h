@@ -23,6 +23,13 @@ namespace theme
     bool graphite();
     void setGraphite (bool);
     Colour dark (uint32 argb);
+    /* CALM LIGHTS (SETUP): easier on the eyes for long nights. The lamps are dimmer, less saturated and lean from blue
+       to a soft sea green, nothing flickers. Only what is drawn changes, a song keeps its own colours. Read once at start. */
+    bool calm();
+    bool calmNext();                                      /* what it will be after a restart (the tick in SETUP) */
+    void setCalm (bool);
+    Colour lamp (Colour);
+    Colour calmed (Colour);                               /* what lamp() does while CALM LIGHTS is on */
     inline const Colour BG       { dark (0xff05080c) };   /* the room: night, never grey */
     inline const Colour COAT     { dark (0xff0b1015) };   /* panels */
     inline const Colour COAT_HI  { dark (0xff111820) };
@@ -30,12 +37,12 @@ namespace theme
     inline const Colour WELL_HI  { dark (0xff0b1015) };
     inline const Colour LINE     { dark (0xff18222b) };   /* hairlines */
     inline const Colour LINE_HI  { dark (0xff243039) };
-    const Colour TEXT     { 0xffe9eef0 };
+    const Colour TEXT     { calm() ? 0xffd6d8d4 : 0xffe9eef0 };
     inline const Colour DIM { graphite() ? Colour (0xff8a9096) : Colour (0xff6f7882) };
-    const Colour GLOW     { 0xff00d4ff };   /* the one light colour */
+    const Colour GLOW     { calm() ? 0xff74b8b0 : 0xff00d4ff };   /* the one light colour */
     const Colour REC      { 0xffff3b4e };
     const Colour WARN     { 0xffffb020 };
-    const Colour CLIP     { 0xff1f6f7c };
+    const Colour CLIP     { calm() ? 0xff3f6a68 : 0xff1f6f7c };
 
     Colour trackColour (int index);          /* the palette new tracks get */
 

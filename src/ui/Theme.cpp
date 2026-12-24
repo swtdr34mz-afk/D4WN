@@ -9,6 +9,17 @@ namespace theme
 static File lookFile() { return d4wnHome().getChildFile ("look.txt"); }
 bool graphite() { static const bool on = lookFile().loadFileAsString().trim() == "graphite"; return on; }
 void setGraphite (bool on) { lookFile().getParentDirectory().createDirectory(); lookFile().replaceWithText (on ? "graphite" : "night"); }
+static File lightsFile() { return d4wnHome().getChildFile ("lights.txt"); }
+bool calm() { static const bool on = lightsFile().loadFileAsString().trim() == "calm"; return on; }
+bool calmNext() { return lightsFile().loadFileAsString().trim() == "calm"; }
+void setCalm (bool on) { lightsFile().getParentDirectory().createDirectory(); lightsFile().replaceWithText (on ? "calm" : "neon"); }
+Colour calmed (Colour c)
+{
+    float h = c.getHue(), s = c.getSaturation(), v = c.getBrightness();
+    if (h > 0.44f && h < 0.64f) h += (0.46f - h) * 0.35f;      /* the blues are what tires the eyes */
+    return Colour::fromHSV (h, s * 0.55f, v * (1.0f - 0.24f * s), c.getFloatAlpha());
+}
+Colour lamp (Colour c) { return calm() ? calmed (c) : c; }
 Colour dark (uint32 argb)
 {
     const Colour c (argb);
@@ -137,7 +148,7 @@ void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j
 {
     g.setFont (mono (h));
     const float rad[] = { 3.0f, 1.5f };
-    const float al[]  = { 0.05f, 0.12f };
+    const float k0 = calm() ? 0.4f : 1.0f, al[] = { 0.05f * k0, 0.12f * k0 };
     for (int k = 0; k < 2; ++k)
     {
         g.setColour (c.withAlpha (al[k]));
@@ -169,7 +180,7 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
         /* lit from within like a lamp behind frosted plastic: brightest in the middle, every lamp a little different */
         float neon = 0.9f + 0.12f * breath();
         if (seed != 0 && seed == flickerSeed()) neon *= flickerLevel();
-        if (ignite() < 1.0f) neon *= jlimit (0.15f, 1.0f, ignite() + 0.5f * (float) ((seed * 2654435761u >> 16) & 0xff) / 255.0f * (ignite() > 0.2f ? 1.0f : 0.0f));
+        if (ignite() < 1.0f && ! calm()) neon *= jlimit (0.15f, 1.0f, ignite() + 0.5f * (float) ((seed * 2654435761u >> 16) & 0xff) / 255.0f * (ignite() > 0.2f ? 1.0f : 0.0f));
         const Colour l = lampTint (light, seed, 0).withMultipliedBrightness (neon);
         g.setColour (l.withMultipliedBrightness (0.78f).withAlpha (on));
         g.fillRect (r);
@@ -179,7 +190,7 @@ void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
         /* the light spills onto the panel around it: three soft rings */
         for (auto [e, a] : { std::pair { 1.0f, 0.32f }, { 2.5f, 0.16f }, { 4.5f, 0.08f } })
         {
-            g.setColour (l.withAlpha (a * on));
+            g.setColour (l.withAlpha (a * on * (calm() ? 0.45f : 1.0f)));
             g.drawRoundedRectangle (r.expanded (e), 1.5f + e, e > 1.0f ? 2.2f : 1.0f);
         }
         g.setColour (Colours::black.withAlpha (0.12f));

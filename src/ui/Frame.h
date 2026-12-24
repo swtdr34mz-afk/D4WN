@@ -362,7 +362,7 @@ private:
             auto* tr = dynamic_cast<te::AudioTrack*> (clip->getTrack());
             title = clip->getName().toUpperCase();
             sub = "clip on " + (tr != nullptr ? tr->getName() : String());
-            colour = tr != nullptr ? tr->getColour() : GLOW;
+            colour = tr != nullptr ? theme::lamp (tr->getColour()) : GLOW;
             const double len = clip->getLengthInBeats().inBeats();
             auto& seq = clip->getSequence();
             int off = 0, n = seq.getNumNotes();
@@ -385,7 +385,7 @@ private:
             auto* tr = dynamic_cast<te::AudioTrack*> (clip->getTrack());
             title = "NOTES";
             sub = String (notes.size()) + " selected in " + clip->getName();
-            colour = tr != nullptr ? tr->getColour() : GLOW;
+            colour = tr != nullptr ? theme::lamp (tr->getColour()) : GLOW;
             int lo = 127, hi = 0, vel = 0, off = 0;
             double len = 0;
             for (auto* n : notes)
@@ -425,7 +425,7 @@ private:
         else if (mode == Mode::track)
         {
             title = t->getName().toUpperCase();
-            colour = t->getColour();
+            colour = theme::lamp (t->getColour());
             te::Plugin* inst = nullptr;
             for (auto* p : t->pluginList.getPlugins())
             {

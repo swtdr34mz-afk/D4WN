@@ -284,6 +284,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addSectionHeader ("LOOK");
         m.addSubMenu ("Size of everything (" + String (roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %)", sizeMenu());
         m.addItem ("GRAPHITE: lighter, neutral grey (after a restart)", true, theme::graphite(), [this] { theme::setGraphite (! theme::graphite()); s.say (String ("Look: ") + (theme::graphite() ? "GRAPHITE" : "NIGHT") + " after a restart"); });
+        m.addItem ("CALM LIGHTS: softer, less blue, no flicker (after a restart)", true, theme::calmNext(), [this] { theme::setCalm (! theme::calmNext()); s.say (theme::calmNext() ? "Calm lights after a restart" : "Neon lights after a restart"); });
        #if ! JUCE_WINDOWS   /* (Windows: Direct2D, always the card) */
         m.addItem ("Draw with the graphics card (off for old drivers, after a restart)", true, gpuDrawing(),
                    [this] { setGpuDrawing (! gpuDrawing()); s.say (String ("Graphics card drawing ") + (gpuDrawing() ? "on" : "off") + " after a restart"); });

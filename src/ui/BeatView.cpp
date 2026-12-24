@@ -1325,7 +1325,7 @@ void DockedPlugin::filesDropped (const StringArray& files, int, int)
 void DockedPlugin::paintOverChildren (Graphics& g)
 {
     if (! dropHover) return;
-    g.setColour (Colour (0xff35e0ff).withAlpha (0.8f));
+    g.setColour (theme::lamp (Colour (0xff35e0ff)).withAlpha (0.8f));
     g.drawRect (getLocalBounds().reduced (2), 3);
 }
 

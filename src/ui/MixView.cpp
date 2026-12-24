@@ -1745,7 +1745,7 @@ void MixRoom::paint (Graphics& g)
         auto cell = Rectangle<float> (f.getX() + f.getWidth() * (float) (pos.getStart().inSeconds() / end), f.getY(),
                                       f.getWidth() * (float) (pos.getLength().inSeconds() / end) - 3, f.getHeight());
         const bool here = now >= pos.getStart().inSeconds() && now < pos.getEnd().inSeconds();
-        const Colour col = c->getColour().isTransparent() ? GLOW : c->getColour();
+        const Colour col = c->getColour().isTransparent() ? GLOW : theme::lamp (c->getColour());
         g.setColour (here ? col.withAlpha (0.35f) : theme::dark (0xff15171b)); g.fillRect (cell);
         g.setColour (col.withAlpha (here ? 1.0f : 0.5f)); g.fillRect (cell.withHeight (2));
         print (g, c->getName().toUpperCase(), cell.reduced (6, 0), Justification::centredLeft, 10.5f, here ? TEXT : DIM);

@@ -667,7 +667,7 @@ void Arrange::paint (Graphics& g)
         for (auto* sec : s.sections())
         {
             auto r = sectionRect (*sec).reduced (1, 2);
-            g.setColour (sec->getColour().withAlpha (0.85f));
+            g.setColour (theme::lamp (sec->getColour()).withAlpha (0.85f));
             g.fillRoundedRectangle (r, 3);
             g.setColour (Colour (0x55000000));   /* grips: the edges can be dragged */
             g.fillRect (r.withWidth (3.0f).reduced (0, 4)); g.fillRect (r.withLeft (r.getRight() - 3.0f).reduced (0, 4));

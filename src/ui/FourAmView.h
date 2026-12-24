@@ -110,7 +110,7 @@ private:
     Point<float> offset (float sc) const { return { std::round (((float) getWidth() - DW * sc) * 0.5f), std::round (((float) getHeight() - DH * sc) * 0.5f) }; }
     Point<float> toDesign (Point<float> q) const { const float sc = scale(); return (q - offset (sc)) / sc; }
 
-    Colour ON() const   { return skin == 0 ? Colour (0xff19f2ff) : Colour (0xffff2a4f); }
+    Colour ON() const   { return theme::lamp (skin == 0 ? Colour (0xff19f2ff) : Colour (0xffff2a4f)); }
     Colour ACC() const  { return skin == 0 ? Colour (0xffff2a4f) : Colour (0xffb45cff); }
     Colour LEG() const  { return skin == 0 ? Colour (0xe6bff6ff) : Colour (0xe6f4c8d6); }
     Colour OFF() const  { return ON().withAlpha (0.08f); }
