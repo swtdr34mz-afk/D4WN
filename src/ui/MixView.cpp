@@ -6,6 +6,7 @@
  * (EQ, GLUE, STR34M1X). Compact strips for the lower zone of the TRACK view. */
 #include "../MasterPlugin.h"
 #include "Views.h"
+#include "ChannelButtons.h"
 
 using namespace theme;
 
@@ -232,6 +233,13 @@ public:
             gateThr.resetTo = 0.5f;
             gateThr.setTooltip ("Gate threshold: higher = more is cut");
         }
+        if (! compact && t != nullptr)
+        {
+            addAndMakeVisible (cutOn);
+            channelButtons::lowCut (cutOn, s, [this] { return t; });
+            hasPrint = s.canPrint (*t);
+            if (hasPrint) { addAndMakeVisible (printOn); channelButtons::print (printOn, s, [this] { return t; }); }
+        }
         /* PUMP: the sidechain feel in one click, on everything but the drums */
         if (! compact && t != nullptr && t != s.beatTrack())
         {
@@ -263,7 +271,7 @@ public:
         if (simple)
         {
             for (Component* c : { (Component*) &eq, (Component*) &amount, (Component*) &compOn, (Component*) &compType,
-                                  (Component*) &gateOn, (Component*) &gateThr, (Component*) &pumpOn, (Component*) &pumpDepth })
+                                  (Component*) &gateOn, (Component*) &gateThr, (Component*) &pumpOn, (Component*) &pumpDepth, (Component*) &cutOn, (Component*) &printOn })
                 c->setVisible (false);
             sends.clear();
             numSlots = 0;
@@ -353,11 +361,13 @@ public:
             useSends = ! sends.isEmpty() || t != nullptr ? A >= insMin + chanBase + sendsH : false;
             useDyn = A >= insMin + chanBase + sendsH + dynH;
             useInst = t == nullptr || A >= insMin + chanBase + sendsH + dynH + instH;   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
+            const bool useCut = A >= insMin + chanBase + sendsH + dynH + instH + cutH + 4;   /* LOW CUT and PRINT: the same row on every strip */
+            cutOn.setVisible (useCut && t != nullptr); printOn.setVisible (useCut && hasPrint);
             gateOn.setVisible (hasGate && useDyn); gateThr.setVisible (hasGate && useDyn);
             pumpOn.setVisible (hasPump && useDyn); pumpDepth.setVisible (hasPump && useDyn);
             for (auto* k : sends) k->setVisible (useSends);
             segInst = useInst ? seg (headH + 22) : Rectangle<int>();
-            const int dyn = useDyn ? 2 * 30 + 4 : 0;
+            const int cut = useCut ? cutH + 4 : 0, dyn = (useDyn ? 2 * 30 + 4 : 0) + cut;
             const int sH = useSends ? headH + 46 : 0;
             const int fixed = (headH + 4 + 44 + 4 + dyn + 4) + sH + 8;
             const int eqH = jlimit (28, 96, (r.getHeight() - fixed - (headH + 3 * slotH)) / 2);
@@ -370,6 +380,13 @@ public:
             auto c = segChan.withTrimmedTop (headH + 4).reduced (3, 0);
             eq.setBounds (c.removeFromTop (eqH));
             c.removeFromTop (4);
+            if (useCut)
+            {
+                auto cr = c.removeFromTop (cutH);
+                c.removeFromTop (4);
+                if (hasPrint) printOn.setBounds (cr.removeFromRight (cr.getWidth() * 9 / 20).withTrimmedLeft (3));
+                cutOn.setBounds (cr);
+            }
             auto row = c.removeFromTop (44);
             amount.setBounds (row.removeFromRight (44));
             row.removeFromRight (3);
@@ -397,7 +414,8 @@ public:
         }
     }
 
-    bool useInst = true, useDyn = true, useSends = true, hasGate = false, hasPump = false;
+    bool useInst = true, useDyn = true, useSends = true, hasGate = false, hasPump = false, hasPrint = false;
+    static constexpr int cutH = 20;
     static constexpr int headH = 15;
     Rectangle<int> segInst, segIns, segChan, segSends;
     /* the instrument (or the sampler / kit) of the track: shown in its own segment, not among the inserts */
@@ -725,7 +743,7 @@ private:
     ArtKnob pan, amount, gateThr { 30.0f, 900u }, pumpDepth { 30.0f, 902u };
     ArtFader fader;
     EqDisplay eq;
-    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u }, assistBtn { "ASSIST", 905u };
+    CapButton mute, solo, compOn, compType, gateOn { "GATE", 901u }, pumpOn { "PUMP", 903u }, assistBtn { "ASSIST", 905u }, cutOn { "LOW CUT", 906u }, printOn { "PRINT", 907u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
     bool dragHover = false, fxHover = false;

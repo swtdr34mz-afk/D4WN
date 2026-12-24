@@ -229,6 +229,17 @@ public:
     enum CompType { glue = 0, drums, synth, vox, channel, numCompTypes };
     static const char* compTypeName (int);
     void ensureChannelStrip (te::PluginList&);
+    /* LOW CUT (the EQ's high-pass as one button) and PRINT (takes with the channel's sound in them): Print.cpp */
+    float lowCutOf (te::AudioTrack&) const;                /* Hz, 0 = off */
+    void setLowCut (te::AudioTrack&, float hz);
+    void toggleLowCut (te::AudioTrack&);
+    bool canPrint (te::AudioTrack&) const;                 /* tracks that record audio */
+    bool isPrinting (te::AudioTrack&) const;
+    void setPrinting (te::AudioTrack&, bool);
+    te::AudioTrack* printTrackOf (te::AudioTrack&, bool make);
+    bool printClip (te::WaveAudioClip&);
+    File printedFile (te::AudioTrack&, const File& source, String& what) const;
+    void printTakes();
     StripEqPlugin* eqOf (te::AudioTrack*) const;           /* null track: the master */
     te::CompressorPlugin* compOf (te::AudioTrack*) const;
     static int compType (te::CompressorPlugin&);

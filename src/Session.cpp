@@ -1488,7 +1488,7 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); afterTake(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); afterTake(); printTakes(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();

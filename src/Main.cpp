@@ -945,6 +945,73 @@ private:
                 v.session.edit->getTransport().stop (false, true);
                 std::printf ("clickall: %d clicks, %d tracks\n", clicks, v.session.tracks().size());
             }
+            if (args.contains ("print"))   /* LOW CUT and PRINT: a take with a rumble is printed without it, the dry one stays */
+            {
+                auto& se = v.session;
+                auto* t = se.addAudioTrack();
+                t->setName ("VOICE");
+                const double sr = 48000.0;
+                auto wav = File::getCurrentWorkingDirectory().getChildFile ("print-dry.wav");
+                wav.deleteFile();
+                AudioBuffer<float> b (1, 96000);
+                for (int i = 0; i < 96000; ++i) b.setSample (0, i, 0.3f * (float) std::sin (i * MathConstants<double>::twoPi * 30.0 / sr) + 0.2f * (float) std::sin (i * MathConstants<double>::twoPi * 1000.0 / sr));
+                { auto os = wav.createOutputStream(); if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+                MemoryBlock dryBytes, nowBytes; wav.loadFileAsData (dryBytes);
+                auto tone = [&] (const File& f, double hz) {      /* how loud one frequency is, second half of the file */
+                    AudioFormatManager fm; fm.registerBasicFormats();
+                    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+                    if (r == nullptr || r->lengthInSamples < 96000) return -1.0;
+                    AudioBuffer<float> x (2, 48000); r->read (&x, 0, 48000, 48000, true, true);
+                    double re = 0, im = 0;
+                    for (int i = 0; i < 48000; ++i) { const double w = i * MathConstants<double>::twoPi * hz / sr; re += x.getSample (0, i) * std::cos (w); im += x.getSample (0, i) * std::sin (w); }
+                    return 2.0 * std::sqrt (re * re + im * im) / 48000.0;
+                };
+                auto take = [&] (double at, double len) {
+                    return t->insertWaveClip ("Take", wav, { { te::TimePosition::fromSeconds (at), te::TimeDuration::fromSeconds (len) }, te::TimeDuration::fromSeconds (0.25) }, false); };
+                expect (se.canPrint (*t) && ! se.canPrint (*se.addTrack (nullptr)), "PRINT: only on tracks that record audio");
+                expect (se.lowCutOf (*t) <= 0, "LOW CUT: off at first");
+                /* PRINT with nothing switched on leaves the take alone */
+                se.setPrinting (*t, true);
+                auto c0 = take (0.0, 1.0);
+                expect (! se.printClip (*c0) && ! c0->isMuted() && se.printTrackOf (*t, false) == nullptr, "PRINT: nothing to print, nothing happens");
+                c0->removeFromParent();
+                se.setLowCut (*t, 120.0f); se.toggleLowCut (*t);
+                expect (se.lowCutOf (*t) <= 0, "LOW CUT: the button switches it off");
+                se.toggleLowCut (*t);
+                expect (std::abs (se.lowCutOf (*t) - 120.0f) < 0.5f, "LOW CUT: on again at its frequency");
+                const int before = se.tracks().size();
+                /* PRINT off: a new take stays as it is */
+                se.setPrinting (*t, false);
+                auto cOff = take (0.0, 1.5);
+                se.printTakes();
+                expect (se.tracks().size() == before && ! cOff->isMuted(), "PRINT off: the take is dry and plays");
+                cOff->removeFromParent();
+                se.setPrinting (*t, true);
+                auto c1 = take (0.0, 1.5);
+                se.printTakes();
+                auto* pt = se.printTrackOf (*t, false);
+                expect (pt != nullptr && pt->getClips().size() == 1 && se.tracks().size() == before + 1, "PRINT: the take is on a track of its own");
+                if (pt != nullptr && pt->getClips().size() == 1)
+                {
+                    auto* pc = dynamic_cast<te::WaveAudioClip*> (pt->getClips()[0]);
+                    const auto f = pc->getCurrentSourceFile();
+                    const double low = tone (f, 30.0) / tone (wav, 30.0), mid = tone (f, 1000.0) / tone (wav, 1000.0);
+                    std::printf ("print: 30 Hz %.1f dB, 1 kHz %.2f dB\n", 20.0 * std::log10 (low), 20.0 * std::log10 (mid));
+                    expect (low < 0.1 && std::abs (mid - 1.0) < 0.03, "PRINT: the rumble is gone, the voice is not touched");
+                    wav.loadFileAsData (nowBytes);
+                    expect (c1->isMuted() && nowBytes == dryBytes, "PRINT: the dry take is kept, muted");
+                    expect (pc->getPosition().getOffset() == c1->getPosition().getOffset() && pc->getPosition().time == c1->getPosition().time, "PRINT: it sits exactly where the dry one is");
+                    expect (! se.eqOf (pt)->isEnabled() && se.eqOf (t)->isEnabled() && se.eqOf (pt)->hpFreq->getCurrentValue() < 20.5f, "PRINT: the sound is not heard twice");
+                    expect (! se.canPrint (*pt) && se.inputOf (*pt).isEmpty(), "PRINT: its track does not record");
+                    se.printTakes();
+                    expect (pt->getClips().size() == 1, "PRINT: every take only once");
+                    take (0.5, 0.5);                              /* a punch in the middle */
+                    se.printTakes();
+                    double sum = 0; for (auto* c : pt->getClips()) sum += c->getPosition().getLength().inSeconds();
+                    expect (se.printTrackOf (*t, false) == pt && se.tracks().size() == before + 1 && pt->getClips().size() == 3 && std::abs (sum - 1.5) < 0.01, "PRINT: a punch replaces only its part");
+                }
+                se.selectTrack (t);
+            }
             if (args.contains ("assist"))   /* ASSIST: a rumbling channel with level jumps is heard, set, switched, undone */
             {
                 auto& se = v.session;
