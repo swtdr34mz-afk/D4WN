@@ -5,12 +5,14 @@
 #include "DuelTap.h"
 #include "Common.h"
 #include "MasterDsp.h"
+#include "MasterClassic.h"
+#include "MasterMind.h"
 #include "MasterCheck.h"
 
 class MasterPlugin : public te::Plugin
 {
 public:
-    explicit MasterPlugin (te::PluginCreationInfo info) : te::Plugin (info) { load(); }
+    explicit MasterPlugin (te::PluginCreationInfo info) : te::Plugin (info) { if (info.isNewPlugin) state.setProperty ("engine", 2, nullptr); load(); }
     ~MasterPlugin() override { notifyListenersOfDeletion(); }
 
     static const char* getPluginName() { return "D4WN Master"; }
@@ -23,9 +25,9 @@ public:
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
     double getLatencySeconds() override { return 0.002; }
 
-    void initialise (const te::PluginInitialisationInfo& info) override { dsp.prepare (info.sampleRate); before.prepare (info.sampleRate); after.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
+    void initialise (const te::PluginInitialisationInfo& info) override { rate = info.sampleRate; dsp.prepare (info.sampleRate); classic.prepare (info.sampleRate); before.prepare (info.sampleRate); after.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
     void deinitialise() override {}
-    void reset() override { dsp.reset(); }
+    void reset() override { dsp.reset(); classic.reset(); }
     void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); load(); }
 
     void applyToBuffer (const te::PluginRenderContext& fc) override
@@ -37,7 +39,8 @@ public:
         params.ditherBits = fc.isRendering ? 24 : 0;   /* the master export is a 24-bit file */
         const bool look = watched.load (std::memory_order_relaxed) && ! fc.isRendering;     /* BEFORE | AFTER is on the screen */
         if (look) before.push (ch[0], ch[1], fc.bufferNumSamples);
-        dsp.process (ch, 2, fc.bufferNumSamples, params, meters, &listen);
+        if (take.on.load (std::memory_order_acquire) && ! fc.isRendering) record (ch[0], ch[1], fc.bufferNumSamples);
+        if (params.engine.load() == 1) classic.process (ch, 2, fc.bufferNumSamples, params, meters); else dsp.process (ch, 2, fc.bufferNumSamples, params, meters);
         if (fc.isRendering) return;
         if (look) after.push (ch[0], ch[1], fc.bufferNumSamples);
         /* CHECK: hear it on a phone, in a car ... and the way a streaming service would play it - never in an export */
@@ -72,47 +75,90 @@ public:
     bool isActive() const { return params.active && isEnabled(); }
     void setActive (bool a) { params.active = a; state.setProperty ("active", a, getUndoManager()); if (a && ! isEnabled()) setEnabled (true); }
 
-    /* one-click characters */
+    /* one-click characters, for whoever doesn't want to wait: a careful start for a mix at a usual level. After LISTEN AND MASTER
+       the page asks the assistant again instead, with the same 15 seconds */
     void preset (int which)
     {
         struct P { float lo, air, dyn, glue, exc, width, drive; };
-        static const P ps[] = { { 2.0f, 1.5f, 0.35f, 0.40f, 0.25f, 1.15f, 6.0f },     /* CLUB */
-                                { 3.0f, 1.0f, 0.30f, 0.45f, 0.15f, 1.05f, 6.0f },     /* HIP HOP */
-                                { 1.0f, 2.0f, 0.35f, 0.35f, 0.30f, 1.20f, 5.0f },     /* POP */
-                                { 1.5f, -1.0f, 0.25f, 0.50f, 0.10f, 1.00f, 3.0f },    /* WARM */
-                                { 0.5f, 0.5f, 0.20f, 0.25f, 0.10f, 1.10f, 2.0f } };   /* OPEN */
-        const auto& p = ps[jlimit (0, 4, which)];
-        set (lowEnd, p.lo); set (air, p.air); set (dynamics, p.dyn); set (glue, p.glue); set (exciter, p.exc); set (width, p.width); set (drive, p.drive);
+        static const P ps[] = { { 1.0f, 0.5f, 0.20f, 0.30f, 0.12f, 1.10f, 6.0f },      /* CLUB */
+                                { 1.5f, 0.2f, 0.20f, 0.30f, 0.08f, 1.05f, 6.0f },      /* HIP HOP */
+                                { 0.5f, 1.2f, 0.25f, 0.30f, 0.15f, 1.15f, 5.0f },      /* POP */
+                                { 0.8f, -1.0f, 0.15f, 0.40f, 0.03f, 1.00f, 4.0f },     /* WARM */
+                                { 0.0f, 0.3f, 0.12f, 0.20f, 0.05f, 1.05f, 4.0f } };    /* OPEN */
+        const auto& p = ps[jlimit (0, 4, which)]; mind::Plan n;
+        n.lowEnd = p.lo; n.air = p.air; n.dynamics = p.dyn; n.glue = p.glue; n.exciter = p.exc; n.width = p.width; n.drive = p.drive; n.clip = 1.0; n.glueMake = 0.8 * p.glue; for (auto& m : n.bandMake) m = 2.0 * p.dyn;
+        use (n);
         for (int m = 0; m < 6; ++m) setOn (m, true);
+    }
+    /* everything the assistant found out, into the song (all of it one undo step) */
+    void use (const mind::Plan& p)
+    {
+        const float c = params.ceilingDb.load(); mind::into (p, params); params.ceilingDb = c;
+        const ScopedValueSetter<bool> mine (writing, true); auto* um = getUndoManager();
+        for (int k = 0; k < ceiling; ++k) state.setProperty (knobName (k), knob (k).load(), um);
+        for (auto& f : found (params)) state.setProperty (f.first, f.second->load(), um);
+        state.setProperty ("engine", 2, um);
     }
 
     MasterParams params;
     MasterMeters meters;
-    MasterListen listen;
 
-    /* the assistant: listen to the mix for a while, then set everything */
-    void startListening() { listen.active = false; listen.clear(); listen.active = true; }
-    bool isListening() const { return listen.active; }
-    MasterSuggestion finishListening (int genre, float targetLufs)
+    /* LISTEN AND MASTER: 15 seconds of the mix as it comes in (silence is not counted) */
+    struct Take
     {
-        listen.active = false;
-        auto sug = suggestMaster (listen, genre, targetLufs);
-        set (lowEnd, sug.lowEnd); set (air, sug.air); set (dynamics, sug.dynamics); set (glue, sug.glue);
-        set (exciter, sug.exciter); set (width, sug.width); set (drive, sug.drive);
-        for (int m = 0; m < 6; ++m) setOn (m, true);
-        setActive (true);
-        return sug;
+        std::vector<float> l, r; std::atomic<int> at { 0 }; std::atomic<bool> on { false }; double rate = 48000;
+        double seconds() const { return at.load() / rate; }
+        bool full() const { return at.load() >= (int) l.size() && ! l.empty(); }
+    } take;
+    static constexpr double listenSeconds = 15.0, enough = 4.0;
+    void startListening()
+    {
+        take.on = false; take.rate = rate; const auto n = (size_t) (rate * listenSeconds);
+        take.l.assign (n, 0.0f); take.r.assign (n, 0.0f); take.at = 0; take.on.store (true, std::memory_order_release);
+    }
+    void hear (const float* l, const float* r, int n) { if (take.on) record (l, r, n); }      /* (the self-test plays a beat to it) */
+    void stopListening() { take.on = false; }
+    bool isListening() const { return take.on; }
+    bool heardSomething() const { return ! take.on && take.seconds() >= enough; }
+    /* what was recorded, at 44 or 48 kHz (twice as fine only takes twice as long) */
+    void copyTake (std::vector<float>& l, std::vector<float>& r, double& fs) const
+    {
+        const auto n = (size_t) take.at.load(); fs = take.rate; const int by = fs > 130000 ? 4 : fs > 64000 ? 2 : 1;
+        if (by == 1) { l.assign (take.l.begin(), take.l.begin() + (long) n); r.assign (take.r.begin(), take.r.begin() + (long) n); return; }
+        ear::Biq a[2] = { ear::pass (true, 20000, fs, 0.54), ear::pass (true, 20000, fs, 1.31) }, b[2] = { a[0], a[1] }; l.clear(); r.clear();
+        for (size_t i = 0; i < n; ++i) { const double x = a[1].run (a[0].run (take.l[i])), y = b[1].run (b[0].run (take.r[i])); if (i % (size_t) by == 0) { l.push_back ((float) x); r.push_back ((float) y); } }
+        fs /= by;
     }
 
 private:
     MasterDsp dsp;
+    MasterClassic classic;
+    double rate = 48000;
+    void record (const float* l, const float* r, int n)
+    {
+        float pk = 0; for (int i = 0; i < n; ++i) pk = jmax (pk, std::abs (l[i]), std::abs (r[i]));
+        const int at = take.at.load(), m = jmin (n, (int) take.l.size() - at);
+        if (pk < 1.0e-4f || m <= 0) return;
+        std::copy (l, l + m, take.l.begin() + at); std::copy (r, r + m, take.r.begin() + at); take.at.store (at + m, std::memory_order_release);
+    }
+    std::vector<std::pair<Identifier, std::atomic<float>*>> found (MasterParams& p)
+    {
+        return { { "mIn", &p.inGain }, { "mCut", &p.lowCut }, { "mBell0", &p.bellDb[0] }, { "mBell1", &p.bellDb[1] }, { "mBell2", &p.bellDb[2] }, { "mRef0", &p.bandRef[0] }, { "mRef1", &p.bandRef[1] }, { "mRef2", &p.bandRef[2] },
+                 { "mMake0", &p.bandMake[0] }, { "mMake1", &p.bandMake[1] }, { "mMake2", &p.bandMake[2] }, { "mGlueRef", &p.glueRef }, { "mGlueMake", &p.glueMake }, { "mClip", &p.clip } };
+    }
     mastercheck::ListenSim sim;
     float streamGain = 1.0f;
+    /* undo and redo change the song's notes about it: then the sound follows */
+    bool writing = false;
+    void valueTreePropertyChanged (ValueTree& v, const Identifier& i) override { te::Plugin::valueTreePropertyChanged (v, i); if (v == state && ! writing) load(); }
     void load()
     {
         for (int k = 0; k < numKnobs; ++k)
             if (state.hasProperty (knobName (k))) knob (k) = (float) state[knobName (k)];
         params.active = (bool) state.getProperty ("active", true);
+        { MasterParams fresh; auto here = found (params), plain = found (fresh); for (size_t k = 0; k < here.size(); ++k) *here[k].second = (float) state.getProperty (here[k].first, plain[k].second->load()); }
+        /* a song from before the second chain that was mastered with the first one keeps its sound */
+        params.engine = (int) state.getProperty ("engine", params.active ? 1 : 2);
         for (int m = 0; m < 6; ++m)
             if (state.hasProperty ("on" + String (m))) params.on[m] = (bool) state["on" + String (m)];
     }

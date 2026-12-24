@@ -8,6 +8,7 @@
 #include "BugReport.h"
 #include "CyberAlert.h"
 #include "../PluginScan.h"
+#include "../SayDo.h"
 
 /* the start: a few terminal lines on black, then the room fades in while its neon strikes - under two seconds,
    a click skips it. No sound. */
@@ -922,6 +923,8 @@ void MainView::resized()
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
 }
 
+CommandPalette* MainView::commandPalette() const { return dynamic_cast<CommandPalette*> (palette.get()); }
+void MainView::closePalette() { palette.reset(); }
 void MainView::openPalette()
 {
     using Cmd = CommandPalette::Cmd;
@@ -1003,7 +1006,11 @@ void MainView::openPalette()
     add ("KEYS", "Clips: mute", "Shift+M", {});
     add ("KEYS", "Zoom out / in / fit the song", "G / H / Z", {});
     add ("KEYS", "Loop range: drag in the ruler", "", {});
-    palette = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
+    auto made = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
+    made->understand = [this, song = say::look (session)] (const String& t, const CommandPalette::Picks& p) { return say::understand (t, song, p); };
+    made->doIt = [this] (const std::vector<say::Action>& a, const String& what) { say::run (session, a, what); };
+    made->type ({});
+    palette = std::move (made);
     addAndMakeVisible (*palette);
     palette->setBounds (getLocalBounds());
 }

@@ -76,6 +76,7 @@ public:
     static String ideaGenreTempo (int genre);        /* "120-128 BPM" */
     String makeIdea (const IdeaChoice&);             /* returns what it made, for the status line */
     String makeIdea (const String& text, int variation);   /* words ("dnb bass") -> a choice; returns the first track's name */
+    static String ideaGenreOf (const String& text);   /* the genre these words mean */
     void undoIdea();                                 /* AGAIN: the last idea's tracks and clips go */
     Array<te::EditItemID> ideaTracks, ideaClips;     /* what the last idea made: new tracks / clips on your own track */
     te::StepClip* stepClip() const;

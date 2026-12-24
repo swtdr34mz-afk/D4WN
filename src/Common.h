@@ -5,6 +5,10 @@
 #include <tracktion_engine/tracktion_engine.h>
 #include <juce_opengl/juce_opengl.h>
 
+/* > 0: one command is doing several things, nobody starts an undo step of his own in between */
+inline int& oneUndoStep() { static int n = 0; return n; }
+struct OneUndoStep { OneUndoStep() { ++oneUndoStep(); } ~OneUndoStep() { --oneUndoStep(); } };
+
 using namespace juce;
 using namespace std::literals;
 namespace te = tracktion;

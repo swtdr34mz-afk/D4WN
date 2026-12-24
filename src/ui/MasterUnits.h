@@ -166,8 +166,9 @@ private:
         float py = 0;
         for (int x = 0; x < w; ++x)
         {
-            const double f = 20.0 * std::pow (1000.0, x / (double) w), lw = 1.0 / (1.0 + std::pow (f / 90.0, 2.0)), hw = std::pow (f / 8000.0, 2.0) / (1.0 + std::pow (f / 8000.0, 2.0));
-            const float y = cy - (float) (lo * lw + hiG * hw) / 6.5f * (float) h * 0.17f; if (x == 0) py = y;
+            const double f = 20.0 * std::pow (1000.0, x / (double) w), lw = 1.0 / (1.0 + std::pow (f / 100.0, 2.0)), hw = std::pow (f / 8000.0, 2.0) / (1.0 + std::pow (f / 8000.0, 2.0));
+            double bells = 0; for (int k = 0; k < 3; ++k) { const double o = std::log2 (f / p.params.bellHz[k].load()); bells += p.params.bellDb[k].load() * std::exp (-1.6 * o * o); }      /* (what the assistant set) */
+            const float y = cy - (float) (lo * lw + hiG * hw + bells) / 6.5f * (float) h * 0.17f; if (x == 0) py = y;
             const float pulse = 1.0f + 0.8f * std::exp (-0.5f * square ((std::fmod (clock * 55.0f, (float) w * 1.6f) - (float) x) / 14.0f));
             for (int j = jmax (0, (int) jmin (y, py) - 14); j < jmin (h, (int) jmax (y, py) + 15); ++j) { const float d = (float) j < jmin (y, py) ? jmin (y, py) - (float) j : (float) j > jmax (y, py) ? (float) j - jmax (y, py) : 0.0f; sheet.row (j)[x] += pulse * (1.5f / (1.0f + d * d * 0.9f) + 0.16f / (1.0f + d * d * 0.04f)); }
             py = y;
