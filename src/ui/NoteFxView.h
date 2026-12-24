@@ -292,7 +292,7 @@ private:
             g.setColour ((i % 12 == (root - 48) % 12 && ! p->hasMap() ? ACC() : ON()).withAlpha (i % 12 == (root - 48) % 12 && ! p->hasMap() ? 0.9f : 0.25f)); g.drawRect (key, 1.2f);
             if (! on) { txt (g, "-", x + cw * 0.5f, mid + 5, 15.0f, LEG().withAlpha (0.4f), 0, Justification::horizontallyCentred); continue; }
             const double sem = t.semitones (k) + shift;
-            const int near = roundToInt (sem);
+            const int near = std::abs (sem - k) < 0.505 ? k : roundToInt (sem);   /* a quarter tone: the key's own name */
             const float cents = (float) ((sem - near) * 100.0), y = mid - cents / 50.0f * half;
             const Colour col = down ? Colours::white : std::abs (cents) < 0.5f ? ON().withAlpha (0.55f) : ON();
             g.setColour (col.withMultipliedAlpha (0.20f)); g.fillRect (Rectangle<float>::leftTopRightBottom (x + 7, jmin (y, mid), x + cw - 7, jmax (y, mid)));
