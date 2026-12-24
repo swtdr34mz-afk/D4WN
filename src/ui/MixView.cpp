@@ -223,9 +223,28 @@ private:
 };
 
 /* --------------------------------------------------------------------------------- strip --- */
-class MixStrip : public Component, public DragAndDropTarget
+class MixStrip : public Component, public DragAndDropTarget, public TooltipClient
 {
 public:
+    /* how a channel stands in the mixer: folded to a thin line, or wider than usual. Kept with the track */
+    static inline const Identifier foldID { "d4wnFold" }, wideID { "d4wnWide" };
+    std::function<void()> onLayout;             /* its width has changed */
+    std::function<void (int)> onMove;           /* one place to the left / right */
+    static constexpr int foldedW = 26;
+    bool folded() const { return t != nullptr && (bool) t->state.getProperty (foldID, false); }
+    int wantedWidth (int least) const { return folded() ? foldedW : t == nullptr ? least : jlimit (least, 420, roundToInt ((float) least * (float) t->state.getProperty (wideID, 1.0f))); }
+    void setFolded (bool f) { if (t == nullptr) return; if (f) t->state.setProperty (foldID, true, nullptr); else t->state.removeProperty (foldID, nullptr); dress(); if (onLayout) onLayout(); repaint(); }
+    void dress()      /* a folded channel has no controls */
+    {
+        const bool f = folded();
+        if (f == wasFolded) return;
+        wasFolded = f;
+        for (auto* c : getChildren()) if (f) { c->getProperties().set ("was", c->isVisible()); c->setVisible (false); } else c->setVisible ((bool) c->getProperties().getWithDefault ("was", true));
+    }
+    /* PRE and WAVE open and close on all channels together, so the lines stay at one height */
+    static bool open (Session& s, const char* what) { return s.uiSetting (String ("mix.") + what, String (what) == "wave" ? 1 : 0) != 0; }
+    void demoWave() { Random r (idx * 7 + 3); for (int i = 0; i < waveN; ++i) { const float b = std::pow (1.0f - (float) (i % (14 + idx % 3 * 14)) / (float) (14 + idx % 3 * 14), 1.6f); wave[0][i] = jlimit (0.0f, 1.0f, b * 0.85f + r.nextFloat() * 0.12f); wave[1][i] = jlimit (0.0f, 1.0f, b * 0.8f + r.nextFloat() * 0.15f); waveBeat[i] = i % 14 == 0; } waveLive = 1; pretend = true; repaint(); }
+
     MixStrip (Session& se, Host& h, te::AudioTrack* track, int index, bool compactStrip)
         : s (se), host (h), t (track), idx (index), compact (compactStrip),
           pan (compactStrip ? 28.0f : 36.0f, (uint32) (500 + index * 31)),
@@ -293,6 +312,7 @@ public:
             }
         }
         if (t != nullptr) { const Colour c = s.colourOf (*t); eq.light = c; fader.light = c; pan.light = c; dyn.light = c; sendRows.light = c; }
+        if (t != nullptr && ! compact) { addChildComponent (preRows); preRows.pre ([this] { return t; }, [] { return true; }); preRows.light = s.colourOf (*t); }
         keepTrack = t;
         /* BEGINNER: a plain channel - a long fader, pan, mute/solo, the name. The rest waits for PRO */
         simple = ! compact && ! s.pro();
@@ -307,6 +327,7 @@ public:
     }
 
     ~MixStrip() override { detach(); }
+    te::AudioTrack* track() const { return t; }
 
     /* the meter's source is held while attached: a track or its meter plugin deleted meanwhile stays valid until
        the strip lets go. The master meter lives in the playback context, which the engine rebuilds when the
@@ -331,6 +352,59 @@ public:
         if (want != assistBtn.light) { assistBtn.light = want; assistBtn.repaint(); }
     }
 
+    String getTooltip() override
+    {
+        const auto p = getMouseXYRelative();
+        if (t == nullptr) return {};
+        if (folded()) return t->getName() + ": click to open the channel again";
+        if (segPre.withHeight (headH).contains (p)) return "PRE: gain, gate and EQ in front of the inserts. Click: open / close, on all channels";
+        if (segWave.withHeight (headH).contains (p)) return "WAVE: the sound of the channel, running up. Click: show / hide, on all channels";
+        if (atEdge (p)) return "Drag: this channel wider. Double-click: as before";
+        switch (footAt (p)) { case 0: return "This channel one place to the left"; case 1: return "Fold this channel to a thin line"; case 2: return "This channel one place to the right"; default: return {}; }
+    }
+    bool pretend = false;      /* a picture is being taken */
+    void waveTick()
+    {
+        if (pretend) return;
+        const bool playing = s.edit->getTransport().isPlaying();
+        float now[2]; bool any = false;
+        for (int c = 0; c < 2; ++c) { now[c] = level[c] > -60.0f ? std::pow (Decibels::decibelsToGain (level[c]), 0.7f) : 0.0f; any |= now[c] > 0.002f; }
+        waveLive = any || playing ? 1.0f : waveLive - 1.0f / (float) waveN;      /* nothing plays: it runs out at the top, then rests */
+        if (waveLive <= 0.0f) { waveLive = 0; return; }
+        wavePos = (wavePos + waveN - 1) % waveN;
+        const int beat = (int) std::floor (s.beatsNow());
+        for (int c = 0; c < 2; ++c) wave[c][wavePos] = jlimit (0.0f, 1.0f, now[c]);
+        waveBeat[wavePos] = playing && beat != lastBeat; lastBeat = beat;
+        if (! light::now() || (wavePos & 1) != 0) repaint (segWave);
+    }
+    void paintWave (Graphics& g, Rectangle<float> r, Colour c) const
+    {
+        g.setColour (theme::dark (0xff040506)); g.fillRect (r);
+        Graphics::ScopedSaveState st (g); g.reduceClipRegion (r.toNearestInt());
+        const float cx = r.getCentreX(), half = r.getWidth() * 0.46f, step = 2.0f;
+        const int n = jmin (waveN, (int) (r.getHeight() / step) + 2);
+        for (int i = 0; i < n; ++i)
+            if (waveBeat[(wavePos + i) % waveN]) { const float y = r.getBottom() - (float) i * step; g.setColour (c.withAlpha (0.16f * (1.0f - (float) i / (float) n))); g.fillRect (r.getX(), y, r.getWidth(), 1.0f); }
+        g.setColour (c.withAlpha (0.10f)); g.fillRect (cx - 0.5f, r.getY(), 1.0f, r.getHeight());
+        if (waveLive <= 0.0f) return;
+        Path p;
+        p.startNewSubPath (cx, r.getBottom());
+        auto v = [this] (int c2, int i) { return 0.25f * wave[c2][(wavePos + jmax (0, i - 1)) % waveN] + 0.5f * wave[c2][(wavePos + i) % waveN] + 0.25f * wave[c2][(wavePos + jmin (waveN - 1, i + 1)) % waveN]; };
+        for (int i = 0; i < n; ++i) p.lineTo (cx + 0.6f + v (1, i) * half, r.getBottom() - (float) i * step);
+        for (int i = n; --i >= 0;) p.lineTo (cx - 0.6f - v (0, i) * half, r.getBottom() - (float) i * step);
+        p.closeSubPath();
+        const Colour core = c.interpolatedWith (Colours::white, 0.55f);
+        if (! light::now())
+            for (float w : { 10.0f, 5.0f }) { g.setGradientFill (ColourGradient (c.withAlpha (w > 6 ? 0.13f : 0.22f), 0, r.getBottom(), c.withAlpha (0.0f), 0, r.getY(), false)); g.strokePath (p, PathStrokeType (w, PathStrokeType::curved)); }
+        ColourGradient f (c.withAlpha (0.75f), 0, r.getBottom(), c.withAlpha (0.04f), 0, r.getY(), false); f.addColour (0.5, c.withAlpha (0.34f));
+        g.setGradientFill (f); g.fillPath (p);
+        g.setGradientFill (ColourGradient (core.withAlpha (0.95f), 0, r.getBottom(), c.withAlpha (0.10f), 0, r.getY(), false)); g.strokePath (p, PathStrokeType (1.1f));
+        /* where it comes out: a hot line */
+        const float now = jmax (v (0, 0), v (1, 0));
+        g.setGradientFill (ColourGradient (c.withAlpha (0.35f * now), cx, r.getBottom(), c.withAlpha (0.0f), cx, r.getBottom() - 26.0f, false)); g.fillRect (r.withTop (r.getBottom() - 26.0f));
+        g.setColour (core.withAlpha (0.25f + 0.7f * now)); g.fillRect (cx - half, r.getBottom() - 1.0f, half * 2.0f, 1.0f);
+    }
+
     void tick()
     {
         assistLight();
@@ -344,6 +418,7 @@ public:
             glowLevel[c] = level[c] > glowLevel[c] ? level[c] : jmax (-100.0f, glowLevel[c] - 0.35f);
             if (level[c] > peak) { peak = level[c]; peakHold = 60; }
         }
+        if (t != nullptr && waveOpen && ! segWave.isEmpty()) waveTick();
         if (--peakHold < 0) peak = jmax (-100.0f, peak - 0.6f);
         if (level[0] == shown[0] && level[1] == shown[1] && peak == shown[2] && glowLevel[0] <= -99.0f && glowLevel[1] <= -99.0f) return;   /* idle: no repaint */
         shown[0] = level[0]; shown[1] = level[1]; shown[2] = peak;
@@ -355,6 +430,15 @@ public:
        height), mute/solo, pan; the channel section and the inserts take what is left above */
     void resized() override
     {
+        dress();
+        segPre = segWave = {};
+        if (folded())
+        {
+            segInst = segIns = segChan = segSends = {};
+            const int fh = compact ? 160 : jlimit (120, 460, (int) ((float) getHeight() * (simple ? 0.62f : 0.36f)));
+            fader.setBounds (0, getHeight() - nameH() - 24 - 4 - fh, getWidth(), fh);
+            return;
+        }
         auto r = getLocalBounds().reduced (5, 0);
         r.removeFromTop (topH());
         r.removeFromBottom (nameH());
@@ -390,6 +474,7 @@ public:
         if (low)
         {
             segInst = segChan = segSends = {};
+            preRows.setVisible (false);
             sendRows.setVisible (false); printOn.setVisible (false);
             useInst = false;
             segIns = r.withBottom (pan.getY() - 6);
@@ -417,10 +502,29 @@ public:
             printOn.setVisible (hasPrint && useInst);
             if (hasPrint && useInst) printOn.setBounds (segInst.withTrimmedTop (headH + 1).withTrimmedBottom (1).removeFromRight (46).reduced (3, 1));
             const int rowsH = dyn.wanted(), sH = useSends ? headH + 2 * rowP + 2 : 0;
+            /* PRE: one line high, or open - when there is room for it without squeezing the rest */
+            const int preH = PrePlugin::count * preRows.pitch, rest = headH + 4 + 60 + 4 + rowsH + 3 + 4 + sH + (useSends ? 4 : 0) + headH + 2 * slotH + 8;
+            preOpen = open (s, "pre") && r.getHeight() - headH - 4 - preH - 2 >= rest;
+            if (r.getHeight() - headH - 4 >= rest) segPre = seg (headH + (preOpen ? preH + 2 : 0));
+            preRows.setVisible (t != nullptr && preOpen);
+            if (preOpen) preRows.setBounds (segPre.withTrimmedTop (headH + 2).reduced (3, 0));
             const int fixed = headH + 4 + 4 + rowsH + 4 + sH + 8;
             const int eqH = jlimit (28, 124, (r.getHeight() - fixed - (headH + 3 * slotH)) * 2 / 3);
             const int chanH = headH + 4 + eqH + 4 + rowsH + 3;
-            segIns = seg (jmax (headH + 2 * slotH + 4, r.getHeight() - chanH - sH - (useSends ? 8 : 4)));   /* room for the instrument and + INSERT */
+            int insH = jmax (headH + 2 * slotH + 4, r.getHeight() - chanH - sH - (useSends ? 8 : 4));   /* room for the instrument and + INSERT */
+            /* WAVE: what the inserts don't need on a tall screen */
+            waveOpen = false;
+            int waveH = 0;
+            if (insH - headH - 4 >= headH + 4 * slotH + 4)
+            {
+                const bool want = open (s, "wave");
+                for (int n : { 8, 6, 4 })
+                    if (const int left = insH - (headH + n * slotH + 4) - 4; want && ! waveOpen && left >= headH + (n == 8 ? 160 : 70)) { waveOpen = true; waveH = left; }
+                if (! waveOpen) waveH = headH;
+                insH -= waveH + 4;
+            }
+            segIns = seg (insH);
+            if (waveH > 0) segWave = seg (waveH);
             segChan = seg (chanH);
             segSends = useSends ? seg (sH) : Rectangle<int>();
             numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
@@ -436,7 +540,45 @@ public:
 
     bool useInst = true, useDyn = true, useSends = true, hasPrint = false, low = false;
     static constexpr int headH = 15;
-    Rectangle<int> segInst, segIns, segChan, segSends;
+    Rectangle<int> segInst, segIns, segChan, segSends, segPre, segWave;
+    bool preOpen = false, waveOpen = false;
+    /* a section that opens and closes: its line with a small arrow */
+    void drawFold (Graphics& g, Rectangle<int> r, const String& name, bool isOpen, bool lit) const
+    {
+        if (r.isEmpty() || t == nullptr) return;
+        drawSegment (g, r, name);
+        auto a = r.withHeight (headH).toFloat().removeFromRight (16.0f).withSizeKeepingCentre (7.0f, 5.0f);
+        Path p;
+        if (isOpen) p.addTriangle (a.getX(), a.getY(), a.getRight(), a.getY(), a.getCentreX(), a.getBottom());
+        else p.addTriangle (a.getX() + 1.0f, a.getY() - 1.0f, a.getRight() - 1.0f, a.getCentreY(), a.getX() + 1.0f, a.getBottom() + 1.0f);
+        g.setColour (lit ? s.colourOf (*t) : DIM); g.fillPath (p);
+    }
+    bool preLit() const { auto* p = s.preOf (t); if (p != nullptr) for (int i = 0; i < PrePlugin::count; ++i) if (p->isSet (i)) return true; return false; }
+    /* the foot under the name: to the left, fold, to the right */
+    int footH() const { return 14; }
+    int footAt (Point<int> p) const { if (t == nullptr || p.y < getHeight() - footH() || p.x < 0 || p.x >= getWidth() || p.y >= getHeight()) return -1; const int k = jlimit (0, 2, p.x * 3 / jmax (1, getWidth())); return ! onMove && k != 1 ? 1 : k; }
+    bool atEdge (Point<int> p) const { return t != nullptr && ! folded() && p.x >= getWidth() - 5 && p.x < getWidth() && p.y < getHeight() - footH(); }
+    void drawFoot (Graphics& g) const
+    {
+        auto f = getLocalBounds().removeFromBottom (footH()).toFloat().reduced (1.0f, 0.5f);
+        g.setGradientFill (ColourGradient (theme::dark (0xff14171b), 0, f.getY(), theme::dark (0xff090b0d), 0, f.getBottom(), false)); g.fillRect (f);
+        if (t == nullptr) return;
+        const float w = f.getWidth() / 3.0f;
+        for (int k = 0; k < 3; ++k)
+        {
+            if (! onMove && k != 1) continue;
+            auto c = f.withX (f.getX() + w * (float) k).withWidth (w);
+            const bool over = foot == k;
+            if (over) { g.setColour (GLOW.withAlpha (0.14f)); g.fillRect (c); }
+            const auto m = c.getCentre();
+            Path p;
+            if (k == 0) p.addTriangle (m.x + 2.5f, m.y - 3.5f, m.x + 2.5f, m.y + 3.5f, m.x - 3.0f, m.y);
+            else if (k == 2) p.addTriangle (m.x - 2.5f, m.y - 3.5f, m.x - 2.5f, m.y + 3.5f, m.x + 3.0f, m.y);
+            else { p.addTriangle (m.x - 7.0f, m.y - 3.0f, m.x - 7.0f, m.y + 3.0f, m.x - 2.5f, m.y); p.addTriangle (m.x + 7.0f, m.y - 3.0f, m.x + 7.0f, m.y + 3.0f, m.x + 2.5f, m.y); p.addRectangle (m.x - 0.5f, m.y - 3.5f, 1.0f, 7.0f); }
+            g.setColour (over ? GLOW : DIM.withAlpha (0.75f)); g.fillPath (p);
+            if (k > 0 && onMove) { g.setColour (theme::dark (0xff000000)); g.fillRect (c.getX(), c.getY() + 2.0f, 1.0f, c.getHeight() - 4.0f); }
+        }
+    }
     /* the instrument (or the sampler / kit) of the track: shown in its own segment, not among the inserts */
     te::Plugin* instrument() const
     {
@@ -478,7 +620,15 @@ public:
             print (g, "OPEN MASTERING", mr, Justification::centred, 10.5f, GLOW);
         }
 
-        if (! compact)
+        if (folded())
+        {
+            /* a thin line: the colour, the name from bottom to top, the level */
+            Graphics::ScopedSaveState st (g);
+            const float bottom = meterArea().getY() - 10.0f;
+            g.addTransform (AffineTransform::rotation (-MathConstants<float>::halfPi, 0, 0).translated ((float) getWidth() * 0.5f - 8.0f, bottom));
+            print (g, t->getName().toUpperCase(), Rectangle<float> (0, 0, jmin (260.0f, bottom - 14.0f), 16.0f), Justification::centredLeft, 11.0f, sel ? TEXT : col.interpolatedWith (TEXT, 0.4f));
+        }
+        else if (! compact)
         {
             auto all = inserts();
             const bool hasMastering = t != nullptr || std::any_of (all.begin(), all.end(), [] (auto* p) { return Session::isStreamPlugin (*p); });
@@ -488,7 +638,10 @@ public:
                 auto* inst = instrument();
                 const bool audioIn = t != nullptr && inst == nullptr;
                 drawSegment (g, segInst, t == nullptr ? "MASTERING" : audioIn ? "INPUT" : "INSTRUMENT");
+                drawFold (g, segPre, "PRE", preOpen, preLit());
                 drawSegment (g, segIns, "INSERTS");
+                drawFold (g, segWave, "WAVE", waveOpen, waveOpen);
+                if (t != nullptr && waveOpen) paintWave (g, segWave.withTrimmedTop (headH + 1).reduced (3, 2).toFloat(), col);
                 drawSegment (g, segChan, "CHANNEL");
                 if (hasSends()) drawSegment (g, segSends, "SENDS");
                 auto ir = instSlot();
@@ -591,6 +744,13 @@ public:
             g.fillRect (m.getX(), py, m.getWidth(), 1.0f);
         }
 
+        drawFoot (g);
+        if (folded())
+        {
+            g.setColour (t->isMuted (false) ? WARN : t->isSolo (false) ? GLOW : col.withAlpha (0.8f));
+            g.fillRect (getLocalBounds().toFloat().withTrimmedBottom ((float) footH() + 2.0f).removeFromBottom ((float) nameH() - (float) footH() - 2.0f).reduced (2.0f, 0));
+            return;
+        }
         auto ro = readouts();
         auto* v = vol();
         const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
@@ -605,7 +765,7 @@ public:
         g.setColour (LINE);
         g.drawVerticalLine ((int) right.getX(), ro.getY() + 3, ro.getBottom() - 3);
 
-        auto name = getLocalBounds().removeFromBottom (nameH()).toFloat();
+        auto name = getLocalBounds().removeFromBottom (nameH()).withTrimmedBottom (footH()).toFloat();
         /* the name plate: the channel's colour as a lit panel, not paint - muted, darker at the bottom */
         if (t != nullptr)
         {
@@ -622,8 +782,28 @@ public:
     }
 
     /* drag a track's name onto another track's compressor: the second one ducks under the first (sidechain) */
+    void mouseMove (const MouseEvent& e) override
+    {
+        const int f = folded() ? 1 : footAt (e.getPosition());
+        if (f != foot) { foot = f; repaint (getLocalBounds().removeFromBottom (footH())); }
+        setMouseCursor (atEdge (e.getPosition()) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+    }
+    void mouseExit (const MouseEvent&) override { if (foot >= 0) { foot = -1; repaint (getLocalBounds().removeFromBottom (footH())); } }
+    void mouseDoubleClick (const MouseEvent& e) override
+    {
+        if (atEdge (e.getPosition())) { t->state.removeProperty (wideID, nullptr); if (onLayout) onLayout(); }
+    }
+    void mouseUp (const MouseEvent&) override { widening = 0; }
     void mouseDrag (const MouseEvent& e) override
     {
+        if (widening > 0)
+        {
+            const float least = (float) (compact ? 76 : 118), w = jlimit (least, 420.0f, (float) (widening + e.getDistanceFromDragStartX()));
+            t->state.setProperty (wideID, w / least, nullptr);
+            if (onLayout) onLayout();
+            return;
+        }
+        if (footAt (e.getMouseDownPosition()) >= 0) return;
         if (t != nullptr && e.mouseDownPosition.y > getHeight() - nameH() && e.getDistanceFromDragStart() > 6)
             if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
                 if (! c->isDragAndDropActive()) c->startDragging ("track:" + t->itemID.toString(), this);
@@ -673,6 +853,23 @@ public:
 
     void mouseDown (const MouseEvent& e) override
     {
+        /* (from a message of its own: the mixer may build its channels anew, and this one is gone then) */
+        auto later = [this] (std::function<void (MixStrip&)> f) { MessageManager::callAsync ([me = Component::SafePointer<MixStrip> (this), f] { if (me != nullptr) f (*me); }); };
+        if (folded() && ! e.mods.isPopupMenu()) { later ([] (MixStrip& m) { m.setFolded (false); }); return; }
+        if (const int f = footAt (e.getPosition()); f >= 0 && ! e.mods.isPopupMenu())
+        {
+            if (f == 1) later ([] (MixStrip& m) { m.setFolded (true); });
+            else later ([f] (MixStrip& m) { if (m.onMove) m.onMove (f == 0 ? -1 : 1); });
+            return;
+        }
+        if (atEdge (e.getPosition())) { widening = getWidth(); return; }
+        for (auto* what : { "pre", "wave" })
+            if (t != nullptr && (String (what) == "pre" ? segPre : segWave).withHeight (headH).contains (e.getPosition()))
+            {
+                s.setUiSetting (String ("mix.") + what, open (s, what) ? 0 : 1);
+                later ([] (MixStrip& m) { if (m.onLayout) m.onLayout(); });
+                return;
+            }
         if (t != nullptr && e.y > getHeight() - nameH())
         {
             s.selectTrack (t);
@@ -686,6 +883,13 @@ public:
                 v.addSeparator();
                 v.addItem ("New VCA", [this] { s.assignVca (*t, s.addVca()); });
                 m.addSubMenu ("VCA", v);
+                if (Session::isReturnTrack (*t))
+                {
+                    const int bus = (int) t->state[Session::returnProperty()];
+                    bool used = false; for (auto* x : s.tracks()) used |= ! Session::isReturnTrack (*x) && s.sendLevel (*x, bus) > 0.001f;
+                    const auto id = t->itemID; auto* se = &s;
+                    m.addItem (used ? "Remove (a channel still sends to it)" : "Remove (a send brings it back)", ! used, false, [se, id] { for (auto* x : se->tracks()) if (x->itemID == id) { se->deleteTrack (x); break; } });
+                }
                 m.showMenuAsync ({});
             }
             return;
@@ -746,9 +950,13 @@ private:
     int idx;
     bool compact;
     ArtKnob pan;
-    ChannelRows dyn { s }, sendRows { s };
+    ChannelRows dyn { s }, sendRows { s }, preRows { s };
     ArtFader fader;
     EqDisplay eq;
+    static constexpr int waveN = 512;
+    float wave[2][waveN] {}, waveLive = 0;
+    bool waveBeat[waveN] {}, wasFolded = false;
+    int wavePos = 0, lastBeat = 0, foot = -1, widening = 0;
     CapButton mute, solo, assistBtn { "ASSIST", 905u }, printOn { "PRINT", 907u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
@@ -768,7 +976,7 @@ private:
     int numSlots = 5, slotTop = 120;
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
-    int nameH() const { return compact ? 22 : 28; }
+    int nameH() const { return (compact ? 22 : 28) + footH(); }
     static float dbToNorm (float db) { return jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
     te::VolumeAndPanPlugin* vol() const { return t != nullptr ? t->getVolumePlugin() : s.edit->getMasterVolumePlugin().get(); }
 
@@ -792,6 +1000,7 @@ private:
     {
         auto f = fader.getBounds().toFloat();
         const float w = compact ? 9.0f : 12.0f;
+        if (folded()) return Rectangle<float> (w, f.getHeight() - 8.0f).withCentre (f.getCentre());
         return { f.getRight() + 2, f.getY() + fader.top() - 2, w, fader.travel() + 4 };
     }
     Rectangle<float> readouts() const
@@ -1016,51 +1225,195 @@ private:
     ArtFader fader { 900 };
 };
 
-/* the empty place right of the last channel: a click makes a new one */
-class AddStrip : public Component, public SettableTooltipClient
+/* a small machine at the foot of the empty space: a bolted plate with a plus in it. A click, the plus turns, and an arm runs
+   out with what can be added */
+class AddMachine : public Component, public SettableTooltipClient, private Timer
 {
 public:
-    std::function<void()> onClick;
-    AddStrip() { setTooltip ("Add a channel: an instrument, a synth or an audio track"); setMouseCursor (MouseCursor::PointingHandCursor); setTitle ("Add a channel"); }
+    static constexpr int size = 40, plateW = 88, plates = 3;
+    std::function<void (int)> onPick;        /* 0 instrument, 1 audio, 2 drums */
+    std::function<void()> onWidth;
+    AddMachine() { setTooltip ("+ : add a channel - an instrument, an audio track or a drum machine"); setTitle ("Add a channel"); setMouseCursor (MouseCursor::PointingHandCursor); }
+    int wanted() const { return size + (open || pos > 0.001f ? plates * (plateW + 4) + 14 : 0); }
+    void setOpen (bool o)
+    {
+        if (o == open) return;
+        open = o; since = Time::getMillisecondCounter();
+        if (o && onWidth) onWidth();
+        startTimerHz (60);
+    }
+    void jump() { open = true; pos = 1; if (onWidth) onWidth(); repaint(); }      /* for pictures */
+
     void paint (Graphics& g) override
     {
-        const auto r = getLocalBounds().toFloat().reduced (3.5f, 1.5f);
-        const bool over = isMouseOver();
-        g.setColour (theme::dark (0xff0a0d10).withAlpha (over ? 0.75f : 0.45f)); g.fillRoundedRectangle (r, 5.0f);
-        g.setColour (over ? GLOW.withAlpha (0.55f) : Colour (0x26ffffff)); g.drawRoundedRectangle (r, 5.0f, 1.0f);
-        const auto c = r.getCentre().translated (0, -10.0f);
-        if (over) { g.setGradientFill (ColourGradient (GLOW.withAlpha (0.22f), c, GLOW.withAlpha (0.0f), c.translated (30.0f, 0), true)); g.fillEllipse (Rectangle<float> (60.0f, 60.0f).withCentre (c)); }
-        g.setColour (over ? GLOW : TEXT.withAlpha (0.7f));
-        g.fillRoundedRectangle (Rectangle<float> (22.0f, 2.0f).withCentre (c), 1.0f);
-        g.fillRoundedRectangle (Rectangle<float> (2.0f, 22.0f).withCentre (c), 1.0f);
-        print (g, "ADD", Rectangle<float> (r.getX(), c.y + 18.0f, r.getWidth(), 13.0f), Justification::centred, 10.0f, over ? TEXT : DIM);
-        print (g, "CHANNEL", Rectangle<float> (r.getX(), c.y + 31.0f, r.getWidth(), 13.0f), Justification::centred, 10.0f, over ? TEXT : DIM);
+        const Rectangle<float> box (1.0f, 1.0f, (float) size - 2.0f, (float) size - 2.0f);
+        const auto c = box.getCentre();
+        if (pos > 0.0f)
+        {
+            /* two rails and the plates on them, one after the other */
+            const float reach = (float) (plates * (plateW + 4) + 8) * jmin (1.0f, pos * 1.25f);
+            for (float y : { 11.0f, 27.0f })
+            {
+                g.setGradientFill (ColourGradient (Colour (0xff3a4148), 0, y, Colour (0xff0d0f12), 0, y + 3.0f, false)); g.fillRect (box.getRight() - 4.0f, y, reach, 3.0f);
+                g.setColour (Colours::black.withAlpha (0.6f)); for (float x = 6.0f; x < reach; x += 7.0f) g.fillRect (box.getRight() - 4.0f + x, y + 1.0f, 2.0f, 1.0f);
+            }
+            static const char* names[] = { "INSTRUMENT", "AUDIO", "DRUMS" };
+            for (int i = plates; --i >= 0;)
+            {
+                const float p = jlimit (0.0f, 1.0f, pos * 1.7f - (float) (plates - 1 - i) * 0.35f), e = 1.0f - std::pow (1.0f - p, 3.0f);
+                if (p <= 0.0f) continue;
+                const auto r = plate (i).withX (box.getRight() - (float) plateW + 0.0f + e * (plate (i).getX() - box.getRight() + (float) plateW));
+                Graphics::ScopedSaveState st (g); g.reduceClipRegion (Rectangle<int> (size - 2, 0, getWidth(), size));
+                steel (g, r, over == i);
+                for (float x : { r.getX() + 4.5f, r.getRight() - 4.5f }) screw (g, { x, r.getY() + 4.5f }, x + (float) i);
+                const bool lit = p > 0.98f;
+                g.setColour (lit ? (over == i ? Colours::white : GLOW) : Colour (0xff2a2f36)); g.fillEllipse (r.getX() + 7.0f, r.getCentreY() - 2.0f, 4.0f, 4.0f);
+                if (lit) { g.setColour (GLOW.withAlpha (over == i ? 0.35f : 0.18f)); g.fillEllipse (r.getX() + 3.0f, r.getCentreY() - 6.0f, 12.0f, 12.0f); }
+                print (g, names[i], r.withTrimmedLeft (14.0f), Justification::centred, 9.5f, over == i ? Colours::white : TEXT.withAlpha (lit ? 0.85f : 0.4f));
+            }
+        }
+        steel (g, box, over == home);
+        for (auto p : { Point<float> (6, 6), Point<float> ((float) size - 6, 6), Point<float> (6, (float) size - 6), Point<float> ((float) size - 6, (float) size - 6) }) screw (g, p, p.x * 1.7f + p.y);
+        /* the socket: a sunk ring with a ladder of light, the plus cut into the middle */
+        const float R = 12.0f;
+        g.setGradientFill (ColourGradient (Colour (0xff050608), c.x, c.y - R, Colour (0xff23282e), c.x, c.y + R, false)); g.fillEllipse (c.x - R, c.y - R, R * 2, R * 2);
+        g.setColour (Colour (0xff08090b)); g.fillEllipse (c.x - R + 1.5f, c.y - R + 1.5f, R * 2 - 3, R * 2 - 3);
+        const float turn = pos * MathConstants<float>::pi * 0.75f;
+        for (int i = 0; i < 12; ++i)
+        {
+            const float a = turn + (float) i * MathConstants<float>::twoPi / 12.0f, on = open ? 1.0f : over == home ? 0.75f : i % 3 == 0 ? 0.4f : 0.12f;
+            Path t; t.addRectangle (-0.8f, -R + 2.6f, 1.6f, 2.4f);
+            g.setColour (GLOW.withAlpha (on)); g.fillPath (t, AffineTransform::rotation (a).translated (c));
+        }
+        Path plus; plus.addRoundedRectangle (-5.0f, -1.1f, 10.0f, 2.2f, 0.6f); plus.addRoundedRectangle (-1.1f, -5.0f, 2.2f, 10.0f, 0.6f);
+        const auto at = AffineTransform::rotation (turn).translated (c);
+        if (open || over == home) { g.setGradientFill (ColourGradient (GLOW.withAlpha (0.35f), c, GLOW.withAlpha (0.0f), c.translated (R - 1.0f, 0), true)); g.fillEllipse (c.x - R + 1, c.y - R + 1, R * 2 - 2, R * 2 - 2); }
+        g.setColour (open || over == home ? Colours::white : GLOW.withAlpha (0.8f)); g.fillPath (plus, at);
+        theme::dust (g, box, 8123u, 1.3f);
     }
-    void mouseEnter (const MouseEvent&) override { repaint(); }
-    void mouseExit (const MouseEvent&) override { repaint(); }
-    void mouseUp (const MouseEvent& e) override { if (! e.mods.isPopupMenu() && contains (e.getPosition()) && onClick) onClick(); }
+    bool hitTest (int x, int) override { return x < size || pos > 0.5f; }
+    void mouseMove (const MouseEvent& e) override { const int o = which (e.position); if (o != over) { over = o; repaint(); } since = Time::getMillisecondCounter(); }
+    void mouseExit (const MouseEvent&) override { over = -1; since = Time::getMillisecondCounter(); repaint(); if (open) startTimerHz (60); }
+    void mouseUp (const MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() || ! contains (e.getPosition())) return;
+        const int o = which (e.position);
+        if (o == home) { setOpen (! open); return; }
+        if (o >= 0 && open) { setOpen (false); if (onPick) MessageManager::callAsync ([f = onPick, o] { f (o); }); }
+    }
+private:
+    static constexpr int home = 99;
+    bool open = false;
+    float pos = 0;
+    int over = -1;
+    uint32 since = 0;
+    static Rectangle<float> plate (int i) { return { (float) (size + 4 + i * (plateW + 4)), 5.0f, (float) plateW, (float) size - 10.0f }; }
+    int which (Point<float> p) const { if (p.x < (float) size) return home; for (int i = 0; i < plates; ++i) if (plate (i).contains (p)) return i; return -1; }
+    static void steel (Graphics& g, Rectangle<float> r, bool lit)
+    {
+        g.setColour (Colours::black.withAlpha (0.55f)); g.fillPath (chamfer (r.translated (0, 1.5f), 3));
+        g.setGradientFill (ColourGradient (Colour (lit ? 0xff333a41 : 0xff272c32), 0, r.getY(), Colour (lit ? 0xff181c20 : 0xff101316), 0, r.getBottom(), false)); g.fillPath (chamfer (r, 3));
+        Random n ((int) (r.getX() * 7 + r.getWidth()));      /* brushed: no two lines alike */
+        for (float y = r.getY() + 2.0f; y < r.getBottom() - 2.0f; y += 1.0f) { g.setColour (Colours::white.withAlpha (0.018f * n.nextFloat())); g.fillRect (r.getX() + 2.0f, y, r.getWidth() - 4.0f, 1.0f); }
+        g.setColour (Colours::white.withAlpha (0.16f)); g.fillRect (r.getX() + 3.0f, r.getY() + 0.6f, r.getWidth() - 6.0f, 0.8f);
+        g.setColour (Colour (0xff050608)); g.strokePath (chamfer (r, 3), PathStrokeType (1.0f));
+    }
+    static void screw (Graphics& g, Point<float> p, float a)
+    {
+        g.setGradientFill (ColourGradient (Colour (0xff59626b), p.x - 1.5f, p.y - 1.5f, Colour (0xff14171a), p.x + 2, p.y + 2, false)); g.fillEllipse (p.x - 2.0f, p.y - 2.0f, 4.0f, 4.0f);
+        Path s; s.addRectangle (-1.6f, -0.35f, 3.2f, 0.7f); g.setColour (Colour (0xff08090b)); g.fillPath (s, AffineTransform::rotation (a).translated (p));
+    }
+    void timerCallback() override
+    {
+        const float to = open ? 1.0f : 0.0f;
+        pos += jlimit (-0.075f, 0.055f, to - pos);
+        if (open && over < 0 && Time::getMillisecondCounter() - since > 6000) setOpen (false);      /* nobody there: it runs back in */
+        if (std::abs (to - pos) < 0.001f)
+        {
+            pos = to;
+            if (! open) { stopTimer(); if (onWidth) onWidth(); }
+            else if (over >= 0) stopTimer();
+        }
+        repaint();
+    }
 };
+
+void MixView::moveStrip (te::EditItemID id, int dir)
+{
+    /* the next channel on that side changes places with it (a group's own channel is stepped over) */
+    int at = -1;
+    auto trackAt = [this] (int i) -> te::AudioTrack* { auto* m = dynamic_cast<MixStrip*> (order[i]); return m != nullptr ? m->track() : nullptr; };
+    for (int i = 0; i < order.size(); ++i) if (auto* t = trackAt (i)) if (t->itemID == id) at = i;
+    if (at < 0) return;
+    for (int i = at + dir; isPositiveAndBelow (i, order.size()); i += dir)
+        if (auto* other = trackAt (i)) { s.edit->getUndoManager().beginNewTransaction ("Move channel"); s.moveTrackNextTo (*trackAt (at), *other, dir > 0); return; }
+}
+StringArray MixView::selfCheck()
+{
+    StringArray bad;
+    auto need = [&bad] (bool ok, const String& what) { if (! ok) bad.add (what); };
+    auto strip = [this] (te::AudioTrack* t) -> MixStrip* { for (auto* m : strips) if (m->track() == t) return m; return nullptr; };
+    auto* a = s.addTrack (nullptr); a->setName ("ONE");
+    auto* b = s.addAudioTrack(); b->setName ("TWO");
+    s.setSendLevel (*a, 0, 0.4f); s.setSendLevel (*a, 1, 0.3f);
+    changeListenerCallback (nullptr); resized();
+    auto* rev = s.returnTrack (0, false);
+    need (rev != nullptr && docked.size() == 2 && docked.contains (strip (rev)) && ! order.contains (strip (rev)), "the FX channels are docked");
+    if (rev != nullptr) need (strip (rev)->getParentComponent() == this && strip (rev)->getRight() <= master->getX() && strip (rev)->getX() >= viewport.getRight(), "left of the MASTER, outside the scrolling part");
+    const int w0 = strip (a)->getWidth(), all0 = strip (b)->getX();
+    strip (a)->setFolded (true);
+    need (strip (a)->getWidth() == MixStrip::foldedW && strip (b)->getX() == all0 - w0 + MixStrip::foldedW, "a folded channel is a thin line and the rest moves up");
+    for (auto* c : strip (a)->getChildren()) need (! c->isVisible(), "nothing to grab on a folded channel");
+    strip (a)->setFolded (false);
+    need (strip (a)->getWidth() == w0 && strip (b)->getX() == all0, "open again as before");
+    a->state.setProperty (MixStrip::wideID, 1.8f, nullptr); resized();
+    need (strip (a)->getWidth() == roundToInt ((float) w0 * 1.8f) && strip (b)->getWidth() == w0, "one channel wider, the others not");
+    a->state.setProperty (MixStrip::wideID, 0.3f, nullptr); resized();
+    need (strip (a)->getWidth() == w0, "never narrower than usual");
+    a->state.removeProperty (MixStrip::wideID, nullptr);
+    auto place = [this] (te::AudioTrack* t) { int i = 0; for (auto* c : order) { if (auto* m = dynamic_cast<MixStrip*> (c); m != nullptr && m->track() == t) return i; ++i; } return -1; };
+    const int pa = place (a), pb = place (b);
+    moveStrip (a->itemID, 1); changeListenerCallback (nullptr);
+    need (place (a) == pb && place (b) == pa, "one place to the right");
+    moveStrip (a->itemID, -1); changeListenerCallback (nullptr);
+    need (place (a) == pa && place (b) == pb, "and back");
+    for (int i = 0; i < 12; ++i) { moveStrip (a->itemID, -1); changeListenerCallback (nullptr); }
+    need (place (a) == 0, "stops at the left end");
+    while (place (a) < pa) { moveStrip (a->itemID, 1); changeListenerCallback (nullptr); }
+    if (rev != nullptr) { strip (rev)->setFolded (true); need (strip (rev)->getWidth() == MixStrip::foldedW, "FX channels fold too"); strip (rev)->setFolded (false); }
+    /* the + runs out and back */
+    adder->jump(); need (adder->wanted() > AddMachine::size, "the + opens"); adder->setOpen (false);
+    resized();
+    return bad;
+}
+void MixView::demoWave() { for (auto* st : strips) st->demoWave(); }
+void MixView::openAdder() { adder->jump(); }
 
 MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), compact (compactView)
 {
     /* another song is about to replace this one: let go of its meters and tracks first (they die with it) */
-    s.beforeSongChange.push_back ([this] { order.clear(); strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
+    s.beforeSongChange.push_back ([this] { order.clear(); docked.clear(); strips.clear(); groupStrips.clear(); shownGroups.clear(); master.reset(); shown.clear(); });
     addAndMakeVisible (viewport);
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (false, true);
     viewport.setScrollBarThickness (8);
     s.addChangeListener (this);
-    {
-        auto a = std::make_unique<AddStrip>();
-        a->onClick = [this] { host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); }); };
-        adder = std::move (a);
-        content.addAndMakeVisible (*adder);
-    }
+    adder = std::make_unique<AddMachine>();
+    adder->onWidth = [this] {
+        resized();
+        if (adder->wanted() > AddMachine::size && adder->getRight() > viewport.getViewPositionX() + viewport.getWidth()) viewport.setViewPosition (adder->getRight() - viewport.getWidth(), 0);
+    };
+    adder->onPick = [this] (int what) {
+        if (what == 0) host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); });
+        else if (what == 1) s.addAudioTrack();
+        else s.newDrumRack();
+    };
+    content.addAndMakeVisible (*adder);
     rebuild();
     startTimerHz (30);
 }
 
-MixView::~MixView() { s.removeChangeListener (this); }
+MixView::~MixView() { s.removeChangeListener (this); docked.clear(); }
 
 void MixView::changeListenerCallback (ChangeBroadcaster*)
 {
@@ -1080,6 +1433,7 @@ void MixView::changeListenerCallback (ChangeBroadcaster*)
 void MixView::rebuild()
 {
     order.clear();
+    docked.clear();
     strips.clear();
     shown.clear();
     groupStrips.clear();
@@ -1094,8 +1448,9 @@ void MixView::rebuild()
         auto* t = ts[k];
         shown.add (t->itemID);
         auto* st = strips.add (new MixStrip (s, host, t, i++, compact));
-        content.addAndMakeVisible (st);
-        order.add (st);
+        st->onLayout = [this] { resized(); };
+        if (Session::isReturnTrack (*t)) { addAndMakeVisible (st); docked.add (st); }      /* REVERB and DELAY belong to all channels: they stand by the MASTER */
+        else { content.addAndMakeVisible (st); order.add (st); st->onMove = [this, id = t->itemID] (int dir) { moveStrip (id, dir); }; }
         /* a group ends here when the next track is not in it any more: its channel follows (inner groups first) */
         auto chain = s.groupChain (*t);
         auto next = k + 1 < ts.size() ? s.groupChain (*ts[k + 1]) : Array<te::FolderTrack*>();
@@ -1145,27 +1500,32 @@ void MixView::resized()
     const int w = stripW();
     if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
     r.removeFromRight (4);
+    for (int i = docked.size(); --i >= 0;) docked[i]->setBounds (r.removeFromRight (static_cast<MixStrip*> (docked[i])->wantedWidth (w)));
+    if (! docked.isEmpty()) r.removeFromRight (6);
     viewport.setBounds (r);
-    const int total = (strips.size() + vcaStrips.size()) * w + groupStrips.size() * (jmax (w, 104) + 6) + 16 + adderW;
+    auto widthOf = [w] (Component* c) { if (auto* m = dynamic_cast<MixStrip*> (c)) return m->wantedWidth (w); return jmax (w, 104) + 6; };
+    int total = vcaStrips.size() * w + 16 + adder->wanted();
+    for (auto* st : order) total += widthOf (st);
     const bool scroll = total > r.getWidth();
     content.setSize (jmax (r.getWidth(), total), r.getHeight() - (scroll ? 8 : 0));
     int x = 0;
     for (auto* st : order)
     {
         const bool grp = dynamic_cast<GroupStrip*> (st) != nullptr;
-        const int sw = grp ? jmax (w, 104) : w;
+        const int sw = grp ? jmax (w, 104) : widthOf (st);
         st->setBounds (x, 0, sw, content.getHeight());
         x += sw + (grp ? 6 : 0);
     }
     x += 8;
     for (auto* st : vcaStrips) { st->setBounds (x, 0, w, content.getHeight()); x += w; }
-    adder->setBounds (vcaStrips.isEmpty() ? x - 4 : x + 4, 0, adderW, content.getHeight());
+    endOfStrips = x + AddMachine::size;
+    adder->setBounds (vcaStrips.isEmpty() ? x - 2 : x + 4, content.getHeight() - AddMachine::size - 6, adder->wanted(), AddMachine::size);
 }
 
 void MixView::paint (Graphics& g)
 {
     g.fillAll (BG);
-    auto free = getLocalBounds().toFloat().withTrimmedRight (compact ? 96.0f : 154.0f).withTrimmedLeft ((float) ((strips.size() + vcaStrips.size()) * stripW() + groupStrips.size() * (jmax (stripW(), 104) + 6) + 16 + adderW));
+    auto free = Rectangle<int>::leftTopRightBottom (jmin (viewport.getRight(), endOfStrips + 340), 0, viewport.getRight(), getHeight()).toFloat();
     if (! compact && free.getWidth() > 200) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
 }
 

@@ -3,6 +3,7 @@
 /* The MASTERING page in MIX: D4WN MASTER as six modules side by side (EQ, DYNAMICS, GLUE, EXCITER, WIDTH,
  * MAXIMIZER), one-click characters, a loudness target that D4WN reaches by itself while the song plays, and the
  * meters that matter (loudness, peak, gain reduction). */
+#include "MasterDuel.h"
 #include "Views.h"
 #include "../MasterPlugin.h"
 
@@ -23,8 +24,18 @@ namespace
     const char* presetNames[5] = { "CLUB", "HIP HOP", "POP", "WARM", "OPEN" };
 }
 
+Rectangle<int> MasterPage::duelArea() const
+{
+    auto r = getLocalBounds().reduced (16);
+    r = r.withTop (jmin (r.getBottom(), checkArea().getBottom() + 12));
+    return r.getHeight() >= 170 ? r : Rectangle<int>();      /* a small window has no room for it */
+}
+void MasterPage::demoDuel() { if (auto* mp = s.masterPlugin()) mp->setActive (true); if (auto* d = dynamic_cast<MasterDuel*> (duel.get())) d->demo(); }
+
 MasterPage::MasterPage (Session& se) : s (se)
 {
+    duel = std::make_unique<MasterDuel> (s);
+    addChildComponent (*duel);
     for (int m = 0; m < 6; ++m)
         for (auto& d : moduleKnobs[(size_t) m])
         {
@@ -312,6 +323,7 @@ Rectangle<int> MasterPage::checkArea() const
 
 void MasterPage::resized()
 {
+    if (duel != nullptr) { duel->setVisible (! duelArea().isEmpty()); duel->setBounds (duelArea()); }
     auto head = getLocalBounds().reduced (16).removeFromTop (40);
     /* the title keeps its room; the buttons get narrower on a small screen */
     const float k = jlimit (0.42f, 1.0f, (float) (head.getWidth() - (head.getWidth() < 540 ? 145 : 200)) / 640.0f);

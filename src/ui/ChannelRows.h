@@ -23,6 +23,7 @@ public:
         std::function<String()> value;
         std::function<void()> menu;
         float reset = 0;
+        bool bipolar = false;             /* the light starts in the middle: less | more */
         bool live = true;                 /* false: an empty slot, so the lines stand at the same height on every strip */
     };
     using TrackOf = std::function<te::AudioTrack*()>;
@@ -60,14 +61,15 @@ public:
             g.fillEllipse (lamp);
             /* the light along the bottom: how much */
             const float v = row.get ? jlimit (0.0f, 1.0f, row.get()) : 0.0f, w = (r.getWidth() - 2.0f) * v;
-            const auto line = Rectangle<float> (r.getX() + 1.0f, r.getBottom() - 3.0f, w, 2.0f);
+            auto line = Rectangle<float> (r.getX() + 1.0f, r.getBottom() - 3.0f, w, 2.0f);
+            if (row.bipolar) line = Rectangle<float>::leftTopRightBottom (r.getX() + 1.0f + (r.getWidth() - 2.0f) * jmin (0.5f, v), line.getY(), r.getX() + 1.0f + (r.getWidth() - 2.0f) * jmax (0.5f, v), line.getBottom());
             if (on)
             {
                 g.setGradientFill (ColourGradient (c.withAlpha (0.0f), 0, r.getY() + 4.0f, c.withAlpha (0.16f), 0, r.getBottom(), false));
                 g.fillRect (line.withTop (r.getY() + 4.0f));
             }
             if (on || over) { g.setColour (on ? c : DIM.withAlpha (0.6f)); g.fillRect (line); }   /* off is dark */
-            if (over && row.get) { g.setColour (Colours::white.withAlpha (0.85f)); g.fillRect (jlimit (r.getX() + 1.0f, r.getRight() - 3.0f, line.getRight() - 1.0f), r.getBottom() - 6.0f, 2.0f, 5.0f); }
+            if (over && row.get) { g.setColour (Colours::white.withAlpha (0.85f)); g.fillRect (jlimit (r.getX() + 1.0f, r.getRight() - 3.0f, r.getX() + w), r.getBottom() - 6.0f, 2.0f, 5.0f); }
             /* the print */
             const auto text = r.withTrimmedLeft (16.0f).withTrimmedRight (5.0f).withTrimmedBottom (2.0f);
             const float h = pitch >= 24 ? 11.5f : 10.5f;
@@ -241,6 +243,30 @@ public:
     }
 
     /* REVERB and DELAY */
+    /* PRE: in front of the inserts. Nothing is made before one of them is used */
+    void pre (TrackOf track, std::function<bool()> alive)
+    {
+        rows.clear();
+        Session* se = &s;
+        static const char* names[] = { "GAIN", "GATE", "LOW", "MID", "HIGH" };
+        static const char* tips[] = { "PRE GAIN: louder or quieter into the inserts, 24 dB both ways", "PRE GATE: quiet below the threshold, before any effect hears it",
+                                      "PRE EQ, the lows (120 Hz)", "PRE EQ, the mids (1 kHz)", "PRE EQ, the highs (6.5 kHz)" };
+        for (int i = 0; i < PrePlugin::count; ++i)
+        {
+            auto get = [track, alive, se]() -> PrePlugin* { return alive() ? se->preOf (track()) : nullptr; };
+            auto make = [track, alive, se]() -> PrePlugin* { auto* t = alive() ? track() : nullptr; return t != nullptr ? se->ensurePre (*t) : nullptr; };
+            Row r;
+            r.name = names[i]; r.tip = String (tips[i]) + ". Click: on / off, drag: how much, double-click: back"; r.bipolar = i != PrePlugin::GATE;
+            r.on = [=] { auto* p = get(); return p != nullptr && p->isSet (i); };
+            r.setOn = [=] (bool) { if (auto* p = make()) p->toggle (i); };
+            r.get = [=] { auto* p = get(); return p != nullptr ? p->par[i]->getCurrentNormalisedValue() : i == PrePlugin::GATE ? 0.0f : 0.5f; };
+            r.set = [=] (float v) { if (auto* p = make()) p->par[i]->setNormalisedParameter (i != PrePlugin::GATE && std::abs (v - 0.5f) < 0.012f ? 0.5f : v, sendNotification); };
+            r.value = [=] { auto* p = get(); return p != nullptr ? p->par[i]->getCurrentValueAsString() : i == PrePlugin::GATE ? String ("off") : String ("0.0 dB"); };
+            r.reset = i == PrePlugin::GATE ? 0.0f : 0.5f;
+            rows.push_back (r);
+        }
+    }
+
     void sends (TrackOf track, std::function<bool()> alive, bool live)
     {
         rows.clear();

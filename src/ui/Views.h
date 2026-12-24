@@ -726,6 +726,11 @@ private:
     static Colour moduleColour (int m);
     OwnedArray<CapButton> powers, presets, targets, placeBtns, serviceBtns;
     Rectangle<int> checkArea() const;
+    Rectangle<int> duelArea() const;      /* BEFORE | AFTER, in whatever is left below */
+    std::unique_ptr<Component> duel;
+public:
+    void demoDuel();
+private:
     bool wasPlaying = false;
     bool showSubTitle = true;
     CapButton activeBtn { "MASTER OFF", 1709 };
@@ -775,13 +780,19 @@ private:
     std::unique_ptr<MixStrip> master;
     Array<te::EditItemID> shown;
     int stripW() const { return compact ? 76 : 118; }
-    std::unique_ptr<Component> adder;     /* + right of the last channel */
-    static constexpr int adderW = 72;
+    std::unique_ptr<class AddMachine> adder;   /* the little machine right of the last channel: + */
+    Array<Component*> docked;             /* the FX channels: they belong to all, so they stand left of the MASTER */
+    int endOfStrips = 0;                  /* where the free space begins */
+    void moveStrip (te::EditItemID, int dir);
     std::unique_ptr<MasterPage> masterPage;
 public:
     void openMastering (bool);
     void demoMeters();
     void demoScan() { openMastering (true); if (masterPage) masterPage->demoScan(); }
+    void demoDuel() { openMastering (true); if (masterPage) masterPage->demoDuel(); }
+    void demoWave();
+    StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
+    void openAdder();
 private:
     void rebuild();
     void timerCallback() override;
@@ -1278,7 +1289,6 @@ public:
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
     void openAssist (te::AudioTrack&) override;
     AssistCard& assistCard() { return inspector.assistCard(); }
-    MixView& mixer() { return mix; }
 
     ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
     void getAllCommands (Array<CommandID>&) override {}
@@ -1333,6 +1343,8 @@ public:
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
     void demoScan() { setView (2); mix.demoScan(); }
+    void demoDuel() { setView (2); mix.demoDuel(); }
+    MixView& mixer() { return mix; }
     void reportBug();
     void offerCrashReport();
     void lowerZone (int w) { track.setLower (w); }

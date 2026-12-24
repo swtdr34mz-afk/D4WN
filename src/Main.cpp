@@ -158,6 +158,7 @@ public:
         engine->getPluginManager().createBuiltInType<ChordModePlugin>();
         engine->getPluginManager().createBuiltInType<PerformPlugin>();
         engine->getPluginManager().createBuiltInType<GatePlugin>();
+        engine->getPluginManager().createBuiltInType<PrePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
         te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
@@ -2323,6 +2324,42 @@ private:
                     expect (ok, "autoself"); std::printf ("autoself: %s (%s)\n", ok ? "ok" : "FAILED", found[0]->name.toRawUTF8());
                 }
             }
+            if (args.contains ("mixer2"))   /* the mixer's channels: fold, width, move, the FX channels by the MASTER; PRE is heard and made only when used */
+            {
+                auto& se = v.session;
+                se.setUiSetting ("mix.pre", 0); se.setUiSetting ("mix.wave", 1);
+                for (auto& x : v.mixer().selfCheck()) expect (false, ("MIXER: " + x).toRawUTF8());
+                auto* t = se.addAudioTrack(); t->setName ("VOICE");
+                ChannelRows r (se); r.pre ([t] { return t; }, [] { return true; });
+                expect (r.rows.size() == 5 && se.preOf (t) == nullptr, "PRE: nothing is made before it is used");
+                for (auto& row : r.rows) { expect (! row.on(), "PRE: off at first"); ignoreUnused (row.value(), row.get()); }
+                expect (se.preOf (t) == nullptr, "PRE: looking at it makes nothing");
+                r.rows[0].set (0.75f);
+                auto* pre = se.preOf (t);
+                expect (pre != nullptr && std::abs (pre->par[0]->getCurrentValue() - 12.0f) < 0.1f && Session::isHiddenPlugin (*pre), "PRE: GAIN +12, not among the inserts");
+                expect (t->pluginList.indexOf (pre) < t->pluginList.indexOf (se.eqOf (t)), "PRE: in front of the channel's EQ");
+                r.toggle (0); expect (! r.rows[0].on(), "PRE: off"); r.toggle (0); expect (std::abs (pre->par[0]->getCurrentValue() - 12.0f) < 0.1f, "PRE: on again where it was");
+                const double sr = 48000.0;
+                auto wav = File::getCurrentWorkingDirectory().getChildFile ("pre-dry.wav"); wav.deleteFile();
+                { AudioBuffer<float> b (1, 48000); for (int i = 0; i < 48000; ++i) b.setSample (0, i, 0.05f * (float) std::sin (i * MathConstants<double>::twoPi * 1000.0 / sr));
+                  if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (wav.createOutputStream().release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, 48000); }
+                auto rms = [] (const File& f) { AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (f)); if (rd == nullptr) return 1.0e-9f; AudioBuffer<float> x (2, 24000); rd->read (&x, 0, 24000, 20000, true, true); return x.getRMSLevel (0, 0, 24000); };
+                String what;
+                auto out = se.printedFile (*t, wav, what); const float up = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile();
+                pre->par[PrePlugin::MID]->setParameter (-6.0f, sendNotification);
+                out = se.printedFile (*t, wav, what); const float eqd = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile();
+                pre->par[PrePlugin::GATE]->setParameter (-10.0f, sendNotification);
+                out = se.printedFile (*t, wav, what); const float gated = Decibels::gainToDecibels (rms (out) / rms (wav)); out.deleteFile(); wav.deleteFile();
+                std::printf ("pre: gain %.2f, with MID -6 %.2f, gated %.1f dB\n", up, eqd, gated);
+                expect (std::abs (up - 12.0f) < 0.1f && std::abs (eqd - 6.0f) < 0.2f && gated < -30.0f, "PRE: gain, EQ and gate are heard");
+                pre->par[PrePlugin::GATE]->setParameter (PrePlugin::gateOff, sendNotification);
+                if (args.contains ("preopen")) se.setUiSetting ("mix.pre", 1);
+                                if (args.contains ("foldone")) { se.tracks()[2]->state.setProperty ("d4wnFold", true, nullptr); se.tracks()[1]->state.setProperty ("d4wnWide", 1.5f, nullptr); if (auto* rv = se.returnTrack (1, false)) rv->state.setProperty ("d4wnFold", true, nullptr); }
+                se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); v.mixer().resized();
+                if (args.contains ("addopen")) v.mixer().openAdder();
+                v.mixer().demoWave();
+            }
+            if (args.contains ("duel")) v.demoDuel();
             if (args.contains ("leftout"))   /* self-test (a user's report): a plugin that crashed once was never looked at again. Now: with a new version, or when its file changed */
             {
                 auto& kl = v.session.engine.getPluginManager().knownPluginList;
