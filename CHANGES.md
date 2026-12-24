@@ -6,8 +6,9 @@
 - MIX: channels fold to a thin line (the middle button under the name), one by one, and open again with a click. Drag a channel's right edge to make it wider, double-click it for the usual width. The arrows under the name move a channel left and right
 - MIX: FX REVERB and FX DELAY belong to all channels, so they stand left of the MASTER now, and fold too. Right-click the name to remove one nobody sends to
 - MIX: PRE, in front of the inserts: GAIN, GATE, LOW, MID, HIGH. Closed until you open it
-- MIX: WAVE on tall screens: the sound of every channel runs up in its colour. Click the word to hide it
+- MIX: WAVE on tall screens: the sound of every channel rises in its colour like light in smoke, sharp where it is new, out of focus where it is old. Click the word to hide it
 - MIX: the little machine right of the last channel adds one: instrument, audio track or drum machine
+- MASTERING: six machines behind glass that show what they do to your song. EQ is a night horizon made of its spectrum, DYNAMICS three pressure tubes, GLUE an eye that closes as it grips, EXCITER sparks from a hot wire, WIDTH a cloud of light, MAXIMIZER a furnace. They strike one after the other when you switch the master on. Bigger knobs, and lamps for loudness, peak and limiter
 - MASTERING: BEFORE | AFTER. Your mix runs out to the left, the same moment mastered to the right, with level, peak and punch, and how much louder it got
 
 ## 9.4

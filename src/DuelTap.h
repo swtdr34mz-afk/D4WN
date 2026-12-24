@@ -14,12 +14,18 @@ struct DuelTap
     struct Step { float peak = 0, low = 0, mid = 0, high = 0, sq = 0; };
     std::array<Step, size> ring {};
     std::atomic<uint32_t> written { 0 };
-    void prepare (double sr) { a1 = 1.0f - std::exp (-6.2832f * 160.0f / (float) sr); a2 = 1.0f - std::exp (-6.2832f * 2500.0f / (float) sr); l1 = l2 = 0; now = {}; at = 0; }
+    std::atomic<float> rate { 48000.0f };
+    static constexpr int rawSize = 4096;
+    std::array<std::atomic<float>, rawSize> raw {};      /* the last samples, for the spectrum */
+    std::atomic<uint32_t> rawAt { 0 };
+    void prepare (double sr) { rate = (float) sr; a1 = 1.0f - std::exp (-6.2832f * 160.0f / (float) sr); a2 = 1.0f - std::exp (-6.2832f * 2500.0f / (float) sr); l1 = l2 = 0; now = {}; at = 0; }
     void push (const float* l, const float* r, int n)
     {
+        auto ra = rawAt.load (std::memory_order_relaxed);
         for (int i = 0; i < n; ++i)
         {
             const float x = 0.5f * (l[i] + r[i]);
+            raw[ra++ % rawSize].store (x, std::memory_order_relaxed);
             l1 += a1 * (x - l1); l2 += a2 * (x - l2);
             now.peak = std::max (now.peak, std::max (std::abs (l[i]), std::abs (r[i])));
             now.low = std::max (now.low, std::abs (l1)); now.mid = std::max (now.mid, std::abs (l2 - l1)); now.high = std::max (now.high, std::abs (x - l2));
@@ -32,6 +38,7 @@ struct DuelTap
             written.store (w + 1, std::memory_order_release);
             now = {}; at = 0;
         }
+        rawAt.store (ra, std::memory_order_release);
     }
     /* back = 0: the newest */
     Step get (int back) const { const auto w = written.load (std::memory_order_acquire); return back < (int) std::min<uint32_t> (w, size - 4) ? ring[(w - 1 - (uint32_t) back) % size] : Step{}; }

@@ -2413,7 +2413,7 @@ private:
                         JPEGImageFormat j; j.setQuality (0.93f); if (auto os = f.createOutputStream()) j.writeImageToStream (im, *os);
                     }
             }
-            if (args.contains ("duel")) v.demoDuel();
+            if (args.contains ("duel")) { v.demoDuel(); const auto bad = v.checkMastering(); if (bad.isNotEmpty()) std::printf ("mastering: %s\n", bad.toRawUTF8()); expect (bad.isEmpty(), "MASTERING: six lit machines, nothing overlaps in any window"); }
             if (args.contains ("scanstress"))   /* self-test (a user's report): a folder full of plugins that crash, quit, throw or hang while they are looked at.
                                                   D4WN_BAD=<folder>, D4WN_GOOD=<vst3> */
             {

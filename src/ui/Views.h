@@ -703,6 +703,7 @@ class MasterPage : public Component, private Timer
 {
 public:
     explicit MasterPage (Session&);
+    ~MasterPage() override;
     void paint (Graphics&) override;
     void resized() override;
     std::function<void()> onClose;
@@ -718,11 +719,13 @@ private:
     Array<int> knobModule;
     StringArray knobLabel;
     /* the live pictures of the six modules */
-    float maxHist[96] {}, grHist[96] {};
-    int histPos = 0;
     float activity[6] {};
     Rectangle<float> visArea (int module) const;
-    void paintVisual (Graphics&, int module, Rectangle<float>);
+    OwnedArray<Component> units;          /* the six machines (MasterUnits.h) */
+    float metersShown[5] {}, knobShown[16] {};
+    Image rack; Rectangle<int> rackFor;   /* the metal they sit in, painted once */
+    void paintRack (Graphics&);
+    bool isFlat() const { return moduleArea (0).getHeight() < 240; }
     static Colour moduleColour (int m);
     OwnedArray<CapButton> powers, presets, targets, placeBtns, serviceBtns;
     Rectangle<int> checkArea() const;
@@ -730,6 +733,7 @@ private:
     std::unique_ptr<Component> duel;
 public:
     void demoDuel();
+    String check();      /* self-test: every machine is lit, and nothing lies on anything in any window */
 private:
     bool wasPlaying = false;
     bool showSubTitle = true;
@@ -792,6 +796,7 @@ public:
     void demoMeters();
     void demoScan() { openMastering (true); if (masterPage) masterPage->demoScan(); }
     void demoDuel() { openMastering (true); if (masterPage) masterPage->demoDuel(); }
+    String checkMastering() { return masterPage != nullptr ? masterPage->check() : String ("no page"); }
     void demoWave();
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
@@ -1360,6 +1365,7 @@ public:
     void demoMeters() { mix.demoMeters(); }
     void demoScan() { setView (2); mix.demoScan(); }
     void demoDuel() { setView (2); mix.demoDuel(); }
+    String checkMastering() { return mix.checkMastering(); }
     MixView& mixer() { return mix; }
     void reportBug();
     void offerCrashReport();

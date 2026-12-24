@@ -9,6 +9,7 @@
 #include "ChannelButtons.h"
 #include "ChannelRows.h"
 #include "CityWindow.h"
+#include "LightWave.h"
 
 using namespace theme;
 
@@ -244,7 +245,15 @@ public:
     }
     /* PRE and WAVE open and close on all channels together, so the lines stay at one height */
     static bool open (Session& s, const char* what) { return s.uiSetting (String ("mix.") + what, String (what) == "wave" ? 1 : 0) != 0; }
-    void demoWave() { Random r (idx * 7 + 3); for (int i = 0; i < waveN; ++i) { const float b = std::pow (1.0f - (float) (i % (14 + idx % 3 * 14)) / (float) (14 + idx % 3 * 14), 1.6f); wave[0][i] = jlimit (0.0f, 1.0f, b * 0.85f + r.nextFloat() * 0.12f); wave[1][i] = jlimit (0.0f, 1.0f, b * 0.8f + r.nextFloat() * 0.15f); waveBeat[i] = i % 14 == 0; } waveLive = 1; pretend = true; repaint(); }
+    void demoWave()
+    {
+        if (t == nullptr) return;
+        tube.setColour (s.colourOf (*t));
+        const int every = 14 + idx % 3 * 14;
+        tube.demo ([every, this] (int c, int i) { const float b = std::pow (1.0f - (float) (i % every) / (float) every, 1.6f);
+            return jlimit (0.0f, 1.0f, b * (0.80f + 0.12f * (float) std::sin (i * 0.05 + idx)) + 0.06f + 0.05f * (float) std::sin (i * 0.31 + c * 1.3 + idx)); });
+        pretend = true;
+    }
 
     MixStrip (Session& se, Host& h, te::AudioTrack* track, int index, bool compactStrip)
         : s (se), host (h), t (track), idx (index), compact (compactStrip),
@@ -255,7 +264,7 @@ public:
         addAndMakeVisible (pan);
         addAndMakeVisible (fader);
         if (t != nullptr) { addAndMakeVisible (mute); addAndMakeVisible (solo); }
-        if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (dyn); addAndMakeVisible (sendRows); }
+        if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (dyn); addAndMakeVisible (sendRows); addChildComponent (tube); }
         if (! compact && hasSends() && ! s.pro())      /* (BEGINNER: two knobs under the pan, PRO: lines) */
             for (int b = 0; b < 2; ++b)
             {
@@ -369,43 +378,13 @@ public:
         if (pretend) return;
         const bool playing = s.edit->getTransport().isPlaying();
         float now[2]; bool any = false;
-        for (int c = 0; c < 2; ++c) { now[c] = level[c] > -60.0f ? std::pow (Decibels::decibelsToGain (level[c]), 0.7f) : 0.0f; any |= now[c] > 0.002f; }
-        waveLive = any || playing ? 1.0f : waveLive - 1.0f / (float) waveN;      /* nothing plays: it runs out at the top, then rests */
-        if (waveLive <= 0.0f) { waveLive = 0; return; }
-        wavePos = (wavePos + waveN - 1) % waveN;
+        for (int c = 0; c < 2; ++c) { now[c] = waveLevel[c]; any |= now[c] > 0.002f; }
+        waveLive = any || playing ? 1.0f : waveLive - 1.0f / (float) lightwave::Tube::N;      /* nothing plays: it runs out at the top, then rests */
+        if (waveLive <= 0.0f) { waveLive = 0; tube.rest(); return; }
         const int beat = (int) std::floor (s.beatsNow());
-        for (int c = 0; c < 2; ++c) wave[c][wavePos] = jlimit (0.0f, 1.0f, now[c]);
-        waveBeat[wavePos] = playing && beat != lastBeat; lastBeat = beat;
-        if (! light::now() || (wavePos & 1) != 0) repaint (segWave);
+        tube.setColour (s.colourOf (*t));
+        tube.push (jlimit (0.0f, 1.0f, now[0]), jlimit (0.0f, 1.0f, now[1]), playing && beat != lastBeat); lastBeat = beat;
     }
-    void paintWave (Graphics& g, Rectangle<float> r, Colour c) const
-    {
-        g.setColour (theme::dark (0xff040506)); g.fillRect (r);
-        Graphics::ScopedSaveState st (g); g.reduceClipRegion (r.toNearestInt());
-        const float cx = r.getCentreX(), half = r.getWidth() * 0.46f, step = 2.0f;
-        const int n = jmin (waveN, (int) (r.getHeight() / step) + 2);
-        for (int i = 0; i < n; ++i)
-            if (waveBeat[(wavePos + i) % waveN]) { const float y = r.getBottom() - (float) i * step; g.setColour (c.withAlpha (0.16f * (1.0f - (float) i / (float) n))); g.fillRect (r.getX(), y, r.getWidth(), 1.0f); }
-        g.setColour (c.withAlpha (0.10f)); g.fillRect (cx - 0.5f, r.getY(), 1.0f, r.getHeight());
-        if (waveLive <= 0.0f) return;
-        Path p;
-        p.startNewSubPath (cx, r.getBottom());
-        auto v = [this] (int c2, int i) { return 0.25f * wave[c2][(wavePos + jmax (0, i - 1)) % waveN] + 0.5f * wave[c2][(wavePos + i) % waveN] + 0.25f * wave[c2][(wavePos + jmin (waveN - 1, i + 1)) % waveN]; };
-        for (int i = 0; i < n; ++i) p.lineTo (cx + 0.6f + v (1, i) * half, r.getBottom() - (float) i * step);
-        for (int i = n; --i >= 0;) p.lineTo (cx - 0.6f - v (0, i) * half, r.getBottom() - (float) i * step);
-        p.closeSubPath();
-        const Colour core = c.interpolatedWith (Colours::white, 0.55f);
-        if (! light::now())
-            for (float w : { 10.0f, 5.0f }) { g.setGradientFill (ColourGradient (c.withAlpha (w > 6 ? 0.13f : 0.22f), 0, r.getBottom(), c.withAlpha (0.0f), 0, r.getY(), false)); g.strokePath (p, PathStrokeType (w, PathStrokeType::curved)); }
-        ColourGradient f (c.withAlpha (0.75f), 0, r.getBottom(), c.withAlpha (0.04f), 0, r.getY(), false); f.addColour (0.5, c.withAlpha (0.34f));
-        g.setGradientFill (f); g.fillPath (p);
-        g.setGradientFill (ColourGradient (core.withAlpha (0.95f), 0, r.getBottom(), c.withAlpha (0.10f), 0, r.getY(), false)); g.strokePath (p, PathStrokeType (1.1f));
-        /* where it comes out: a hot line */
-        const float now = jmax (v (0, 0), v (1, 0));
-        g.setGradientFill (ColourGradient (c.withAlpha (0.35f * now), cx, r.getBottom(), c.withAlpha (0.0f), cx, r.getBottom() - 26.0f, false)); g.fillRect (r.withTop (r.getBottom() - 26.0f));
-        g.setColour (core.withAlpha (0.25f + 0.7f * now)); g.fillRect (cx - half, r.getBottom() - 1.0f, half * 2.0f, 1.0f);
-    }
-
     void tick()
     {
         assistLight();
@@ -415,6 +394,7 @@ public:
         for (int c = 0; c < 2; ++c)
         {
             const float db = client.getAndClearAudioLevel (c).dB;
+            waveLevel[c] = jmax (db > -60.0f ? std::pow (Decibels::decibelsToGain (db), 0.7f) : 0.0f, waveLevel[c] * 0.70f);     /* (faster than the meter: every hit stands alone) */
             level[c] = db > level[c] ? db : jmax (-100.0f, level[c] - 1.2f);
             glowLevel[c] = level[c] > glowLevel[c] ? level[c] : jmax (-100.0f, glowLevel[c] - 0.35f);
             if (level[c] > peak) { peak = level[c]; peakHold = 60; }
@@ -432,7 +412,7 @@ public:
     void resized() override
     {
         dress();
-        segPre = segWave = {};
+        segPre = segWave = {}; tube.setVisible (false);
         if (folded())
         {
             segInst = segIns = segChan = segSends = {};
@@ -526,6 +506,7 @@ public:
             }
             segIns = seg (insH);
             if (waveH > 0) segWave = seg (waveH);
+            if (waveOpen && t != nullptr && ! folded()) { tube.setBounds (segWave.withTrimmedTop (headH + 1).reduced (3, 2)); tube.setVisible (true); }
             segChan = seg (chanH);
             segSends = useSends ? seg (sH) : Rectangle<int>();
             numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
@@ -642,7 +623,6 @@ public:
                 drawFold (g, segPre, "PRE", preOpen, preLit());
                 drawSegment (g, segIns, "INSERTS");
                 drawFold (g, segWave, "WAVE", waveOpen, waveOpen);
-                if (t != nullptr && waveOpen) paintWave (g, segWave.withTrimmedTop (headH + 1).reduced (3, 2).toFloat(), col);
                 drawSegment (g, segChan, "CHANNEL");
                 if (hasSends()) drawSegment (g, segSends, "SENDS");
                 auto ir = instSlot();
@@ -954,10 +934,10 @@ private:
     ChannelRows dyn { s }, sendRows { s }, preRows { s };
     ArtFader fader;
     EqDisplay eq;
-    static constexpr int waveN = 512;
-    float wave[2][waveN] {}, waveLive = 0;
-    bool waveBeat[waveN] {}, wasFolded = false;
-    int wavePos = 0, lastBeat = 0, foot = -1, widening = 0;
+    lightwave::Tube tube;
+    float waveLive = 0, waveLevel[2] {};
+    bool wasFolded = false;
+    int lastBeat = 0, foot = -1, widening = 0;
     CapButton mute, solo, assistBtn { "ASSIST", 905u }, printOn { "PRINT", 907u };
     OwnedArray<ArtKnob> sends;
     Rectangle<int> sendRow;
