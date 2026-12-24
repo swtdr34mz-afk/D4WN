@@ -3613,6 +3613,9 @@ void InstrumentZone::layoutTiles()
         if (++col == cols) { col = 0; y += th + gap; }
     }
     if (col != 0) y += th + gap;
+    if (placed.isEmpty()) y += 54;   /* (the "nothing found" line) */
+    findRow = { (float) area.getX(), y + 4, (float) area.getWidth(), 34 };
+    y += 46;
     contentH = (int) (y + (float) scrollY) - area.getY();
 }
 
@@ -3657,6 +3660,10 @@ void InstrumentZone::paint (Graphics& g)
                          : "Nothing found";
         theme::print (g, msg, getLocalBounds().toFloat().withTrimmedTop ((float) topH + 10).withHeight (40).reduced (12, 0), Justification::centred, 12.0f, theme::DIM);
     }
+    g.setColour (Colour (0x10ffffff));
+    g.fillRoundedRectangle (findRow, 5.0f);
+    theme::print (g, "One missing?", findRow.reduced (10, 0), Justification::centredLeft, 11.0f, theme::DIM);
+    theme::print (g, "FIND PLUGINS", findRow.reduced (10, 0), Justification::centredRight, 11.0f, theme::GLOW);
 }
 
 int InstrumentZone::tileAt (Point<float> p) const
@@ -3676,7 +3683,7 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    setMouseCursor (h >= 0 || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) || tabRects[3].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) || tabRects[3].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
 void InstrumentZone::newFolder (std::function<void (int)> then)
@@ -3797,6 +3804,7 @@ void InstrumentZone::mouseUp (const MouseEvent& e)
         return;
     }
     if (e.mods.isPopupMenu() || e.getDistanceFromDragStart() > 5) return;
+    if (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) { if (auto f = findPluginsHook()) f(); return; }
     const int i = tileAt (e.position);
     if (i < 0) return;
     auto& it = items.getReference (i);
