@@ -9,8 +9,8 @@
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
 ## State, 24.12.2026 late evening
-- 9.6 is out everywhere (release, homepage, Discord). Next is 9.7, branch `d4wn/master2`: new mastering + SAY IT. Labels `test` + `hold` until the word to release it.
-  After the release: homepage manual, picture of the MASTERING page, Discord post, week plan item d4wn-say-it.
+- PR #98 (new mastering + SAY IT) was approved 24.12. at 21:46 and becomes the version after 9.6. Homepage part: branch `d4wn-9.7` there (manual, MASTERING picture,
+  announcement); merge it when the release has 9 files, then run "Discord post" once and close the week plan item d4wn-say-it.
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
