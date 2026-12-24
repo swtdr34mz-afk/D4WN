@@ -27,7 +27,7 @@ public:
     std::function<void()> onShine;                    /* that light has changed: paint the channels again */
     struct Mirror { juce::Colour colour; float x = 0, level = 0; };
     std::function<void (std::vector<Mirror>&)> room;  /* the channels as the glass sees them, x in this component */
-    void fly() { nextCar = now; }                     /* for pictures: a car, now */
+    void fly() { car.on = false; nextCar = now; }                     /* for pictures: a car, now */
     void strike() { storm = 0.0; }                    /* for pictures: light in the clouds, now */
     void lookFrom (float x, float y) { eye = { x, y }; }
 private:
