@@ -118,6 +118,7 @@ target_sources(SwtdDaw PRIVATE
     src/Session.cpp
     src/SongPack.cpp
     src/Assist.cpp
+    src/Print.cpp
     src/Ideas.cpp
     src/WinKeys.cpp
     src/micro/Tuning.cpp
@@ -261,6 +262,8 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_learn COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x learn WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_mixroom COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 900 x abmix arranger WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_print COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x print printrec WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_rows COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x rows WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_plocks COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x plocks WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_voicetune COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x voicetune WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_dropfx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x dropfx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

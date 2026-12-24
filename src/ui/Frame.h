@@ -4,6 +4,7 @@
  * the instrument and effects of its track (DeviceList.h), its sends and its channel, and a NEXT STEP when there is one.
  * It stays while the view in the middle changes. */
 #pragma once
+#include "ChannelButtons.h"
 #include "LaneEdit.h"
 #include "DeviceList.h"
 #include "../Pump.h"
@@ -81,6 +82,9 @@ public:
         devices.onHeight = [this] { resized(); };
         for (auto& b : bars) addChildComponent (b);
         addChildComponent (assistBtn);
+        addChildComponent (cutBtn); addChildComponent (printBtn);
+        channelButtons::lowCut (cutBtn, s, [this] { return assistTrack(); });
+        channelButtons::print (printBtn, s, [this] { return assistTrack(); });
         addChildComponent (card);
         assistBtn.setTooltip ("ASSIST: listens to this channel and sets its EQ, compressor and gate - a careful start, off with one click");
         assistBtn.isOn = [this] { auto* t = assistTrack(); return t != nullptr && Assistant::isOn (*t); };
@@ -210,7 +214,21 @@ public:
         const bool cardOpen = at != nullptr && assistFor == at->itemID;
         assistBtn.setVisible (at != nullptr && ! cardOpen);
         card.setVisible (cardOpen);
-        if (at != nullptr && ! cardOpen) { assistBtn.setBounds (r.getX(), used, r.getWidth(), 28); used += 28 + 10; }
+        /* a track that records audio: LOW CUT beside ASSIST, and PRINT between where it comes from and where it goes */
+        const bool rec = at != nullptr && mode != Mode::lane && s.canPrint (*at);
+        cutBtn.setVisible (rec && ! cardOpen); printBtn.setVisible (rec && routing);
+        if (rec && routing)
+        {
+            const int y = inBtn.getY(), w = (r.getWidth() - 12 - 54) / 2;
+            inBtn.setBounds (r.getX(), y, w, 26); printBtn.setBounds (r.getX() + w + 6, y, 54, 26); outBtn.setBounds (r.getRight() - w, y, w, 26);
+        }
+        if (at != nullptr && ! cardOpen)
+        {
+            auto row = Rectangle<int> (r.getX(), used, r.getWidth(), 28);
+            if (rec) { cutBtn.setBounds (row.removeFromLeft ((r.getWidth() - 6) / 2)); row.removeFromLeft (6); }
+            assistBtn.setBounds (row);
+            used += 28 + 10;
+        }
         if (cardOpen)
         {
             const int need = card.wantedHeight(), bottom = nextArea().getY() - 8;
@@ -234,7 +252,7 @@ private:
     SlimBar bars[5];                          /* REVERB, DELAY, VOLUME, PAN, PUMP */
     int sendsY = 0, channelY = 0;
     StringArray tipsDone; uint32 tipSince = 0;
-    CapButton assistBtn { "ASSIST", 850 };
+    CapButton assistBtn { "ASSIST", 850 }, cutBtn { "LOW CUT", 851 }, printBtn { "PRINT", 852 };
     AssistCard card { s };
     te::EditItemID assistFor;                 /* the channel whose card is open */
     te::AudioTrack* assistTrack() const
@@ -506,7 +524,7 @@ public:
     /* the song is about to be replaced: drop every pointer into it */
     void forget()
     {
-        assistFor = {}; card.setTrack (nullptr); card.setVisible (false); assistBtn.setVisible (false);
+        assistFor = {}; card.setTrack (nullptr); card.setVisible (false); assistBtn.setVisible (false); cutBtn.setVisible (false); printBtn.setVisible (false);
         routing = false; inBtn.setVisible (false); outBtn.setVisible (false);
         for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
@@ -615,10 +633,8 @@ inline void Inspector::quickFx (te::AudioTrack& t, Component& near)
         m.addItem ("DIRT  - DRECKSCHLEUDER after the synth", [this, &t, dirt] { s.addEffect (t, dirt); s.say ("DIRT: DRECKSCHLEUDER is on"); sig = {}; });
     else
         m.addItem ("DIRT  - needs DRECKSCHLEUDER (free in P0RT4L)", false, false, [] {});
-    if (auto* eq = s.eqOf (&t))
-        m.addItem ("LOW CUT  - clears the mud below 150 Hz", [this, eq] {
-            eq->loFreq->setParameter (150.0f, sendNotification); eq->loGain->setParameter (StripEqPlugin::minGain, sendNotification);
-            eq->setEnabled (true); s.say ("LOW CUT: the low end is free for the kick and the bass"); sig = {}; });
+    if (s.eqOf (&t) != nullptr)
+        m.addItem ("LOW CUT  - clears the mud below 150 Hz", [this, &t] { s.setLowCut (t, 150.0f); sig = {}; });
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (near));
 }
 

@@ -187,6 +187,7 @@ played. Right-click a clip: **MUTATE** makes a variation.
 ## MIX
 Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with characters (GLUE, DRUMS, SYNTH, VOX/GTR),
 drag a track's name onto a COMP to duck under it, **PUMP** (the sidechain feel in one click, right-click for rate/shape or all synths at once), REVERB and DELAY sends, **GATE** on voice and guitar tracks.
+LOW CUT, GATE, COMP, PUMP and the sends are **lines**: click = on / off, drag left / right = how much, double-click = back, right-click = more (COMP: click its value for the character). Only what is on lights up. **LOW CUT** takes the rumble out (80 Hz; right-click: 40 to 300 Hz). **PRINT**, on tracks that record audio: recordings are always dry. With PRINT on, a new take is also written with GATE, EQ and COMP in it, on a track of its own right below ("VOICE PRINT") where those three are off. The dry take stays on its track, muted, so nothing is lost. Effects are not printed, they play along live. Both buttons are in the inspector too.
 Right-click a track name: **VCA** faders. **OPEN MASTERING** on the master.
 
 **The MIX room.** The **MIX** tab under the arrangement is the quick mixer. **MIX** at the top opens a room of its own for

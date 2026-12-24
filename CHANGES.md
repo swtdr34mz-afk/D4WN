@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- PRINT on tracks that record audio (mixer and inspector): new takes are also written with GATE, EQ and COMP in them, on a track of their own right below. The dry take is kept, muted
+- MIX is tidier: LOW CUT (new), GATE, COMP, PUMP, REVERB and DELAY are quiet lines now, like the insert slots. A lamp, the name, the value, and the light along the bottom is the control. Click: on / off, drag: how much, right-click: more. Only what is on lights up, and the EQ got more room
 
 ## 9.1
 -  **SETUP is a window of its own now.** The long menu is gone: seven places on the left (AUDIO, RECORDING, PLUGINS, CONTROLLERS, SONGS, LOOK, HOLOGRAM), one at a time on the right, with a line that says what each setting does
