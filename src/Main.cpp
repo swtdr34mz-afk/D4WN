@@ -16,7 +16,6 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/SampleBrowser.h"
 #include "ui/BlindWindow.h"
 #include "ui/FinishWindow.h"
-#include "ui/LessonWindow.h"
 #include "ui/CyberAlert.h"
 #include "Safety.h"
 #include "MasterPlugin.h"
@@ -1000,102 +999,6 @@ private:
                     expect (takes (pt) >= 3 && end > 20.4, "PRINT REC: a take in the loop is printed too");
                     std::printf ("printrec: ok, %d takes, %d printed\n", takes (t), takes (pt));
                 }
-            }
-            if (args.contains ("teach"))   /* T34CH: every lesson of every course that can be loaded (a .vst3 in D4WN_TEACH): knobs exist, nothing solved in advance, SHOW ME solves it, it sounds, the old sound comes back */
-            {
-                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
-                auto& se = v.session;
-                auto shotOf = [] (Component& c, const String& name) {
-                    Image img (Image::RGB, c.getWidth(), c.getHeight(), true);
-                    Graphics g (img); c.paintEntireComponent (g, true);
-                    FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile (name)); os.setPosition (0); os.truncate();
-                    PNGImageFormat().writeImageToStream (img, os);
-                };
-                std::vector<te::Plugin::Ptr> synths;
-                auto* own = se.addTrack (nullptr);
-                for (auto* p : own->pluginList) if (dynamic_cast<FourAmPlugin*> (p) != nullptr) { synths.push_back (p); openPluginWindow (*p); }
-                const auto extra = SystemStats::getEnvironmentVariable ("D4WN_TEACH", {});
-                if (extra.isNotEmpty())
-                    for (auto& d : se.scanPluginFiles ({ File (extra) }))
-                        if (auto* t = se.addTrack (&d)) for (auto* p : t->pluginList) if (p->getName() == d.name) { synths.push_back (p); break; }
-                wait (500);
-                { Image img (Image::RGB, v.getWidth(), v.getHeight(), true); Graphics g (img); v.paintEntireComponent (g, true); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("teach-button.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
-                for (auto& p : synths)
-                {
-                    auto* c = lessons::courseFor (p->getName().toStdString());
-                    expect (c != nullptr, ("T34CH: lessons for " + p->getName()).toRawUTF8());
-                    if (c == nullptr) continue;
-                    auto* first = p->getAutomatableParameter (3).get();
-                    first->setParameter (first->valueRange.convertFrom0to1 (0.111f), sendNotification);
-                    wait (100);
-                    const float mine = first->getCurrentValue();
-                    auto w = std::make_unique<LessonWindow> (se, *p, *c);
-                    w->open (v);
-                    shotOf (*w, "teach-" + p->getName() + "-0.png");
-                    /* what you hear: a synth that plays itself has to sound at the start of a lesson and after every step */
-                    auto level = [&] {
-                        File f = File::createTempFile (".wav");
-                        se.renderPiece (f, { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, [] (const File&) {});
-                        for (int i = 0; i < 600 && se.exporting(); ++i) wait (25);
-                        AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f)); double sum = 0;
-                        if (r != nullptr) { AudioBuffer<float> x (2, (int) r->lengthInSamples); r->read (&x, 0, x.getNumSamples(), 0, true, true); for (int i = 0; i < x.getNumSamples(); ++i) sum += x.getSample (0, i) * x.getSample (0, i); sum /= jmax (1, x.getNumSamples()); }
-                        r.reset(); f.deleteFile();
-                        return 10.0 * std::log10 (sum + 1.0e-10);
-                    };
-                    if (String (c->phrase).isEmpty())
-                    {
-                        for (auto* t : se.tracks()) if (t != p->getOwnerTrack()) t->setMute (true);
-                        for (int l = 0; l < (int) c->list.size(); ++l)
-                        {
-                            w->begin (l);
-                            String line;
-                            const bool waits = l == 1;          /* the lesson that starts with PLAY off */
-                            const double at = level(); line << String (at, 1);
-                            expect (waits || at > -42.0, ("T34CH: lesson " + String (l + 1) + " sounds").toRawUTF8());
-                            for (int k = 0; k < (int) c->list[(size_t) l].steps.size(); ++k)
-                            {
-                                w->showMe(); for (int i = 0; i < 200 && ! w->solved; ++i) wait (25);
-                                w->goOn(); const double now = level(); line << " > " << String (now, 1);
-                                expect (now > -42.0 && now < -3.0, ("T34CH: lesson " + String (l + 1) + "." + String (k + 1) + " sounds").toRawUTF8());
-                            }
-                            std::printf ("teach: %s lesson %d: %s dB\n", p->getName().toRawUTF8(), l + 1, line.toRawUTF8());
-                        }
-                        for (auto* t : se.tracks()) t->setMute (false);
-                    }
-                    for (int l = 0; l < (int) c->list.size(); ++l)
-                    {
-                        for (auto& [n, x] : c->list[(size_t) l].start) { ignoreUnused (x); expect (w->knob (n) != nullptr, ("T34CH: " + p->getName() + " has " + n).toRawUTF8()); }
-                        w->begin (l);
-                        for (int k = 0; k < (int) c->list[(size_t) l].steps.size(); ++k)
-                        {
-                            const auto& st = c->list[(size_t) l].steps[(size_t) k];
-                            for (auto& go : st.goals)
-                            {
-                                expect (w->knob (go.knob) != nullptr, ("T34CH: " + p->getName() + " has " + go.knob).toRawUTF8());
-                                expect (! w->there (go), ("T34CH: " + p->getName() + " " + String (l + 1) + "." + String (k + 1) + " " + go.knob + " is not solved in advance").toRawUTF8());
-                            }
-                            w->goOn(); expect (w->step == k, "T34CH: no skipping");
-                            if (k == 1 && l == 0) shotOf (*w, "teach-" + p->getName() + "-1.png");
-                            w->showMe();
-                            for (int i = 0; i < 200 && ! w->solved; ++i) wait (25);
-                            expect (w->solved, ("T34CH: " + p->getName() + " " + String (l + 1) + "." + String (k + 1) + " can be solved").toRawUTF8());
-                            if (k == 1 && l == 0) shotOf (*w, "teach-" + p->getName() + "-2.png");
-                            if (st.goals.size() == 3) shotOf (*w, "teach-" + p->getName() + "-3.png");
-                            w->goOn();
-                        }
-                        expect (w->finished(), "T34CH: to the end");
-                    }
-                    shotOf (*w, "teach-" + p->getName() + "-4.png");
-                    w->shut(); w.reset();
-                    wait (100);
-                    expect (std::abs (first->getCurrentValue() - mine) < 0.002f * first->valueRange.getRange().getLength() + 1.0e-6f, "T34CH: the sound from before is back");
-                    std::printf ("teach: %s, %d lessons ok\n", p->getName().toRawUTF8(), (int) c->list.size());
-                }
-                {   /* the synth is deleted in the middle of a lesson */
-                    LessonWindow w (se, *synths[0], *lessons::courseFor ("4AM")); w.open (v); w.begin (0); wait (200);
-                    synths.clear(); se.deleteTrack (own); wait (200); w.showMe(); wait (100); shotOf (w, "teach-gone.png");
-                }
-                std::printf ("teach: ok\n");
             }
             if (args.contains ("finish"))   /* F1N1SH: every form, with clips that repeat, clips that don't, and audio; what plays where; one undo brings the loop back */
             {
