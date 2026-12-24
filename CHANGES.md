@@ -6,6 +6,8 @@
 - SETUP has a search: type "buffer" or "size" and there it is
 - SETUP is in BEGINNER too now
 - The hologram is always her now, the HIM figure is gone
+
+## 8.9
 - SETUP > LOOK: CALM LIGHTS for long nights. The neon gets softer, dimmer and less blue, and nothing flickers or pulses. Goes together with GRAPHITE. Takes effect after a restart, your songs keep their own colours
 
 ## 8.8
