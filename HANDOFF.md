@@ -2,7 +2,8 @@
 
 > **Releases:** open the PR and stop. `automerge` merges once the build (Mac included) is green and starts `release` (4.4 -> 4.5, x.9 -> (x+1).0).
 > Notes only under `## Unreleased`; nothing there = no release. Never run `release` by hand for a merged PR. Label `hold` stops a merge, `test` builds
-> Windows only. The Discord post (announcements/ on the homepage) goes out by hand when the release has all 9 files AND the website shows it.
+> Windows only. The Discord post: put it into announcements/queue/ on the homepage with
+> `<!-- wait: D4WN >10.2 -->` (queue/README.txt), the postman sends it once the page shows that version.
 
 > **Bugs:** `gh api "repos/swtdr34mz-afk/swtdr34mz-afk.github.io/issues?labels=bug&state=open&per_page=50" --jq '.[]|select(.title|test("D4WN";"i"))|[.number,.title]'`
 
@@ -16,6 +17,8 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
 - 9.9 (the darker city) and 10.0 (T34CH gone) are out everywhere: release with 9 files, mixer pictures, manual, one Discord post for both. The homepage tour.mp4 still shows the older city.
+- 10.2 (DAWLESS | DAW on the machines, WUESTENWIND under INSTR) is released; 10.3 = PR #104 (BEAT keeps your steps), merges and releases by itself. One Discord post for both waits in the
+  queue. Next: what is left on the machines' side, see Open (weekly plan, 8.1.).
 
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
