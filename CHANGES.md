@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: the panel pictures beside the instrument lists show the panel again instead of an empty frame.
 
 ## 10.9
 - K1T, STIMMBRUCH and the NOTE FX: the picture is clean now, as in 4AM. The noise, the shifted colours, the torn lines and the scratches are gone, everything else looks as before
