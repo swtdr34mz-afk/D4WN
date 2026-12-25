@@ -2455,6 +2455,37 @@ private:
                             cv.addPoint (v.session.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (k * 4.0)), vp->volParam->valueRange.convertFrom0to1 (k % 2 ? 0.4f : 0.8f), 0.0f, nullptr);
                     }
                 }
+            if (args.contains ("h4ndpage"))   /* the real H4ND page in a real browser (tools/h4nd_page.py): it finds D4WN and the hand gets here */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto& se = v.session;
+                v.setView (1);
+                te::AudioTrack* t = nullptr; for (auto* k : se.tracks()) if (se.isInstrumentTrack (*k) && k != se.beatTrack()) t = k;
+                if (t != nullptr) se.selectTrack (t);
+                wait (300);
+                auto* h = t != nullptr ? se.addNoteFx (*t, notefx::HAND) : nullptr;
+                expect (h != nullptr && h->movers != nullptr && h->movers->target (0) != nullptr, "h4ndpage: H4ND on a synth");
+                if (h != nullptr && h->movers != nullptr && h->movers->target (0) != nullptr)
+                {
+                    openPluginWindow (*h);
+                    auto& hub = **h->hub; auto cut = h->movers->target (0);
+                    std::printf ("h4ndpage: waiting\n"); std::fflush (stdout);
+                    for (int i = 0; i < 1200 && hub.look().count == 0; ++i) wait (100);
+                    expect (hub.linked() && hub.look().count > 0, "h4ndpage: the page got through");
+                    const auto first = hub.look().count; const double from = Time::getMillisecondCounterHiRes();
+                    float lo = 1, hi = 0; int most = 0; std::set<int> chords;
+                    for (int i = 0; i < 600; ++i)
+                    {
+                        wait (33);
+                        const float x = cut->getCurrentNormalisedValue(); lo = jmin (lo, x); hi = jmax (hi, x);
+                        tracktion::MidiMessageArray m; h->player.render (hub, m, 0, false);
+                        if (const int n = h->player.held.load(); n > 0) { most = jmax (most, n); int sum = 0; const auto now = h->player.notesNow(); for (int k = 0; k < now.count; ++k) sum = sum * 128 + now.n[(size_t) k]; chords.insert (sum); }
+                    }
+                    const double secs = (Time::getMillisecondCounterHiRes() - from) / 1000.0;
+                    std::printf ("h4ndpage: %.0f pictures a second, filter %.2f to %.2f, up to %d notes, %d chords\n", (hub.look().count - first) / secs, lo, hi, most, (int) chords.size());
+                    expect (hi - lo > 0.2f && most >= 3 && chords.size() > 1, "h4ndpage: the hand turns and plays");
+                }
+            }
             if (args.contains ("notefx"))   /* self-test: NOTE FX in front of the synth, their order, TO CLIP, undo, another instrument, playing */
             {
                 bool noteFxTest (Component&, const String&, int, int);

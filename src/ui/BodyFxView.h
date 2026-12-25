@@ -168,7 +168,7 @@ private:
     {
         auto none = [] { return false; };
         chip ({ 1376, 30, 200, 46 }, [] { return String ("START"); }, "Opens H4ND in your browser (Chrome or Edge). Start the camera there and allow it to reach apps on this computer - that is D4WN", none,
-              [] { URL ("https://swtdr34mz-afk.github.io/H4ND/").launchInDefaultBrowser(); }, 17.0f);
+              [] { URL ("https://swtdr34mz-afk.github.io/H4ND/?d4wn").launchInDefaultBrowser(); }, 17.0f);
         for (int m = 0; m < body::numMoves; ++m)
             chip ({ 1290, rowY (m) + 28, 266, 44 }, [this, m] { return targetText (m); }, "The knob this movement turns. Click: turn one, or pick it from the list", [this, m] { return p->movers->listening == m; }, [this, m] { pick (m); });
         const float y = 540, h = 56;
