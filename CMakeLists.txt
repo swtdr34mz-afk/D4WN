@@ -318,7 +318,12 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
 endif()
 
 # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it
+# (a quick build, pull requests only: the same lines inside the objects, ccache cannot keep /Zi)
 if(MSVC)
-    target_compile_options(SwtdDaw PRIVATE /Zi)
+    if(SWTD_QUICK)
+        target_compile_options(SwtdDaw PRIVATE /Z7)
+    else()
+        target_compile_options(SwtdDaw PRIVATE /Zi)
+    endif()
     target_link_options(SwtdDaw PRIVATE /DEBUG /OPT:REF /OPT:ICF)
 endif()
