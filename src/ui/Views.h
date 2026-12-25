@@ -1289,6 +1289,8 @@ class MainView : public Component, public DragAndDropContainer, public Host, pub
 {
 public:
     void showShelfTab (int t);   /* (pictures) */
+    void closeCardsForRobot();   /* Robot.h */
+    void sayForRobot (int n);
     void showShelfTab (const String& name);
     StringArray shelfTabs();
     light::Judge judge; int lightTicks = 0; double lightAt = 0, lightBusy = 0; bool lightSaid = false;

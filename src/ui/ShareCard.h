@@ -5,6 +5,7 @@
  * (tools/bug-relay, route /share): the webhook never sits in the code. Without the relay (or offline) the picture
  * and the file land in Documents/D4WN/Shared, the folder opens and so does Discord - drop them in by hand. */
 #pragma once
+#include "../RobotOn.h"
 #include "BugReport.h"
 
 namespace share
@@ -36,7 +37,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
             folder().getChildFile (File::createLegalFileName (name) + ".png").replaceWithData (data.getData(), data.getSize());
             folder().getChildFile (fileName).revealToUser();
             URL ("https://discord.gg/38wPnGZb7").launchInDefaultBrowser();
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "SHARE",
+            tellUser (MessageBoxIconType::NoIcon, "SHARE",
                 "Couldn't send it from here. The picture and the preset file are in Documents/D4WN/Shared (just opened) - drop them into the presets channel on Discord.");
         };
         DynamicObject::Ptr o = new DynamicObject();
@@ -50,6 +51,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
         o->setProperty ("file", Base64::toBase64 (text));
         o->setProperty ("image", Base64::toBase64 (png.getData(), png.getDataSize()));
         const auto json = JSON::toString (var (o.get()), true);
+        if (robotOn()) return;
         if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
         Thread::launch ([json, fallback, name] {
             int code = 0;
@@ -60,7 +62,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
                                                     .withStatusCode (&code));
             const bool ok = stream != nullptr && code == 200;
             MessageManager::callAsync ([ok, fallback, name] {
-                if (ok) AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "SHARED", "\"" + name + "\" is on Discord now, in the presets channel.");
+                if (ok) tellUser (MessageBoxIconType::NoIcon, "SHARED", "\"" + name + "\" is on Discord now, in the presets channel.");
                 else fallback();
             });
         });

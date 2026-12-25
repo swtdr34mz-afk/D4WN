@@ -185,6 +185,8 @@ public:
     /* R3W1ND: D4WN always keeps the last minutes of every input; this turns them into clips */
     String catchLastMinutes();
     static constexpr double rewindSeconds = 120.0;
+    static double rewindFor (int inputs, double rate);   /* fewer seconds when an interface has very many inputs */
+    void fitRewind() const;
     /* MIDI CAPTURE: the last thing played on a keyboard (REC or not) becomes a MIDI clip on the selected
        instrument track - where it was played if the song ran, else from the playhead's bar (MidiCapture.h) */
     String captureMidi();

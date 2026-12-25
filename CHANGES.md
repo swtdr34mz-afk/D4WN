@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Fixed crashes: changing the sample rate or the audio interface with 4AM in the song; opening another song while the big channel in MIX was showing; taking a plugin away while MODS, H4ND, 3Y3, T1LT or a controller still had one of its knobs; moving the tempo twice in a row with audio in the song; closing a song with H4ND, 3Y3 or T1LT in it
+- UNDO takes back one thing you did, all of it. After a new BEAT track, IDEA, another drum machine or a drum on its own track it used to leave a track without its sound. REDO brings all of it back
+- In a new song UNDO stops where the song began. It used to go on and take away the tracks' sounds and faders
+- R3W1ND on interfaces with very many inputs: no more gigabytes of memory. With very many it keeps less than two minutes, but at least 20 seconds; nothing changes for the others
 
 ## 10.5
 - New SWTD plugins tell D4WN themselves what they are: shelf, colours, letters on the tile, pitch bend, what Dawn says about them. They stand in the right place at once, D4WN needs no update for them any more. A new kind of plugin gets a shelf of its own

@@ -93,7 +93,7 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
     setupBars();
     s.addChangeListener (this);
     screen.frame = [this] (double dt) { frame (dt); };
-    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); clock.playing = false; follower.rest(); });
+    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); clock.playing = false; follower.rest(); });
     startTimerHz (30);
 }
 

@@ -196,7 +196,8 @@ public:
         auto& s = slot[(size_t) m];
         const auto want = p.state[id ("to", m)].toString();
         auto* t = p.getOwnerTrack();
-        if (want != s.key || (s.par != nullptr && s.par->getPlugin() != nullptr && s.par->getPlugin()->getOwnerTrack() != t) || (s.par == nullptr && want.isNotEmpty() && ++s.look > 30))
+        if (s.par != nullptr && s.par->getPlugin() == nullptr) { s.par = nullptr; s.key = {}; s.here = s.back = false; }   /* its plugin was deleted */
+        if (want != s.key || (s.par != nullptr && s.par->getPlugin()->getOwnerTrack() != t) || (s.par == nullptr && want.isNotEmpty() && ++s.look > 30))
         {
             s.key = want; s.par = nullptr; s.here = false; s.look = 0;
             if (want.isNotEmpty() && t != nullptr)
@@ -207,6 +208,7 @@ public:
     }
     void give (int m, te::AutomatableParameter& a)
     {
+        if (a.getPlugin() == nullptr) return;
         letGo (m);
         p.state.setProperty (id ("to", m), a.getPlugin()->itemID.toString() + "|" + a.paramID, p.edit.isLoading() ? nullptr : &p.edit.getUndoManager());
     }
@@ -230,7 +232,7 @@ public:
         if (listening >= 0)
         {
             te::AutomatableParameter::Ptr best; float far = 0.02f;
-            for (auto& [a, v] : heard) if (const float d = std::abs (a->getCurrentNormalisedValue() - v); d > far) { far = d; best = a; }
+            for (auto& [a, v] : heard) if (a->getPlugin() == nullptr) continue; else if (const float d = std::abs (a->getCurrentNormalisedValue() - v); d > far) { far = d; best = a; }
             if (best != nullptr) { const int m = listening; listening = -1; heard.clear(); give (m, *best); if (onHeard) onHeard (m, *best); }
             return;                                                             /* (while it listens the hand moves nothing: only the mouse does) */
         }

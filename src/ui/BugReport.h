@@ -4,6 +4,7 @@
  * the last lines of its log, and sends it to the relay, which opens a thread in the Discord bug-reports forum.
  * Without a relay (or offline) the report goes to the clipboard and Discord opens instead. Nobody has to log in. */
 #pragma once
+#include "../RobotOn.h"
 #include "Theme.h"
 
 #ifndef DAW_BUG_RELAY
@@ -134,6 +135,7 @@ private:
         o->setProperty ("os", SystemStats::getOperatingSystemName() + ", " + SystemStats::getCpuModel());
         o->setProperty ("log", logTail());
         json = JSON::toString (var (o.get()));
+        if (robotOn()) { close(); return; }
         if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
         status = "Sending ...";
         statusColour = theme::GLOW;

@@ -7,10 +7,27 @@
 
 /* > 0: one command is doing several things, nobody starts an undo step of his own in between */
 inline int& oneUndoStep() { static int n = 0; return n; }
-struct OneUndoStep { OneUndoStep() { ++oneUndoStep(); } ~OneUndoStep() { --oneUndoStep(); } };
+struct OneUndoStep
+{
+    OneUndoStep() { ++oneUndoStep(); }
+    /* one thing a person does is one UNDO step, whatever it is made of: a new track's kit or sound used to begin a step of
+       its own, and UNDO left a track behind that had no instrument */
+    OneUndoStep (tracktion::Edit& e, const char* name) : OneUndoStep() { if (oneUndoStep() == 1) e.getUndoManager().beginNewTransaction (name); }
+    ~OneUndoStep() { --oneUndoStep(); }
+    OneUndoStep (const OneUndoStep&) = delete;
+};
+/* a new UNDO step, unless this happens inside of one */
+inline void newUndoStep (tracktion::Edit& e, const char* name) { if (oneUndoStep() == 0) e.getUndoManager().beginNewTransaction (name); }
 
 using namespace juce;
 using namespace std::literals;
+
+/* a message with an OK button. Always with something to call afterwards: without it JUCE's "async" box waits right here and
+   runs the whole program inside the click that opened it (on Linux D4WN crashed when it was closed - found by the robot) */
+inline void tellUser (MessageBoxIconType icon, const String& title, const String& text)
+{
+    AlertWindow::showAsync (MessageBoxOptions().withIconType (icon).withTitle (title).withMessage (text).withButton ("OK", 1), [] (int) {});
+}
 namespace te = tracktion;
 
 /* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */

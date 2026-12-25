@@ -928,6 +928,19 @@ void MainView::resized()
 
 CommandPalette* MainView::commandPalette() const { return dynamic_cast<CommandPalette*> (palette.get()); }
 void MainView::closePalette() { palette.reset(); }
+/* THE ROBOT (Robot.h): whatever covers the window goes away; a sentence typed into Ctrl+K and sent */
+void MainView::closeCardsForRobot()
+{
+    startCard.reset(); bugCard.reset(); boot.reset(); tour.reset();
+    closePalette(); closeSetup();
+}
+void MainView::sayForRobot (int n)
+{
+    static const char* words[] = { "mute everything but the drums", "group kick, snare and hats", "duck the bass to the kick", "reverb on the lead", "solo the pad", "make me a synthwave bass", "120 bpm",
+                                   "delete the last track", "louder", "all tracks 3 dB down", "undo", "loop the first four bars", "alles stumm", "new drum track", "tempo 90", "export" };
+    openPalette();
+    if (auto* p = commandPalette()) { p->type (words[(size_t) n % std::size (words)]); if (n % 3 != 0) p->enter(); }
+}
 void MainView::openPalette()
 {
     using Cmd = CommandPalette::Cmd;

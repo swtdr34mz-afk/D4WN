@@ -186,6 +186,7 @@ void Session::newSong()
     ensureMastering();
     enableInputs();
     hushSong();                                     /* a note a controller or plugin sent while the song opened never hangs */
+    edit->getUndoManager().clearUndoHistory();      /* UNDO ends where the song begins: what D4WN set up itself is not undone */
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
     changed();
@@ -268,6 +269,7 @@ bool Session::load (const File& f)
         if (isHardware (*t) || inputOf (*t).isNotEmpty()) { openAudioInputs(); break; }
     enableInputs();
     hushSong();                                     /* a note a controller or plugin sent while the song opened never hangs */
+    edit->getUndoManager().clearUndoHistory();      /* UNDO ends where the song begins: what D4WN set up itself is not undone */
     edit->resetChangedStatus();
     focusSig = {}; focusKnobs.clear();
     noteRecent (f);
@@ -397,6 +399,7 @@ void Session::buildDefaultSong()
 
 te::AudioTrack* Session::addBeatTrack()
 {
+    const OneUndoStep one (*edit, "Add BEAT");
     auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
     t->setName ("BEAT");
@@ -437,6 +440,9 @@ int Session::focus() const { return (int) edit->state.getProperty (focusID, beat
 /* the answer of the start card: only the tracks that belong to it, each ready to use */
 void Session::setupSong (int f, Mode m)
 {
+    /* a new song: UNDO ends here. (Work that would be lost by this stays in UNDO) */
+    const bool untouched = ! edit->hasChangedSinceSaved();
+    const ScopeGuard done { [this, untouched] { if (untouched) edit->getUndoManager().clearUndoHistory(); } };
     for (auto* t : tracks()) edit->deleteTrack (t);
     selTrack = selClip = {};
     if (f & emptySong)
@@ -606,14 +612,31 @@ void Session::setKeys (te::AudioTrack& t, const String& keyboard)
     changed();
 }
 
+/* R3W1ND keeps the last two minutes of every input. An interface with a hundred of them would fill 5 GB with that (found by
+   the robot), so many inputs share 600 MB and keep less - never under 20 seconds */
+double Session::rewindFor (int inputs, double rate)
+{
+    const double perSecond = jmax (1, inputs) * rate * 2.0 * sizeof (float);
+    return jlimit (20.0, rewindSeconds, 600.0e6 / jmax (1.0, perSecond));
+}
+
+void Session::fitRewind() const
+{
+    auto& dm = engine.getDeviceManager();
+    int on = 0;
+    for (auto* w : dm.getWaveInputDevices()) on += w->isEnabled() ? 1 : 0;
+    const double secs = rewindFor (on, dm.getSampleRate());
+    engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, secs);
+    for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (secs);
+}
+
 void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
     refreshLiveInputs();
     applyMidiTiming();
     if (po16 != nullptr) po16->scan();
-    engine.getPropertyStorage().setProperty (te::SettingID::retrospectiveRecord, rewindSeconds);
-    for (auto* w : dm.getWaveInputDevices()) w->updateRetrospectiveBufferLength (rewindSeconds);
+    fitRewind();
     for (auto& m : dm.getMidiInDevices())
     {
         m->updateRetrospectiveBufferLength (rewindSeconds);
@@ -657,6 +680,7 @@ bool Session::rackIsFree (te::AudioTrack& t) const
 
 te::AudioTrack* Session::addMachine (const PluginDescription& d)
 {
+    const OneUndoStep one (*edit, "Drum machine");
     auto* t = beatTrack();
     if (t == nullptr) t = addBeatTrack();
     else if (! rackIsFree (*t))
@@ -707,6 +731,7 @@ te::AudioTrack* Session::rackInFront() const
 
 te::AudioTrack* Session::newDrumRack()
 {
+    const OneUndoStep one (*edit, "Add BEAT");
     auto* t = addBeatTrack();
     if (t == nullptr) return nullptr;
     t->setName ("BEAT " + String (rackCount()));
@@ -828,6 +853,7 @@ void Session::pushStepExtras()
 
 void Session::rackToChannels()
 {
+    const OneUndoStep one (*edit, "Lanes to tracks");
     auto* rack = beatTrack();
     auto* c = stepClip();
     if (rack == nullptr || c == nullptr || c->getChannels().size() < 2) { say ("A rack needs two lanes or more to split"); return; }
@@ -898,6 +924,7 @@ void Session::hushSong()
 
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 {
+    const OneUndoStep one (*edit, "Add track");
     if (instrument != nullptr && isLinkMachine (instrument->name))
     {
         /* a SWTD drum machine becomes the BEAT machine; every further one gets a BEAT track of its own (a user: the second
@@ -989,7 +1016,7 @@ NoteFxPlugin* Session::addNoteFx (te::AudioTrack& t, int kind)
         if (isDrums (t)) { say ("M1CR0 tunes synths - drums have no scale"); return nullptr; }
         for (auto* n : noteFx (t)) if (n->kind == kind) { say ("M1CR0 is already on this track"); return n; }
     }
-    edit->getUndoManager().beginNewTransaction ("Add note fx");
+    newUndoStep (*edit, "Add note fx");
     auto p = edit->getPluginCache().createNewPlugin (NoteFxPlugin::create (kind));
     if (p == nullptr) return nullptr;
     t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr);
@@ -1065,6 +1092,7 @@ bool Session::noteFxToClip (te::AudioTrack& t)
 
 void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 {
+    const OneUndoStep one (*edit, "Instrument");
     if (isRack (t)) { if (&t != beatTrack()) selectTrack (&t); setBeatInstrument (d); return; }
     if (d != nullptr && isLinkMachine (d->name) && beatTrack() != nullptr && ! isRack (t))
     {
@@ -1091,6 +1119,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 
 int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double beat)
 {
+    const OneUndoStep one (*edit, "Import audio");
     if (edit == nullptr) return 0;
     const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, std::floor (beat))));
     te::AudioTrack* prev = onto;
@@ -1120,6 +1149,7 @@ int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double
 
 int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double beat)
 {
+    const OneUndoStep one (*edit, "Import MIDI");
     if (edit == nullptr) return 0;
     double at = jmax (0.0, std::floor (beat));
     te::AudioTrack* t = onto;
@@ -1194,6 +1224,7 @@ int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double 
 
 te::AudioTrack* Session::addAudioTrack()
 {
+    const OneUndoStep one (*edit, "Add audio track");
     auto ts = tracks();
     auto t = edit->insertNewAudioTrack (endOfSong(), nullptr);
     if (t == nullptr) return nullptr;
@@ -1244,6 +1275,7 @@ void Session::setInput (te::AudioTrack& t, const String& name)
 
 void Session::deleteTrack (te::AudioTrack* t)
 {
+    const OneUndoStep one (*edit, "Delete track");
     if (t == nullptr) return;   /* the last drum rack can go too: + CHANNEL in BEAT makes a new one */
     const bool wasSelected = t->itemID == selTrack;
     if (wasSelected) selTrack = {};
@@ -1443,6 +1475,7 @@ te::Plugin* Session::addClipEffect (te::Clip& c, const PluginDescription& d)
 
 te::AudioTrack* Session::clipOnOwnTrack (te::Clip& c)
 {
+    const OneUndoStep one (*edit, "Own track");
     auto* from = dynamic_cast<te::AudioTrack*> (c.getTrack());
     if (from == nullptr) return nullptr;
     auto copy = edit->copyTrack (from, after (*from));
@@ -2167,6 +2200,7 @@ te::Plugin* Session::beatInstrument() const
 
 void Session::setBeatInstrument (const PluginDescription* d)
 {
+    const OneUndoStep one (*edit, "BEAT instrument");
     auto* t = beatTrack();
     if (t == nullptr) return;
     bool hadWindow = false;
@@ -3130,7 +3164,7 @@ static void repeatExtras (ValueTree lane, int from, int to, UndoManager* um)
 void Session::setRepeat (te::AudioTrack& t, bool on)
 {
     auto* um = &edit->getUndoManager();
-    um->beginNewTransaction (on ? "REPEAT on" : "REPEAT off");
+    newUndoStep (*edit, on ? "REPEAT on" : "REPEAT off");
     int len = 0;
     for (auto* c : t.getClips())
     {
@@ -3250,7 +3284,7 @@ te::StepClip* Session::addPattern (te::AudioTrack& t, double start, double beats
             if (a > start) end = jmin (end, a);
         }
     if (like == nullptr || end - start < 0.25) return nullptr;
-    edit->getUndoManager().beginNewTransaction ("New pattern");
+    newUndoStep (*edit, "New pattern");
     auto copy = te::duplicateClip (*like);
     auto* n = dynamic_cast<te::StepClip*> (copy.get());
     if (n == nullptr) return nullptr;
@@ -3331,7 +3365,7 @@ void Session::layOutLinkSong()
 {
     auto* t = beatTrack();
     if (t == nullptr || link.empty() || linkPats.empty()) return;
-    edit->getUndoManager().beginNewTransaction ("Lay out the machine's song");
+    newUndoStep (*edit, "Lay out the machine's song");
     std::vector<swtd::link::Part> parts = linkParts;
     if (parts.empty()) parts.push_back ({ "Pattern 1", linkPats.front().n, 4, {} });
     Array<bool> muted;
@@ -3396,7 +3430,7 @@ void Session::ownPattern (te::StepClip& c)
     const int from = clipPattern (c), to = freeLinkPattern (jmax (0, from));
     if (t == nullptr || from < 0) return;
     if (to < 0) { say ("All 16 patterns are in use"); return; }
-    edit->getUndoManager().beginNewTransaction ("Its own pattern");
+    newUndoStep (*edit, "Its own pattern");
     t->injectLiveMidiMessage (swtd::link::hostCopy (from, to), linkSource());   /* with its automation and ratchets */
     setUpLinkClip (c, to, swtd::link::split (c.state["d4wnOff"].toString()));
     say (c.getName() + " has a pattern of its own now: " + String (to + 1));
@@ -3890,6 +3924,7 @@ bool Session::saveTrackPreset (te::AudioTrack& t, const String& name)
 
 te::AudioTrack* Session::loadTrackPreset (const File& f)
 {
+    const OneUndoStep one (*edit, "Track preset");
     auto xml = XmlDocument::parse (f);
     if (xml == nullptr) return nullptr;
     auto v = ValueTree::fromXml (*xml);
@@ -4124,6 +4159,7 @@ void Session::fitClipsToChords()
 
 void Session::chordClip (te::AudioTrack& t)
 {
+    const OneUndoStep one (*edit, "Chord clip");
     auto cs = chords();
     if (cs.isEmpty()) return;
     const double start = cs.getFirst().start, end = cs.getLast().start + cs.getLast().len;
@@ -4301,6 +4337,7 @@ Colour Session::groupColour (te::FolderTrack& g) const
 
 te::FolderTrack* Session::makeGroup (const Array<te::AudioTrack*>& members, const String& name)
 {
+    const OneUndoStep one (*edit, "Group");
     if (members.isEmpty()) return nullptr;
     te::Track* first = members.getFirst();   /* inside a group, the new group goes into it: groups in groups */
     /* the group goes where the first member was, and is a submix: its own fader, meter and effects */
@@ -4818,9 +4855,13 @@ void Session::surfaceTick()
             say ("KNOBS " + (inst != nullptr ? inst->getName() : String()) + (beat && linked() && isPositiveAndBelow (lp, (int) link.size()) ? " " + link[(size_t) lp].name : String())
                  + ": " + names.joinIntoString ("  "));
     }
+    /* knobs of a plugin that was deleted meanwhile */
+    for (int i = 0; i < focusKnobs.size(); ++i) if (focusKnobs[i] != nullptr && focusKnobs[i]->getPlugin() == nullptr) focusKnobs.set (i, nullptr);
     /* LEARN: which plugin knob moved (on screen), which controller knob turned - in either order */
     if (knobLearn)
     {
+        learnSnap.erase (std::remove_if (learnSnap.begin(), learnSnap.end(), [] (auto& k) { return k.first->getPlugin() == nullptr; }), learnSnap.end());
+        if (learnParam != nullptr && learnParam->getPlugin() == nullptr) learnParam = nullptr;
         if (learnParam == nullptr)
         {
             float best = 0.02f;
@@ -5553,6 +5594,7 @@ int Session::freeLaneNote() const
 /* the slicer: every slice a lane (its pad plays that region of the file), the pattern plays the loop as it was */
 bool Session::sliceLoop (const File& f, const std::vector<double>& starts, double loopSeconds, double bpm, bool replace)
 {
+    const OneUndoStep one (*edit, "Slice");
     auto* c = stepClip();
     auto* k = ensureKit();
     if (c == nullptr || k == nullptr || starts.empty() || loopSeconds <= 0) return false;
@@ -5600,6 +5642,7 @@ bool Session::sliceLoop (const File& f, const std::vector<double>& starts, doubl
 /* DUPLICATE: the lane, its steps and its sound, as a new lane under it */
 void Session::duplicateLane (int ch)
 {
+    const OneUndoStep one (*edit, "Duplicate lane");
     auto* c = stepClip();
     if (c == nullptr || c->getChannels().size() >= 16 || c->getChannels()[ch] == nullptr) return;
     auto* src = c->getChannels()[ch];
@@ -5627,6 +5670,7 @@ void Session::duplicateLane (int ch)
 /* OWN TRACK: the lane leaves the rack for a track of its own (its own mixer channel), sound and steps with it */
 void Session::laneToOwnTrack (int ch)
 {
+    const OneUndoStep one (*edit, "Lane to a track");
     auto* c = stepClip();
     auto* k = kit();
     if (c == nullptr || k == nullptr || c->getChannels().size() < 2 || c->getChannels()[ch] == nullptr) return;

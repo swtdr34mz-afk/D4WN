@@ -238,6 +238,12 @@ public:
         for (auto& b : fdn) std::fill (b.begin(), b.end(), 0.0f);
         for (auto& x : fdnLp) x = 0;
         smSet = false; beatPh = 0;
+        /* back to the start of every delay line: at a lower sample rate the lines are shorter, and a place kept from before
+           lay behind their end - 4AM wrote into other memory then, a crash when the sample rate was changed (the robot) */
+        chW = dlW = glW = shW = 0; for (auto& w : fdWk) w = 0;
+        glActive = glRead = glStart = 0; glLen = 1; glMix = 0;
+        for (auto& b : glBuf) std::fill (b.begin(), b.end(), 0.0f);
+        std::fill (shBuf.begin(), shBuf.end(), 0.0f);
     }
     void allOff() { for (auto& v : voices) v = {}; }
     /* MIDI channel 1: the whole synth (bend +-2, CC74 shifts the cutoff around its knob). Channels 2-16: MPE, each
@@ -579,7 +585,7 @@ private:
             static const float jumps[5] = { 12, -12, 7, 5, -5 };
             stepPitch = r1 < sm[PSTEP] ? jumps[(int) (r2 * 4.99f)] : 0.0f;
             /* GLITCH: this step repeats a short piece of the last one, stuttering */
-            if (r3 < sm[GLITCH] * 0.7f) { glActive = 1; static const float lens[3] = { 0.5f, 0.25f, 0.125f }; glLen = std::max (64, (int) (stepLen * lens[(int) (r2 * 2.99f)])); glRead = 0; glStart = (glW - (int) stepLen + (int) glBuf[0].size()) % (int) glBuf[0].size(); }
+            if (r3 < sm[GLITCH] * 0.7f) { glActive = 1; static const float lens[3] = { 0.5f, 0.25f, 0.125f }; glLen = std::max (64, (int) (stepLen * lens[(int) (r2 * 2.99f)])); glRead = 0; const int N = (int) glBuf[0].size(); glStart = ((glW - (int) stepLen) % N + N) % N; }
             else glActive = 0;
             vowel = (vowel + 1 + (int) (r1 * 3.0f)) % 5;
         }

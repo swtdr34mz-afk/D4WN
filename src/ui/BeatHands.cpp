@@ -17,7 +17,7 @@ BeatGrid::BeatGrid (Session& se, Host& h) : s (se), hands (std::make_unique<Arra
     s.addChangeListener (this);
     s.beforeSongChange.push_back ([this] { forget(); });
     addChildComponent (*hands);     /* unseen, but in the window: a clip can be dragged on to LIVE */
-    hands->geo.emplace();
+    hands->geo = Arrange::Borrowed {};
     hands->onTool = [this] { if (pickTool && toolNow && toolNow() != hands->tool) pickTool (hands->tool); };
     enrol();
     setupBars();
