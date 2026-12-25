@@ -339,3 +339,17 @@ d4wn_patch(plugins/tracktion_Plugin.cpp
 
     deleteAutomatableParameters();
 }]=])
+
+# Audio clips follow the tempo with a stretched copy, made in the background. Changed again before that copy was even begun, the
+# job was thrown away but stayed on the engine's list: the next look at the list crashed (the robot: tempo moved, audio in the song).
+set(D4WN_MARK "/* D4WN: stretched copies, 1 */")
+d4wn_patch(audio_files/tracktion_AudioFile.cpp
+[=[        proxyFile.engine->getBackgroundJobs().removeJob (j, true, 10000);
+
+]=]
+[=[    {
+        proxyFile.engine->getBackgroundJobs().removeJob (j, true, 10000);
+        removeFinishedJob (j);      // a job that never ran does not take itself off the list
+    }
+
+]=])

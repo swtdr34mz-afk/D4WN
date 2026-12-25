@@ -228,7 +228,7 @@ MasterPage::MasterPage (Session& se) : s (se)
     refAB.setTooltip ("A: your mix  |  B: the reference, matched to your loudness (never in an export)");
     phone.onClick = [this] {
         if (auto* p = s.streamPlugin()) openPluginWindow (*p);
-        else AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "PHONE", "Listen on your phone with STR34M1X: install it in P0RT4L, D4WN puts it on the master by itself. Then PHONE shows its QR code.");
+        else tellUser (MessageBoxIconType::InfoIcon, "PHONE", "Listen on your phone with STR34M1X: install it in P0RT4L, D4WN puts it on the master by itself. Then PHONE shows its QR code.");
     };
     phone.setTooltip ("Hear the mix on your phone (STR34M1X: scan the QR code)");
     for (int i = 0; i < 3; ++i)

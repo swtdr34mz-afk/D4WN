@@ -35,6 +35,7 @@ inline StringArray describeSong (Session& s)
         auto cs = t->getClips();
         for (auto* c : cs)
         {
+            if (c->getLengthInBeats().inBeats() < 1.0e-6) continue;   /* (a take of nothing: the engine drops it when the song opens) */
             String k = "  clip " + c->getName() + " " + String (c->getStartBeat().inBeats(), 3) + " + " + String (c->getLengthInBeats().inBeats(), 3) + (c->isMuted() ? " muted" : "");
             if (auto* mc = dynamic_cast<te::MidiClip*> (c)) k << ", " << mc->getSequence().getNumNotes() << " notes";
             if (auto* sc = dynamic_cast<te::StepClip*> (c)) { if (s.linked() && ! s.rackPlays()) k = k.replace (" muted", "");   /* (the machine plays itself: BEAT is quiet) */ int on = 0; auto pat = sc->getPattern (0); for (int ch = 0; ch < sc->getChannels().size(); ++ch) for (int n = 0; n < pat.getNumNotes(); ++n) on += pat.getNote (ch, n) ? 1 : 0; k << ", " << on << " steps of " << pat.getNumNotes(); }
@@ -348,9 +349,11 @@ private:
         const auto after = describe();
         if (before != after)
         {
-            auto only = [this] (const StringArray& x, StringArray y, const char* what) { int n = 0; for (auto& l : x) { const int at = y.indexOf (l); if (at >= 0) y.remove (at); else if (++n <= 6) note (what + l); } };
-            only (before, after, "  only before: ");
-            only (after, before, "  only after:  ");
+            int n = 0;
+            auto only = [this, &n] (const StringArray& x, StringArray y, const char* what) { n = 0; for (auto& l : x) { const int at = y.indexOf (l); if (at >= 0) y.remove (at); else if (++n <= 6) note (what + l); } };
+            only (before, after, "  only before: "); int all = n;
+            only (after, before, "  only after:  "); all += n;
+            if (all == 0) return;   /* (the same clips, only listed in another order) */
             fail ("the song is not the same after saving and opening it");
             f.copyFileTo (here.getChildFile ("robot-" + String (set.seed) + "-" + String (step) + ".d4wn"));
         }
@@ -378,7 +381,7 @@ private:
 
     /* only=undo: one UNDO takes a step back completely, one REDO brings it back */
     const StringArray noUndo { "UNDO", "REDO", "save and open, compare", "open another song", "a new song", "time machine", "play or stop", "record", "stop", "autosave", "export, bounce, or stop that", "CAPTURE",
-                               "BEGINNER or PRO", "a mode in words", "another view", "another tab", "a plugin's window", "MASTERING", "LIVE plays", "keys", "the window's size", "AUTO writes", "mix A and B", "mute or solo", "arm" };
+                               "BEGINNER or PRO", "a mode in words", "another view", "another tab", "a plugin's window", "MASTERING", "another sample rate or buffer", "LIVE plays", "keys", "the window's size", "AUTO writes", "mix A and B", "mute or solo", "arm" };
     std::map<String, int> undoWrong;
     static String firstDifference (const StringArray& a, const StringArray& b) { for (int i = 0; i < jmax (a.size(), b.size()); ++i) if (a[i] != b[i]) return "was '" + a[i].trim() + "', is '" + b[i].trim() + "'"; return {}; }
     void checkUndo (Act& a)
@@ -497,6 +500,16 @@ private:
         add ("CHORD MODE", 2, [this] { s.setChordMode (! s.chordModeOn()); });
         add ("sections", 6, [this] { auto a = s.sections(); const int k = rnd.nextInt (5); if (a.isEmpty() || k == 0) { if (a.size() < 10) s.addSection (anyBeat(), 4 + rnd.nextInt (4) * 4); return; } auto& c = *a[rnd.nextInt (a.size())]; if (k == 1 && allClips().size() < 120) s.duplicateSection (c); else if (k == 2) s.deleteSection (c); else if (k == 3) s.moveSection (c, rnd.nextBool()); else s.loopSection (c); });
         add ("a scene's mix and chords", 3, [this] { const int n = rnd.nextInt (8), k = rnd.nextInt (3); if (k == 0) s.storeSceneMix (n); else if (k == 1) s.storeSceneChords (n); else s.recallSceneChords (n); });
+        add ("another sample rate or buffer", 1, [this] {
+            auto& dm = s.engine.getDeviceManager().deviceManager;
+            auto* d = dm.getCurrentAudioDevice(); if (d == nullptr) return;
+            auto set2 = dm.getAudioDeviceSetup();
+            const auto rates = d->getAvailableSampleRates(); const auto sizes = d->getAvailableBufferSizes();
+            Array<double> good; for (auto r : rates) if (r >= 44100.0 && r <= 96000.0) good.add (r);
+            Array<int> sz; for (auto z : sizes) if (z >= 128 && z <= 2048) sz.add (z);
+            if (! good.isEmpty() && rnd.nextInt (3) != 0) set2.sampleRate = good[rnd.nextInt (good.size())]; else if (! sz.isEmpty()) set2.bufferSize = sz[rnd.nextInt (sz.size())];
+            dm.setAudioDeviceSetup (set2, true);
+            note ("  " + String (set2.sampleRate, 0) + " Hz, " + String (set2.bufferSize)); });
         /* undo, the song itself */
         add ("UNDO", 22, [this] { for (int i = 1 + rnd.nextInt (6); --i >= 0;) s.stepBack(); });
         add ("REDO", 10, [this] { for (int i = 1 + rnd.nextInt (4); --i >= 0;) s.stepBack (true); });

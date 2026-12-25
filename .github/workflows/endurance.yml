@@ -1,0 +1,51 @@
+# The robot (src/Robot.h) uses D4WN for hours, in a build that notices every wrong step in memory. Started by hand:
+# Actions > endurance > Run workflow. It is no part of a pull request's build: what it does is partly chance.
+# A red run is a mistake it found: the summary names the seed, the last steps and the place in the code; the same seed does
+# the same again. Everything about it: HANDOFF.md, "The robot".
+name: endurance
+on:
+  workflow_dispatch:
+    inputs:
+      seed: { description: "first seed (empty: a new one every time)", default: "" }
+      steps: { description: "steps per run", default: "2500" }
+      runs: { description: "runs per machine (four machines)", default: "12" }
+permissions:
+  contents: read
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swtdr34mz-afk/swtd-common/.github/actions/apt@stable
+        with:
+          packages: >-
+            libasound2-dev libasound2-plugins pulseaudio libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev
+            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb clang lld libclang-rt-18-dev ninja-build
+      - run: tools/get_engine.sh deps/tracktion_engine
+      - name: Build (memory checked, no way to Discord)
+        run: |
+          F="-fsanitize=address -fno-omit-frame-pointer"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDAW_BUG_RELAY= -DDAW_TE_DIR=$PWD/deps/tracktion_engine \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O1 -gline-tables-only -DNDEBUG" \
+            "-DCMAKE_CXX_FLAGS=$F -D_GLIBCXX_ASSERTIONS" "-DCMAKE_C_FLAGS=$F" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address -fuse-ld=lld"
+          ninja -C build SwtdDaw
+      - name: The robot
+        env:
+          SEED: ${{ inputs.seed }}
+          STEPS: ${{ inputs.steps }}
+          RUNS: ${{ inputs.runs }}
+          PART: ${{ matrix.part }}
+        run: |
+          pulseaudio --start --exit-idle-time=-1 --load=module-null-sink
+          FIRST=$(( ${SEED:-$(( $(date +%s) / 60 % 1000000 ))} + PART * 1000 ))
+          MODE=""; [ "$PART" = 3 ] && MODE="only=undo"
+          ROBOT_SOUND=pulse ROBOT_OUT=$PWD/robot tools/robot.sh build/SwtdDaw_artefacts/RelWithDebInfo/D4WN $FIRST "$RUNS" "$STEPS" $MODE > report.txt 2>&1 || bad=1
+          cat report.txt; { echo '```'; head -c 60000 report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -z "$bad" ]
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: "robot-${{ matrix.part }}", path: robot, retention-days: 14, if-no-files-found: ignore }

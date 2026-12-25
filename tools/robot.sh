@@ -17,14 +17,14 @@ for ((seed = FIRST; seed < FIRST + COUNT; ++seed)); do
     (cd "$D" && HOME=$D/home XDG_CONFIG_HOME=$D/home/.config XDG_DATA_HOME=$D/home/.local PATH=$D/bin:$PATH D4WN_NO_GL=1 \
         timeout -k 10 "${ROBOT_LIMIT:-3000}" xvfb-run -a -s "-screen 0 1600x1000x24" "$APP" --robot "seed=$seed" "steps=$STEPS" quiet "$@" > out.txt 2>&1)
     code=$?
-    if [ $code -ne 0 ] || [ -f "$D/home/Documents/D4WN/crash.txt" ] || ! grep -q '^robot, seed .* steps' "$D/out.txt"; then
+    if [ $code -ne 0 ] || [ -f "$D/home/Documents/D4WN/crash.txt" ] || ! grep -q 'robot, seed .* mistakes' "$D/out.txt"; then
         bad=$((bad + 1))
         echo "== seed $seed: WRONG (exit $code, $((SECONDS - t0)) s)"
-        grep -E '^robot, seed|ERROR: Addr|runtime error|terminate called|Assertion' "$D/out.txt" | head -5
+        grep -E 'robot, seed|ERROR: Addr|runtime error|terminate called|Assertion' "$D/out.txt" | head -5
         grep -E '^ +#[0-9]+ ' "$D/out.txt" | grep -vE '/juce_(events|core)/|__asan|libc\.so' | head -${ROBOT_FRAMES:-14} | sed 's/ (BuildId.*//' | cut -c1-230
         echo "   the last steps:"; tail -6 "$D/robot.log" | sed 's/^/   /' | cut -c1-200
     else
-        echo "== seed $seed: ok ($((SECONDS - t0)) s) $(grep '^robot, seed' "$D/out.txt" | tail -1)"
+        echo "== seed $seed: ok ($((SECONDS - t0)) s) $(grep -o 'robot, seed.* mistakes.*' "$D/out.txt" | tail -1)"
         [ -n "$ROBOT_KEEP" ] || rm -rf "$D"
     fi
 done

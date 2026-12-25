@@ -1,5 +1,6 @@
 /* 4AM without the engine: every oscillator engine through every filter plays, stays finite and sane, dies away after
    the release; knobs turned fast never click; and it is cheap enough to play eight voices. */
+#define _GLIBCXX_ASSERTIONS 1   /* (Linux: a place outside of a buffer stops the test) */
 #include "../src/FourAmDsp.h"
 #include <cstdio>
 #include <chrono>
@@ -122,6 +123,18 @@ int main()
             CHECK (fin && pk > 0.05 && pk < 1.2, "preset level");
         }
         if (const char* f = std::getenv ("FOURAM_PRESETS")) wav (f, pl, pr, sr);
+    }
+    /* the sample rate changes under it (SETUP > AUDIO, an export at another rate): a lower one has shorter delay lines */
+    {
+        Engine e; e.par[OSCA] = 1; e.par[DELAY] = 0.5f; e.par[HALL] = 0.6f; e.par[CHORUS] = 0.6f; e.par[SHIMMER] = 0.4f; e.par[GLITCH] = 1.0f; e.par[CHOP] = 0.3f;
+        bool fin = true;
+        for (int rate : { 96000, 44100, 192000, 48000, 88200, 44100 })
+        {
+            e.prepare (rate); e.noteOn (48, 0.8f);
+            for (int b = 0; b < rate * 27 / 10 / B; ++b) { e.process (l.data(), r.data(), B); for (int i = 0; i < B; ++i) fin = fin && std::isfinite (l[i]) && std::abs (l[i]) < 8.0f; }
+        }
+        std::printf ("another sample rate: %s\n", fin ? "ok" : "not finite");
+        CHECK (fin, "4AM goes on after the sample rate was changed");
     }
     /* cost: eight supersaw voices through the ladder, with all FX */
     {

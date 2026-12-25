@@ -37,7 +37,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
             folder().getChildFile (File::createLegalFileName (name) + ".png").replaceWithData (data.getData(), data.getSize());
             folder().getChildFile (fileName).revealToUser();
             URL ("https://discord.gg/38wPnGZb7").launchInDefaultBrowser();
-            AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "SHARE",
+            tellUser (MessageBoxIconType::NoIcon, "SHARE",
                 "Couldn't send it from here. The picture and the preset file are in Documents/D4WN/Shared (just opened) - drop them into the presets channel on Discord.");
         };
         DynamicObject::Ptr o = new DynamicObject();
@@ -62,7 +62,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
                                                     .withStatusCode (&code));
             const bool ok = stream != nullptr && code == 200;
             MessageManager::callAsync ([ok, fallback, name] {
-                if (ok) AlertWindow::showMessageBoxAsync (MessageBoxIconType::NoIcon, "SHARED", "\"" + name + "\" is on Discord now, in the presets channel.");
+                if (ok) tellUser (MessageBoxIconType::NoIcon, "SHARED", "\"" + name + "\" is on Discord now, in the presets channel.");
                 else fallback();
             });
         });

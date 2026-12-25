@@ -21,6 +21,13 @@ inline void newUndoStep (tracktion::Edit& e, const char* name) { if (oneUndoStep
 
 using namespace juce;
 using namespace std::literals;
+
+/* a message with an OK button. Always with something to call afterwards: without it JUCE's "async" box waits right here and
+   runs the whole program inside the click that opened it (on Linux D4WN crashed when it was closed - found by the robot) */
+inline void tellUser (MessageBoxIconType icon, const String& title, const String& text)
+{
+    AlertWindow::showAsync (MessageBoxOptions().withIconType (icon).withTitle (title).withMessage (text).withButton ("OK", 1), [] (int) {});
+}
 namespace te = tracktion;
 
 /* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */

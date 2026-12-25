@@ -143,7 +143,7 @@ public:
             Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");
             engine->getPropertyStorage().removeProperty (te::SettingID::audio_device_setup);
             Timer::callAfterDelay (2500, [] {
-                AlertWindow::showMessageBoxAsync (MessageBoxIconType::WarningIcon, "AUDIO",
+                tellUser (MessageBoxIconType::WarningIcon, "AUDIO",
                     "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
                     "So it starts with the standard audio device now. Your songs are fine.\n\n"
                     "Try the interface again in SETUP > AUDIO - or use Windows Audio, that works with every interface.");
@@ -383,7 +383,7 @@ private:
             setGpuDrawing (false);
             Logger::writeToLog ("The last crash was inside the graphics driver (OpenGL): drawing without the graphics card now");
             Timer::callAfterDelay (3000, [] {
-                AlertWindow::showMessageBoxAsync (MessageBoxIconType::InfoIcon, "GRAPHICS",
+                tellUser (MessageBoxIconType::InfoIcon, "GRAPHICS",
                     "Last time D4WN crashed inside the graphics card's driver.\n\n"
                     "So it draws without the graphics card now - a little less smooth, but safe. Your songs are fine.\n\n"
                     "Updated your graphics driver? Switch it back on in SETUP > LOOK.");
