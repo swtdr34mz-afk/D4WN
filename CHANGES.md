@@ -1,11 +1,11 @@
 # Changes
 
 ## Unreleased
+- New SWTD plugins tell D4WN themselves what they are: shelf, colours, letters on the tile, pitch bend, what Dawn says about them. They stand in the right place at once, D4WN needs no update for them any more. A new kind of plugin gets a shelf of its own
 
 ## 10.4
 - Two keyboards, two tracks: pick a keyboard for a track under IN in the INSPECTOR (or right-click the track > Keyboard). It then plays that track, whichever one is selected; the others keep following the selected track. Saved with the song
 - SETUP > CONTROLLERS: every MIDI input has a switch now and says what it plays, and all controllers are listed, not only the first
-- New SWTD plugins tell D4WN themselves what they are: shelf, colours, letters on the tile, pitch bend, what Dawn says about them. They stand in the right place at once, D4WN needs no update for them any more. A new kind of plugin gets a shelf of its own
 
 ## 10.3
 - BEAT: steps you had before you put a drum machine on the track stay. Some could vanish when the machine had an old pattern in that place
