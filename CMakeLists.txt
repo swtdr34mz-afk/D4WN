@@ -117,6 +117,7 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/Card.cpp
     src/SongPack.cpp
     src/Assist.cpp
     src/Print.cpp

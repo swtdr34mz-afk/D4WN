@@ -3,6 +3,8 @@
 /* Tiles for the instruments (right zone), the way Arturia shows its instruments: each one its own colour and a
  * 2-3 character code (F1, DRO, HZR ...), a small sign for what it is, the name under it. */
 #pragma once
+#include "../Card.h"
+#include "../Session.h"
 #include "DotFont.h"
 #include "Theme.h"
 
@@ -12,8 +14,9 @@ enum Kind { keys, desk, drums, patch, other };
 
 struct Look { Kind kind; uint32 body, accent; };
 
-/* our instruments: their shape and colours; anything else gets a shape from its category and a colour from its name */
-inline Look lookOf (const String& nameIn, bool isDrum)
+/* our instruments, those without a card (Card.h): their shape and colours; anything else gets a shape from its category and a colour from its name.
+   No new names in here: a new plugin brings its card */
+inline Look listLook (const String& nameIn, bool isDrum)
 {
     const String n = nameIn.toUpperCase();
     struct E { const char* key; Kind k; uint32 body, accent; };
@@ -56,14 +59,34 @@ inline Look lookOf (const String& nameIn, bool isDrum)
     return { isDrum ? drums : desk, 0xff1f2226, Colour::fromHSV ((float) (h % 360) / 360.0f, 0.65f, 0.95f, 1.0f).getARGB() };
 }
 
-/* the four shelves on the right (and the sections of the instrument menu) */
-enum Shelf { synthShelf, instrShelf, drumShelf, fxShelf, numShelves };
-inline const char* shelfName (int i) { static const char* n[] = { "SYNTH", "INSTR", "DRUM", "FX" }; return n[jlimit (0, (int) numShelves - 1, i)]; }
+inline Look lookOf (const String& name, bool isDrum)
+{
+    auto l = listLook (name, isDrum);
+    if (auto* c = card::of (name))
+    {
+        if (c->body != 0) l.body = c->body;
+        if (c->accent != 0) l.accent = c->accent;
+        l.kind = c->kind == "drums" ? drums : c->kind == "keys" ? keys : c->kind == "modular" ? patch : desk;
+    }
+    return l;
+}
+
+/* the shelves on the right (and the sections of the instrument menu), by name: these four are always there, a plugin's card can bring more */
+inline const char* const synthShelf = "SYNTH";
+inline const char* const instrShelf = "INSTR";
+inline const char* const drumShelf = "DRUM";
+inline const char* const fxShelf = "FX";
 
 /* INSTR: what plays like a real instrument - pianos, wind, brass, strings. Ours by name (their VST3 category only says
    "Synth"), everybody else's by category */
-inline Shelf shelfOf (const PluginDescription& d)
+inline String shelfOf (const PluginDescription& d)
 {
+    if (auto* c = Session::isSwtd (d) ? card::of (d.name) : nullptr)
+    {
+        const bool forPlaying = c->shelf == synthShelf || c->shelf == instrShelf || c->shelf == drumShelf;
+        if (d.isInstrument ? c->shelf != fxShelf : ! forPlaying) return c->shelf;   /* (an instrument among the effects, or the other way round: a slip) */
+    }
+    if (! d.isInstrument) return fxShelf;
     const String n = d.name.toUpperCase();
     if (d.manufacturerName.containsIgnoreCase ("swtd"))
         for (auto* k : { "HEULSUSE", "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "HEILANDZACK", "HEISSE LUFT", "PEQUOD", "KAVIAR", "STENWIND" })
@@ -73,9 +96,22 @@ inline Shelf shelfOf (const PluginDescription& d)
     return synthShelf;
 }
 
+/* all shelves for these plugins: SYNTH, INSTR, DRUM, the ones only a card knows, FX */
+inline StringArray shelvesOf (const Array<PluginDescription>& all)
+{
+    StringArray more;
+    for (auto& d : all) more.addIfNotAlreadyThere (shelfOf (d));
+    for (auto* k : { synthShelf, instrShelf, drumShelf, fxShelf }) more.removeString (k);
+    more.sort (false);
+    StringArray out { synthShelf, instrShelf, drumShelf };
+    out.addArray (more); out.add (fxShelf);
+    return out;
+}
+
 /* the short name printed on the tile: the first word, up to 10 letters */
 inline String shortName (const String& n)
 {
+    if (auto* c = card::of (n); c != nullptr && c->tile.isNotEmpty()) return c->tile;
     auto s = n.toUpperCase().upToFirstOccurrenceOf (" (", false, false);
     if (s.contains ("ENDEGEL")) return String::fromUTF8 ("ENDE GEL\xc3\x84NDE");   /* two words: ENDE on top, GELÄNDE under it */
     /* long names made of words: where they break onto two lines */
@@ -88,6 +124,7 @@ inline String shortName (const String& n)
 /* the code on the tile, Arturia style: 2-3 characters that stay in the head */
 inline String code (const String& nameIn)
 {
+    if (auto* c = card::of (nameIn); c != nullptr && c->code.isNotEmpty()) return c->code;
     const String n = nameIn.toUpperCase();
     static const std::pair<const char*, const char*> table[] = {
         { "FR4NKY", "FR4" }, { "F1VE", "F1" }, { "DROHNE", "DRO" }, { "DOPPELKOPF", "DPK" }, { "BA-55", "55" },

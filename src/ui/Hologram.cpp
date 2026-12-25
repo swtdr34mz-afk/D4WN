@@ -282,16 +282,23 @@ bool Hologram::synthTip (const String& trackId, const String& role)
     const int g = s.uiSetting ("nova.genre", 0);
     const String genre = g == 1 ? "techno" : g == 2 ? "hiphop" : g == 3 ? "weird" : "";
     Array<PluginDescription> installed = s.swtdInstruments();
-    struct Cand { const synthtips::Tip* tip; const PluginDescription* desc; };
+    struct Cand { String line; const PluginDescription* desc; };
     std::vector<Cand> have, missing;
+    auto fitsNow = [&] (const String& roles, const String& genres)
+    {
+        if (role.isNotEmpty() ? ! StringArray::fromTokens (roles, " ", "").contains (role) : roles.contains ("drums")) return false;
+        return role.isNotEmpty() || genre.isEmpty() || genres.contains (genre);
+    };
+    /* what a plugin says about itself first, then the list for those without a card */
+    for (auto& p : installed)
+        if (auto* c = card::of (p.name); c != nullptr && c->tip.isNotEmpty() && fitsNow (c->roles, c->genres)) have.push_back ({ c->tip, &p });
     for (auto& tip : synthtips::tips)
     {
-        const String roles (tip.roles);
-        if (role.isNotEmpty() ? ! StringArray::fromTokens (roles, " ", "").contains (role) : roles.contains ("drums")) continue;
-        if (role.isEmpty() && genre.isNotEmpty() && ! String (tip.genres).contains (genre)) continue;
+        if (! fitsNow (tip.roles, tip.genres)) continue;
         const PluginDescription* d = nullptr;
         for (auto& p : installed) if (synthtips::squash (p.name).contains (tip.key)) { d = &p; break; }
-        (d != nullptr ? have : missing).push_back ({ &tip, d });
+        if (d != nullptr) if (auto* c = card::of (d->name); c != nullptr && c->tip.isNotEmpty()) continue;
+        (d != nullptr ? have : missing).push_back ({ String::fromUTF8 (tip.line), d });
     }
     if (have.empty() && missing.empty()) return false;
     lastSynthTip = clockMs();
@@ -300,12 +307,12 @@ bool Hologram::synthTip (const String& trackId, const String& role)
         const auto& c = have[(size_t) rnd.nextInt ((int) have.size())];
         offerDesc = *c.desc;
         offerTrack = trackId;
-        say (String::fromUTF8 (c.tip->line) + " Want it on this track?", -2);
+        say (c.line + " Want it on this track?", -2);
         return true;
     }
     const auto& pool = ! have.empty() ? have : missing;
     const auto& c = pool[(size_t) rnd.nextInt ((int) pool.size())];
-    say (String::fromUTF8 (c.tip->line) + (c.desc == nullptr ? " Free in P0RT4L." : ""));
+    say (c.line + (c.desc == nullptr ? " Free in P0RT4L." : ""));
     return true;
 }
 

@@ -3518,31 +3518,34 @@ InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); PluginLibrary
 void InstrumentZone::rebuild()
 {
     Array<Item> now;
-    auto add = [&] (const PluginDescription& d, int shelf4, bool ours)
+    auto add = [&] (const PluginDescription& d, const String& on, bool ours)
     {
         Item it;
-        const bool fx = shelf4 == icons::fxShelf;
+        const bool fx = ! d.isInstrument;
         it.name = d.name;
-        it.tab = shelf4;
-        it.group = String (ours ? "SWTD " : "OTHER ") + icons::shelfName (shelf4);
+        it.tab = on;
+        it.group = String (ours ? "SWTD " : "OTHER ") + on;
         it.key = d.createIdentifierString();
         it.id = (fx ? "fx:" : "inst:") + it.key;
-        it.drum = shelf4 == icons::drumShelf;
+        it.drum = on == icons::drumShelf;
         it.fx = fx;
         it.desc = d;
         now.add (it);
     };
-    /* all four, one after the other: the tab shows its own, the search looks through all */
-    const auto ours = s.swtdInstruments(), others = s.otherInstruments();
-    for (int t = 0; t < icons::fxShelf; ++t)
+    /* all of them, one after the other: the tab shows its own, the search looks through all */
+    const auto ours = s.swtdInstruments(), others = s.otherInstruments(), oursFx = s.swtdEffects(), othersFx = s.otherEffects();
+    { Array<PluginDescription> all (ours); all.addArray (others); all.addArray (oursFx); all.addArray (othersFx); tabs = icons::shelvesOf (all); }
+    if (! tabs.contains (tab)) tab = tabs[0];
+    for (auto& t : tabs)
     {
+        if (t == icons::fxShelf)
+            for (int k = 0; k < notefx::numKinds; ++k) { add (Session::noteFxDesc (k), t, true); now.getReference (now.size() - 1).group = "NOTE FX  /  BEFORE THE SYNTH"; }
         for (auto& d : ours) if (icons::shelfOf (d) == t) add (d, t, true);
-        if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
+        for (auto& d : oursFx) if (icons::shelfOf (d) == t) add (d, t, true);
+        if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.tab = t; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
         for (auto& d : others) if (icons::shelfOf (d) == t) add (d, t, false);
+        for (auto& d : othersFx) if (icons::shelfOf (d) == t) add (d, t, false);
     }
-    for (int k = 0; k < notefx::numKinds; ++k) { add (Session::noteFxDesc (k), icons::fxShelf, true); now.getReference (now.size() - 1).group = "NOTE FX  /  BEFORE THE SYNTH"; }
-    for (auto& d : s.swtdEffects()) add (d, icons::fxShelf, true);
-    for (auto& d : s.otherEffects()) add (d, icons::fxShelf, false);
     items = now;
     layoutTiles();
     repaint();
@@ -3555,7 +3558,7 @@ bool InstrumentZone::shows (const Item& it) const
 {
     auto& lib = PluginLibrary::get();
     const String q = search.getText().trim();
-    if (q.isNotEmpty())   /* searching looks everywhere: all four tabs, hidden ones too */
+    if (q.isNotEmpty())   /* searching looks everywhere: all tabs, hidden ones too */
         return it.name.containsIgnoreCase (q) || it.group.containsIgnoreCase (q) || (it.desc && it.desc->manufacturerName.containsIgnoreCase (q));
     if (it.tab != tab) return false;
     if (shelf == -1) return lib.isFavourite (it.key);
@@ -3572,9 +3575,17 @@ void InstrumentZone::layoutTiles()
     if (shelf >= lib.folders.size()) shelf = -2;
     auto top = getLocalBounds().reduced (10, 8);
     {
-        auto tr = top.removeFromTop (24).toFloat();
-        const float tw = tr.getWidth() / 4.0f;
-        for (auto& x : tabRects) x = tr.removeFromLeft (tw).reduced (2, 0);
+        /* side by side; more than fit go on a second row */
+        const int most = jmax (4, top.getWidth() / 62), rows = (tabs.size() + most - 1) / most, across = (tabs.size() + rows - 1) / rows;
+        tabRects.clearQuick();
+        for (int row = 0; row < rows; ++row)
+        {
+            if (row > 0) top.removeFromTop (4);
+            auto tr = top.removeFromTop (24).toFloat();
+            const int here = jmin (across, tabs.size() - row * across);
+            const float tw = tr.getWidth() / (float) here;
+            for (int i = 0; i < here; ++i) tabRects.add (tr.removeFromLeft (tw).reduced (2, 0));
+        }
     }
     top.removeFromTop (6);
     search.setBounds (top.removeFromTop (28));
@@ -3626,12 +3637,12 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < tabRects.size(); ++i)
     {
-        const bool lit = i == tab && search.isEmpty();   /* (a search looks through all four) */
+        const bool lit = tabs[i] == tab && search.isEmpty();   /* (a search looks through all of them) */
         g.setColour (lit ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
         g.fillRoundedRectangle (tabRects[i], 5.0f);
-        theme::print (g, icons::shelfName (i), tabRects[i], Justification::centred, 11.0f, lit ? theme::GLOW : theme::DIM);
+        theme::print (g, tabs[i], tabRects[i], Justification::centred, 11.0f, lit ? theme::GLOW : theme::DIM);
     }
     for (auto& c : chips)
     {
@@ -3685,7 +3696,7 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabRects[0].contains (e.position) || tabRects[1].contains (e.position) || tabRects[2].contains (e.position) || tabRects[3].contains (e.position) ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabAt (e.position) >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
 void InstrumentZone::newFolder (std::function<void (int)> then)
@@ -3754,8 +3765,7 @@ void InstrumentZone::tileMenu (int i)
 void InstrumentZone::mouseDown (const MouseEvent& e)
 {
     dragging = false;
-    for (int t = 0; t < 4; ++t)
-        if (tabRects[t].contains (e.position)) { search.clear(); showTab (t); return; }
+    if (const int t = tabAt (e.position); t >= 0) { search.clear(); showTab (t); return; }
     const int c = chipAt (e.position);
     if (c != -99)
     {
