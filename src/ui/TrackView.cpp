@@ -1100,6 +1100,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                     in.addItem (name, true, s.inputOf (*t) == name, [this, t, name] { s.setInput (*t, name); });
                 m.addSubMenu ("Input", in, in.getNumItems() > 0);
             }
+            else { PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard", in); }
             m.addItem ("Rename...", [this, t] {
                 auto* w = new AlertWindow ("Rename track", {}, MessageBoxIconType::NoIcon);
                 w->addTextEditor ("n", t->getName());

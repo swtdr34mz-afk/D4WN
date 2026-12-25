@@ -158,6 +158,18 @@ public:
     void setComputerKeys (bool on);
     void keysNote (int note, bool on);
     static bool isKeyboard (const te::InputDevice&);
+    /* two keyboards, two tracks: a track may listen to one keyboard only (empty: every keyboard, while it is selected). That keyboard
+       then plays this track always, selected or not, and no other one. Kept in the song */
+    String keysOf (te::AudioTrack&) const;
+    void setKeys (te::AudioTrack&, const String& keyboard);
+    struct Port { String name; bool on = true, keyboard = true; te::AudioTrack* plays = nullptr; };   /* plays: only this track (none: the selected one) */
+    std::vector<Port> midiPorts() const;                              /* every MIDI input, for SETUP and the IN menu */
+    void setPortOn (const String& name, bool on);                     /* kept for every song */
+    static bool portIsOn (const String& name);
+    static String shortPort (const String& name);                     /* "Launchkey Mini MK4 37 MIDI" -> "MINI MK4 37" */
+    te::AudioTrack* keyboardOwner (const String& keyboard) const;
+    void routeKeyboards();
+    static StringArray& testKeyboards() { static StringArray a; return a; }   /* self-tests: virtual inputs that count as keyboards */
     /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
        REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
     enum RecMode { recMerge = 0, recReplace = 1, recStacked = 2, recOnce = 3 };   /* ONE TAKE: one round of the LOOP is recorded, then it just plays */
@@ -480,6 +492,7 @@ public:
     void teachTransport (int which);   /* 1 play, 2 stop, 3 rec, 4 loop: the next button pressed */
     void surfaceOff();
     String surfaceName;                       /* empty: none */
+    StringArray surfaceAll;                   /* every controller that is there: two Launchkeys are two */
     bool midiMonitor = false;                 /* shows every incoming MIDI message in the help line */
     int monShown = 0;
     String midiDeviceName (uint32 source) const;
