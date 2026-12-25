@@ -481,7 +481,9 @@ private:
             bar (bars[4], pump != nullptr && pump->getSource() != PumpPlugin::tempo ? "DUCK" : "PUMP", ducked ? pump->depth.get() : nullptr, "How deep it dips");
             /* where it comes from, where it goes */
             routing = true;
-            inBtn.text = "IN: " + (Session::isInstrumentTrack (*t) ? String ("ALL KEYS") : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NONE")));
+            const auto keys = s.keysOf (*t);
+            inBtn.setTooltip (! Session::isInstrumentTrack (*t) ? String ("The input this track records") : keys.isEmpty() ? String ("Which keyboard plays this track. ALL KEYS: every one, while the track is selected") : "Only " + keys + " plays this track, selected or not");
+            inBtn.text = "IN: " + (Session::isInstrumentTrack (*t) ? (keys.isEmpty() ? String ("ALL KEYS") : Session::shortPort (keys)) : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NONE")));
             auto* grp = s.groupOf (*t);
             outBtn.text = "OUT: " + (grp != nullptr ? grp->getName().toUpperCase() : String ("MASTER"));
             outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
@@ -638,13 +640,33 @@ inline void Inspector::quickFx (te::AudioTrack& t, Component& near)
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (near));
 }
 
+/* which keyboard plays an instrument track */
+inline void keysMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function<void()> after)
+{
+    const auto now = s.keysOf (t);
+    auto pick = [&s, id = t.itemID, after] (const String& k) { return [&s, id, after, k] {
+        for (auto* x : s.tracks()) if (x->itemID == id) { s.setKeys (*x, k); break; }
+        if (after) after(); }; };
+    m.addItem ("ALL KEYS  - every keyboard, while this track is selected", true, now.isEmpty(), pick ({}));
+    m.addSectionHeader ("ONLY THIS ONE  - always, selected or not");
+    bool there = now.isEmpty(), any = false;
+    for (auto& p : s.midiPorts())
+    {
+        if (! p.keyboard) continue;
+        there = there || p.name == now; any = true;
+        m.addItem (p.name + (! p.on ? "   (off in SETUP)" : p.plays != nullptr && p.plays != &t ? "   (plays " + p.plays->getName() + " now)" : String()), p.on, p.name == now, pick (p.name));
+    }
+    if (! there) m.addItem (now + "   (not plugged in)", false, true, [] {});
+    if (! any) m.addItem ("No keyboard found - SETUP > CONTROLLERS > LOOK AGAIN", false, false, [] {});
+}
+
 inline void Inspector::inMenu()
 {
     auto* t = s.selectedTrack();
     if (t == nullptr) return;
     PopupMenu m;
     if (Session::isInstrumentTrack (*t))
-        m.addItem ("Every keyboard and controller plays the selected instrument track", false, true, [] {});
+        keysMenu (m, s, *t, [this] { sig = {}; });
     else
     {
         const auto now = s.inputOf (*t);

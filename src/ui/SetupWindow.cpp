@@ -226,6 +226,37 @@ namespace
         std::vector<std::pair<String, bool>> names;
     };
 
+    struct Ports : Ctl       /* MIDI inputs: a switch each, and what it plays */
+    {
+        Ports (std::vector<Session::Port> p, std::function<void (const String&, bool)> f) : ports (std::move (p)), set (std::move (f)) { size (640, jmax (1, (int) ports.size()) * 34); }
+        Rectangle<float> line (int i) const { return face().withHeight (34.0f).translated (0, (float) i * 34.0f); }
+        void paint (Graphics& g) override
+        {
+            for (int i = 0; i < (int) ports.size(); ++i)
+            {
+                auto& p = ports[(size_t) i];
+                auto r = line (i);
+                const bool over = isMouseOver() && r.contains (getMouseXYRelative().toFloat());
+                auto sw = Rectangle<float> (40, 19).withCentre ({ r.getX() + 21, r.getCentreY() });
+                if (p.on) halo (g, sw, theme::GLOW, 0.4f);
+                g.setColour (p.on ? theme::GLOW.withMultipliedBrightness (0.24f) : theme::WELL); g.fillRect (sw);
+                g.setColour (over ? theme::GLOW : p.on ? theme::GLOW.withMultipliedBrightness (0.7f) : edge()); g.drawRect (sw, 1.0f);
+                auto knob = sw.reduced (3.0f).withWidth (15.0f); if (p.on) knob.setX (sw.getRight() - 18.0f);
+                g.setColour (p.on ? ice() : soft().withMultipliedBrightness (over ? 0.7f : 0.42f)); g.fillRect (knob);
+                r.removeFromLeft (56);
+                const String what = ! p.on ? "off" : ! p.keyboard ? "pads, knobs, PLAY and REC" : p.plays != nullptr ? "plays " + p.plays->getName() + " only" : String ("plays the selected track");
+                text (g, what, r.removeFromRight (230), type (13), p.on && p.plays != nullptr ? theme::GLOW : soft(), Justification::centredRight);
+                text (g, p.name, r, type (14), p.on ? theme::TEXT : soft());
+            }
+        }
+        void mouseMove (const MouseEvent&) override { repaint(); }
+        void mouseDown (const MouseEvent& e) override { press (((int) e.position.y - room) / 34); }
+        int count() const override { return ports.empty() ? 0 : 1; }
+        int chosen() const override { return ports.empty() ? -1 : ports[0].on ? 1 : 0; }
+        void press (int i) override { if (isPositiveAndBelow (i, (int) ports.size())) { auto& p = ports[(size_t) i]; p.on = ! p.on; repaint(); set (p.name, p.on); if (after) after(); } }
+        std::vector<Session::Port> ports; std::function<void (const String&, bool)> set;
+    };
+
     struct Stage : Ctl       /* the hologram on her projector */
     {
         explicit Stage (Hologram& x) : h (x) { size (252, 470); addAndMakeVisible (h); h.setInterceptsMouseClicks (false, false); setInterceptsMouseClicks (false, false); }
@@ -754,7 +785,7 @@ Page SetupWindow::build (int id)
     {
         auto& c = card ("YOUR CONTROLLER");
         const bool has = s.surfaceName.isNotEmpty();
-        c.rows.push_back ({ "Controller", has ? "its knobs follow the selected track" : "plug one in, it sets itself up", "launchkey keyboard pads knobs", ctl<Info> (has ? s.surfaceName : String ("none found"), has) });
+        c.rows.push_back ({ "Controller", has ? "its knobs follow the selected track" : "plug one in, it sets itself up", "launchkey keyboard pads knobs", ctl<Info> (has ? (s.surfaceAll.isEmpty() ? s.surfaceName : s.surfaceAll.joinIntoString ("  +  ")) : String ("none found"), has) });
         c.rows.push_back ({ "Not there?", "look at the USB ports again", "rescan look again usb", ctl<Push> (String ("LOOK AGAIN"), std::function<void()> ([this] { s.engine.getDeviceManager().rescanMidiDeviceList(); Timer::callAfterDelay (800, [sp = Component::SafePointer<SetupWindow> (this), x = &s] { if (sp == nullptr) return; x->enableInputs(); x->refreshLiveInputs(); sp->later(); }); })) });
         if (has)
         {
@@ -766,12 +797,14 @@ Page SetupWindow::build (int id)
         }
         if (s.surfaceName.startsWith ("Launchkey")) c.rows.push_back ({ "Launchkey: DAW mode", "switch it on again", "launchkey daw", ctl<Push> (String ("SWITCH ON"), std::function<void()> ([this] { s.launchkeyHandshake(); })) });
         c.rows.push_back ({ "MIDI monitor", "shows what arrives, in the help line", "midi monitor debug", ctl<Switch> (s.midiMonitor, std::function<void (bool)> ([this] (bool on) { s.midiMonitor = on; s.say (on ? "MIDI monitor on: play something" : "MIDI monitor off"); })) });
-        std::vector<std::pair<String, bool>> in, out;
-        for (auto& d : s.engine.getDeviceManager().getMidiInDevices()) if (d != nullptr) in.push_back ({ d->getName(), d->isEnabled() });
+        std::vector<std::pair<String, bool>> out;
+        const auto in = s.midiPorts();
         for (int i = 0; i < s.engine.getDeviceManager().getNumMidiOutDevices(); ++i) if (auto* o = s.engine.getDeviceManager().getMidiOutDevice (i)) out.push_back ({ o->getName(), o->isEnabled() });
-        if (in.empty()) in.push_back ({ "none found", false });
         if (out.empty()) out.push_back ({ "none found", false });
-        card ("MIDI INPUTS").rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Names> (in), true });
+        auto& mi = card ("MIDI INPUTS");
+        if (in.empty()) mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Names> (std::vector<std::pair<String, bool>> { { "none found", false } }), true });
+        else mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Ports> (in, std::function<void (const String&, bool)> ([this] (const String& n, bool on) { s.setPortOn (n, on); })), true });
+        mi.rows.push_back ({ "One keyboard for one track", "select the track, click IN: ALL KEYS on the left", "two keyboards split input track assign", ctl<Info> (String ("in the inspector"), false) });
         card ("MIDI OUTPUTS").rows.push_back ({ "MIDI outputs", "", "midi out ports hardware", ctl<Names> (out), true });
     }
     else if (id == songs)

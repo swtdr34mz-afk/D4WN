@@ -510,7 +510,97 @@ static bool isDawInput (const te::InputDevice& d)
 bool Session::isKeyboard (const te::InputDevice& d)
 {
     return (d.getDeviceType() == te::InputDevice::physicalMidiDevice && ! isDawPort (d.getName()) && ! Po16::isPo16 (d.getName()))
-        || (d.getDeviceType() == te::InputDevice::virtualMidiDevice && d.getName() == keysDeviceName);
+        || (d.getDeviceType() == te::InputDevice::virtualMidiDevice && (d.getName() == keysDeviceName || testKeyboards().contains (d.getName())));
+}
+
+/* ------------------------------------------------------------------- which keyboard plays which track --- */
+static PropertiesFile& surfaceSettings();
+static const Identifier keyboardID ("d4wnKeyboard");
+
+String Session::keysOf (te::AudioTrack& t) const { return t.state.getProperty (keyboardID).toString(); }
+bool Session::portIsOn (const String& name) { return ! surfaceSettings().getBoolValue ("off:" + name, false); }
+
+void Session::setPortOn (const String& name, bool on)
+{
+    if (on) surfaceSettings().removeValue ("off:" + name); else surfaceSettings().setValue ("off:" + name, true);
+    enableInputs();
+    say (name + (on ? " is on" : " is off: D4WN does not listen to it"));
+}
+
+String Session::shortPort (const String& name)
+{
+    auto n = name.trim().toUpperCase();
+    for (auto* tail : { " MIDI", " MIDI IN", " MIDI 1", " MIDI OUT" }) if (n.endsWith (tail)) n = n.dropLastCharacters ((int) std::strlen (tail)).trim();
+    for (auto* maker : { "NOVATION ", "LAUNCHKEY " }) if (n.startsWith (maker) && n.length() > (int) std::strlen (maker) + 2) n = n.fromFirstOccurrenceOf (maker, false, false).trim();
+    return n;
+}
+
+te::AudioTrack* Session::keyboardOwner (const String& keyboard) const
+{
+    te::AudioTrack* first = nullptr;
+    for (auto* t : tracks())
+        if (keysOf (*t) == keyboard)
+        {
+            if (t->itemID == selTrack) return t;       /* a copied track asks for the same keyboard: the selected one gets it, never both */
+            if (first == nullptr) first = t;
+        }
+    return first;
+}
+
+std::vector<Session::Port> Session::midiPorts() const
+{
+    std::vector<Port> out;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+    {
+        if (d == nullptr || d->getDeviceType() == te::InputDevice::trackMidiDevice) continue;
+        Port p; p.name = d->getName(); p.on = d->isEnabled(); p.keyboard = isKeyboard (*d);
+        if (p.keyboard) p.plays = keyboardOwner (p.name);
+        out.push_back (p);
+    }
+    return out;
+}
+
+void Session::routeKeyboards()
+{
+    auto* sel = selectedTrack();
+    if (sel == nullptr) return;
+    const auto mine = keysOf (*sel);
+    bool there = false;            /* its keyboard is not plugged in: then it takes what is there, like any other track */
+    for (auto& p : midiPorts()) there = there || (p.keyboard && p.on && p.name == mine);
+    for (auto* in : edit->getAllInputDevices())
+    {
+        auto& dev = in->getInputDevice();
+        const bool keys = isKeyboard (dev);
+        if (! keys && ! isDawInput (dev)) continue;
+        const auto now = in->getTargets();
+        te::EditItemID to = sel->itemID;       /* the DAW port too: its PLAY / REC buttons and knobs reach CHORD MODE there; it plays no notes */
+        if (keys)
+        {
+            if (auto* o = keyboardOwner (dev.getName())) to = o->itemID;
+            else if (there && dev.getName() != keysDeviceName)
+            {
+                /* this track has a keyboard of its own: the others go on playing the track they played */
+                to = {};
+                for (auto id : now)
+                    if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id)); t != nullptr && t != sel && keysOf (*t).isEmpty()) { to = id; break; }
+            }
+        }
+        if (now.size() == 1 && now[0] == to) continue;      /* (setting it again would switch its R off) */
+        if (to.isValid()) { [[maybe_unused]] auto r = in->setTarget (to, true, nullptr, 0); }
+        else for (auto id : now) { [[maybe_unused]] auto r = in->removeTarget (id, nullptr); }
+    }
+}
+
+void Session::setKeys (te::AudioTrack& t, const String& keyboard)
+{
+    const bool armed = isArmed (t);
+    if (armed) setArmed (t, false);
+    if (keyboard.isEmpty()) t.state.removeProperty (keyboardID, nullptr); else t.state.setProperty (keyboardID, keyboard, nullptr);
+    routeKeyboards();
+    if (armed) setArmed (t, true);
+    say (keyboard.isEmpty() ? t.getName() + ": every keyboard plays it while it is selected"
+                            : t.getName() + " listens to " + keyboard + " now, selected or not. Your other keyboards play the track you select");
+    changed();
 }
 
 void Session::enableInputs()
@@ -526,7 +616,7 @@ void Session::enableInputs()
         m->updateRetrospectiveBufferLength (rewindSeconds);
         /* always heard on the selected track, armed or not (Cubase / Ableton); R only decides what gets recorded */
         m->setMonitorMode (te::InputDevice::MonitorMode::on);
-        m->setEnabled (true);
+        m->setEnabled (portIsOn (m->getName()));
     }
     edit->getTransport().ensureContextAllocated();
     if (auto* t = selectedTrack()) selectTrack (t);
@@ -771,11 +861,7 @@ void Session::selectTrack (te::AudioTrack* t)
     selTrack = t->itemID;
     if (isRack (*t) && rackSel != t->itemID) { rackSel = t->itemID; beatLane = 0; }
     rackPicked();
-    /* the keyboard always plays the selected track (like FL Studio and Cubase) */
-    for (auto* in : edit->getAllInputDevices())
-        if (isKeyboard (in->getInputDevice()) || isDawInput (in->getInputDevice()))   /* the DAW port too: its PLAY / REC buttons and
-                                                                                         knobs reach CHORD MODE there; it plays no notes */
-            [[maybe_unused]] auto r = in->setTarget (t->itemID, true, nullptr, 0);
+    routeKeyboards();   /* the keyboard plays the selected track (like FL Studio and Cubase), unless a track has it for itself */
     placeChordMode();   /* CHORD MODE and mapped PERFORM pads follow the selected track */
     changed();
 }
@@ -1165,6 +1251,7 @@ void Session::deleteTrack (te::AudioTrack* t)
     rackPicked();
     if (wasSelected)   /* the keyboard and the inspector move to the next track instead of pointing at nothing */
         for (auto* o : tracks()) if (isInstrumentTrack (*o) || isRack (*o)) { selectTrack (o); break; }
+    routeKeyboards();   /* its keyboard is free again */
     changed();
 }
 
@@ -1717,7 +1804,9 @@ void Session::setArmed (te::AudioTrack& t, bool arm)
         auto& dev = in->getInputDevice();
         const bool midi = isKeyboard (dev);
         const bool wave = dev.getDeviceType() == te::InputDevice::waveDevice;
-        const bool wanted = inst ? midi : (wave && (input.isEmpty() || dev.getName() == input));
+        /* a track with a keyboard of its own records that one, the others everything that is not taken */
+        const auto* owner = midi ? keyboardOwner (dev.getName()) : nullptr;
+        const bool wanted = inst ? midi && (owner == &t || (owner == nullptr && (keysOf (t).isEmpty() || in->getTargets().contains (t.itemID)))) : (wave && (input.isEmpty() || dev.getName() == input));
         if (! wanted)
         {
             if (in->getTargets().contains (t.itemID)) in->setRecordingEnabled (t.itemID, false);
@@ -4440,6 +4529,9 @@ void Session::surfaceScan()
         if (! known && prof == nullptr && main == nullptr && surface::looksLikeController (lower.toRawUTF8()) && ! isDaw && ! lower.contains ("osmose"))
             main = d.get();
     }
+    surfaceAll.clear();
+    for (auto* d : knownMain) surfaceAll.addIfNotAlreadyThere (d->getName());
+    if (surfaceAll.isEmpty() && main != nullptr) surfaceAll.add (main->getName());
     if (main == nullptr && daw == nullptr) { if (sf.active.load()) { sf.active = false; surfaceName = {}; placeChordMode(); changed(); } return; }
 
     {

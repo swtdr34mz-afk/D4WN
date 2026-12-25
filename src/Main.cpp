@@ -3690,6 +3690,72 @@ private:
                     if (auto* p = instrumentOf (*t)) { if (floatPluginHook()) floatPluginHook() (p); }
                 MessageManager::getInstance()->runDispatchLoopUntil (300);
             }
+            if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto ok = [this] (bool good, const String& what) { std::printf ("twokeys: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); if (! good) ++selfTestFails; };
+                auto& se = v.session; auto& dm = se.engine.getDeviceManager();
+                const String mini ("Launchkey Mini MK4 37"), big ("Launchkey MK4 61");
+                Session::testKeyboards() = { mini, big };
+                for (auto& n : { mini, big }) { [[maybe_unused]] auto r = dm.createVirtualMidiDevice (n); }
+                wait (800); se.enableInputs(); wait (300);
+                auto device = [&] (const String& n) -> te::MidiInputDevice* { for (auto& d : dm.getMidiInDevices()) if (d != nullptr && d->getName() == n) return d.get(); return nullptr; };
+                ok (device (mini) != nullptr && device (big) != nullptr, "two keyboards are there");
+                if (device (mini) != nullptr && device (big) != nullptr)
+                {
+                    auto* a = se.addTrack (nullptr); a->setName ("PEQUOD"); auto* b = se.addTrack (nullptr); b->setName ("HEISSE LUFT"); wait (600);
+                    auto plays = [&] (const String& n) { StringArray out; for (auto* in : se.edit->getAllInputDevices()) if (in->getInputDevice().getName() == n) for (auto id : in->getTargets()) for (auto* t : se.tracks()) if (t->itemID == id) out.add (t->getName()); return out.joinIntoString ("+"); };
+                    auto is = [&] (const String& m, const String& g, const String& what) { const auto pm = plays (mini), pg = plays (big); ok (pm == m && pg == g, what + " (Mini: " + pm + ", 61: " + pg + ")"); };
+                    is ("HEISSE LUFT", "HEISSE LUFT", "nothing chosen: both play the selected track");
+                    se.setKeys (*a, mini); is ("PEQUOD", "HEISSE LUFT", "PEQUOD takes the Mini, the 61 stays on HEISSE LUFT");
+                    se.selectTrack (a); is ("PEQUOD", "HEISSE LUFT", "PEQUOD selected: the 61 still plays HEISSE LUFT");
+                    se.setKeys (*b, big); se.selectTrack (a); is ("PEQUOD", "HEISSE LUFT", "both have their own"); se.selectTrack (b); is ("PEQUOD", "HEISSE LUFT", "whatever is selected");
+                    auto* c = se.addTrack (nullptr); c->setName ("THIRD"); is ("PEQUOD", "HEISSE LUFT", "a third track takes neither");
+                    /* what sounds */
+                    auto loud = [&] (te::AudioTrack& t, const String& n, int note) {
+                        te::LevelMeasurer::Client cl; auto* m = t.getLevelMeterPlugin(); if (m == nullptr) return -1.0f; m->measurer.addClient (cl); wait (1500); cl.getAndClearAudioLevel (0); cl.getAndClearAudioLevel (1);
+                        auto on = MidiMessage::noteOn (1, note, (uint8) 110); on.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, on);
+                        float db = -100; for (int i = 0; i < 12; ++i) { wait (50); db = jmax (db, cl.getAndClearAudioLevel (0).dB, cl.getAndClearAudioLevel (1).dB); }
+                        auto offm = MidiMessage::noteOff (1, note); offm.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, offm);
+                        m->measurer.removeClient (cl); return db; };
+                    if (dm.deviceManager.getCurrentAudioDevice() != nullptr)
+                    {
+                        const float am = loud (*a, mini, 60), ag = loud (*a, big, 60), bm = loud (*b, mini, 60), bg = loud (*b, big, 60);
+                        ok (am > -50 && bg > -50 && ag < -90 && bm < -90, "each hears only its own: PEQUOD " + String (am, 0) + " / " + String (ag, 0) + " dB, HEISSE LUFT " + String (bm, 0) + " / " + String (bg, 0) + " dB (Mini / 61)");
+                    }
+                    else std::printf ("twokeys: no sound card, the sound was not checked\n");
+                    /* R on both, and both keep it whatever is selected */
+                    se.setArmed (*a, true); se.setArmed (*b, true); se.selectTrack (a); se.selectTrack (c); se.selectTrack (b);
+                    ok (se.isArmed (*a) && se.isArmed (*b), "both armed, and it stays when you select"); is ("PEQUOD", "HEISSE LUFT", "arming moves nothing");
+                    if (dm.deviceManager.getCurrentAudioDevice() != nullptr)
+                    {
+                        auto notes = [] (te::AudioTrack& t) { int n = 0, sum = 0; for (auto* k : t.getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (k)) for (auto* x : m->getSequence().getNotes()) { ++n; sum += x->getNoteNumber(); } return std::pair (n, sum); };
+                        se.edit->getTransport().looping = false; se.edit->getTransport().setPosition ({}); se.edit->getTransport().record (false); wait (300);
+                        auto hit = [&] (const String& n, int note) { auto on = MidiMessage::noteOn (1, note, (uint8) 100); on.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, on); wait (120);
+                                                                     auto f = MidiMessage::noteOff (1, note); f.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, f); wait (80); };
+                        hit (mini, 40); hit (big, 80); hit (mini, 41); wait (200);
+                        se.edit->getTransport().stopRecording (false); se.edit->getTransport().stop (false, false); wait (900);
+                        const auto na = notes (*a), nb = notes (*b);
+                        ok (na == std::pair (2, 81) && nb == std::pair (1, 80), "recorded together, each on its own track: " + String (na.first) + " and " + String (nb.first) + " notes");
+                    }
+                    se.setArmed (*a, false); se.setArmed (*b, false);
+                    /* pictures */
+                    se.selectTrack (a); wait (700);
+                    { Image img (Image::RGB, v.getWidth(), v.getHeight(), true); Graphics g (img); v.paintEntireComponent (g, true); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("twokeys.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                    v.openSetup (setupui::controllers); wait (400);
+                    ok (v.setup()->overlaps() == 0, "setup: nothing touches or is cut off");
+                    { auto& w = *v.setup(); PNGImageFormat png; FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("twokeys-setup.png")); os.setPosition (0); os.truncate(); png.writeImageToStream (w.createComponentSnapshot (w.getLocalBounds(), true, 1.0f), os); }
+                    ok (v.setup()->pressAll() > 0, "setup: the switches go there and back"); wait (300);
+                    /* off, on, saved, gone */
+                    se.setPortOn (big, false); wait (500); ok (! device (big)->isEnabled(), "switched off in SETUP"); se.enableInputs(); ok (! device (big)->isEnabled(), "and it stays off");
+                    se.selectTrack (b); ok (plays (mini) == "PEQUOD", "its track is not left with somebody else's keyboard");
+                    se.setPortOn (big, true); wait (500); is ("PEQUOD", "HEISSE LUFT", "on again: as before");
+                    if (auto x = a->state.createCopy(); true) ok (x["d4wnKeyboard"].toString() == mini, "it is in the song");
+                    se.deleteTrack (a); wait (300); se.selectTrack (c); is ("THIRD", "HEISSE LUFT", "PEQUOD deleted: the Mini plays the selected track again");
+                    se.setKeys (*b, {}); se.selectTrack (b); is ("HEISSE LUFT", "HEISSE LUFT", "back to ALL KEYS");
+                }
+                std::printf ("twokeys: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
+            }
             if (args.contains ("keysdev"))   /* KEYS: the computer keyboard's virtual MIDI input exists and takes notes */
             {
                 v.session.setComputerKeys (true);
