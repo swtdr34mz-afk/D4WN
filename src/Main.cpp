@@ -2834,6 +2834,16 @@ private:
                 expect (! v.shelfTabs().contains ("VOICES") && v.shelfTabs().contains ("PEDALS"), "cards: an empty shelf goes");
                 write ("TESTCHOR", json ("VOICES", "voice", "CHO", "none"), Time::currentTimeMillis() + 9000); se.readCards();
                 MessageManager::getInstance()->runDispatchLoopUntil (300); v.showShelfTab (String (args.contains ("cardspic2") ? "INSTR" : "VOICES"));
+                if (const auto real = SystemStats::getEnvironmentVariable ("D4WN_CARD", {}); real.isNotEmpty())   /* a real plugin with a card */
+                {
+                    const auto got = se.scanPluginFiles ({ File (real) });
+                    expect (! got.isEmpty() && card::of (got[0].name) != nullptr, "cards: the real plugin has one");
+                    if (! got.isEmpty())
+                        std::printf ("cards: %s: shelf %s, code %s, pitch %d, %s\n", got[0].name.toRawUTF8(), icons::shelfOf (got[0]).toRawUTF8(), icons::code (got[0].name).toRawUTF8(), (int) card::fits (got[0].name),
+                                     card::of (got[0].name) != nullptr ? card::of (got[0].name)->tip.toRawUTF8() : "");
+                    MessageManager::getInstance()->runDispatchLoopUntil (500);
+                    if (! got.isEmpty()) v.showShelfTab (icons::shelfOf (got[0]));
+                }
                 std::printf ("cards: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                 dir.deleteRecursively();
             }
