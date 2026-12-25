@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT: steps you had before you put a drum machine on the track stay. Some could vanish when the machine had an old pattern in that place
 
 ## 10.2
 - BEAT: the switch DAWLESS | DAW on HEXENKESSEL, HD-0815, T000R!, PILSNER-23, DAMPF and MF FRANZBÄR works in D4WN now. On DAWLESS the machine plays its own patterns and BEAT is quiet, before that both played at once. PLAYS in BEAT stays where you put it too, it jumped back

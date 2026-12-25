@@ -2253,7 +2253,7 @@ private:
                             ok (! se.rackPlays() && a->isMuted() && mode() == off, "handed to the machine in BEAT, and it stays there (BEAT plays " + String ((int) se.rackPlays()) + ", " + mode() + ")");
                             se.setRackPlays (true); wait (1500);
                             ok (se.rackPlays() && ! a->isMuted() && mode() == lead, "and back");
-                            ok (se.stepClips().size() == clips && machine (n, note0, 0) > 0 && a->getPattern (0).getNote (0, 0), "nothing got lost");
+                            ok (se.stepClips().size() == clips && a->getPattern (0).getNote (0, 0), "nothing got lost in BEAT"); ok (machine (n, note0, 0) > 0, "and nothing on the machine");
                         }
                         std::printf ("beatlink: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
                     }
