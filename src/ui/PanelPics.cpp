@@ -65,8 +65,8 @@ PanelPics::List PanelPics::parse (const String& json, const String& from)
 }
 
 /* <id>_<fingerprint of the address>.jpg: a new GUI is a new address, so a new file */
-/* ("_2": the small pictures made before 10.10 came out empty on Windows - they are made again) */
-File PanelPics::fileFor (const Entry& e) { return folder().getChildFile (e.id + "_2" + String::toHexString (e.url.hashCode64()) + ".jpg"); }
+/* ("_3": the small pictures made up to 11.0 came out empty on Windows - they are fetched again) */
+File PanelPics::fileFor (const Entry& e) { return folder().getChildFile (e.id + "_3" + String::toHexString (e.url.hashCode64()) + ".jpg"); }
 
 bool PanelPics::fetch (const String& from, MemoryBlock& into, int most)
 {
@@ -109,28 +109,6 @@ bool PanelPics::readList()
     return true;
 }
 
-/* every pixel is the mean of what it covers: fine print stays readable. By hand: a Graphics on this thread is a graphics card's matter on Windows */
-Image PanelPics::smaller (const Image& in, int w, int h)
-{
-    Image out (Image::RGB, w, h, false, SoftwareImageType());
-    const Image::BitmapData a (in, Image::BitmapData::readOnly);
-    Image::BitmapData b (out, Image::BitmapData::writeOnly);
-    for (int y = 0; y < h; ++y)
-    {
-        const int y0 = y * a.height / h, y1 = jmax (y0 + 1, (y + 1) * a.height / h);
-        for (int x = 0; x < w; ++x)
-        {
-            const int x0 = x * a.width / w, x1 = jmax (x0 + 1, (x + 1) * a.width / w);
-            int r = 0, g = 0, bl = 0;
-            for (int j = y0; j < y1; ++j)
-                for (int i = x0; i < x1; ++i) { const auto c = a.getPixelColour (i, j); r += c.getRed(); g += c.getGreen(); bl += c.getBlue(); }
-            const int n = (y1 - y0) * (x1 - x0);
-            b.setPixelColour (x, y, Colour ((uint8) (r / n), (uint8) (g / n), (uint8) (bl / n)));
-        }
-    }
-    return out;
-}
-
 bool PanelPics::load (const String& key, bool show)
 {
     const auto it = list.find (key);
@@ -145,23 +123,28 @@ bool PanelPics::load (const String& key, bool show)
     else if (! show) return true;
     else if (! f.loadFileAsData (mb)) return false;
     shownUrl[key] = e.url;
+    /* Windows (Direct2D): reading a picture's pixels gave black, so nothing here reads pixels. The file keeps the
+       bytes as they came; the message thread decodes them and draws them smaller with a Graphics, as every panel does */
     MessageManager::callAsync ([key, id = e.id, mb, f, fresh, show] {
         auto img = ImageFileFormat::loadFrom (mb.getData(), mb.getSize());
         if (! img.isValid()) { if (! fresh) f.deleteFile(); return; }   /* a broken file: fetched again next time */
-        img = SoftwareImageType().convert (img);
         if (fresh)
         {
-            /* twice the size it is shown in */
-            const double k = jmin (1.0, 2.0 * cardW / img.getWidth(), 2.0 * cardH / img.getHeight());
-            const int w = jmax (1, roundToInt (img.getWidth() * k)), h = jmax (1, roundToInt (img.getHeight() * k));
-            img = smaller (img, w, h);
             f.getParentDirectory().createDirectory();
-            TemporaryFile t (f);
-            bool written = false;
-            if (auto o = t.getFile().createOutputStream()) { JPEGImageFormat j; j.setQuality (0.88f); written = j.writeImageToStream (img, *o); }
-            if (written && t.overwriteTargetFileWithTemporary())
+            if (f.replaceWithData (mb.getData(), mb.getSize()))
                 for (auto& old : f.getParentDirectory().findChildFiles (File::findFiles, false, id + "_*.jpg"))
-                    if (old != f) old.deleteFile();   /* the GUI before (and the empty ones from before 10.10) */
+                    if (old != f) old.deleteFile();   /* the GUI before (and the empty ones up to 11.0) */
+        }
+        if (! show || thePics == nullptr) return;
+        {   /* twice the size it is shown in */
+            const double k = jmin (1.0, 2.0 * cardW / img.getWidth(), 2.0 * cardH / img.getHeight());
+            if (k < 1.0)
+            {
+                const int w = jmax (1, roundToInt (img.getWidth() * k)), h = jmax (1, roundToInt (img.getHeight() * k));
+                Image out (Image::RGB, w, h, true);
+                { Graphics g (out); g.setImageResamplingQuality (Graphics::highResamplingQuality); g.drawImage (img, { 0.0f, 0.0f, (float) w, (float) h }); }
+                img = out;
+            }
         }
         if (! show || thePics == nullptr) return;
         auto& p = *thePics;
