@@ -296,7 +296,7 @@ private:
         if (a != nullptr) txt (g, shorter (a->getPlugin()->getName(), 22) + "   " + a->getCurrentValueAsString(), 1423, rowY (m) + 88, 11.0f, LEG().withAlpha (0.65f), 0, Justification::horizontallyCentred);
     }
 
-    static String pageOf (int kind) { return String ("https://swtdr34mz-afk.github.io/") + (kind == notefx::HAND ? "H4ND/" : kind == notefx::LOOK ? "3Y3/?d4wn" : "t1lt/"); }
+    static String pageOf (int kind) { return String ("https://swtdr34mz-afk.github.io/") + (kind == notefx::HAND ? "H4ND/?d4wn" : kind == notefx::LOOK ? "3Y3/?d4wn" : "t1lt/"); }
     void backdrop (Graphics& g)
     {
         const auto w = window();

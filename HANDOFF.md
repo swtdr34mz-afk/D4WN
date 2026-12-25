@@ -8,14 +8,14 @@
 
 Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, engine patches, self-tests ...): docs/history/HANDOFF-to-9.2.md.
 
-## State, 24.12.2026 late evening
+## State, 25.12.2026
 - 9.7 (new mastering + SAY IT) is out everywhere: release with 9 files, homepage (manual, MASTERING pictures), Discord. Nothing of it waits.
 - 9.8 (F1N1SH, D1GG3R, BL1ND) is out everywhere: release with 9 files, manual, Discord. Watch for: F1N1SH with real loops, D1GG3R with big real folders.
 - Watch for: what people say about LISTEN AND MASTER with sung vocals, wind instruments and dense mixes (tested least).
 - In 9.6: FOLLOW, city window, folding / wider / moving channels, FX channels by the MASTER, PRE, WAVE, + machine, BEFORE | AFTER, six mastering machines.
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
-- Branch `d4wn/city-dark`: the darker city, labels `test` + `hold` until the word to release it. Then: mixer picture and manual on the homepage, Discord.
+- 9.9 (the darker city) and 10.0 (T34CH gone) are out everywhere: release with 9 files, mixer pictures, manual, one Discord post for both. The homepage tour.mp4 still shows the older city.
 
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
@@ -38,7 +38,8 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 ## Played with the body (chosen 25.12.2026): H4ND, 3Y3, T1LT as NOTE FX - branch `bodyfx`, one PR (hold + test), out only when approved
 - src/BodyFx.h: Hub (one socket for the program, 127.0.0.1:47861-47868, third_party/h4nd unchanged), Player (notes, audio thread, silent in an export), Movers (4 movements turn
   knobs, message thread; `to/lo/hi<m>` in the plugin's state). src/ui/BodyFxView.h. Kinds >= notefx::HAND (`isBody`). Self-test `notefx` (+ `h4ndshot` leaves the panel open).
-- The page is the published H4ND app, unchanged: D4WN answers like H4ND LINK does. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
+- The page is the published H4ND app, opened with `?d4wn` (branch `d4wn-page` in H4ND: no WHERE TO choice, "your hand plays in D4WN"; has to be live before the release).
+  D4WN answers like H4ND LINK does. Self-test with a real browser: `h4ndpage`. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
 - 3Y3: page = repo 3Y3 (not created yet, START opens /3Y3/?d4wn). T1LT: page = /t1lt/ on the homepage + tools/t1lt-link (Cloudflare Worker, only the meeting point);
   written and tested on the homepage branch `t1lt`, NOT online yet. START of both leads nowhere until then.
 - Messages: {"type":"look"|"tilt","v":[4 x 0..1],"chord","pick","hum","pads","freeze","on"}, at least 5 a second; D4WN answers with product "D4WN" and the words for the pads.
