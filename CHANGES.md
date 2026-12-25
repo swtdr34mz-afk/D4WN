@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- 4AM looks new: no more noise, shifted colours and torn lines. The night city glows out of focus behind smoked glass, dark metal knobs with their light around them, bigger and easier to read. Everything is where it was, the PURPLE skin (click the logo) has the same look
+- 4AM has its picture in the instrument list too
 
 ## 10.7
 - See an instrument before you load it: rest the mouse on an SWTD plugin in the list for a new track, in the effect menus, in BEAT's KIT menu or on the shelf on the right, and a small picture of its panel shows beside it. The arrow keys do it too. The pictures come from the homepage the first time (internet needed) and stay on your computer; a plugin with a new look brings its new picture by itself

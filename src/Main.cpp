@@ -2364,8 +2364,13 @@ private:
                             if (auto* fa = dynamic_cast<FourAmPlugin*> (p))
                             {
                                 if (args.contains ("concrete")) fa->loadFactory (3);
+                                if (args.contains ("allon"))   /* every light on */
+                                    for (int k : { (int) fouram::GLIDE, (int) fouram::CLIP, (int) fouram::WOBBLE, (int) fouram::CRUSH, (int) fouram::SHIMMER, (int) fouram::HAZE, (int) fouram::CHOP, (int) fouram::GLITCH, (int) fouram::CHORUS, (int) fouram::HALL, (int) fouram::PUMP })
+                                        fa->params[k]->setParameter (0.62f, dontSendNotification);
+                                if (args.contains ("allon")) { fa->params[fouram::VMODE]->setParameter (2.0f, dontSendNotification); fa->params[fouram::OSCA]->setParameter (3.0f, dontSendNotification); }
                                 FourAmView fv (*fa);
                                 fv.setSize (1600, 640);
+                                { Image to (Image::RGB, 1600, 640, true, SoftwareImageType()); Graphics tg (to); fv.paint (tg); const double t0 = Time::getMillisecondCounterHiRes(); for (int n = 0; n < 20; ++n) fv.paint (tg); std::printf ("4AM: %.1f ms a picture, without a graphics card\n", (Time::getMillisecondCounterHiRes() - t0) / 20.0); }
                                 auto im = fv.createComponentSnapshot (fv.getLocalBounds(), true, 1.0f);
                                 File (raw).deleteFile();
                                 FileOutputStream os (File { raw });
@@ -2897,6 +2902,7 @@ private:
                     d.pluginFormatName = "VST3"; d.fileOrIdentifier = dir.getChildFile (name + ".vst3").getFullPathName(); d.uniqueId = d.deprecatedUid = ++uid; list.addType (d); return d;
                 };
                 const auto six = known ("PROBLEM 6", "swtdr34mz"); const auto theirs = known ("FLUEGELSCHLAG", "Else");
+                { const auto i = PanelPics::get().of ("4AM"); expect (i.getWidth() == 800 && i.getHeight() == 320, "panels: 4AM draws its own"); }
                 expect (hasPanelPic (six) && ! hasPanelPic (theirs) && ! hasPanelPic (Session::noteFxDesc (0)), "panels: only our plugins have one");
                 if (args.contains ("panelspic"))   /* with real pictures: D4WN_PANELS=<a hub.json>; the menu and its picture as a file each */
                 {

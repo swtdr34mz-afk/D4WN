@@ -23,6 +23,8 @@ public:
     static String keyOf (const String& name);
 
     void ahead (const StringArray& names);       /* a menu opens: what it lists is fetched, one after the other */
+    void own (const String& name, std::function<Image()> draw);   /* one that lives in D4WN draws itself, as it looks now (null: no more) */
+    void redraw (const String& name) { const auto k = keyOf (name); pics.erase (k); order.removeString (k); }   /* it looks different now */
     Image of (const String& name);               /* the picture; null: not here (yet), then onNew says when */
     std::function<void()> onNew;                 /* message thread */
 
@@ -45,6 +47,7 @@ private:
     std::map<String, String> shownUrl;           /* the thread's own: the address behind the picture that was handed out */
     bool haveList = false, fresh = false;
     uint32 triedAt = 0;
+    static inline std::map<String, std::function<Image()>> owns;   /* (they outlive the thread and its pictures) */
     std::map<String, Image> pics; StringArray order;   /* message thread: the last ones, in memory */
 };
 
@@ -73,3 +76,4 @@ bool hasPanelPic (const PluginDescription&);
 
 /* a plugin in a menu: drawn as every other item, with its picture beside the menu while it is lit */
 void addPluginItem (PopupMenu&, const PluginDescription&, std::function<void()>);
+void addPictureItem (PopupMenu&, const String& text, const String& pictureOf, std::function<void()>);

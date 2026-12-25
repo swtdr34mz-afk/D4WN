@@ -4,6 +4,7 @@
 #include "Views.h"
 #include "InstrumentIcons.h"
 #include "FloatPanel.h"
+#include "FourAmView.h"
 #include "CommandPalette.h"
 #include "BugReport.h"
 #include "CyberAlert.h"
@@ -64,6 +65,7 @@ struct BootCurtain : Component, Timer
 
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
+    draw4am();
     addAndMakeVisible (top);
     addAndMakeVisible (help);
     addChildComponent (chordBar);
@@ -878,6 +880,7 @@ void MainView::applyMode()
 
 MainView::~MainView()
 {
+    PanelPics::get().own ("4AM", nullptr);
     setupWin.reset();
     floatPluginHook() = nullptr;
     session.beforeSongGoes = nullptr;
@@ -1213,6 +1216,20 @@ void MainView::openAssist (te::AudioTrack& t)
         if (x->itemID == id) { session.selectClip (nullptr); session.selectTrack (x); inspector.showNow(); inspector.openAssist (x); }
 }
 
+/* 4AM lives in D4WN: its picture is its own panel, drawn as it looks now (a fresh one, in no track) */
+void MainView::draw4am()
+{
+    PanelPics::get().own ("4AM", [this] {
+        if (session.edit == nullptr) return Image();
+        const auto plug = session.edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
+        auto* p = dynamic_cast<FourAmPlugin*> (plug.get());
+        if (p == nullptr) return Image();
+        FourAmView view (*p);
+        view.setSize (800, 320);
+        return view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f);
+    });
+}
+
 /* what a plugin menu is about to list: its pictures are fetched before the mouse gets there */
 static void picturesFor (const Array<PluginDescription>& ours)
 {
@@ -1240,7 +1257,8 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
             }
     }
     m.addSectionHeader ("BUILT-IN");
-    m.addItem ("4AM synth", [picked] { picked (nullptr); });
+    addPictureItem (m, "4AM synth", "4AM", [picked] { picked (nullptr); });
+    draw4am();
     m.addItem ("Audio track (mic, guitar, hardware synth)", [this] { session.addAudioTrack(); });
     if (! other.isEmpty())
     {
