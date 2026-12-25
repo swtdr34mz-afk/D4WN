@@ -20,6 +20,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read       # (the quick build takes over what an earlier one compiled)
 
 jobs:
   build:
@@ -32,21 +33,44 @@ jobs:
       - uses: actions/checkout@v4
       - name: Linux packages
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libasound2-dev libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev \
+        uses: swtdr34mz-afk/swtd-common/.github/actions/apt@stable
+        with:
+          packages: >-
+            libasound2-dev libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev
             libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb
       - name: Tracktion Engine
         shell: bash
         run: tools/get_engine.sh deps/tracktion_engine
+      - name: quick build (pull requests; a release is built as always)
+        if: github.event_name == 'pull_request'
+        uses: swtdr34mz-afk/swtd-common/.github/actions/quick@stable
+      - name: room for the whole engine
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: echo "CCACHE_MAXSIZE=700M" >> "$GITHUB_ENV"
       - name: Configure
         shell: bash
         run: |
           EXTRA=""
           if [ "${{ runner.os }}" = "macOS" ]; then EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"; fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine $EXTRA $QUICK
       - name: Build
         run: cmake --build build --config Release --parallel 4
+      - name: how much came from the last build
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: command -v ccache > /dev/null && ccache -s | grep -iE 'hits|misses|size' | head -4 || true
+      - name: keep what was compiled
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-${{ runner.os }}-${{ github.job }}
+          path: .ccache
+          include-hidden-files: true
+          if-no-files-found: ignore
+          compression-level: 0        # (it is compressed already)
+          retention-days: 7
+          overwrite: true
       - name: Tests
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Screenshots and render test (Linux)
