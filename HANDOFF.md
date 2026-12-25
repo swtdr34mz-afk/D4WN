@@ -21,7 +21,8 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - ALSA's null device runs faster than real time: self-tests blind, glide and ideas fail with it. Without any sound card (as on GitHub) all 52 pass. For the robot: pulseaudio with a null sink.
 - Rules from what it found: no plain pointer to a track, plugin or knob in a view that has a timer (`te::SafeSelectable`, or held + `getPlugin() == nullptr`); what one click does
   gets one `OneUndoStep` (Common.h), `newUndoStep` inside it instead of `beginNewTransaction`; the engine's own mistakes are fixed in tools/engine_patch.cmake.
-- Seen once, not again with the same seed: a song with DICHT had other pattern clips after opening it (seed 1020, step 1242). A saved copy of such a song is kept next to robot.log now.
+- After the last fix: six robots, 2500 steps each, three of them with HERZRASEN, DICHT, KONSEQUENT 73 and TIMEZONE. Only Linux so far, drawn without a graphics card.
+- 4AM wrote behind its delay lines after a change to a lower sample rate. The SWTD plugins have not been looked at for the same mistake (a write position that `prepare` does not set back).
 
 ## Open
 - BEAT link, left in the machines (weekly plan, 8.1.): 1. a pattern that fits no grid is not reported, D4WN writes over it (HEXENKESSEL, HD-0815, T000R!); 2. MF FRANZBAER: untouched
