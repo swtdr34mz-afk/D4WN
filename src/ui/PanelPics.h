@@ -37,7 +37,6 @@ private:
     bool fetch (const String& from, MemoryBlock&, int most);
     bool readList();
     bool load (const String& key, bool show);
-    static Image smaller (const Image&, int w, int h);
     void run() override;
 
     CriticalSection lock;                        /* wanted, later, stream */
