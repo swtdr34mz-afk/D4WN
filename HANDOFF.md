@@ -25,6 +25,8 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - 4AM wrote behind its delay lines after a change to a lower sample rate. The SWTD plugins have not been looked at for the same mistake (a write position that `prepare` does not set back).
 
 ## Open
+- Next. Wish from the bug forum (#393, 25.12.2026, approved): in the list for adding a track, hovering over an instrument shows a small picture of its panel. Use the panel pictures
+  that already exist for the homepage and P0RT4L (no new ones), so a new GUI changes it along the same chain.
 - BEAT link, left in the machines (weekly plan, 8.1.): 1. a pattern that fits no grid is not reported, D4WN writes over it (HEXENKESSEL, HD-0815, T000R!); 2. MF FRANZBAER: untouched
   factory patterns should count as free; 3. DAMPF ignores steps for a set never used. Details: docs/history/HANDOFF-to-10.5.md, "Open".
 - H4ND has the same crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix already.
