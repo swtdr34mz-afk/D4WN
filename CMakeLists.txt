@@ -121,6 +121,7 @@ target_sources(SwtdDaw PRIVATE
     src/Assist.cpp
     src/Print.cpp
     src/SongFinish.cpp
+    third_party/h4nd/src/LinkServer.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp
@@ -260,6 +261,9 @@ add_test(NAME notefx COMMAND NoteFxTest)
 add_executable(MicroTuneTest tests/microtune_test.cpp src/micro/Tuning.cpp)
 target_compile_features(MicroTuneTest PRIVATE cxx_std_20)
 add_test(NAME microtune COMMAND MicroTuneTest)
+add_executable(BodyTest tests/body_test.cpp)
+target_compile_features(BodyTest PRIVATE cxx_std_20)
+add_test(NAME body COMMAND BodyTest)
 add_executable(FinishTest tests/finish_test.cpp)
 target_compile_features(FinishTest PRIVATE cxx_std_20)
 add_test(NAME finish COMMAND FinishTest)

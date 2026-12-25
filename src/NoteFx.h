@@ -14,10 +14,11 @@
 
 namespace notefx
 {
-enum Kind { ARP, SCALE, ECHO, HUMAN, TOXIC, TUNING, numKinds };
+enum Kind { ARP, SCALE, ECHO, HUMAN, TOXIC, TUNING, HAND, LOOK, TILT, numKinds };     /* (saved in songs: new ones at the end) */
+inline bool isBody (int k) { return k >= HAND; }     /* played with the body (BodyFx.h): no knobs of its own, never in an export */
 constexpr int numKnobs = 6, numSteps = 16, numRows = 8;
 
-inline const char* kindName (int k) { static const char* n[] = { "ARP", "SCALE", "NOTE ECHO", "HUMANIZE", "T0X1C", "M1CR0" }; return n[std::clamp (k, 0, (int) numKinds - 1)]; }
+inline const char* kindName (int k) { static const char* n[] = { "ARP", "SCALE", "NOTE ECHO", "HUMANIZE", "T0X1C", "M1CR0", "H4ND", "3Y3", "T1LT" }; return n[std::clamp (k, 0, (int) numKinds - 1)]; }
 
 constexpr int numRates = 9;
 inline double rateBeats (int r) { static const double b[numRates] = { 2.0, 1.0, 2.0 / 3.0, 0.75, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 }; return b[std::clamp (r, 0, numRates - 1)]; }
@@ -109,10 +110,11 @@ inline const Knob& knobInfo (int kind, int i)
         { { "time", "TIME", 0, 8, 3, 1 }, { "repeats", "REPEATS", 1, 8, 3, 1 }, { "fade", "FADE", 0, 100, 35, 1 }, { "pitch", "PITCH", -12, 12, 0, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "", "", 0, 1, 0, 1 } },
         { { "timing", "TIMING", 0, 40, 10, 0 }, { "velocity", "VELOCITY", 0, 100, 25, 1 }, { "length", "LENGTH", 0, 100, 15, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } },
         { { "rate", "RATE", 0, 8, 6, 1 }, { "length", "STEPS", 1, 16, 16, 1 }, { "gate", "GATE", 10, 200, 100, 1 }, { "swing", "SWING", 50, 75, 50, 1 }, { "chance", "CHANCE", 0, 100, 100, 1 }, { "variation", "VARIATION", 0, 100, 0, 1 } },
-        { { "a4", "A4", 415, 466, 440, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } } };
+        { { "a4", "A4", 415, 466, 440, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 }, { "", "", 0, 1, 0, 1 } },
+        { { "", "", 0, 1, 0, 1 } }, { { "", "", 0, 1, 0, 1 } }, { { "", "", 0, 1, 0, 1 } } };
     return n[std::clamp (kind, 0, (int) numKinds - 1)][std::clamp (i, 0, numKnobs - 1)];
 }
-inline int knobCount (int kind) { int n = 0; while (n < numKnobs && knobInfo (kind, n).id[0] != 0) ++n; return n; }
+inline int knobCount (int kind) { if (isBody (kind)) return 0; int n = 0; while (n < numKnobs && knobInfo (kind, n).id[0] != 0) ++n; return n; }
 
 struct Ev { double at = 0; bool on = false; int note = 60, vel = 100, ch = 1; bool live = false; uint32_t id = 0; };
 

@@ -111,7 +111,7 @@ public:
     void mouseExit (const MouseEvent&) override { hover = -1; redraw(); }
 
 private:
-    friend class VoiceView; friend class NoteFxView;   /* STIMMBRUCH's panel is drawn with the same pens */
+    friend class VoiceView; friend class NoteFxView; friend class BodyFxView;   /* STIMMBRUCH's panel is drawn with the same pens */
     enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step, Page };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; int id = 0; };
     Session& s;
