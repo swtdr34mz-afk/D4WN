@@ -2230,7 +2230,9 @@ private:
                         for (int slot = 1; slot < 16 && ! swtd::link::hasDetails (se.linkState()); ++slot)     /* COLLAPSE: its first pattern fits no grid, it plays that itself */
                         {
                             if (slot == 1) std::printf ("beatlink: this pattern fits no grid: BEAT plays %d, %s\n", (int) se.rackPlays(), se.linkState()[Identifier (swtd::link::dawProperty (se.linkState()))].toString().toRawUTF8());
-                            se.setLinkState ([slot] (ValueTree& t) { t.setProperty ("slot", slot, nullptr); }); se.setRackPlays (true); wait (1200);
+                            se.setLinkState ([slot] (ValueTree& t) {
+                                t.setProperty ("slot", slot, nullptr);     /* (the knobs stay: its tracks' lengths too, 13 and 15 among them - they would fit no grid in any slot) */
+                                for (auto c : t) if (c["id"].toString().endsWithIgnoreCase ("len")) c.setProperty ("value", 16.0, nullptr); }); se.setRackPlays (true); wait (1200);
                             if (swtd::link::hasDetails (se.linkState())) { se.layOutLinkSong(); wait (800); }
                         }
                         const auto st0 = se.linkState();

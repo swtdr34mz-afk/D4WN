@@ -38,6 +38,9 @@
  *           value for "a host with this link leads". The host plays a voice's note on MIDI channel n + 1 and so says
  *           which pattern it means; the step is the place in the song. The host does not hand the playing back
  *           ("extras" stays 0) and rolls the chances itself.
+ *   taken="2,14"  patterns a host must not take for a free one, though they are not in the list: they hold something no grid can
+ *           show (triplets, a speed of its own, random steps), or the machine has fewer than 16. Every other pattern that is not in
+ *           the list is free: the first row a host sends makes it an empty pattern with that row
  * Host -> machine then:  F0 7D 53 57 4C 02 <n> <note> <len> (<velocity> <chance>) x len F7   one voice of one pattern
  *                        F0 7D 53 57 4C 03 <from> <to> F7   a pattern with everything in it copied to another
  *
@@ -231,8 +234,34 @@ inline void whole (juce::ValueTree& state, const std::vector<Pattern>& patterns,
     }
 }
 
+/* machine side, after whole(): see taken above */
+inline void taken (juce::ValueTree& state, const std::vector<int>& patterns)
+{
+    auto t = state.getChildWithName (tag);
+    if (patterns.empty()) t.removeProperty ("taken", nullptr); else t.setProperty ("taken", join (patterns), nullptr);
+}
+inline void taken (juce::XmlElement& state, const std::vector<int>& patterns)
+{
+    if (auto* t = state.getChildByName (tag.toString())) { if (patterns.empty()) t->removeAttribute ("taken"); else t->setAttribute ("taken", join (patterns)); }
+}
+
+/* the same for a machine whose state is an XmlElement. fits false: a host cannot show all that plays (a speed of its own,
+   random hits ...), the machine plays itself */
+inline void whole (juce::XmlElement& state, bool fits, const std::vector<Pattern>& patterns = {}, const std::vector<Part>& parts = {})
+{
+    auto* x = state.getChildByName (tag.toString());
+    if (x == nullptr) return;
+    juce::ValueTree holder ("X");
+    holder.addChild (juce::ValueTree::fromXml (*x), -1, nullptr);
+    extras (holder, ! fits);
+    if (fits) whole (holder, patterns, parts);
+    state.removeChildElement (x, true);
+    if (auto y = holder.getChildWithName (tag).createXml()) state.addChildElement (y.release());
+}
+
 /* host side */
 inline bool hasDetails (const juce::ValueTree& state) { return (int) state.getChildWithName (tag).getProperty ("details", 0) != 0; }
+inline std::vector<int> readTaken (const juce::ValueTree& state) { return split (state.getChildWithName (tag)["taken"].toString()); }
 inline std::vector<Pattern> readPatterns (const juce::ValueTree& state)
 {
     std::vector<Pattern> out;
@@ -292,4 +321,26 @@ inline int readHost (const juce::MidiMessage& m, int& pattern, int& note, int& l
 
 inline juce::String dawProperty (const juce::ValueTree& state) { return state.getChildWithName (tag)["daw"].toString(); }
 inline juce::String dawValue (const juce::ValueTree& state) { return state.getChildWithName (tag).getProperty ("dawValue", "1").toString(); }
+/* what came while the panel was writing a pattern (the audio thread did not get the lock): given to the machine with the next
+ * block, each message with its own place in the song */
+struct LateMidi
+{
+    juce::MidiBuffer kept;
+    double from = 0.0;
+    int samples = 0;
+    void keep (const juce::MidiBuffer& midi, int n, double ppq)
+    {
+        if (samples == 0) from = ppq;
+        if (samples < 1 << 20) kept.addEvents (midi, 0, n, samples);
+        samples += n;
+    }
+    /* fn (message, beats); spb: beats a sample */
+    template <class Fn> void give (double spb, Fn fn)
+    {
+        if (samples == 0) return;
+        for (const auto m : kept) fn (m.getMessage(), from + m.samplePosition * spb);
+        kept.clear();
+        samples = 0;
+    }
+};
 }

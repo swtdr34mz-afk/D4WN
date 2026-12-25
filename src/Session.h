@@ -637,6 +637,7 @@ public:
 
     void changed() { fitPatterns(); songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
+    std::vector<int> linkTaken;                  /* patterns of the machine no clip may get: they fit no grid, or it has fewer than 16 */
     std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
     std::vector<swtd::link::Part> linkParts;
     bool linkDetails = false;
