@@ -15,6 +15,8 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 **Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
+**Two keyboards**: click **ALL KEYS** next to IN in the INSPECTOR (or right-click the track > **Keyboard**) and pick one. That keyboard plays this track, whichever track is selected; the others play the selected one.
+
 ## THE FRAME
 One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
@@ -251,7 +253,7 @@ The SETUP button opens a window with seven places, in BEGINNER and PRO. Every se
 - **AUDIO**: sound card, input, sample rate, buffer. What STOP does with the playhead. It crackles: SAFE AUDIO. A note hangs: PANIC. ALL CHANNELS picks single ins, outs and MIDI inputs.
 - **RECORDING**: your notes land late or early? EARLIER / LATER moves them. Learn and forget controller knobs.
 - **PLUGINS**: find, hide, remove them; inside D4WN or in windows of their own.
-- **CONTROLLERS**: which keyboard was found, teach its knobs and buttons, the MIDI ports, the MIDI monitor.
+- **CONTROLLERS**: which keyboards were found, teach their knobs and buttons, the MIDI inputs with a switch each, the MIDI monitor.
 - **SONGS**: the folder new songs go to.
 - **LOOK**: the size of everything, GRAPHITE, CALM LIGHTS, LIGHT GRAPHICS.
 - **HOLOGRAM**: show her, let her dance, let her talk, take the tour again.

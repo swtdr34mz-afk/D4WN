@@ -60,6 +60,10 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 5. V1BR4 - dropped (24.12.2026), nothing was built. Don't suggest it again.
 6. 3Y3 - play with eyes and voice: a browser app like H4ND that plays D4WN over MIDI (big fields, dwell time; a webcam is not precise). Own repo.
 
+## Two keyboards (25.12.2026)
+- A track can have a keyboard for itself: property `d4wnKeyboard`, `Session::routeKeyboards` (who plays what), `keysMenu` in Frame.h, switches in SETUP (`Ports`, off = `off:<name>` in controllers.txt).
+- Self-test `twokeys` (two made-up Launchkeys). Not tried with two real ones on Windows: their names there, and which one shows up as the controller with knobs and pads.
+
 ## Missing instruments (24.12.2026, issue #369)
 - D4WN closed in the middle of the plugin search = the plugin of that moment was on JUCE's skip list for ever (reproduced with 9.2). `pluginscan::secondChance`
   gives every skipped plugin one more look per file version and D4WN version (plugin-second-look.txt in the D4WN folder).

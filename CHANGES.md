@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Two keyboards, two tracks: pick a keyboard for a track under IN in the INSPECTOR (or right-click the track > Keyboard). It then plays that track, whichever one is selected; the others keep following the selected track. Saved with the song
+- SETUP > CONTROLLERS: every MIDI input has a switch now and says what it plays, and all controllers are listed, not only the first
 
 ## 10.3
 - BEAT: steps you had before you put a drum machine on the track stay. Some could vanish when the machine had an old pattern in that place

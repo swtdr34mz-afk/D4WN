@@ -3747,7 +3747,8 @@ private:
                 const String mini ("Launchkey Mini MK4 37"), big ("Launchkey MK4 61");
                 Session::testKeyboards() = { mini, big };
                 for (auto& n : { mini, big }) { [[maybe_unused]] auto r = dm.createVirtualMidiDevice (n); }
-                wait (800); se.enableInputs(); wait (300);
+                for (int i = 0; i < 12; ++i) { wait (500); if (dm.getMidiInDevices().size() > 2) break; }   /* (known from the last run: the engine lists its inputs 4 s after the start) */
+                se.enableInputs(); wait (300);
                 auto device = [&] (const String& n) -> te::MidiInputDevice* { for (auto& d : dm.getMidiInDevices()) if (d != nullptr && d->getName() == n) return d.get(); return nullptr; };
                 ok (device (mini) != nullptr && device (big) != nullptr, "two keyboards are there");
                 if (device (mini) != nullptr && device (big) != nullptr)
