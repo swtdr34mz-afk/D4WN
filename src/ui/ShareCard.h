@@ -5,6 +5,7 @@
  * (tools/bug-relay, route /share): the webhook never sits in the code. Without the relay (or offline) the picture
  * and the file land in Documents/D4WN/Shared, the folder opens and so does Discord - drop them in by hand. */
 #pragma once
+#include "../RobotOn.h"
 #include "BugReport.h"
 
 namespace share
@@ -50,6 +51,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
         o->setProperty ("file", Base64::toBase64 (text));
         o->setProperty ("image", Base64::toBase64 (png.getData(), png.getDataSize()));
         const auto json = JSON::toString (var (o.get()), true);
+        if (robotOn()) return;
         if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
         Thread::launch ([json, fallback, name] {
             int code = 0;

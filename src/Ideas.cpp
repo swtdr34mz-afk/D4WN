@@ -167,6 +167,7 @@ Session::IdeaChoice Session::IdeaChoice::fromText (const String& t)
 void Session::undoIdea()
 {
     if (edit == nullptr) return;
+    const OneUndoStep one (*edit, "IDEA again");
     for (auto id : ideaClips)
         for (auto* tr : tracks())
             for (auto* c : tr->getClips())
@@ -212,6 +213,7 @@ String Session::makeIdea (const String& text, int variation)
 String Session::makeIdea (const IdeaChoice& ch)
 {
     if (edit == nullptr) return {};
+    const OneUndoStep one (*edit, "IDEA");
     ideaTracks.clear(); ideaClips.clear();
     const int gi = jlimit (0, numGenres - 1, ch.genre);
     const auto& G = genres[gi];

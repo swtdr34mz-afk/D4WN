@@ -7,7 +7,17 @@
 
 /* > 0: one command is doing several things, nobody starts an undo step of his own in between */
 inline int& oneUndoStep() { static int n = 0; return n; }
-struct OneUndoStep { OneUndoStep() { ++oneUndoStep(); } ~OneUndoStep() { --oneUndoStep(); } };
+struct OneUndoStep
+{
+    OneUndoStep() { ++oneUndoStep(); }
+    /* one thing a person does is one UNDO step, whatever it is made of: a new track's kit or sound used to begin a step of
+       its own, and UNDO left a track behind that had no instrument */
+    OneUndoStep (tracktion::Edit& e, const char* name) : OneUndoStep() { if (oneUndoStep() == 1) e.getUndoManager().beginNewTransaction (name); }
+    ~OneUndoStep() { --oneUndoStep(); }
+    OneUndoStep (const OneUndoStep&) = delete;
+};
+/* a new UNDO step, unless this happens inside of one */
+inline void newUndoStep (tracktion::Edit& e, const char* name) { if (oneUndoStep() == 0) e.getUndoManager().beginNewTransaction (name); }
 
 using namespace juce;
 using namespace std::literals;

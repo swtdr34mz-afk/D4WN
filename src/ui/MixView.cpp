@@ -18,10 +18,10 @@ using namespace theme;
 class EqDisplay : public Component, public SettableTooltipClient
 {
 public:
-    EqDisplay (Session& se, te::AudioTrack* tr) : s (se), t (tr)
+    EqDisplay (Session& se, te::AudioTrack* tr) : s (se), ofTrack (tr != nullptr), t (tr)
     {
         setTooltip ("EQ: drag a point (left/right: frequency, up/down: gain), wheel: width, double-click: flat. The low point at the bottom is the 18 dB high-pass: drag it right"
-                    + String (t != nullptr ? ". FOLLOW: a middle band goes along with the note that is played, right-click: which band, and which harmonic" : ""));
+                    + String (ofTrack ? ". FOLLOW: a middle band goes along with the note that is played, right-click: which band, and which harmonic" : ""));
     }
     Colour light = GLOW;
     void paintOverChildren (Graphics& g) override { theme::dust (g, getLocalBounds().toFloat().reduced (2.0f), (uint32) (getX() * 3 + getY() + 11), 1.0f); }
@@ -31,7 +31,7 @@ public:
         auto r = getLocalBounds().toFloat();
         g.setColour (theme::dark (0xff050607));
         g.fillPath (chamfer (r, 6));
-        auto* eq = s.eqOf (t);
+        auto* eq = eqNow();
         const bool on = eq != nullptr && eq->isEnabled();
         g.setColour (Colour (0x10ffffff));
         for (float f : { 100.0f, 1000.0f, 10000.0f }) g.drawVerticalLine ((int) fToX (f), r.getY() + 2, r.getBottom() - 2);
@@ -115,19 +115,19 @@ public:
     /* FOLLOW moves the picture by itself: only then, and only when it really moved */
     void tick()
     {
-        auto* eq = t != nullptr && isShowing() ? s.eqOf (t) : nullptr;
+        auto* eq = ofTrack && isShowing() ? eqNow() : nullptr;
         if (eq == nullptr || ! eq->follows() || ! eq->isEnabled()) return;
         const float now[4] = { eq->shownFreq (1), eq->shownPart (1), eq->shownFreq (2), eq->shownPart (2) };
         bool moved = false;
         for (int i = 0; i < 4; ++i) moved |= std::abs (now[i] - seen[i]) > (i % 2 == 0 ? now[i] * 0.004f : 0.01f);
         if (moved) { std::copy (now, now + 4, seen); repaint(); }
     }
-    bool hasFollow() const { return t != nullptr && getWidth() >= 84; }
+    bool hasFollow() const { return ofTrack && getWidth() >= 84; }
     Rectangle<int> followRect() const { return { getWidth() - 56, 0, 55, 15 }; }
     void followMenu()
     {
-        auto* eq = s.eqOf (t);
-        if (eq == nullptr || t == nullptr) return;
+        auto* eq = eqNow();
+        if (eq == nullptr || ! ofTrack) return;
         Component::SafePointer<EqDisplay> me (this);
         PopupMenu m;
         for (int b : { 1, 2 })
@@ -136,7 +136,7 @@ public:
             for (int h = 0; h <= 6; ++h)
                 m.addItem (h == 0 ? String ("Nothing (stays where you put it)") : h == 1 ? String ("The note") : "Its " + StripEqPlugin::followName (h), true, eq->followOf (b) == h, [me, b, h] {
                     if (me == nullptr) return;
-                    if (auto* e = me->s.eqOf (me->t)) { me->s.edit->getUndoManager().beginNewTransaction ("FOLLOW"); e->setFollow (b, h); me->repaint(); }
+                    if (auto* e = me->eqNow()) { me->s.edit->getUndoManager().beginNewTransaction ("FOLLOW"); e->setFollow (b, h); me->repaint(); }
                 });
         }
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (this).withMousePosition());
@@ -144,7 +144,7 @@ public:
 
     void mouseDown (const MouseEvent& e) override
     {
-        auto* eq = s.eqOf (t);
+        auto* eq = eqNow();
         if (eq == nullptr) return;
         dragging = -1;
         if (e.mods.isPopupMenu()) { followMenu(); return; }
@@ -161,7 +161,7 @@ public:
     }
     void mouseDrag (const MouseEvent& e) override
     {
-        auto* eq = s.eqOf (t);
+        auto* eq = eqNow();
         if (eq == nullptr || dragging < 0) return;
         if (! eq->isEnabled()) eq->setEnabled (true);
         if (dragging == 4) { eq->hpFreq->setParameter (jlimit (20.0f, 500.0f, xToF (e.position.x)), sendNotification); repaint(); return; }
@@ -174,11 +174,11 @@ public:
     void mouseDoubleClick (const MouseEvent& e) override
     {
         if (e.mods.isPopupMenu() || e.y < 15) return;
-        if (auto* eq = s.eqOf (t)) { int i = nearest (e.position); if (i == 4) eq->hpFreq->setParameter (20.0f, sendNotification); else if (i >= 0) std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); }
+        if (auto* eq = eqNow()) { int i = nearest (e.position); if (i == 4) eq->hpFreq->setParameter (20.0f, sendNotification); else if (i >= 0) std::get<1> (params (*eq, i))->setParameter (0.0f, sendNotification); repaint(); }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
-        auto* eq = s.eqOf (t);
+        auto* eq = eqNow();
         int i = nearest (e.position);
         if (eq == nullptr || i < 0 || i == 4) return;
         auto* q = std::get<2> (params (*eq, i));
@@ -188,7 +188,11 @@ public:
 
 private:
     Session& s;
-    te::AudioTrack* t;
+    /* the track can go while this still shows it (deleted, another song opened): then there is no EQ - it must not be
+       taken for the master, and nothing of the old track may be touched */
+    const bool ofTrack;
+    te::SafeSelectable<te::AudioTrack> t;
+    StripEqPlugin* eqNow() const { return ofTrack && t.get() == nullptr ? nullptr : s.eqOf (t.get()); }
     int hover = -1, dragging = -1;
     bool overFollow = false;
     float seen[4] {};
@@ -211,7 +215,7 @@ private:
     }
     Point<float> node (int i) const
     {
-        auto* eq = s.eqOf (t);
+        auto* eq = eqNow();
         if (eq == nullptr) return {};
         if (i == 4) return { fToX (jmax (20.0f, eq->hpFreq->getCurrentValue())) + 4.0f, (float) getHeight() - 9.0f };
         auto [f, gn, q] = params (*eq, i);
@@ -1577,14 +1581,14 @@ struct ChannelDetail : Component, private ChangeListener
         addFx.setTooltip ("Add an effect to this channel");
         s.addChangeListener (this);
         refresh();
-        look.fn = [this] { if (eq != nullptr) eq->tick(); };      /* FOLLOW moves the curve */
+        look.fn = [this] { if (eq != nullptr && ! gone()) eq->tick(); };      /* FOLLOW moves the curve */
         look.startTimerHz (30);
     }
     ~ChannelDetail() override { s.removeChangeListener (this); }
     struct Look : Timer { std::function<void()> fn; void timerCallback() override { fn(); } } look;
 
-    te::Track* track() const { return t != nullptr ? (te::Track*) t : (te::Track*) s.edit->getMasterTrack(); }
-    te::PluginList* list() const { return t != nullptr ? &t->pluginList : &s.edit->getMasterPluginList(); }
+    te::Track* track() const { return gone() ? nullptr : t != nullptr ? (te::Track*) t : (te::Track*) s.edit->getMasterTrack(); }
+    te::PluginList* list() const { return gone() ? nullptr : t != nullptr ? &t->pluginList : &s.edit->getMasterPluginList(); }
     Array<te::Plugin*> effects() const
     {
         Array<te::Plugin*> out;
@@ -1626,6 +1630,7 @@ struct ChannelDetail : Component, private ChangeListener
         g.fillAll (theme::dark (0xff0c0d10));
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
+        if (gone() || eq == nullptr) return;
         auto r = getLocalBounds().reduced (14, 10);
         const Colour c = t != nullptr ? s.colourOf (*t) : GLOW;
         g.setColour (c); g.fillRect (r.getX(), r.getY() + 3, 4, 22);

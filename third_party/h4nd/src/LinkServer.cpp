@@ -14,10 +14,7 @@ struct LinkServer::Client : juce::Thread
     Client(LinkServer &o, juce::StreamingSocket *s) : juce::Thread("H4ND LINK client"), owner(o), sock(s) {}
     ~Client() override
     {
-        signalThreadShouldExit();
-        if (sock)
-            sock->close();
-        stopThread(3000);
+        stopThread(3000);   /* (its own thread closes the socket, never this one: see LinkServer::stop) */
     }
 
     bool sendAll(const std::string &s)
@@ -126,9 +123,10 @@ void LinkServer::start()
 
 void LinkServer::stop()
 {
-    signalThreadShouldExit();
-    listener.close();
+    /* the thread closes the listener itself (it wakes up at least every 100 ms): closing it from here while the thread was
+       in the middle of it reached into freed memory - a crash when the plugin or the song was closed */
     stopThread(4000);
+    listener.close();
     const juce::ScopedLock sl(lock);
     conns.clear();
     port_ = 0;
@@ -153,7 +151,7 @@ void LinkServer::run()
                 continue;
             }
         }
-        if (listener.waitUntilReady(true, 250) != 1) {
+        if (listener.waitUntilReady(true, 100) != 1) {
             reap();
             continue;
         }

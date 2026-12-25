@@ -30,6 +30,7 @@ bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
 #include "ui/BugReport.h"
 #include "PluginScan.h"
 #include "SwitchTest.h"
+#include "Robot.h"
 
 namespace tracktion { inline namespace engine { extern std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge; } }   /* tools/engine_patch.cmake */
 
@@ -53,7 +54,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest")
+        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest") || cmd.contains ("--robot")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -262,12 +263,16 @@ public:
             return;
         }
         window = std::make_unique<Window> (*engine);
+        if (args.size() > 0 && args[0] == "--robot")   /* a test: somebody who clicks everything (Robot.h, tools/robot.sh) */
+            if (auto* mv = dynamic_cast<MainView*> (window->getContentComponent()))
+                theRobot = std::make_unique<Robot> (*window, *mv, Robot::parse (args), [this] (int fails) { setApplicationReturnValue (fails > 0 ? 1 : 0); quit(); });
     }
 
     void shutdown() override
     {
         if (scanWorker != nullptr) { scanWorker.reset(); return; }
         if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("D4WN closed normally");   /* no such line: it did not end on its own */
+        theRobot.reset();
         window.reset();
         engine.reset();
         theme::releaseCaches();
@@ -286,6 +291,7 @@ public:
 
     void systemRequestedQuit() override
     {
+        if (robotOn()) return;   /* the robot found QUIT: it is not done yet */
         if (window != nullptr)
             if (auto* mv = dynamic_cast<MainView*> (window->getContentComponent()))
             {
@@ -922,6 +928,57 @@ private:
                 MessageManager::getInstance()->runDispatchLoopUntil (200);
                 std::printf ("delcheck: %d tracks left, %d lit\n", se.tracks().size(), lit);
                 v.setView (args[2].getIntValue());
+            }
+            if (args.contains ("onestep"))   /* self-test (found by the robot): what one person does once is one UNDO and one REDO - a new BEAT kept no kit, IDEA left an empty track */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                te::AudioTrack* made = nullptr;
+                Session::IdeaChoice pad, drums; pad.parts = 1u << Session::ipPad; drums.genre = 3; drums.parts = (1u << Session::ipDrums) | (1u << Session::ipBass);
+                const std::vector<std::pair<const char*, std::function<void()>>> does {
+                    { "a synth track", [&] { made = se.addTrack (nullptr); } }, { "an audio track", [&] { se.addAudioTrack(); } }, { "a BEAT track", [&] { se.newDrumRack(); } },
+                    { "IDEA, a pad", [&] { se.makeIdea (pad); } }, { "IDEA again", [&] { se.undoIdea(); } }, { "IDEA, drums and bass", [&] { se.makeIdea (drums); } },
+                    { "BEAT's kit anew", [&] { se.setBeatInstrument (nullptr); } }, { "a lane onto its own track", [&] { se.laneToOwnTrack (1); } }, { "a lane twice", [&] { se.duplicateLane (0); } },
+                    { "every lane its own track", [&] { se.rackToChannels(); } }, { "another synth", [&] { if (auto* t = se.selectedTrack()) se.setInstrument (*t, nullptr); } },
+                    { "a track goes", [&] { se.deleteTrack (se.tracks().getLast()); } } };
+                for (auto& [name, go] : does)
+                {
+                    wait (30);
+                    const auto was = describeSong (se); go(); const auto now = describeSong (se);
+                    if (SystemStats::getEnvironmentVariable ("D4WN_MEM", {}).isNotEmpty()) std::printf ("  %s: %d MB, %d tracks\n", name, Robot::memoryMb(), se.tracks().size());
+                    se.stepBack(); const auto back = describeSong (se);
+                    se.stepBack (true); const auto again = describeSong (se);
+                    expect (back == was, (String ("one UNDO takes back: ") + name).toRawUTF8());
+                    expect (again == now, (String ("one REDO brings back: ") + name).toRawUTF8());
+                }
+                /* a new song: UNDO ends where it begins */
+                se.newSong(); se.setupSong (Session::beats | Session::synths, Session::Mode::pro);
+                const auto fresh = describeSong (se);
+                for (int i = 0; i < 12; ++i) se.stepBack();
+                expect (describeSong (se) == fresh && se.tracks().size() == 2, "UNDO in a new song takes nothing away that D4WN set up");
+                expect (Session::rewindFor (2, 48000.0) == 120.0 && Session::rewindFor (12, 48000.0) == 120.0 && Session::rewindFor (128, 48000.0) == 20.0, "R3W1ND: two minutes, less on an interface with very many inputs");
+                std::printf ("onestep: %d things done, undone, redone\n", (int) does.size());
+            }
+            if (args.contains ("goneknob"))   /* self-test (found by the robot): a knob held longer than its plugin lives, and the big channel panel while another song opens */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto* t = se.addTrack (nullptr);
+                Array<te::AutomatableParameter::Ptr> held;
+                WeakReference<te::Selectable> plug;
+                {
+                    te::Plugin::Ptr p; for (auto* q : t->pluginList) if (q->isSynth()) p = q;
+                    expect (p != nullptr, "goneknob: a synth to take away");
+                    if (p != nullptr) { for (auto* a : p->getAutomatableParameters()) held.add (a); expect (held[0] != nullptr && held[0]->getPlugin() == p.get(), "goneknob: a knob knows its plugin"); }
+                }
+                se.startKnobLearn();
+                v.setView (2); wait (300);
+                const File song = File::createTempFile (".d4wn");
+                se.saveTo (song); se.newSong();                             /* the old song and all its plugins are freed here */
+                for (auto& a : held) { expect (a->getPlugin() == nullptr, "goneknob: the knob knows that its plugin is gone"); a->setNormalisedParameter (0.4f, sendNotification); a->parameterChangeGestureBegin(); a->parameterChangeGestureEnd(); }
+                for (int i = 0; i < 4; ++i) { se.load (song); auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); wait (80); }
+                song.deleteFile();
+                std::printf ("goneknob: %d knobs held\n", held.size());
             }
             if (args.contains ("clickall"))   /* every visible button in every view clicked once: nothing may crash */
             {
@@ -4058,6 +4115,7 @@ private:
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<pluginscan::Worker> scanWorker;
     std::unique_ptr<Window> window;
+    std::unique_ptr<Robot> theRobot;
     std::unique_ptr<FileLogger> logger;
 };
 

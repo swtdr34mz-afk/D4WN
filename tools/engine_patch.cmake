@@ -249,3 +249,93 @@ extern std::function<bool (AutomatableParameter&, int)> d4wnHand;
 extern bool d4wnByItself;
 
 class AutomatableParameter   : public]=])
+
+# A knob can be held for longer than its plugin lives (a controller, LEARN, a menu, an undo step): it knows then that the
+# plugin is gone, getPlugin() is null, and turning it does nothing. Before, it reached into freed memory (the robot, src/Robot.h).
+set(D4WN_MARK "/* D4WN: orphans, 1 */")
+d4wn_patch(model/automation/tracktion_AutomatableParameter.h
+[=[    Plugin* getPlugin() const                              { return plugin; }
+]=]
+[=[    Plugin* getPlugin() const                              { return plugin; }
+
+    bool d4wnOrphan = false;                               /* D4WN: its plugin was deleted */
+    void d4wnPluginGone() noexcept                         { plugin = nullptr; d4wnOrphan = true; }
+]=])
+d4wn_patch(model/automation/tracktion_AutomatableParameter.cpp
+[=[void AutomatableParameter::setParameter (float value, juce::NotificationType nt)
+{
+]=]
+[=[void AutomatableParameter::setParameter (float value, juce::NotificationType nt)
+{
+    if (d4wnOrphan)
+        return;
+
+]=]
+[=[void AutomatableParameter::parameterChangeGestureBegin()
+{
+]=]
+[=[void AutomatableParameter::parameterChangeGestureBegin()
+{
+    if (d4wnOrphan)
+        return;
+
+]=]
+[=[void AutomatableParameter::parameterChangeGestureEnd()
+{
+]=]
+[=[void AutomatableParameter::parameterChangeGestureEnd()
+{
+    if (d4wnOrphan)
+        return;
+
+]=]
+[=[AutomatableParameter::ScopedActiveParameter::~ScopedActiveParameter()
+{
+]=]
+[=[AutomatableParameter::ScopedActiveParameter::~ScopedActiveParameter()
+{
+    if (parameter.d4wnOrphan)
+        return;
+
+]=]
+[=[    void updateIterator()
+    {
+        auto editLoading = parameter.getEdit().isLoading();
+]=]
+[=[    void updateIterator()
+    {
+        if (parameter.d4wnOrphan)
+            return;
+
+        auto editLoading = parameter.getEdit().isLoading();
+]=]
+[=[    void updateIterator()
+    {
+        jassert (! curveModifier.edit.isLoading());
+]=]
+[=[    void updateIterator()
+    {
+        if (parameter.d4wnOrphan)
+            return;
+
+        jassert (! curveModifier.edit.isLoading());
+]=])
+d4wn_patch(plugins/external/tracktion_ExternalAutomatableParameter.h
+[=[        jassert (plugin != nullptr);
+        return static_cast<ExternalPlugin&> (*plugin).getAudioPluginInstance();]=]
+[=[        if (plugin == nullptr)
+            return nullptr;
+
+        return static_cast<ExternalPlugin&> (*plugin).getAudioPluginInstance();]=])
+d4wn_patch(plugins/tracktion_Plugin.cpp
+[=[    quickControlParameter = nullptr;
+    deleteAutomatableParameters();
+}]=]
+[=[    quickControlParameter = nullptr;
+
+    for (int i = getNumAutomatableParameters(); --i >= 0;)
+        if (auto p = getAutomatableParameter (i))
+            p->d4wnPluginGone();
+
+    deleteAutomatableParameters();
+}]=])

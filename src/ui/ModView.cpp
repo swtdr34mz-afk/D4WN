@@ -57,7 +57,7 @@ String targetName (te::AutomatableParameter& ap)
 class ModCard : public Component, private Timer
 {
 public:
-    ModCard (Session& se, te::AudioTrack& tr, te::Modifier& mod) : s (se), t (tr), m (&mod)
+    ModCard (Session& se, te::AudioTrack& tr, te::Modifier& mod) : s (se), t (&tr), m (&mod)
     {
         auto knob = [this] (te::AutomatableParameter::Ptr p, const String& name, bool stepped = false) {
             if (p == nullptr) return;
@@ -94,7 +94,8 @@ public:
     {
         amounts.clear();
         removers.clear();
-        targets = assigned (t, *m);
+        targets.clear();
+        if (auto* tr = t.get()) for (auto* ap : assigned (*tr, *m)) targets.add (ap);
         for (auto* ap : targets)
         {
             te::AutomatableParameter::Ptr p (ap);
@@ -173,12 +174,12 @@ public:
 
 private:
     Session& s;
-    te::AudioTrack& t;
+    te::SafeSelectable<te::AudioTrack> t;        /* the track can go before the card does */
     te::Modifier::Ptr m;
     OwnedArray<ArtKnob> knobs, amounts;
     OwnedArray<CapButton> removers;
     StringArray names;
-    Array<te::AutomatableParameter*> targets;
+    ReferenceCountedArray<te::AutomatableParameter> targets;   /* held: a plugin can be taken away while its knob is a target */
     CapButton addTarget { "+ TARGET", 780 };
     float shown = 0;
 
@@ -197,6 +198,7 @@ private:
 
     void timerCallback() override
     {
+        for (auto* ap : targets) if (ap->getPlugin() == nullptr) { rebuildTargets(); repaint(); break; }   /* its plugin was deleted */
         if (! isShowing()) return;
         const float v = m->getCurrentValue();
         if (std::abs (v - shown) > 0.002f) { shown = v; repaint(); }
@@ -204,10 +206,12 @@ private:
 
     void targetMenu()
     {
+        auto* tr = t.get();
+        if (tr == nullptr) return;
         PopupMenu menu;
         std::map<te::Plugin*, PopupMenu> byPlugin;
         Array<te::Plugin*> order;
-        auto all = targetsOf (t);
+        auto all = targetsOf (*tr);
         for (auto* ap : all)
         {
             auto* pl = ap->getPlugin();
