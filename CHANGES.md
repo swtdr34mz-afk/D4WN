@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 10.3
 - BEAT: steps you had before you put a drum machine on the track stay. Some could vanish when the machine had an old pattern in that place
 
 ## 10.2
