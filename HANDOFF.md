@@ -17,8 +17,8 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - Not tried on a real Windows / Mac: how evenly city, WAVE, machines and BEFORE | AFTER run there, dragging by hand.
 
 - 9.9 (the darker city) and 10.0 (T34CH gone) are out everywhere: release with 9 files, mixer pictures, manual, one Discord post for both. The homepage tour.mp4 still shows the older city.
-- 10.2 (DAWLESS | DAW on the machines, WUESTENWIND under INSTR) is released; 10.3 = PR #104 (BEAT keeps your steps), merges and releases by itself. One Discord post for both waits in the
-  queue. Next: what is left on the machines' side, see Open (weekly plan, 8.1.).
+- 10.2 to 10.5 are out everywhere: release with 9 files, manual, Discord. 10.4 = two keyboards, 10.5 = the plugin's card (both below).
+  Next: what is left on the machines' side, see Open (weekly plan, 8.1.).
 
 ## Where things are
 - FOLLOW: src/NoteFollow.h (ear + FollowBand), StripEq.h (`follow1/2`: 0 off, 1..6 harmonic), EqDisplay in MixView.cpp. ASSIST leaves a following band alone.
