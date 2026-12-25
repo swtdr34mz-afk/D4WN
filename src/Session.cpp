@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "Card.h"
 #include "Po16.h"
 #include "ErrorKits.h"
 #include "lxrKit.h"
@@ -130,6 +131,7 @@ Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
     assist = std::make_unique<Assistant> (*this);
+    card::Deck::get().refresh (engine.getPluginManager().knownPluginList.getTypes());   /* before the first song asks what an instrument is */
     newSong();
     po16 = std::make_unique<Po16> (*this);
     po16->scan();
@@ -954,7 +956,7 @@ bool Session::isDrums (te::AudioTrack& t)
     for (auto* q : t.pluginList.getPlugins())
     {
         if (dynamic_cast<KitPlugin*> (q) != nullptr) return true;
-        if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && (x->desc.category.containsIgnoreCase ("drum") || isLinkMachine (x->desc.name))) return true;
+        if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && (x->desc.category.containsIgnoreCase ("drum") || card::isKind (x->desc.name, "drums") || isLinkMachine (x->desc.name))) return true;
     }
     return false;
 }
@@ -2923,6 +2925,7 @@ float Session::drumsPerBar()
 
 bool Session::isLinkMachine (const String& n)
 {
+    if (auto* c = card::of (n)) return c->beat;
     for (auto* m : { "HERZRASEN", "DAUERWELLE", "DAMPF", "COLLAPSE", "DRUMFRUIT", "HD-0815", "HEXENKESSEL", "FRANZB", "PILSNER", "T000R", "DICHT", "ENDEGEL" })
         if (n.toUpperCase().contains (m)) return true;
     return false;
@@ -5915,7 +5918,15 @@ Array<PluginDescription> Session::scanPluginFiles (const Array<File>& files)
             if (! found.isEmpty()) break;
         }
     }
+    readCards();
     return out;
+}
+
+bool Session::readCards()
+{
+    if (! card::Deck::get().refresh (engine.getPluginManager().knownPluginList.getTypes())) return false;
+    changed();
+    return true;
 }
 
 void Session::usePluginFiles (const Array<File>& files, te::AudioTrack* onto)

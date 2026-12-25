@@ -98,12 +98,16 @@ struct MasterPage::Ears
             ++h.count;
             const unsigned k = say::kindsOf (t->getName()); const String inst = Session::instrumentName (*t).toUpperCase();
             static const char* winds[] = { "HEISSE LUFT", "PUSTEKUCHEN", "BLECHLE", "TRAUERKLOSS", "STENWIND", "PEQUOD", "KAVIAR" };
-            bool wind = false; for (auto* w : winds) wind = wind || inst.contains (w);
+            auto* cd = card::of (inst); const String kind = cd != nullptr ? cd->kind : String();
+            bool wind = kind == "wind" || kind == "brass"; for (auto* w : winds) wind = wind || (cd == nullptr && inst.contains (w));
             if (Session::isDrums (*t) || s.isRack (*t) || (k & say::kDrums) != 0) h.drums = true;
             else if ((k & say::kBass) != 0) h.bass = true;
             else if ((k & (say::kVocals | say::kChoir)) != 0) h.voice = true;
             else if (wind || (k & (say::kBrass | say::kLead)) != 0) h.single = true;
             else if ((k & (say::kPad | say::kKeys | say::kGuitar | say::kStrings | say::kArp)) != 0) h.tones = true;
+            else if (kind == "bass") h.bass = true;
+            else if (kind == "voice") h.voice = true;
+            else if (kind == "keys" || kind == "strings" || kind == "guitar" || kind == "pad") h.tones = true;
             else h.unknown = true;      /* a synth can be anything, an audio track too: then the ear decides */
         }
         return h;

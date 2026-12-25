@@ -60,6 +60,14 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 5. V1BR4 - dropped (24.12.2026), nothing was built. Don't suggest it again.
 6. 3Y3 - play with eyes and voice: a browser app like H4ND that plays D4WN over MIDI (big fields, dwell time; a webcam is not precise). Own repo.
 
+## The plugin's card (25.12.2026)
+- A plugin says itself what it is: `swtd-card.json` in the VST3, Contents/Resources. Format, template, check: swtd-common `card/README.md`. src/Card.h reads it (`Session::readCards`: at the
+  start, after a search, when D4WN comes back to the front). Only SWTD plugins, by the plugin's name. What is written there counts before every list.
+- **No new names in the lists any more** (InstrumentIcons.h, MicroTune.h, SynthTips.h, MasterPage `winds`, `looksSwtd`, `isLinkMachine`, TrigStrip): they are for plugins without a card. A new plugin brings a card,
+  an old one gets it with its next normal update, no round over all repositories.
+- Shelves are names now (`icons::shelvesOf`): SYNTH INSTR DRUM, the new ones by alphabet, FX. More than fit go on a second row. An empty new shelf goes away.
+- Self-test `cards` (made-up plugins with real files; `cardspic2` shows INSTR). First plugin with one: TRAUERKLOSS. Not tried: an update by P0RT4L on a real Windows / Mac.
+
 ## Two keyboards (25.12.2026)
 - A track can have a keyboard for itself: property `d4wnKeyboard`, `Session::routeKeyboards` (who plays what), `keysMenu` in Frame.h, switches in SETUP (`Ports`, off = `off:<name>` in controllers.txt).
 - Self-test `twokeys` (two made-up Launchkeys). Not tried with two real ones on Windows: their names there, and which one shows up as the controller with knobs and pads.

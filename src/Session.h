@@ -139,6 +139,7 @@ public:
     /* plugin files dropped in or opened one by one: only these files are scanned (no folder scan), remembered for next time */
     static bool isPluginFile (const File&);
     Array<PluginDescription> scanPluginFiles (const Array<File>&);
+    bool readCards();                                                 /* what the plugins say about themselves (Card.h): the new and the changed ones. True: something is different */
     void usePluginFiles (const Array<File>&, te::AudioTrack* onto);   /* instruments: new track (or onto's instrument), effects: onto / selected track */
     static bool isSwtd (const PluginDescription&);
     static bool isSwtdPlugin (te::Plugin&);

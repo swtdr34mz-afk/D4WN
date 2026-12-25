@@ -2776,17 +2776,76 @@ private:
                                  { "WUESTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 }, { "W\xc3\x9cSTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "OASE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "F1VE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "DICHT", "swtdr34mz", "Instrument|Drum", true, 2 },
                                  { "HERZRASEN", "swtdr34mz", "Instrument|Synth", true, 2 }, { "Some Grand", "Else", "Instrument|Piano", true, 1 }, { "Some Bass", "Else", "Instrument|Synth", true, 0 }, { "TIMEZONE", "swtdr34mz", "Fx|Reverb", false, 3 } };
+                const char* const names[] = { "SYNTH", "INSTR", "DRUM", "FX" };
                 bool ok = true; int uid = 991000;
                 for (auto& p : ps)
                 {
                     PluginDescription d;
                     d.name = d.descriptiveName = String::fromUTF8 (p.name); d.manufacturerName = p.maker; d.category = p.cat; d.isInstrument = p.inst;
                     d.pluginFormatName = "VST3"; d.fileOrIdentifier = "/none/" + d.name + ".vst3"; d.uniqueId = d.deprecatedUid = ++uid;
-                    if (p.inst && icons::shelfOf (d) != p.want) { ok = false; std::printf ("shelves: %s stands on %s\n", p.name, icons::shelfName (icons::shelfOf (d))); }
+                    if (icons::shelfOf (d) != names[p.want]) { ok = false; std::printf ("shelves: %s stands on %s\n", p.name, icons::shelfOf (d).toRawUTF8()); }
                     if (args.contains ("shelfpic")) list.addType (d);
                 }
                 expect (ok, "shelves"); std::printf ("shelves: %s\n", ok ? "ok" : "FAILED");
                 if (args.contains ("shelfpic")) { v.showShelfTab (args.contains ("shelf1") ? 1 : args.contains ("shelf2") ? 2 : args.contains ("shelf3") ? 3 : 0); v.session.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); }
+            }
+            if (args.contains ("cards"))   /* self-test: a plugin says itself what it is (Card.h) - plugins made up, with a card in their bundle */
+            {
+                auto& se = v.session; auto& list = se.engine.getPluginManager().knownPluginList;
+                const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-cards-" + String (Random::getSystemRandom().nextInt (1000000)));
+                int uid = 992000;
+                auto write = [&] (const String& name, const String& json, int64 when = 0)
+                {
+                    const auto f = dir.getChildFile (name + ".vst3/Contents/Resources/swtd-card.json");
+                    f.getParentDirectory().createDirectory(); f.replaceWithText (json);
+                    if (when != 0) f.setLastModificationTime (Time (when));
+                };
+                auto known = [&] (const String& name, bool inst, const String& maker = "swtdr34mz", bool inner = false)
+                {
+                    PluginDescription d; d.name = d.descriptiveName = name; d.manufacturerName = maker; d.category = inst ? "Instrument|Synth" : "Fx"; d.isInstrument = inst;
+                    d.pluginFormatName = "VST3"; d.fileOrIdentifier = dir.getChildFile (name + ".vst3" + (inner ? "/Contents/x86_64-linux/" + name + ".so" : String())).getFullPathName(); d.uniqueId = d.deprecatedUid = ++uid;
+                    list.addType (d); return d;
+                };
+                auto json = [] (const String& shelf, const String& kind, const String& code, const String& pitch, const String& more = {})
+                { return "{ \"swtdCard\": 1, \"shelf\": \"" + shelf + "\", \"kind\": \"" + kind + "\", \"tile\": { \"code\": \"" + code + "\", \"name\": \"" + code + " TILE\", \"body\": \"#102030\", \"accent\": \"#a0b0c0\" }, \"pitch\": \"" + pitch + "\"" + more + " }"; };
+                write ("TESTFLOETE", json ("INSTR", "wind", "TFL", "mpe-switch", ", \"tip\": { \"roles\": [\"lead\"], \"genres\": [\"weird\"], \"text\": \"TESTFLOETE sings.\" }, \"later\": [1, 2]"));
+                write ("TESTCHOR", json ("VOICES", "voice", "CHO", "none"));
+                write ("TESTTROMMEL", json ("DRUM", "drums", "TRO", "none", ", \"beat\": true"));
+                write ("TESTPEDAL", json ("PEDALS", "effect", "PDL", "none"));
+                write ("TESTKAPUTT", "{ \"swtdCard\": 1, \"shelf\": ");
+                write ("OASE", json ("INSTR", "pad", "XX", "bend"));         /* a card counts before the old lists */
+                write ("FREMD", json ("VOICES", "voice", "FRE", "none"));    /* somebody else's plugin: not ours to read */
+                const auto fl = known ("TESTFLOETE", true), ch = known ("TESTCHOR", true, "swtdr34mz", true), tr = known ("TESTTROMMEL", true), pe = known ("TESTPEDAL", false), ka = known ("TESTKAPUTT", true), oa = known ("OASE", true), fr = known ("FREMD", true, "Else"), oh = known ("HERZRASEN", true);
+                expect (se.readCards(), "cards: read"); expect (! se.readCards(), "cards: nothing new, nothing to do");
+                expect (icons::shelfOf (fl) == "INSTR" && icons::shelfOf (ch) == "VOICES" && icons::shelfOf (tr) == "DRUM" && icons::shelfOf (pe) == "PEDALS", "cards: the shelves");
+                expect (icons::shelfOf (ka) == "SYNTH" && card::of ("TESTKAPUTT") == nullptr, "cards: one that cannot be read is no card");
+                expect (icons::shelfOf (fr) == "SYNTH" && card::of ("FREMD") == nullptr, "cards: only ours");
+                expect (icons::shelfOf (oh) == "DRUM" && icons::code ("HERZRASEN") == "HZR" && Session::isLinkMachine ("HERZRASEN"), "cards: without one it is as before");
+                expect (icons::shelfOf (oa) == "INSTR" && icons::code ("OASE") == "XX" && card::fits ("OASE") == microtune::Fits::MONO, "cards: the card counts before the list");
+                expect (icons::code ("TESTFLOETE") == "TFL" && icons::shortName ("TESTFLOETE") == "TFL TILE" && icons::lookOf ("TESTFLOETE", false).accent == 0xffa0b0c0u, "cards: the tile");
+                expect (card::fits ("TESTFLOETE") == microtune::Fits::SWITCH && card::fits ("TESTCHOR") == microtune::Fits::NOBEND, "cards: the bend");
+                expect (Session::isLinkMachine ("TESTTROMMEL") && ! Session::isLinkMachine ("TESTFLOETE"), "cards: the BEAT machine");
+                se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                expect (v.shelfTabs() == StringArray ({ "SYNTH", "INSTR", "DRUM", "PEDALS", "VOICES", "FX" }), ("cards: a shelf for what is new: " + v.shelfTabs().joinIntoString (" ")).toRawUTF8());
+                /* an update of the plugin: the same file, another card */
+                write ("TESTCHOR", json ("INSTR", "voice", "CH2", "mpe"), Time::currentTimeMillis() + 5000);
+                expect (se.readCards() && icons::code ("TESTCHOR") == "CH2", "cards: read again after an update");
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                expect (! v.shelfTabs().contains ("VOICES") && v.shelfTabs().contains ("PEDALS"), "cards: an empty shelf goes");
+                write ("TESTCHOR", json ("VOICES", "voice", "CHO", "none"), Time::currentTimeMillis() + 9000); se.readCards();
+                MessageManager::getInstance()->runDispatchLoopUntil (300); v.showShelfTab (String (args.contains ("cardspic2") ? "INSTR" : "VOICES"));
+                if (const auto real = SystemStats::getEnvironmentVariable ("D4WN_CARD", {}); real.isNotEmpty())   /* a real plugin with a card */
+                {
+                    const auto got = se.scanPluginFiles ({ File (real) });
+                    expect (! got.isEmpty() && card::of (got[0].name) != nullptr, "cards: the real plugin has one");
+                    if (! got.isEmpty())
+                        std::printf ("cards: %s: shelf %s, code %s, pitch %d, %s\n", got[0].name.toRawUTF8(), icons::shelfOf (got[0]).toRawUTF8(), icons::code (got[0].name).toRawUTF8(), (int) card::fits (got[0].name),
+                                     card::of (got[0].name) != nullptr ? card::of (got[0].name)->tip.toRawUTF8() : "");
+                    MessageManager::getInstance()->runDispatchLoopUntil (500);
+                    if (! got.isEmpty()) v.showShelfTab (icons::shelfOf (got[0]));
+                }
+                std::printf ("cards: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                dir.deleteRecursively();
             }
             if (args.contains ("zoomhint")) { MainView::hintForced = 2; MessageManager::getInstance()->runDispatchLoopUntil (300); }
             if (args.contains ("autoself"))   /* self-test (a user's report): the machine moves its own knob while the song plays - the automation stays, nothing is

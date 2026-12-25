@@ -220,6 +220,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     lookForSwtd();
     folderWatch = std::make_unique<FolderWatch> (*this);
     findPluginsHook() = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->scanPlugins(); };
+    session.readCards();
     offerTour();
     const auto cmd = JUCEApplicationBase::getCommandLineParameters();
     if (! cmd.contains ("--shot") && ! cmd.contains ("--export") && ! cmd.contains ("--render"))
@@ -256,6 +257,7 @@ static bool looksSwtd (const File& f)
         "SCHALL", "STR34M1X", "PUMP3", "V0LN4", "V0LT", "CL0N3", "M1CR0", "R3PL1C4", "T0X1C", "DRECKSCHLEUDER", "MIKROWELLE", "H4ND", "SWTD" };
     const auto n = f.getFileNameWithoutExtension().toUpperCase();
     for (auto* w : names) if (n.contains (w)) return true;
+    if (card::fileOf (f.getFullPathName()).existsAsFile()) return true;
     /* every newer one says who made it (a Mac .pkg puts them loose into the VST3 folder, and this list was never complete) */
     return f.isDirectory() && f.getChildFile ("Contents/Resources/moduleinfo.json").loadFileAsString().containsIgnoreCase ("\"swtdr34mz");
 }
@@ -297,7 +299,7 @@ StringArray MainView::swtdFiles()
 void MainView::lookForSwtd()
 {
     swtdScan = std::make_unique<SwtdScan> (engine);
-    swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
+    swtdScan->onDone = [this] (int n) { session.ensureMastering(); session.readCards(); session.changed(); Logger::writeToLog ("SWTD plugins found: " + String (n)); };
 }
 
 void MainView::FolderWatch::timerCallback()
@@ -314,6 +316,7 @@ void MainView::FolderWatch::timerCallback()
     for (auto& f : files) more |= ! seen.contains (f);
     seen = files;
     if (more) main.lookForSwtd();
+    else main.session.readCards();   /* an update from P0RT4L: the same file, maybe another card */
 }
 
 static Array<File> looseSwtdPlugins()
@@ -1203,13 +1206,13 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     PopupMenu m;
     { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, [picked] (const PluginDescription& d) { picked (&d); }); }
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
-    for (int k = 0; k < icons::fxShelf; ++k)   /* as on the shelf on the right */
+    for (auto& k : icons::shelvesOf (swtd))   /* as on the shelf on the right */
     {
         bool head = false;
         for (auto& d : swtd)
             if (icons::shelfOf (d) == k)
             {
-                if (! head) m.addSectionHeader (String ("SWTD ") + icons::shelfName (k));
+                if (! head) m.addSectionHeader ("SWTD " + k);
                 head = true;
                 m.addItem (d.name, [picked, d] { picked (&d); });
             }
@@ -1727,3 +1730,5 @@ void MainView::buildTour()
 }
 
 void MainView::showShelfTab (int t) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (t); }
+void MainView::showShelfTab (const String& name) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (z->tabs.indexOf (name)); }
+StringArray MainView::shelfTabs() { auto* z = findShowing<InstrumentZone> (track); return z != nullptr ? z->tabs : StringArray(); }

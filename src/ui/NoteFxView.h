@@ -260,7 +260,7 @@ private:
     {
         auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack());
         const String n = t != nullptr ? Session::instrumentName (*t) : String();
-        switch (microtune::fits (n.toStdString()))
+        switch (card::fits (n))
         {
             case microtune::Fits::NOBEND: return n + " has no pitch bend:|M1CR0 cannot tune it. Take another synth.";
             case microtune::Fits::SWITCH: return n + " can do it:|switch MPE on in the synth itself first.";

@@ -7,6 +7,7 @@
 #include "ChordMode.h"
 #include "NoteFx.h"
 #include "MicroTune.h"
+#include "Card.h"
 #include "BodyFx.h"
 
 class NoteFxPlugin : public te::Plugin
@@ -200,7 +201,7 @@ public:
     /* the instrument behind it is new: talk to it the way it understands */
     void instrumentIs (const String& name)
     {
-        const auto f = microtune::fits (name.toStdString());
+        const auto f = card::fits (name);
         put ("mono", f == microtune::Fits::MONO || f == microtune::Fits::NOBEND ? 1 : 0);
         wantHello = true;
     }

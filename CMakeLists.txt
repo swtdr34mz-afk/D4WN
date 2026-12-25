@@ -117,6 +117,7 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/Card.cpp
     src/SongPack.cpp
     src/Assist.cpp
     src/Print.cpp
@@ -315,6 +316,9 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit masteroff panelgone livegrid beatgrid scrollbars focustest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip setup routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
+    add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 endif()
 
 # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it

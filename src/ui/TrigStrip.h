@@ -41,11 +41,14 @@ public:
     {
         auto* inst = s.beatInstrument();
         const String n = inst != nullptr ? inst->getName().toUpperCase() : String();
+        auto* cd = card::of (n);
+        if (cd != nullptr && cd->steps != 0) return Colour (cd->steps);
         if (n.contains ("HERZRASEN")) return Colour (0xffa86bff);
         if (n.contains ("DAUERWELLE")) return Colour (0xffff5fa8);
         if (n.contains ("DRUMFRUIT")) return Colour (0xffff8a3d);
         if (n.contains ("HEXENKESSEL")) return Colour (0xff7dff6b);
         if (n.contains ("T000R")) return Colour (0xffff4d3d);
+        if (cd != nullptr && cd->accent != 0) return Colour (cd->accent);
         return theme::GLOW;
     }
 

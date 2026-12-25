@@ -1117,19 +1117,22 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     static const PluginDescription* fromDragId (te::Engine&, const String& id, bool& builtin);
-    void showTab (int t) { tab = jlimit (0, 3, t); scrollY = 0; layoutTiles(); repaint(); }
+    StringArray tabs { "SYNTH", "INSTR", "DRUM", "FX" };   /* icons::shelvesOf: a plugin's card can bring a new one */
+    void showTab (int t) { tab = tabs[jlimit (0, tabs.size() - 1, t)]; scrollY = 0; layoutTiles(); repaint(); }
 private:
     Session& s;
     SearchField search;
-    struct Item { String name, group, id, key; int tab = 0; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
+    struct Item { String name, group, id, key, tab; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
     Array<Placed> placed;
     Array<std::pair<String, float>> headers;
     struct Chip { int id; String text; Rectangle<float> r; };   /* -2 ALL, -1 stars, >= 0 a folder, -3 new */
     Array<Chip> chips;
-    Rectangle<float> tabRects[4];   /* SYNTH, INSTR, DRUM, FX (icons::Shelf) */
-    int tab = 0, shelf = -2, dropChip = -99, topH = 120;
+    Array<Rectangle<float>> tabRects;
+    int tabAt (Point<float> p) const { for (int i = 0; i < tabRects.size(); ++i) if (tabRects[i].contains (p)) return i; return -1; }
+    String tab { "SYNTH" };
+    int shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
     Rectangle<float> findRow;   /* under the last tile: something missing? */
@@ -1286,6 +1289,8 @@ class MainView : public Component, public DragAndDropContainer, public Host, pub
 {
 public:
     void showShelfTab (int t);   /* (pictures) */
+    void showShelfTab (const String& name);
+    StringArray shelfTabs();
     light::Judge judge; int lightTicks = 0; double lightAt = 0, lightBusy = 0; bool lightSaid = false;
     static inline int hintForced = 0;   /* (a picture of the zoom hint: no mouse there) */
     MainView (te::Engine&);
