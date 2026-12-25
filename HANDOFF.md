@@ -35,13 +35,13 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - BEFORE | AFTER: src/DuelTap.h (audio side, only while watched), src/ui/MasterDuel.h.
 - Self-tests: ctest (43); pictures `--shot x.png 2 2000 1300 x mixer2 preopen addopen foldone | city | duel | follow`, film: `city cityfilm` -> /tmp/film.
 
-## Played with the body (chosen 25.12.2026): H4ND, 3Y3, T1LT as NOTE FX - branch `bodyfx`, one PR (hold + test), out only when approved
+## Played with the body (chosen 25.12.2026): H4ND, 3Y3, T1LT as NOTE FX - branch `bodyfx`, one PR (#101), approved 25.12.2026
 - src/BodyFx.h: Hub (one socket for the program, 127.0.0.1:47861-47868, third_party/h4nd unchanged), Player (notes, audio thread, silent in an export), Movers (4 movements turn
   knobs, message thread; `to/lo/hi<m>` in the plugin's state). src/ui/BodyFxView.h. Kinds >= notefx::HAND (`isBody`). Self-test `notefx` (+ `h4ndshot` leaves the panel open).
 - The page is the published H4ND app, opened with `?d4wn` (branch `d4wn-page` in H4ND: no WHERE TO choice, "your hand plays in D4WN"; has to be live before the release).
   D4WN answers like H4ND LINK does. Self-test with a real browser: `h4ndpage`. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
-- 3Y3: page = repo 3Y3 (not created yet, START opens /3Y3/?d4wn). T1LT: page = /t1lt/ on the homepage + tools/t1lt-link (Cloudflare Worker, only the meeting point);
-  written and tested on the homepage branch `t1lt`, NOT online yet. START of both leads nowhere until then.
+- 3Y3: page = repo 3Y3, START opens /3Y3/?d4wn (needs Settings > Pages > Source: GitHub Actions there, once). T1LT: page = /t1lt/ on the homepage + tools/t1lt-link
+  (Cloudflare Worker, only the meeting point), both online since 25.12.2026. Tests there: tools/t1lt_test.mjs, tools/t1lt_page_test.py.
 - Messages: {"type":"look"|"tilt","v":[4 x 0..1],"chord","pick","hum","pads","freeze","on"}, at least 5 a second; D4WN answers with product "D4WN" and the words for the pads.
 - Not tried with a real camera, a real phone, a real browser permission prompt yet; Windows and Mac only built.
 
