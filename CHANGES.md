@@ -2,6 +2,7 @@
 
 ## Unreleased
 - BEAT: the switch DAWLESS | DAW on HEXENKESSEL, HD-0815, T000R!, PILSNER-23, DAMPF and MF FRANZBÄR works in D4WN now. On DAWLESS the machine plays its own patterns and BEAT is quiet, before that both played at once. PLAYS in BEAT stays where you put it too, it jumped back
+- WÜSTENWIND, the ney, stands under INSTR now, and M1CR0 can tune it
 
 ## 10.1
 - New NOTE FX: H4ND. Play any synth with your hand in front of the webcam: height, distance and side turn the knobs you pick, the fingers play chords in the key of your song, a fist freezes everything. START opens the camera page in your browser, D4WN finds it by itself, no MIDI port needed. The picture stays on your computer

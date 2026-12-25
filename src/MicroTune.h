@@ -26,8 +26,8 @@ inline Fits fits (std::string n)
     for (auto& c : n) c = (char) std::toupper ((unsigned char) c);
     auto any = [&n] (std::initializer_list<const char*> l) { for (auto* x : l) if (n.find (x) != std::string::npos) return true; return false; };
     if (any ({ "DR34MLESS", "PUSTEKUCHEN", "BLECHLE" })) return Fits::SWITCH;
-    if (any ({ "NACHTEULE", "GRAIN PIANO", "HOLZWEG", "U-BOOT", "DAMPF", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "STENWIND", "TRAUERKLO", "ZUPFKUCHEN", "HEISSE LUFT", "SZPIEG" })) return Fits::NOBEND;
-    if (any ({ "KONSEQUENT", "SCHULTZ", "AR5CH", "BA-55", "MATRATZE", "PAPAGEI", "HEULSUSE", "SAUNA", "FR4NKY", "SOLARIUM", "FIKH-ST", "DROHNE", "GARGOYLE", "HEILANDZACK" })) return Fits::MONO;
+    if (any ({ "NACHTEULE", "GRAIN PIANO", "HOLZWEG", "U-BOOT", "DAMPF", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "TRAUERKLO", "ZUPFKUCHEN", "HEISSE LUFT", "SZPIEG" })) return Fits::NOBEND;
+    if (any ({ "KONSEQUENT", "SCHULTZ", "AR5CH", "BA-55", "MATRATZE", "PAPAGEI", "HEULSUSE", "SAUNA", "FR4NKY", "SOLARIUM", "FIKH-ST", "DROHNE", "GARGOYLE", "HEILANDZACK", "STENWIND" })) return Fits::MONO;
     return Fits::MPE;
 }
 
