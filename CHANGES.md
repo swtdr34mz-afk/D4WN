@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.1
 - Windows: the panel pictures in the instrument lists show up now (11.0 still showed some of them empty).
 
 ## 11.0
