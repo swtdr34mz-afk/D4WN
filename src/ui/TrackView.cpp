@@ -3696,6 +3696,9 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
+    if (isPositiveAndBelow (h, items.size()) && items[h].desc && hasPanelPic (*items[h].desc))   /* what it looks like, beside the shelf */
+        PanelCard::get().over (items[h].name, *this, getScreenBounds(), e.getScreenPosition().y, 450);
+    else PanelCard::gone (*this);
     setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabAt (e.position) >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
 
@@ -3764,6 +3767,7 @@ void InstrumentZone::tileMenu (int i)
 
 void InstrumentZone::mouseDown (const MouseEvent& e)
 {
+    PanelCard::gone (*this);
     dragging = false;
     if (const int t = tabAt (e.position); t >= 0) { search.clear(); showTab (t); return; }
     const int c = chipAt (e.position);
@@ -3831,6 +3835,7 @@ void InstrumentZone::mouseUp (const MouseEvent& e)
 
 void InstrumentZone::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
 {
+    PanelCard::gone (*this);
     scrollY = jlimit (0, jmax (0, contentH - (getHeight() - topH - 20)), scrollY - (int) (w.deltaY * 240));
     layoutTiles();
     repaint();

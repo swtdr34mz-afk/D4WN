@@ -52,7 +52,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
         o->setProperty ("image", Base64::toBase64 (png.getData(), png.getDataSize()));
         const auto json = JSON::toString (var (o.get()), true);
         if (robotOn()) return;
-        if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
+        if (String (DAW_BUG_RELAY).isEmpty() || ! webThere()) { fallback(); return; }
         Thread::launch ([json, fallback, name] {
             int code = 0;
             auto stream = URL (String (DAW_BUG_RELAY) + "/share").withPOSTData (json)

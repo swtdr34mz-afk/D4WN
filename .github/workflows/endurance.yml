@@ -24,7 +24,7 @@ jobs:
         with:
           packages: >-
             libasound2-dev libasound2-plugins pulseaudio libfreetype6-dev libfontconfig1-dev libxrandr-dev libxinerama-dev
-            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev xvfb clang lld libclang-rt-18-dev ninja-build
+            libxcursor-dev libxi-dev libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev libcurl4-openssl-dev xvfb clang lld libclang-rt-18-dev ninja-build
       - run: tools/get_engine.sh deps/tracktion_engine
       - name: Build (memory checked, no way to Discord)
         run: |

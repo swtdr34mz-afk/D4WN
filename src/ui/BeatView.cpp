@@ -175,7 +175,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         }
         auto swtd = s.swtdInstruments();
         if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
-        for (auto& d : swtd) m.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });
+        for (auto& d : swtd) addPluginItem (m, d, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });
         if (swtd.isEmpty()) m.addItem ("No SWTD instruments found yet (P0RT4L installs them)", false, false, [] {});
         if (s.linked())
         {

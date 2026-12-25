@@ -211,6 +211,7 @@ public:
             quit(); return;
         }
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
+        if (args[0].startsWith ("--")) PanelPics::source().clear();   /* tests and pictures: nothing from the web */
         if (args[0] == "--shot") { shot (args); return; }
         if (args[0] == "--render") { render (args); return; }
         if (args[0] == "--tunetest") { tuneTest (args); return; }
@@ -2845,6 +2846,94 @@ private:
                 }
                 expect (ok, "shelves"); std::printf ("shelves: %s\n", ok ? "ok" : "FAILED");
                 if (args.contains ("shelfpic")) { v.showShelfTab (args.contains ("shelf1") ? 1 : args.contains ("shelf2") ? 2 : args.contains ("shelf3") ? 3 : 0); v.session.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); }
+            }
+            if (args.contains ("panels"))   /* self-test: the panel's picture beside a menu and the shelf (PanelPics.h) - a list and pictures of its own, no web */
+            {
+                auto& se = v.session; auto& list = se.engine.getPluginManager().knownPluginList;
+                const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-panels-" + String (Random::getSystemRandom().nextInt (1000000)));
+                dir.createDirectory();
+                PanelPics::folder() = dir.getChildFile ("kept"); PanelPics::source() = dir.getChildFile ("hub.json").getFullPathName();
+                auto wait = [] (auto&& there, int ms) { for (int i = 0; i < ms / 20 && ! there(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (20); return there(); };
+                auto picture = [&] (const String& f, int w, int h, Colour c)
+                {
+                    Image i (Image::RGB, w, h, true, SoftwareImageType()); { Graphics g (i); g.fillAll (c); }
+                    dir.getChildFile (f).deleteFile(); FileOutputStream o (dir.getChildFile (f)); JPEGImageFormat().writeImageToStream (i, o);
+                };
+                auto hub = [&] (const String& v6)
+                {
+                    const auto at = dir.getFullPathName() + "/";
+                    dir.getChildFile ("hub.json").replaceWithText ("{ \"plugins\": ["
+                        "{ \"id\": \"PROBLEM-6\", \"name\": \"PROBLEM 6\", \"image\": \"" + at + "six.jpg?v=" + v6 + "\", \"was\": [\"PROPHET-67\"] },"
+                        "{ \"id\": \"FLUEGELSCHLAG\", \"name\": \"FL\\u00dcGELSCHLAG\", \"image\": \"" + at + "wing.jpg?v=1\" },"
+                        "{ \"id\": \"GARGOYLE-VST\", \"name\": \"GARGOYLE\", \"image\": \"" + at + "none.jpg?v=1\" },"
+                        "{ \"id\": \"BAD\", \"name\": \"BAD\", \"image\": \"/elsewhere/six.jpg\" } ], \"tools\": [ { \"id\": \"X\", \"name\": \"PROBLEM 6\", \"image\": \"" + at + "wing.jpg\" } ] }");
+                };
+                expect (PanelPics::keyOf (String::fromUTF8 ("FL\xc3\x9cGELSCHLAG")) == PanelPics::keyOf ("FLUEGELSCHLAG") && PanelPics::keyOf ("GARGOYLE VST") == PanelPics::keyOf ("Gargoyle")
+                        && PanelPics::keyOf ("PROBLEM-6") == PanelPics::keyOf ("Problem 6") && PanelPics::keyOf ("PROBLEM 6") != PanelPics::keyOf ("PROBLEM 12"), "panels: one name, however it is written");
+                picture ("six.jpg", 1600, 700, Colours::red); picture ("wing.jpg", 500, 900, Colours::blue); hub ("1");
+                auto here = [] (const String& n) { return [n] { return PanelPics::get().of (n).isValid(); }; };
+                expect (wait (here ("PROBLEM 6"), 5000) && wait (here ("PROPHET 67"), 5000) && wait (here ("FLUEGELSCHLAG"), 5000), "panels: the pictures come, by the old name too");
+                { const auto i = PanelPics::get().of ("PROBLEM 6"); expect (i.getWidth() == 800 && i.getHeight() == 350 && i.getPixelAt (400, 100).getRed() > 200, "panels: small, and the right one"); }
+                { const auto i = PanelPics::get().of ("FLUEGELSCHLAG"); expect (i.getHeight() == 540 && i.getWidth() == 300, "panels: a tall one"); }
+                expect (! wait (here ("BAD"), 400) && ! wait (here ("GARGOYLE VST"), 400) && ! wait (here ("NOBODY"), 200), "panels: from elsewhere, not there, unknown: no picture");
+                /* a new GUI: the next start shows the kept one at once and the new one right after; the old file is gone */
+                delete &PanelPics::get(); delete &PanelCard::get();
+                picture ("six.jpg", 1600, 700, Colours::lime); hub ("2");
+                expect (wait (here ("PROBLEM 6"), 5000), "panels: after a new start");
+                expect (wait ([] { return PanelPics::get().of ("PROBLEM 6").getPixelAt (400, 100).getGreen() > 200; }, 5000), "panels: a new GUI brings its new picture");
+                expect (PanelPics::folder().getNumberOfChildFiles (File::findFiles, "PROBLEM-6_*") == 1, "panels: the picture before is gone");
+                /* no list, no web: what is kept still shows */
+                delete &PanelPics::get(); dir.getChildFile ("hub.json").deleteFile();
+                expect (wait (here ("PROBLEM 6"), 5000), "panels: offline, from what is kept");
+                /* beside it, never over it, never off the screen */
+                using R = Rectangle<int>; const R scr (0, 0, 1920, 1040);
+                expect (PanelCard::place ({ 300, 100, 200, 600 }, scr, 400, 200, 300) == R (508, 200, 400, 200) && PanelCard::place ({ 1700, 0, 220, 1040 }, scr, 400, 200, 10) == R (1292, 4, 400, 200)
+                        && PanelCard::place ({ 300, 100, 200, 900 }, scr, 400, 200, 1030).getBottom() == 1036 && PanelCard::place ({ 100, 0, 1700, 900 }, scr, 400, 200, 100).isEmpty(), "panels: where it stands");
+                /* the real menu: lit by the arrow keys, the picture stands beside it; closed: gone */
+                int uid = 993000;
+                auto known = [&] (const String& name, const String& maker)
+                {
+                    PluginDescription d; d.name = d.descriptiveName = name; d.manufacturerName = maker; d.category = "Instrument|Synth"; d.isInstrument = true;
+                    d.pluginFormatName = "VST3"; d.fileOrIdentifier = dir.getChildFile (name + ".vst3").getFullPathName(); d.uniqueId = d.deprecatedUid = ++uid; list.addType (d); return d;
+                };
+                const auto six = known ("PROBLEM 6", "swtdr34mz"); const auto theirs = known ("FLUEGELSCHLAG", "Else");
+                expect (hasPanelPic (six) && ! hasPanelPic (theirs) && ! hasPanelPic (Session::noteFxDesc (0)), "panels: only our plugins have one");
+                if (args.contains ("panelspic"))   /* with real pictures: D4WN_PANELS=<a hub.json>; the menu and its picture as a file each */
+                {
+                    delete &PanelPics::get(); PanelPics::folder() = dir.getChildFile ("real"); PanelPics::source() = SystemStats::getEnvironmentVariable ("D4WN_PANELS", {});
+                    for (auto& n : StringArray::fromTokens ("KONSEQUENT 73,DICHT,TRAUERKLOSS,SZPIEG,HEILANDZACK,COLLAPSE", ",", {})) known (n, "swtdr34mz");
+                }
+                /* a menu stays open only over a program that is in front: a window with the keyboard (no title bar: JUCE on Linux closes menus when such a window is moved) */
+                Component front; front.setBounds (20, 20, 120, 60); front.setWantsKeyboardFocus (true); front.addToDesktop (0); front.setVisible (true); front.toFront (true);
+                wait ([&] { front.grabKeyboardFocus(); return front.hasKeyboardFocus (false) && Process::isForegroundProcess(); }, 2000);
+                if (args.contains ("panelspic")) std::printf ("panels: in front %d, focus %d\n", (int) Process::isForegroundProcess(), (int) front.hasKeyboardFocus (false));
+                if (args.contains ("panelspic")) { const auto u = SystemStats::getEnvironmentVariable ("D4WN_WEB", {}); if (u.isNotEmpty()) std::printf ("panels: web %d, %s: %d characters\n", (int) webThere(), u.toRawUTF8(), webThere() ? URL (u).readEntireTextStream().length() : 0); }
+                String took;
+                v.showInstrumentMenu ([&] (const PluginDescription* d) { took = d != nullptr ? d->name : String ("4AM"); });
+                MessageManager::getInstance()->runDispatchLoopUntil (300);
+                auto menu = []() -> Component* { auto& d = Desktop::getInstance(); for (int i = d.getNumComponents(); --i >= 0;) if (auto* c = d.getComponent (i); c->getName() == "menu" || dynamic_cast<PopupMenu::CustomComponent*> (c->getChildComponent (0)) != nullptr) return c; return Component::getCurrentlyModalComponent(); };
+                Component::SafePointer<Component> m (menu());
+                expect (m != nullptr, "panels: the menu is open");
+                bool shown = false;
+                for (int k = 0; k < 12 && m != nullptr && ! shown; ++k)
+                {
+                    m->keyPressed (KeyPress (KeyPress::downKey));
+                    m->createComponentSnapshot (m->getLocalBounds());   /* (it is painted as on a screen) */
+                    if (m != nullptr) shown = wait ([] { return PanelCard::get().showing() == "PROBLEM 6"; }, 700);
+                    if (PanelCard::get().showing().isNotEmpty() && args.contains ("panelspic"))
+                        for (auto& [c, f] : { std::pair<Component*, String> (m.getComponent(), "menu"), std::pair<Component*, String> (&PanelCard::get(), PanelCard::get().showing()) })
+                        { File o ("/tmp/panels-" + f + ".png"); o.deleteFile(); FileOutputStream out (o); PNGImageFormat().writeImageToStream (c->createComponentSnapshot (c->getLocalBounds(), true, 2.0f), out); }
+                }
+                expect (m != nullptr, "panels: the menu stays open");
+                expect (shown, "panels: the lit plugin's picture");
+                if (args.contains ("panelspic")) { File o ("/tmp/panels-screen.txt"); o.replaceWithText ((m != nullptr ? m->getScreenBounds().toString() : String()) + "\n" + PanelCard::get().getScreenBounds().toString()); ChildProcess c; c.start ("import -window root /tmp/panels-screen.png"); c.waitForProcessToFinish (8000); }
+                if (shown && m != nullptr) expect (! PanelCard::get().getScreenBounds().intersects (m->getScreenBounds()), "panels: beside the menu, not over it");
+                if (m != nullptr) m->keyPressed (KeyPress (KeyPress::returnKey));
+                expect (wait ([&] { return took.isNotEmpty(); }, 2000) && took == "PROBLEM 6", ("panels: RETURN takes it: " + took).toRawUTF8());
+                expect (wait ([] { return PanelCard::get().showing().isEmpty(); }, 2000), "panels: gone with the menu");
+                PanelPics::source().clear();
+                std::printf ("panels: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                dir.deleteRecursively();
             }
             if (args.contains ("cards"))   /* self-test: a plugin says itself what it is (Card.h) - plugins made up, with a card in their bundle */
             {

@@ -1213,9 +1213,18 @@ void MainView::openAssist (te::AudioTrack& t)
         if (x->itemID == id) { session.selectClip (nullptr); session.selectTrack (x); inspector.showNow(); inspector.openAssist (x); }
 }
 
+/* what a plugin menu is about to list: its pictures are fetched before the mouse gets there */
+static void picturesFor (const Array<PluginDescription>& ours)
+{
+    StringArray n;
+    for (auto& d : ours) if (hasPanelPic (d)) n.add (d.name);
+    PanelPics::get().ahead (n);
+}
+
 void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)> picked)
 {
     auto swtd = session.swtdInstruments(), other = session.otherInstruments();
+    picturesFor (swtd);
     PopupMenu m;
     { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, [picked] (const PluginDescription& d) { picked (&d); }); }
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
@@ -1227,7 +1236,7 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
             {
                 if (! head) m.addSectionHeader ("SWTD " + k);
                 head = true;
-                m.addItem (d.name, [picked, d] { picked (&d); });
+                addPluginItem (m, d, [picked, d] { picked (&d); });
             }
     }
     m.addSectionHeader ("BUILT-IN");
@@ -1249,11 +1258,11 @@ static void addShelves (PopupMenu& m, const Array<PluginDescription>& all, std::
     auto find = [&] (const String& id) -> const PluginDescription* { for (auto& d : all) if (d.createIdentifierString() == id) return &d; return nullptr; };
     bool any = false;
     for (auto& id : lib.favourites)
-        if (auto* d = find (id)) { if (! any) m.addSectionHeader (String::fromUTF8 ("\xe2\x98\x85 FAVOURITES")); any = true; m.addItem (d->name, [pick, dd = *d] { pick (dd); }); }
+        if (auto* d = find (id)) { if (! any) m.addSectionHeader (String::fromUTF8 ("\xe2\x98\x85 FAVOURITES")); any = true; addPluginItem (m, *d, [pick, dd = *d] { pick (dd); }); }
     for (auto& f : lib.folders)
     {
         PopupMenu sub;
-        for (auto& id : f.ids) if (auto* d = find (id)) sub.addItem (d->name, [pick, dd = *d] { pick (dd); });
+        for (auto& id : f.ids) if (auto* d = find (id)) addPluginItem (sub, *d, [pick, dd = *d] { pick (dd); });
         if (sub.getNumItems() > 0) m.addSubMenu (f.name, sub);
     }
     if (any || ! lib.folders.isEmpty()) m.addSeparator();
@@ -1262,11 +1271,12 @@ static void addShelves (PopupMenu& m, const Array<PluginDescription>& all, std::
 void MainView::showEffectMenu (std::function<void (const PluginDescription&)> picked)
 {
     auto swtd = session.swtdEffects(), other = session.otherEffects();
+    picturesFor (swtd);
     PopupMenu m;
     { Array<PluginDescription> all (swtd); all.addArray (other); addShelves (m, all, picked); }
     m.addSectionHeader ("SWTD EFFECTS");
     if (swtd.isEmpty()) m.addItem ("Find plugins...", [this] { scanPlugins(); });
-    for (auto& d : swtd) m.addItem (d.name, [picked, d] { picked (d); });
+    for (auto& d : swtd) addPluginItem (m, d, [picked, d] { picked (d); });
     if (! other.isEmpty())
     {
         PopupMenu sub;

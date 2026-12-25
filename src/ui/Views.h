@@ -20,6 +20,7 @@
 #include "SongBar.h"
 #include "Glide.h"
 #include "SearchField.h"
+#include "PanelPics.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -1111,7 +1112,7 @@ public:
     void paint (Graphics&) override;
     void resized() override;
     void mouseMove (const MouseEvent&) override;
-    void mouseExit (const MouseEvent&) override { hover = -1; repaint(); }
+    void mouseExit (const MouseEvent&) override { hover = -1; PanelCard::gone (*this); repaint(); }
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
     void mouseUp (const MouseEvent&) override;

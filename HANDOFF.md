@@ -10,7 +10,14 @@ Where every part lives (city, mixer, mastering, SAY IT, FOLLOW, BodyFx, D1GG3R, 
 Everything older: docs/history/HANDOFF-to-9.2.md.
 
 ## State, 25.12.2026
-- 10.5 is out everywhere. The endurance test and what it found: branch `d4wn/endurance`, goes out as the next version by itself.
+- 10.6 (the endurance test's fixes) went out by itself; its Discord post waits in the homepage's queue.
+- The panel pictures (wish #393): branch `d4wn/panel-pictures`, goes out as the next version by itself.
+
+## The panel pictures
+- src/ui/PanelPics.h: hovering over one of our plugins (menus through `addPluginItem`, the shelf) shows its panel. The list and the pictures are the homepage's (hub.json, as P0RT4L), so a new plugin
+  or a new GUI needs nothing in here. Kept small in the app folder (`panels`). No web, no picture. Self-test `panels`; with real pictures: `panels panelspic`, D4WN_PANELS=<a hub.json>.
+- 4AM has no picture: there is none on the homepage. The real hub.json was not reachable from here (tried with files, and https with another page): look once in the finished 10.7.
+- Linux has https now (NEEDS_CURL, looked for at run time); before, BUG and SHARE ended on the clipboard there.
 
 ## The robot (endurance test)
 - `src/Robot.h`: `D4WN --robot seed=7 steps=3000 [plugins=/folder/with/vst3s] [only=hand|song|undo]`. Real mouse and keys on whatever is on the screen, mixed with
@@ -25,8 +32,6 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - 4AM wrote behind its delay lines after a change to a lower sample rate. The SWTD plugins have not been looked at for the same mistake (a write position that `prepare` does not set back).
 
 ## Open
-- Next. Wish from the bug forum (#393, 25.12.2026, approved): in the list for adding a track, hovering over an instrument shows a small picture of its panel. Use the panel pictures
-  that already exist for the homepage and P0RT4L (no new ones), so a new GUI changes it along the same chain.
 - BEAT link, left in the machines (weekly plan, 8.1.): 1. a pattern that fits no grid is not reported, D4WN writes over it (HEXENKESSEL, HD-0815, T000R!); 2. MF FRANZBAER: untouched
   factory patterns should count as free; 3. DAMPF ignores steps for a set never used. Details: docs/history/HANDOFF-to-10.5.md, "Open".
 - H4ND has the same crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix already.
