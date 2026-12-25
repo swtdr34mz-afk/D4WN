@@ -39,7 +39,7 @@ public:
             fg.addTransform (AffineTransform::scale (sc));
             drawLive (fg);
         }
-        post (frame, sc);
+        post (frame);
         g.drawImageAt (frame, (int) off.x, (int) off.y);
         if (glitchT > 0) glitchOverlay (g);
     }
@@ -354,7 +354,7 @@ private:
         }
     }
 
-    void post (Image& im, float sc) const { nightBloom (im); (void) sc; }
+    static void post (Image& im) { nightBloom (im); }
 
     void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
     {

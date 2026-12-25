@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The K1T's big panel in the lower zone, in 4AM's night look (worn neon, flickering segments, grain, VHS shift):
+/* The K1T's big panel in the lower zone, in 4AM's night look (worn neon, flickering segments, bloom):
  * the lanes as tabs on top, then MACHINE (ERROR KIT, D4WN, FM KIT), SOUND (the machine's knobs or the sample with its
  * wave), PLAY (choke, one shot / gate, swing, duplicate, own track), SHAPE (envelope and filter, or the ERROR KIT's
  * deeper knobs) and LFO | VELOCITY. Everything the inspector's lane editor did, on one page - the inspector stays free.
@@ -57,7 +57,7 @@ public:
             build();
             drawLive (fg);
         }
-        nightPost (frame, sc, grain, { 82, 344, 396, 612 });
+        nightBloom (frame);
         shot = frame; shotScale = sc; dirty = false;
         g.drawImageAt (frame, (int) off.x, (int) off.y);
     }
@@ -118,7 +118,6 @@ private:
     LanePanel lp;
     std::vector<Ctl> ctls;
     Image cache; float cacheScale = 0, shotScale = 0;
-    std::vector<uint8> grain;
     int heldStep = -1;                 /* the step whose own knobs are shown and turned (right-click), -1: the lane's */
     int page = 0;                      /* 16 steps at a time */
     int paintTo = -1;                  /* sweeping over steps: 1 sets, 0 clears */
@@ -559,16 +558,7 @@ private:
             txt (g, "FM KIT", 36, 279, 10.0f, LEG());
             txt (g, "CHOKE GROUP", 1236, 143, 10.0f, LEG());
             txt (g, "PLAYS", 1236, 213, 10.0f, LEG());
-            Random sr (41);
-            for (int i = 0; i < 140; ++i)
-            {
-                const float x = sr.nextFloat() * DW, y = sr.nextFloat() * DH, l = 8.0f + sr.nextFloat() * 82.0f, a = sr.nextFloat() - 0.5f;
-                g.setColour (Colour (0xffccf2ff).withAlpha (0.03f + 0.06f * sr.nextFloat()));
-                g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.4f + 0.6f * sr.nextFloat());
-            }
-            for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }
         }
-        grain = nightGrain (w, h, 0.35f);   /* K1T: much less grain than 4AM - it is a working page */
     }
     void drawLive (Graphics& g)
     {
