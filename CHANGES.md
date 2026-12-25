@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 10.5
 - New SWTD plugins tell D4WN themselves what they are: shelf, colours, letters on the tile, pitch bend, what Dawn says about them. They stand in the right place at once, D4WN needs no update for them any more. A new kind of plugin gets a shelf of its own
 
 ## 10.4
