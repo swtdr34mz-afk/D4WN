@@ -914,7 +914,7 @@ NoteFxPlugin* Session::addNoteFx (te::AudioTrack& t, int kind)
     if (auto* n = dynamic_cast<NoteFxPlugin*> (p.get()); n != nullptr && n->movers != nullptr)
         for (auto* q : t.pluginList.getPlugins()) if (q->isSynth()) { if (auto* a = body::filterOf (*q)) n->movers->give (0, *a); break; }
     static const char* hint[] = { "ARP: hold a chord", "SCALE: wrong notes go to the right ones", "NOTE ECHO: every note comes back, quieter", "HUMANIZE: a little late, a little softer or louder",
-                                  "T0X1C: hold a key - the steps climb from it", "M1CR0: pick a scale - the synth plays its notes", "H4ND: START opens it in your browser - your hand plays this track" };
+                                  "T0X1C: hold a key - the steps climb from it", "M1CR0: pick a scale - the synth plays its notes", "H4ND: START opens it in your browser - your hand plays this track", "3Y3: START opens it in your browser - look at a field and it plays", "T1LT: START opens a page with a code - scan it with your phone" };
     say (hint[jlimit (0, notefx::numKinds - 1, kind)]);
     changed();
     return dynamic_cast<NoteFxPlugin*> (p.get());

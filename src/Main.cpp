@@ -2526,7 +2526,7 @@ private:
                     const String hello = "GET /h4nd HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: https://swtdr34mz-afk.github.io\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
                     sk.write (hello.toRawUTF8(), (int) hello.getNumBytesAsUTF8()); wait (200);
                     char back[2048] {}; if (sk.waitUntilReady (true, 1000) == 1) sk.read (back, 2047, false);
-                    expect (String (CharPointer_ASCII (back)).contains ("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && hub.linked(), "h4nd: the handshake");
+                    expect (String (CharPointer_ASCII (back)).contains ("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=") && hub.linked (notefx::HAND), "h4nd: the handshake");
                     auto hand = [&] (float x, float y, float fist, int fingers, int ms) {
                         for (int k = 0; k * 16 < ms; ++k)
                         {
@@ -2559,8 +2559,34 @@ private:
                     auto keepState = h->state.createCopy(); h->movers->take (2); expect (h->movers->target (2) == nullptr, "h4nd: turn nothing"); h->restorePluginStateFromValueTree (keepState); expect (h->movers->target (2).get() == other, "h4nd: saved with the song");
                     expect (noteFxTest (v, "fits", 0, 0), "h4nd: every word fits");
                     expect (! se.noteFxToClip (*t) && h->isEnabled(), "h4nd: TO CLIP leaves it alone");
+                    /* 3Y3 and T1LT on the same line */
+                    auto say = [&] (const String& j) { const int n = (int) j.getNumBytesAsUTF8(); MemoryOutputStream o; o.writeByte ((char) 0x81); o.writeByte ((char) (0x80 | 126)); o.writeByte ((char) (n >> 8)); o.writeByte ((char) (n & 255)); o.writeInt (0); o.write (j.toRawUTF8(), (size_t) n); sk.write (o.getData(), (int) o.getDataSize()); };
+                    for (int kd : { (int) notefx::LOOK, (int) notefx::TILT })
+                    {
+                        const bool eye = kd == notefx::LOOK; const String nm = notefx::kindName (kd);
+                        auto need = [&] (bool c, const char* what) { expect (c, (nm + ": " + what).toRawUTF8()); };
+                        h->setEnabled (false);
+                        auto* x = se.addNoteFx (*t, kd); openPluginWindow (*x); wait (700);
+                        need (x->movers->target (0) == cut && ! hub.linked (kd), "the first movement has the filter, nobody is there yet");
+                        cut->setNormalisedParameter (0.5f, sendNotification);
+                        auto play2 = [&] { tracktion::MidiMessageArray mm; std::vector<int> pl; x->player.render (hub, mm, 0, false, &pl); return pl; };
+                        auto send = [&] (const String& more, int ms) { for (int k = 0; k * 33 < ms; ++k) { say (String ("{\"type\":\"") + (eye ? "look" : "tilt") + "\",\"v\":[0.9,0.6,0.7,0.2]" + more + "}"); wait (33); } };
+                        send (eye ? ",\"chord\":-1,\"field\":2,\"fill\":0.6" : "", 800); play2();
+                        need (hub.linked (kd) && std::abs (cut->getCurrentNormalisedValue() - 0.865f) < 0.03f, "it turns the filter");
+                        send (eye ? ",\"chord\":3,\"field\":2,\"fill\":0.6,\"hum\":64" : ",\"pads\":5", 300); play2(); play2();
+                        std::printf ("%s: %d notes held\n", nm.toRawUTF8(), x->player.held.load());
+                        need (x->player.held.load() >= (eye ? 4 : 2), "it plays");
+                        need (JSON::toString (x->words(), true).contains (eye ? "sus" : "notes"), "words for the page");
+                        { Image img (Image::RGB, v.getWidth(), v.getHeight(), true); Graphics g (img); v.paintEntireComponent (g, true); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile (eye ? "3y3.png" : "t1lt.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                        send (eye ? ",\"chord\":3,\"freeze\":true" : ",\"pads\":0,\"freeze\":true", 200); play2(); need (x->player.held.load() >= (eye ? 4 : 2), "FREEZE holds");
+                        need (noteFxTest (v, "fits", 0, 0), "every word fits");
+                        say (String ("{\"type\":\"") + (eye ? "look" : "tilt") + "\",\"on\":false}"); wait (1500); play2(); play2();
+                        need (x->player.held.load() == 0 && std::abs (cut->getCurrentNormalisedValue() - 0.5f) < 0.02f, "gone: nothing hangs, the knob is back");
+                        x->deleteFromParent(); wait (100);
+                    }
+                    h->setEnabled (true); openPluginWindow (*h); wait (200);
                     if (args.contains ("h4ndshot")) hand (0.45f, 0.8f, 0, 5, 1500);
-                    else { sk.close(); wait (500); expect (! hub.linked(), "h4nd: the browser is gone"); h->deleteFromParent(); wait (100); }
+                    else { sk.close(); wait (500); expect (! hub.linked (notefx::HAND), "h4nd: the browser is gone"); h->deleteFromParent(); wait (100); }
                 }
                 std::printf ("notefx: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                 for (int k = 0; k < notefx::numKinds; ++k) if (args.contains ("nfx" + String (k)))

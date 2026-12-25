@@ -2,6 +2,8 @@
 
 ## Unreleased
 - New NOTE FX: H4ND. Play any synth with your hand in front of the webcam: height, distance and side turn the knobs you pick, the fingers play chords in the key of your song, a fist freezes everything. START opens the camera page in your browser, D4WN finds it by itself, no MIDI port needed. The picture stays on your computer
+- New NOTE FX: 3Y3. Play a track with your eyes and your voice, no hands needed: look at a field to play its chord or note, hum a melody, and let mouth, voice, head and brows turn the knobs you pick. Chords land on the beat. The picture stays on your computer
+- New NOTE FX: T1LT. Your phone is the controller: scan a code, no app needed. Tilt, turn, spin and shake it to turn the knobs you pick, its eight pads play notes or chords in the key of your song. Phone and computer have to be in the same WiFi
 
 ## 10.0
 - T34CH, the lessons beside 4AM and U-BOOT, is gone again

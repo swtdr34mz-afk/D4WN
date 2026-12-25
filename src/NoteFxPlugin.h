@@ -26,7 +26,7 @@ public:
             par[i]->attachToCurrentValue (value[i]);
         }
         if (kind == notefx::TOXIC && ! state.hasProperty ("steps")) state.setProperty ("steps", toText (notefx::firstSteps()), nullptr);
-        if (notefx::isBody (kind)) { hub = std::make_unique<SharedResourcePointer<body::Hub>>(); movers = std::make_unique<body::Movers> (*this, [this] { return body::movesOf ((*hub)->look()); }); }
+        if (notefx::isBody (kind)) { hub = std::make_unique<SharedResourcePointer<body::Hub>>(); movers = std::make_unique<body::Movers> (*this, [this] { return kind == notefx::HAND ? body::movesOf ((*hub)->look()) : body::movesOf ((*hub)->live (kind)); }); if (kind != notefx::HAND) movers->slow = [this] { if (isEnabled()) (*hub)->setWords (kind, words()); }; }
         copyDown();
     }
     ~NoteFxPlugin() override { movers.reset(); notifyListenersOfDeletion(); for (auto& p : par) if (p != nullptr) p->detachFromCurrentValue(); }
@@ -77,7 +77,8 @@ public:
         {
             if (fc.isRendering) return;
             if (wantStop.exchange (false)) player.stop();
-            player.render (**hub, midi, fc.editTime.getStart().inSeconds(), fc.isPlaying);
+            const double at = fc.editTime.getStart().inSeconds();
+            player.render (**hub, midi, at, fc.isPlaying, nullptr, fc.bufferNumSamples / rate, songBeatAt (at), jmax (10.0, songBpm().load()) / 60.0);
             return;
         }
         if (fresh.exchange (false))
@@ -139,12 +140,27 @@ public:
     body::Player player;
     std::unique_ptr<SharedResourcePointer<body::Hub>> hub;
     std::unique_ptr<body::Movers> movers;
+    int moodNow() const { const int m = (int) state.getProperty ("mood", -1), song = songKey.load(); return m >= 0 ? jmin (3, m) : song >= 0 && song < 12 ? 1 : 0; }
+    /* what stands on the page's buttons */
+    var words() const
+    {
+        const auto b = handSetup(); auto* o = new DynamicObject(); juce::Array<var> c, n;
+        const bool chords = kind == notefx::LOOK || b.pick.chords;
+        for (int i = 0; i < 7; ++i) c.add (String (bodymusic::chordName (b.pick.key, b.pick.md, i)));
+        for (int i = 0; i < (kind == notefx::LOOK ? 7 : 8); ++i) n.add (String (bodymusic::pitchName (kind == notefx::LOOK ? bodymusic::tune (b.pick.key, b.pick.md, i) : b.pick.pad[(size_t) i])));
+        if (kind == notefx::TILT && chords) { n = c; n.add (String (bodymusic::pitchName (b.pick.pad[7]))); }
+        juce::Array<var> mv; for (int m = 0; m < body::numMoves; ++m) { auto a = movers->target (m); mv.add (a != nullptr ? a->getParameterName().toUpperCase().substring (0, 18) : String()); }
+        o->setProperty ("chords", c); o->setProperty ("notes", n); o->setProperty ("moves", mv); o->setProperty ("play", b.notes);
+        return var (o);
+    }
     /* AUTO: the song's key, in its five-note scale - no chord of the hand is a wrong one */
     body::Setup handSetup() const
     {
         body::Setup b; const int song = songKey.load(), k = get ("key");
         b.notes = (int) state.getProperty ("notes", 1) != 0; b.freeze = (int) state.getProperty ("freeze", 1);
         b.key = k >= 0 ? jmin (11, k) : song >= 0 ? song % 12 : 9; b.scale = k >= 0 ? jlimit (0, 8, get ("scale")) : song >= 0 && song < 12 ? 7 : 8;
+        b.kind = kind; b.pick.look = kind == notefx::LOOK; b.pick.key = b.key; b.pick.md = moodNow(); b.pick.octaves = jlimit (-2, 2, (int) state.getProperty ("octaves", 0)); b.pick.chords = (int) state.getProperty ("padChords", 0) != 0;
+        { const auto& sc = h4nd::scales()[(size_t) b.scale]; for (int i = 0; i < 8; ++i) b.pick.pad[(size_t) i] = 48 + b.key + 12 * (i / sc.len) + sc.steps[i % sc.len] + 12 * b.pick.octaves + (b.key < 6 ? 12 : 0); }
         b.octave = jlimit (1, 6, (int) state.getProperty ("oct", 3)); b.range = jlimit (1, 3, (int) state.getProperty ("range", 2));
         return b;
     }

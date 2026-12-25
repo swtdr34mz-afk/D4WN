@@ -39,7 +39,10 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - src/BodyFx.h: Hub (one socket for the program, 127.0.0.1:47861-47868, third_party/h4nd unchanged), Player (notes, audio thread, silent in an export), Movers (4 movements turn
   knobs, message thread; `to/lo/hi<m>` in the plugin's state). src/ui/BodyFxView.h. Kinds >= notefx::HAND (`isBody`). Self-test `notefx` (+ `h4ndshot` leaves the panel open).
 - The page is the published H4ND app, unchanged: D4WN answers like H4ND LINK does. Its notes go into MidiCapture (CAPTURE / KEEP THE NOTES).
-- Not tried with a real camera and a real browser yet.
+- 3Y3: page = repo 3Y3 (not created yet, START opens /3Y3/?d4wn). T1LT: page = /t1lt/ on the homepage + tools/t1lt-link (Cloudflare Worker, only the meeting point);
+  written and tested on the homepage branch `t1lt`, NOT online yet. START of both leads nowhere until then.
+- Messages: {"type":"look"|"tilt","v":[4 x 0..1],"chord","pick","hum","pads","freeze","on"}, at least 5 a second; D4WN answers with product "D4WN" and the words for the pads.
+- Not tried with a real camera, a real phone, a real browser permission prompt yet; Windows and Mac only built.
 
 ## New parts (chosen 24.12.2026): D1GG3R, BL1ND, F1N1SH out in 9.8; 3Y3 is an app of its own
 1. D1GG3R - built. src/SampleMatch.h (plain C++, tests/samplematch_test.cpp),
