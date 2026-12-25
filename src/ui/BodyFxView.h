@@ -30,7 +30,7 @@ public:
         {
             shot = cache.createCopy();
             { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); drawLive (fg); }
-            nightPost (shot, sc, grain, { 6, 82, 320, 626 });
+            nightBloom (shot);
             dirty = false;
         }
         g.drawImageAt (shot, (int) off.x, (int) off.y);
@@ -86,7 +86,6 @@ private:
     Session* s;
     std::vector<Chip> chips;
     Image cache, shot; float cacheScale = 0; bool dirty = true, low = false;
-    std::vector<uint8> grain;
     int drag = -1, hover = -1;
     String sig;
 
@@ -243,7 +242,6 @@ private:
         const float x = lp.getBounds().getRight() + 26.0f;
         txt (g, "D4WN  .  NOTE FX", x, 44, 14.0f, ACC(), 1, Justification::left, 3.0f);
         txt (g, p->kind == notefx::HAND ? "YOUR HAND PLAYS THIS TRACK" : p->kind == notefx::LOOK ? "YOUR EYES, HEAD AND VOICE PLAY THIS TRACK" : "YOUR PHONE PLAYS THIS TRACK", x, 64, 10.0f, LEG(), 0, Justification::left, 2.0f);
-        grain = nightGrain (w, h, 0.3f);
     }
 
     void drawLive (Graphics& g)

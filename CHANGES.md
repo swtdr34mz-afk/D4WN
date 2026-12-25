@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- 4AM: the picture is clean now. The noise, the shifted colours, the torn lines and the scratches are gone, everything else looks as before
+- 4AM, K1T, STIMMBRUCH and the NOTE FX: the picture is clean now. The noise, the shifted colours, the torn lines and the scratches are gone, everything else looks as before
 - 4AM has its picture in the instrument list too
 
 ## 10.7

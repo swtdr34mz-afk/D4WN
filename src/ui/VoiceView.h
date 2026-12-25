@@ -27,7 +27,7 @@ public:
         {
             shot = cache.createCopy();
             { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); drawLive (fg); }
-            nightPost (shot, sc, grain, { 6, 82, 320, 626 });
+            nightBloom (shot);
             dirty = false;
         }
         g.drawImageAt (shot, (int) off.x, (int) off.y);
@@ -95,7 +95,6 @@ private:
     te::Plugin::Ptr keep;
     std::vector<Ctl> ctls;
     Image cache, shot; float cacheScale = 0; bool dirty = true;
-    std::vector<uint8> grain;
     int drag = -1, hover = -1; float dragStart = 0;
     String sig;
 
@@ -231,14 +230,6 @@ private:
             txt (g, "TUNE // HARMONY", x, 64, 10.0f, LEG(), 0, Justification::left, 2.0f);
         }
         txt (g, "VOICE TYPE", 610, 587, 10.0f, LEG().withMultipliedAlpha (0.8f));
-        Random sr (57);
-        for (int i = 0; i < 60; ++i)
-        {
-            const float x = sr.nextFloat() * DW, y = sr.nextFloat() * DH, l = 8.0f + sr.nextFloat() * 60.0f, a = sr.nextFloat() - 0.5f;
-            g.setColour (Colour (0xffccf2ff).withAlpha (0.02f + 0.04f * sr.nextFloat()));
-            g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.4f + 0.6f * sr.nextFloat());
-        }
-        grain = nightGrain (w, h, 0.3f);
     }
 
     void chip (Graphics& g, const Ctl& c, bool on, bool hov, int seed, const String& t, float pt = 12.0f) const

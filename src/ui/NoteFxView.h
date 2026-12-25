@@ -26,7 +26,7 @@ public:
         {
             shot = cache.createCopy();
             { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); drawLive (fg); }
-            if (! tox) nightPost (shot, sc, grain, { 6, 82, 320, 626 });
+            if (! tox) nightBloom (shot);
             dirty = false;
         }
         g.drawImageAt (shot, (int) off.x, (int) off.y);
@@ -101,7 +101,6 @@ private:
     std::vector<Chip> chips;
     std::vector<Point<float>> knobs;
     Image cache, shot; float cacheScale = 0; bool dirty = true;
-    std::vector<uint8> grain;
     int drag = -1, hover = -1, draw = -1, lane = NOTES, seenStep = -2;
     bool drawOn = true, erase = false;
     float dragStart = 0;
@@ -409,7 +408,6 @@ private:
             txt (g, "D4WN  .  NOTE FX", x, 44, 14.0f, ACC(), 1, Justification::left, 3.0f);
             txt (g, "BEFORE THE INSTRUMENT", x, 64, 10.0f, LEG(), 0, Justification::left, 2.0f);
         }
-        grain = nightGrain (w, h, 0.3f);
     }
 
     void drawLive (Graphics& g)
