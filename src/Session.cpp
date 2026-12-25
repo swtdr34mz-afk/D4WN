@@ -552,7 +552,7 @@ std::vector<Session::Port> Session::midiPorts() const
     std::vector<Port> out;
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
     {
-        if (d == nullptr || d->getDeviceType() == te::InputDevice::trackMidiDevice) continue;
+        if (d == nullptr || d->getDeviceType() == te::InputDevice::trackMidiDevice || d->getName() == "All MIDI Ins") continue;
         Port p; p.name = d->getName(); p.on = d->isEnabled(); p.keyboard = isKeyboard (*d);
         if (p.keyboard) p.plays = keyboardOwner (p.name);
         out.push_back (p);
@@ -572,6 +572,7 @@ void Session::routeKeyboards()
         auto& dev = in->getInputDevice();
         const bool keys = isKeyboard (dev);
         if (! keys && ! isDawInput (dev)) continue;
+        if (! dev.isEnabled()) continue;       /* (a switched off one hides its targets: setting it would add the track a second time, every note twice) */
         const auto now = in->getTargets();
         te::EditItemID to = sel->itemID;       /* the DAW port too: its PLAY / REC buttons and knobs reach CHORD MODE there; it plays no notes */
         if (keys)
