@@ -65,7 +65,8 @@ PanelPics::List PanelPics::parse (const String& json, const String& from)
 }
 
 /* <id>_<fingerprint of the address>.jpg: a new GUI is a new address, so a new file */
-File PanelPics::fileFor (const Entry& e) { return folder().getChildFile (e.id + "_" + String::toHexString (e.url.hashCode64()) + ".jpg"); }
+/* ("_2": the small pictures made before 10.10 came out empty on Windows - they are made again) */
+File PanelPics::fileFor (const Entry& e) { return folder().getChildFile (e.id + "_2" + String::toHexString (e.url.hashCode64()) + ".jpg"); }
 
 bool PanelPics::fetch (const String& from, MemoryBlock& into, int most)
 {
@@ -136,30 +137,33 @@ bool PanelPics::load (const String& key, bool show)
     if (it == list.end()) return false;
     const auto e = it->second;
     const auto f = fileFor (e);
-    Image img;
-    if (! f.existsAsFile())
-    {
-        MemoryBlock mb;
-        if (! fetch (e.url, mb, 12 << 20)) return false;
-        img = ImageFileFormat::loadFrom (mb.getData(), mb.getSize());
-        if (! img.isValid()) return false;
-        /* twice the size it is shown in */
-        const double k = jmin (1.0, 2.0 * cardW / img.getWidth(), 2.0 * cardH / img.getHeight());
-        const int w = jmax (1, roundToInt (img.getWidth() * k)), h = jmax (1, roundToInt (img.getHeight() * k));
-        img = smaller (img, w, h);
-        folder().createDirectory();
-        TemporaryFile t (f);
-        bool written = false;
-        if (auto o = t.getFile().createOutputStream()) { JPEGImageFormat j; j.setQuality (0.88f); written = j.writeImageToStream (img, *o); }
-        if (written && t.overwriteTargetFileWithTemporary())
-            for (auto& old : folder().findChildFiles (File::findFiles, false, e.id + "_*.jpg")) if (old != f) old.deleteFile();   /* the GUI before */
-    }
-    if (! show) return true;
-    if (! img.isValid()) img = ImageFileFormat::loadFrom (f);
-    if (! img.isValid()) { f.deleteFile(); return false; }   /* a broken file: fetched again next time */
+    /* only the bytes here: an Image made on this thread lives on the graphics card on Windows (Direct2D) and reads and
+       draws empty there - the frame stood with nothing in it. The message thread turns the bytes into the picture */
+    MemoryBlock mb;
+    const bool fresh = ! f.existsAsFile();
+    if (fresh) { if (! fetch (e.url, mb, 12 << 20)) return false; }
+    else if (! show) return true;
+    else if (! f.loadFileAsData (mb)) return false;
     shownUrl[key] = e.url;
-    MessageManager::callAsync ([key, img] {
-        if (thePics == nullptr) return;
+    MessageManager::callAsync ([key, id = e.id, mb, f, fresh, show] {
+        auto img = ImageFileFormat::loadFrom (mb.getData(), mb.getSize());
+        if (! img.isValid()) { if (! fresh) f.deleteFile(); return; }   /* a broken file: fetched again next time */
+        img = SoftwareImageType().convert (img);
+        if (fresh)
+        {
+            /* twice the size it is shown in */
+            const double k = jmin (1.0, 2.0 * cardW / img.getWidth(), 2.0 * cardH / img.getHeight());
+            const int w = jmax (1, roundToInt (img.getWidth() * k)), h = jmax (1, roundToInt (img.getHeight() * k));
+            img = smaller (img, w, h);
+            f.getParentDirectory().createDirectory();
+            TemporaryFile t (f);
+            bool written = false;
+            if (auto o = t.getFile().createOutputStream()) { JPEGImageFormat j; j.setQuality (0.88f); written = j.writeImageToStream (img, *o); }
+            if (written && t.overwriteTargetFileWithTemporary())
+                for (auto& old : f.getParentDirectory().findChildFiles (File::findFiles, false, id + "_*.jpg"))
+                    if (old != f) old.deleteFile();   /* the GUI before (and the empty ones from before 10.10) */
+        }
+        if (! show || thePics == nullptr) return;
         auto& p = *thePics;
         p.pics[key] = img;
         p.order.removeString (key); p.order.add (key);
