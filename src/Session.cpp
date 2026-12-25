@@ -3338,6 +3338,10 @@ void Session::syncLinkPatterns (const ValueTree& machine)
         if (mine.isEmpty()) continue;
         auto* is = patternOf (now, n);
         auto* was = patternOf (before, n);
+        /* the machine shows this pattern for the first time (it held something no grid could show, or a copy just arrived), or not any
+           more (it fits no grid now): your steps in BEAT count. (A pattern cleared on its panel is the chosen one, that one is always shown) */
+        bool yours = false;
+        if (was == nullptr || is == nullptr) for (auto* c : mine) for (int ch = 0; ch < c->getChannels().size(); ++ch) yours = yours || ! c->getPattern (0).getChannel (ch).isZero();
         for (int ch = 0; ch < (int) link.size() && ch < 16; ++ch)
         {
             const int note = link[(size_t) ch].note;
@@ -3348,7 +3352,7 @@ void Session::syncLinkPatterns (const ValueTree& machine)
                 const auto off = swtd::link::split (c->state["d4wnOff"].toString());
                 if (std::find (off.begin(), off.end(), note) == off.end() && c->getChannels()[ch] != nullptr && noteOfLane (*c->getChannels()[ch]) == note) cs.add (c);
             }
-            if (! (m == rowOfPattern (was, note)))   /* changed on its panel */
+            if (! yours && ! (m == rowOfPattern (was, note)))   /* changed on its panel */
             {
                 for (auto* c : cs) if (! (rowOfClip (*c, ch, note) == m)) { rowToClip (*c, ch, m); took = true; }
                 continue;

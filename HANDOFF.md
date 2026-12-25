@@ -71,7 +71,7 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
   COLLAPSE plays its own patterns itself, on purpose: its tracks have odd lengths that fit no grid.
   Left, in the machines (planned with their next joint update):
   1. A pattern that fits no grid (triplets, random) is not reported, D4WN takes it for a free one and writes over it (HEXENKESSEL 14 + 15, HD-0815 2, T000R!). It has to be
-     reported as taken (SwtdLink.h, then `freeLinkPattern`). A song that has steps before the machine comes lands there too: it sounds right, but its steps don't show on the panel.
+     reported as taken (SwtdLink.h, then `freeLinkPattern`). A song that has steps before the machine comes lands there too: it sounds right and BEAT keeps every step (`yours` in syncLinkPatterns), but they don't show on the panel.
   2. MF FRANZBAER: all 16 factory patterns count as used, so no clip can get a pattern of its own. Untouched ones should count as free (as COLLAPSE does it).
   3. DAMPF: ignores steps for a set that was never used (`setUsed`).
 - FOLLOW from MIDI instead of listening (exact, chords): idea, not planned.
