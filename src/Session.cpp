@@ -2458,6 +2458,10 @@ bool Session::handSample (te::Plugin* p, const File& f)
 
 static int64 linkStepsHash (const std::vector<swtd::link::Voice>&);
 
+/* the machine's switch DAWLESS | DAW: some keep a number (0 = DAWLESS), most a word */
+static bool linkPlaysItself (const String& mode) { return mode == "0" || mode == "DAWLESS"; }
+static String linkOwnMode (const ValueTree& state) { return swtd::link::dawValue (state).containsOnly ("0123456789") ? "0" : "DAWLESS"; }
+
 bool Session::connectLink (bool importPattern)
 {
     linkedRack = beatTrack() != nullptr ? beatTrack()->itemID : te::EditItemID();
@@ -2484,6 +2488,7 @@ bool Session::connectLink (bool importPattern)
     {
         const Identifier k (key);
         const String want = rack ? swtd::link::dawValue (state)
+                                 : linkDetails ? linkOwnMode (state)      /* (whatever it was before: now it plays) */
                                  : bt->state.getProperty ("d4wnLinkDawOrig", state[k].toString() == swtd::link::dawValue (state) ? String ("0") : state[k].toString()).toString();
         if (rack && ! bt->state.hasProperty ("d4wnLinkDawOrig")) bt->state.setProperty ("d4wnLinkDawOrig", linkDetails && state[k].toString() == "2" ? String ("0") : state[k].toString(), nullptr);
         if (state[k].toString() != want)
@@ -2833,6 +2838,25 @@ bool Session::isLinkMachine (const String& n)
     return false;
 }
 
+ValueTree Session::linkState()
+{
+    std::unique_ptr<XmlElement> outer;
+    auto* inst = instanceOf (beatInstrument());
+    auto xml = inst != nullptr ? pluginXml (*inst, outer) : nullptr;
+    return xml != nullptr ? ValueTree::fromXml (*xml) : ValueTree();
+}
+
+void Session::setLinkState (const std::function<void (ValueTree&)>& change)
+{
+    std::unique_ptr<XmlElement> outer;
+    auto* inst = instanceOf (beatInstrument());
+    auto xml = inst != nullptr ? pluginXml (*inst, outer) : nullptr;
+    if (xml == nullptr) return;
+    auto t = ValueTree::fromXml (*xml);
+    change (t);
+    if (auto x = t.createXml()) setPluginXml (*inst, *x, outer.get());
+}
+
 /* every 1.5 s while a machine is linked: if its pattern changed in its own window, the rack takes it over */
 void Session::pollLink()
 {
@@ -2849,13 +2873,13 @@ void Session::pollLink()
         /* its switch DAWLESS | DAW says who plays */
         const auto mode = tree[Identifier (swtd::link::dawProperty (tree))].toString();
         const auto name = beatInstrument()->getName();
-        if (rackPlays() && mode == "0")
+        if (rackPlays() && linkPlaysItself (mode))
         {
-            beatTrack()->state.setProperty ("d4wnLinkDawOrig", "0", nullptr);
+            beatTrack()->state.setProperty ("d4wnLinkDawOrig", linkOwnMode (tree), nullptr);
             setRackPlays (false);
             say (name + " plays its own patterns now (DAWLESS). DAW on its panel: BEAT plays them again");
         }
-        else if (! rackPlays() && mode != "0") { setRackPlays (true); say ("BEAT plays " + name + "'s patterns"); }
+        else if (! rackPlays() && ! linkPlaysItself (mode)) { setRackPlays (true); say ("BEAT plays " + name + "'s patterns"); }
         else if (rackPlays()) syncLinkPatterns (tree);
         return;
     }

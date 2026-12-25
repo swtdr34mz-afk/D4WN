@@ -90,7 +90,7 @@ int main()
         e.take (0, 0x90, 61, 90, false, o); e.take (0, 0x90, 62, 90, false, o); s.hear (o); CHECK (near (s.pitches(), { 62 }), "kbm: an x plays nothing");
         auto again = m1cr0::parseScl (m1cr0::writeScl (lib[1].scale), "x"); CHECK (again.scale && std::abs (again.scale->cents[4] - lib[1].scale.cents[4]) < 0.001, "scl: written and read");
     }
-    CHECK (fits ("Reeves") == Fits::MPE && fits ("KONSEQUENT 73") == Fits::MONO && fits ("Holzweg") == Fits::NOBEND && fits ("DR34MLESS") == Fits::SWITCH, "who can what");
+    CHECK (fits ("Reeves") == Fits::MPE && fits ("KONSEQUENT 73") == Fits::MONO && fits ("Holzweg") == Fits::NOBEND && fits ("WUESTENWIND") == Fits::MONO && fits ("DR34MLESS") == Fits::SWITCH, "who can what");
     std::printf (fails == 0 ? "m1cr0: ok\n" : "m1cr0: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }

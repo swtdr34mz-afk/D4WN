@@ -287,6 +287,8 @@ public:
     /* SWTD Link: a SWTD drum machine as BEAT instrument names the rack's lanes, gives each voice its own knobs and
        hands over its pattern; its own sequencer goes quiet, the rack plays it */
     const std::vector<swtd::link::Voice>& linkVoices() const { return link; }
+    ValueTree linkState();                                            /* what the linked machine says about itself now (self-tests) */
+    void setLinkState (const std::function<void (ValueTree&)>&);      /* as if it was changed on its panel (self-tests) */
     bool linked() const { return ! link.empty(); }
     bool connectLink (bool importPattern);                            /* false: the instrument has no SWTD Link */
     void importLinkPattern();
