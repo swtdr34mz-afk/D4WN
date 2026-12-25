@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.0
 - Windows: the panel pictures beside the instrument lists show the panel again instead of an empty frame.
 
 ## 10.9
