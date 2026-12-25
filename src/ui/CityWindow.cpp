@@ -124,27 +124,6 @@ struct CityWindow::Pack
     }
 };
 
-/* only the first picture of the pack (the whole of it takes a while) */
-juce::Image CityWindow::faraway()
-{
-    MemoryInputStream in (BinaryData::city_bin, (size_t) BinaryData::city_binSize, false);
-    char tag[4]; if (in.read (tag, 4) != 4 || std::memcmp (tag, "CIT2", 4) != 0) return {};
-    in.skipNextBytes (16);
-    const int len = in.readInt();
-    if (len <= 0 || len > in.getNumBytesRemaining()) return {};
-    auto i = ImageFileFormat::loadFrom (reinterpret_cast<const char*> (BinaryData::city_bin) + in.getPosition(), (size_t) len);
-    if (! i.isValid()) return {};
-    /* each pixel the mean of what it covers, without a Graphics: then soft */
-    const int f = 6, w = i.getWidth() / f, h = i.getHeight() / f;
-    Image o (Image::RGB, w, h, false, SoftwareImageType());
-    { Image::BitmapData s (i, Image::BitmapData::readOnly), d (o, Image::BitmapData::writeOnly);
-      for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
-      { int r = 0, g = 0, b = 0; for (int q = 0; q < f; ++q) for (int k = 0; k < f; ++k) { const auto c = s.getPixelColour (x * f + k, y * f + q); r += c.getRed(); g += c.getGreen(); b += c.getBlue(); }
-        auto q = [f] (int v) { return (uint8) roundToInt (255.0f * std::pow ((float) v / (float) (f * f * 255), 1.6f)); };
-        d.setPixelColour (x, y, Colour (q (r), q (g), q (b))); } }
-    return NativeImageType().convert (Pack::blurred (o));
-}
-
 juce::String CityWindow::check()
 {
     SharedResourcePointer<Pack> p; p->wait();

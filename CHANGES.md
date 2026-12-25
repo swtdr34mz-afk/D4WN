@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- 4AM looks new: no more noise, shifted colours and torn lines. The night city glows out of focus behind smoked glass, dark metal knobs with their light around them, bigger and easier to read. Everything is where it was, the PURPLE skin (click the logo) has the same look
+- 4AM: the picture is clean now. The noise, the shifted colours, the torn lines and the scratches are gone, everything else looks as before
 - 4AM has its picture in the instrument list too
 
 ## 10.7

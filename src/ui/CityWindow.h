@@ -20,7 +20,6 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override {}
     static bool wanted();
-    static juce::Image faraway();                     /* the city out of focus, small: what glows behind the glass of 4AM */
     static void setWanted (bool);
     void jump (double seconds);                       /* for pictures: as if it had been open that long */
     static juce::String check();                      /* self-test: the baked file is whole */

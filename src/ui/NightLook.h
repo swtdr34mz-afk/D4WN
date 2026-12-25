@@ -19,6 +19,33 @@ inline std::vector<juce::uint8> nightGrain (int w, int h, float amount = 1.0f)
 }
 
 using namespace juce;
+/* bloom: a quarter-size blurred copy, added back. 4AM uses only this: its picture is clean */
+inline void nightBloom (Image& im)
+{
+    const int w = im.getWidth(), h = im.getHeight();
+    Image::BitmapData bd (im, Image::BitmapData::readWrite);
+    auto px = [&bd] (int x, int y) { return reinterpret_cast<PixelRGB*> (bd.getPixelPointer (x, y)); };
+    const int qw = jmax (1, w / 4), qh = jmax (1, h / 4);
+    Image small (Image::RGB, qw, qh, true);
+    { Graphics sg (small); sg.setImageResamplingQuality (Graphics::mediumResamplingQuality); sg.drawImage (im, 0, 0, qw, qh, 0, 0, w, h); }
+    Image blur (Image::RGB, qw, qh, true);
+    ImageConvolutionKernel k (13);
+    k.createGaussianBlur (4.0f);
+    k.applyToImage (blur, small, small.getBounds());
+    Image big (Image::RGB, w, h, true);
+    { Graphics bg (big); bg.setImageResamplingQuality (Graphics::mediumResamplingQuality); bg.drawImage (blur, 0, 0, w, h, 0, 0, qw, qh); }
+    Image::BitmapData bb2 (big, Image::BitmapData::readOnly);
+    const float amt = 0.63f;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x)
+        {
+            auto* q = px (x, y);
+            const auto* b = reinterpret_cast<const PixelRGB*> (bb2.getPixelPointer (x, y));
+            q->setARGB (255, (uint8) jmin (255, q->getRed() + roundToInt (b->getRed() * amt)), (uint8) jmin (255, q->getGreen() + roundToInt (b->getGreen() * amt)),
+                        (uint8) jmin (255, q->getBlue() + roundToInt (b->getBlue() * amt)));
+        }
+}
+
 inline void nightPost (Image& im, float sc, const std::vector<uint8>& grain, std::array<float, 4> tearY = { 84, 344, 452, 628 })
 {
     const int w = im.getWidth(), h = im.getHeight();
@@ -59,25 +86,5 @@ inline void nightPost (Image& im, float sc, const std::vector<uint8>& grain, std
                 auto* q = px (x, y);
                 q->setARGB (255, (uint8) jmin (255, q->getRed() + n), (uint8) jmin (255, q->getGreen() + n), (uint8) jmin (255, q->getBlue() + n));
             }
-    /* bloom: a quarter-size blurred copy, added back */
-    const int qw = jmax (1, w / 4), qh = jmax (1, h / 4);
-    Image small (Image::RGB, qw, qh, true);
-    { Graphics sg (small); sg.setImageResamplingQuality (Graphics::mediumResamplingQuality); sg.drawImage (im, 0, 0, qw, qh, 0, 0, w, h); }
-    Image blur (Image::RGB, qw, qh, true);
-    ImageConvolutionKernel k (13);
-    k.createGaussianBlur (4.0f);
-    k.applyToImage (blur, small, small.getBounds());
-    Image big (Image::RGB, w, h, true);
-    { Graphics bg (big); bg.setImageResamplingQuality (Graphics::mediumResamplingQuality); bg.drawImage (blur, 0, 0, w, h, 0, 0, qw, qh); }
-    Image::BitmapData bb2 (big, Image::BitmapData::readOnly);
-    const float amt = 0.63f;
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-        {
-            auto* q = px (x, y);
-            const auto* b = reinterpret_cast<const PixelRGB*> (bb2.getPixelPointer (x, y));
-            q->setARGB (255, (uint8) jmin (255, q->getRed() + roundToInt (b->getRed() * amt)), (uint8) jmin (255, q->getGreen() + roundToInt (b->getGreen() * amt)),
-                        (uint8) jmin (255, q->getBlue() + roundToInt (b->getBlue() * amt)));
-        }
+    nightBloom (im);
 }
-
