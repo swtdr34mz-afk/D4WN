@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 10.8
 - 4AM: the picture is clean now. The noise, the shifted colours, the torn lines and the scratches are gone, everything else looks as before
 - 4AM has its picture in the instrument list too
 
