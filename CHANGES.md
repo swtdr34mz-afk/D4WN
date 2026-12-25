@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 10.6
 - Fixed crashes: changing the sample rate or the audio interface with 4AM in the song; opening another song while the big channel in MIX was showing; taking a plugin away while MODS, H4ND, 3Y3, T1LT or a controller still had one of its knobs; moving the tempo twice in a row with audio in the song; closing a song with H4ND, 3Y3 or T1LT in it
 - UNDO takes back one thing you did, all of it. After a new BEAT track, IDEA, another drum machine or a drum on its own track it used to leave a track without its sound. REDO brings all of it back
 - In a new song UNDO stops where the song began. It used to go on and take away the tracks' sounds and faders
