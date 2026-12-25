@@ -80,6 +80,7 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - Only SWTD plugins are searched by themselves; other makers need FIND PLUGINS > SCAN FOR NEW.
 
 ## Open
+- Wish from the bug forum (#393, 25.12.2026, approved): in the list for adding a track, hovering over an instrument shows a small picture of its panel. Use the panel pictures that already exist for the homepage and P0RT4L (no new ones), so a new GUI changes it along the same chain.
 - BEAT link: all machines checked, 25.12.2026. Self-test `beatlink` (every voice both ways, sound, own pattern, both switches), needs a sound card: `~/.asoundrc` with
   `pcm.!default { type null }`, then `D4WN_KIT=<x.vst3> xvfb-run -a D4WN --shot x.png 0 1600 900 x beatlink beatfresh` (without `beatfresh`: a song that has steps already).
   In a new song all pass: DAMPF, DAUERWELLE, HD-0815, HEXENKESSEL, PILSNER-23, T000R!, HERZRASEN and DRUMFRUIT (songlink). They know normal / accent only: 71 comes back as 100.
