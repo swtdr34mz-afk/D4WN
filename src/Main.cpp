@@ -2091,7 +2091,7 @@ private:
                     if (f->getName() == "VST3") pm.knownPluginList.scanAndAddFile (kit, true, found, *f);
                 if (! found.isEmpty())
                 {
-                    if (args.contains ("songlink")) for (int i = 0; i < 8; ++i) v.session.stepClip()->getPattern (0).clearChannel (i);
+                    if (args.contains ("songlink") || args.contains ("beatfresh")) for (int i = 0; i < 8; ++i) v.session.stepClip()->getPattern (0).clearChannel (i);
                     v.session.setBeatInstrument (found[0]);
                     std::printf ("SWTD Link: %d voices", (int) v.session.linkVoices().size());
                     if (v.session.linked()) std::printf (", first %s note %d, %d knobs", v.session.linkVoices()[0].name.toRawUTF8(), v.session.linkVoices()[0].note, v.session.linkVoices()[0].params.size());
@@ -2162,6 +2162,100 @@ private:
                         expect (se.stepClips().size() == clips.size(), "songlink: and your arrangement is still there");
                         std::printf ("songlink: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
                         if (args.contains ("beatfull")) v.beatGrid().fitSong();
+                    }
+                    if (args.contains ("beatlink"))   /* self-test for every machine with the link: steps both ways, a pattern of its own, nothing twice, both switches. Needs a sound card */
+                    {
+                        auto& se = v.session;
+                        auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                        auto ok = [this] (bool good, const String& what) { std::printf ("beatlink: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); if (! good) ++selfTestFails; };
+                        wait (1200);
+                        for (int slot = 1; slot < 16 && ! swtd::link::hasDetails (se.linkState()); ++slot)     /* COLLAPSE: its first pattern fits no grid, it plays that itself */
+                        {
+                            if (slot == 1) std::printf ("beatlink: this pattern fits no grid: BEAT plays %d, %s\n", (int) se.rackPlays(), se.linkState()[Identifier (swtd::link::dawProperty (se.linkState()))].toString().toRawUTF8());
+                            se.setLinkState ([slot] (ValueTree& t) { t.setProperty ("slot", slot, nullptr); }); se.setRackPlays (true); wait (1200);
+                            if (swtd::link::hasDetails (se.linkState())) { se.layOutLinkSong(); wait (800); }
+                        }
+                        const auto st0 = se.linkState();
+                        const Identifier sw (swtd::link::dawProperty (st0));
+                        const String lead = swtd::link::dawValue (st0), off = lead.containsOnly ("0123456789") ? "0" : "DAWLESS";
+                        auto mode = [&] { return se.linkState()[sw].toString(); };
+                        std::printf ("beatlink: %s, %d voices, %d patterns, %d parts, %s = %s (leads: %s)\n", se.beatInstrument()->getName().toRawUTF8(), (int) se.linkVoices().size(), (int) swtd::link::readPatterns (st0).size(), (int) swtd::link::readParts (st0).size(), sw.toString().toRawUTF8(), mode().toRawUTF8(), lead.toRawUTF8());
+                        ok (se.linked() && swtd::link::hasDetails (st0), "it speaks the whole link");
+                        ok (mode() == lead && se.rackPlays(), "BEAT leads, its own sequencer is quiet");
+                        const auto clips = se.stepClips().size();
+                        auto* a = se.stepClips().getFirst();
+                        for (auto& p : swtd::link::readPatterns (st0)) std::printf ("beatlink:      pattern %d %s: %d steps\n", p.n + 1, p.name.toRawUTF8(), p.length);
+                        for (auto* c : se.stepClips()) std::printf ("beatlink:      clip %s: pattern %d, %d steps, %.1f beats\n", c->getName().toRawUTF8(), se.clipPattern (*c) + 1, c->getPattern (0).getNumNotes(), c->getLengthInBeats().inBeats());
+                        const int n = a != nullptr ? se.clipPattern (*a) : -1;
+                        ok (n >= 0, "the clip knows its pattern");
+                        auto machine = [&] (int pat, int note, int s) { for (auto& p : swtd::link::readPatterns (se.linkState())) if (p.n == pat) for (auto& r : p.rows) if (r.note == note && s < (int) r.steps.size()) return r.steps[(size_t) s]; return 0; };
+                        if (n >= 0)
+                        {
+                            const int voices = jmin (16, (int) se.linkVoices().size());
+                            auto put = [&] (int ch, int s, bool on, int vel = 100) { a->getPattern (0).setNote (ch, s, on); if (on) a->getPattern (0).setVelocity (ch, s, vel); };
+                            for (int ch = 0; ch < voices; ++ch) for (int s = 0; s < a->getPattern (0).getNumNotes(); ++s) put (ch, s, false);
+                            wait (1600);
+                            /* every voice: a step in BEAT is on the machine, and goes again */
+                            String missing, louder;
+                            for (int ch = 0; ch < voices; ++ch) put (ch, 1 + ch % 14, true, 71);
+                            wait (2000);
+                            for (int ch = 0; ch < voices; ++ch)
+                            {
+                                const auto& vo = se.linkVoices()[(size_t) ch]; const int got = machine (n, vo.note, 1 + ch % 14);
+                                if (got <= 0) missing << vo.name << " "; else if (std::abs (got - 71) > 1) louder << vo.name << "=" << got << " ";
+                            }
+                            ok (missing.isEmpty(), "a step in BEAT is on the machine, every voice " + missing);
+                            if (louder.isNotEmpty()) std::printf ("beatlink:      (71 comes back as %s)\n", louder.toRawUTF8());
+                            int stay = 0; for (int ch = 0; ch < voices; ++ch) stay += a->getPattern (0).getNote (ch, 1 + ch % 14) ? 1 : 0;
+                            ok (stay == voices, "and stays in BEAT");
+                            /* the other way: the machine's panel has a step more */
+                            const auto with = se.linkState().createCopy(); const int note0 = se.linkVoices()[0].note;
+                            for (int ch = 0; ch < voices; ++ch) put (ch, 1 + ch % 14, false);
+                            wait (1600);
+                            ok (machine (n, note0, 1) == 0, "a step taken out in BEAT is gone on the machine");
+                            se.setLinkState ([&] (ValueTree& t) { t = with.createCopy(); }); wait (1600);
+                            int back = 0; for (int ch = 0; ch < voices; ++ch) back += a->getPattern (0).getNote (ch, 1 + ch % 14) ? 1 : 0;
+                            ok (back == voices, "steps set on its panel are in BEAT (" + String (back) + " of " + String (voices) + ")");
+                            for (int ch = 0; ch < voices; ++ch) put (ch, 1 + ch % 14, false);
+                            wait (1600);
+                            /* sound: nothing in BEAT = nothing to hear (its own sequencer is quiet), four kicks = something */
+                            auto peak = [&] (int ms) {
+                                te::LevelMeasurer::Client c; auto* m = se.beatTrack()->getLevelMeterPlugin(); if (m == nullptr) return -1.0f;
+                                m->measurer.addClient (c);
+                                auto& tr = se.edit->getTransport(); tr.setPosition (te::TimePosition()); tr.looping = false; c.getAndClearAudioLevel (0); c.getAndClearAudioLevel (1); tr.play (false);     /* (a null sound card runs faster than time: from the first moment) */
+                                float db = -100; for (int i = 0; i < ms / 50; ++i) { wait (50); db = jmax (db, c.getAndClearAudioLevel (0).dB, c.getAndClearAudioLevel (1).dB); }
+                                tr.stop (false, false); wait (200); m->measurer.removeClient (c); return db; };
+                            for (auto* c : se.stepClips()) for (int ch = 0; ch < c->getChannels().size(); ++ch) c->getPattern (0).clearChannel (ch);     /* (the other parts of its song too) */
+                            wait (2500);
+                            const float quiet = peak (2500);
+                            for (int s = 0; s < a->getPattern (0).getNumNotes(); s += 4) for (int ch = 0; ch < voices; ++ch) put (ch, s, true);
+                            wait (1600);
+                            const float loud = peak (2500);
+                            ok (loud > -40.0f && loud > quiet + 20.0f, "BEAT plays it: " + String (loud, 1) + " dB, empty " + String (quiet, 1) + " dB");
+                            /* a pattern of its own */
+                            if (auto copy = te::duplicateClip (*a))
+                            {
+                                auto* b = dynamic_cast<te::StepClip*> (copy.get());
+                                b->setStart (te::toTime (te::BeatPosition::fromBeats (a->getStartBeat().inBeats() + a->getLengthInBeats().inBeats()), se.edit->tempoSequence), false, true); wait (800);
+                                se.ownPattern (*b); wait (1200);
+                                const int own = se.clipPattern (*b);
+                                b->getPattern (0).setNote (0, 7, true); b->getPattern (0).setVelocity (0, 7, 100); wait (1600);
+                                ok (own != n && own >= 0 && machine (own, note0, 7) > 0 && machine (own, note0, 0) > 0 && machine (n, note0, 7) == 0 && ! a->getPattern (0).getNote (0, 7), "a pattern of its own (" + String (n + 1) + " -> " + String (own + 1) + ")");
+                                b->removeFromParent(); wait (500);
+                            }
+                            /* its switch on the panel */
+                            se.setLinkState ([&] (ValueTree& t) { t.setProperty (sw, off, nullptr); }); wait (1500);
+                            ok (! se.rackPlays() && a->isMuted() && mode() == off, "DAWLESS on its panel: it plays itself, BEAT is quiet (BEAT plays " + String ((int) se.rackPlays()) + ", " + mode() + ")");
+                            se.setRackPlays (true); wait (1500);
+                            ok (se.rackPlays() && ! a->isMuted() && mode() == lead, "BEAT takes it back (" + mode() + ")");
+                            /* the switch in D4WN */
+                            se.setRackPlays (false); wait (2000);
+                            ok (! se.rackPlays() && a->isMuted() && mode() == off, "handed to the machine in BEAT, and it stays there (BEAT plays " + String ((int) se.rackPlays()) + ", " + mode() + ")");
+                            se.setRackPlays (true); wait (1500);
+                            ok (se.rackPlays() && ! a->isMuted() && mode() == lead, "and back");
+                            ok (se.stepClips().size() == clips && machine (n, note0, 0) > 0 && a->getPattern (0).getNote (0, 0), "nothing got lost");
+                        }
+                        std::printf ("beatlink: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
                     }
                     if (auto* inst = v.session.beatInstrument())
                     {

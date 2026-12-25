@@ -65,7 +65,14 @@ Everything about older parts (SETUP window, PRINT, M1CR0, NOTE FX, SWTD Link, en
 - Only SWTD plugins are searched by themselves; other makers need FIND PLUGINS > SCAN FOR NEW.
 
 ## Open
-- BEAT link checked with the released machines (songlink + ALSA null device): HERZRASEN 2.4 passes all. DRUMFRUIT 2.7: steps, own patterns, DAW switch work,
-  it has no song and knows no step loudness in between. COLLAPSE 1.6 keeps its state differently, this test can't read it: try by hand. The other six: not checked.
+- BEAT link: all machines checked, 25.12.2026. Self-test `beatlink` (every voice both ways, sound, own pattern, both switches), needs a sound card: `~/.asoundrc` with
+  `pcm.!default { type null }`, then `D4WN_KIT=<x.vst3> xvfb-run -a D4WN --shot x.png 0 1600 900 x beatlink beatfresh` (without `beatfresh`: a song that has steps already).
+  In a new song all pass: DAMPF, DAUERWELLE, HD-0815, HEXENKESSEL, PILSNER-23, T000R!, HERZRASEN and DRUMFRUIT (songlink). They know normal / accent only: 71 comes back as 100.
+  COLLAPSE plays its own patterns itself, on purpose: its tracks have odd lengths that fit no grid.
+  Left, in the machines (planned with their next joint update):
+  1. A pattern that fits no grid (triplets, random) is not reported, D4WN takes it for a free one and writes over it (HEXENKESSEL 14 + 15, HD-0815 2, T000R!). It has to be
+     reported as taken (SwtdLink.h, then `freeLinkPattern`). A song that has steps before the machine comes lands there too: it sounds right, but its steps don't show on the panel.
+  2. MF FRANZBAER: all 16 factory patterns count as used, so no clip can get a pattern of its own. Untouched ones should count as free (as COLLAPSE does it).
+  3. DAMPF: ignores steps for a set that was never used (`setUsed`).
 - FOLLOW from MIDI instead of listening (exact, chords): idea, not planned.
 - Waiting: jeshuahaparua (crash while scanning VST3s, not reproduced). d4wn-paid-check is open. `wip/holo-groove`: don't merge.
