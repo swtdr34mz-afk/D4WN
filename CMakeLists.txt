@@ -51,7 +51,7 @@ juce_add_gui_app(SwtdDaw
     VERSION ${DAW_VERSION}
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Recording audio"
-    NEEDS_CURL FALSE
+    NEEDS_CURL TRUE      # (only counts on Linux: without libcurl JUCE knows no https there; Windows and Mac bring their own)
     NEEDS_WEB_BROWSER FALSE
     PLUGINHOST_AU TRUE
     ${D4WN_ICONS})
@@ -140,6 +140,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
+    src/ui/PanelPics.cpp
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
     src/ui/LiveRec.cpp
@@ -157,7 +158,8 @@ target_compile_definitions(SwtdDaw PRIVATE
     $<$<PLATFORM_ID:Linux>:JUCE_PLUGINHOST_LV2=1>
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1
-    JUCE_USE_CURL=0
+    $<$<NOT:$<PLATFORM_ID:Linux>>:JUCE_USE_CURL=0>
+    $<$<PLATFORM_ID:Linux>:JUCE_LOAD_CURL_SYMBOLS_LAZILY=1>   # looked for when the first page is asked for: D4WN starts without it
     JUCE_WEB_BROWSER=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     TRACKTION_ENABLE_TIMESTRETCH_SOUNDTOUCH=1
@@ -322,6 +324,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_ideas COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x ideas samplevol freshsong po16 winsize midimulti keyfit masteroff panelgone livegrid beatgrid scrollbars focustest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip setup routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook onestep goneknob WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_panels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
     add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

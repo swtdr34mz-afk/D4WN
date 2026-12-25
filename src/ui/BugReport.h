@@ -136,7 +136,7 @@ private:
         o->setProperty ("log", logTail());
         json = JSON::toString (var (o.get()));
         if (robotOn()) { close(); return; }
-        if (String (DAW_BUG_RELAY).isEmpty()) { fallback(); return; }
+        if (String (DAW_BUG_RELAY).isEmpty() || ! webThere()) { fallback(); return; }
         status = "Sending ...";
         statusColour = theme::GLOW;
         repaint();

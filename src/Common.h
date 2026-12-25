@@ -34,6 +34,17 @@ namespace te = tracktion;
 inline std::function<void()>& findPluginsHook() { static std::function<void()> f; return f; }   /* opens the plugin search */
 inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }
 
+/* can this computer open a web page for us? Linux: only with libcurl, and JUCE crashes when it asks without it (the names JUCE looks for) */
+inline bool webThere()
+{
+   #if JUCE_LINUX
+    static const bool there = [] { for (auto* n : { "libcurl.so", "libcurl.so.4", "libcurl.so.3", "libcurl-gnutls.so.4", "libcurl-gnutls.so.3" }) { juce::DynamicLibrary l; if (l.open (n)) return true; } return false; }();
+    return there;
+   #else
+    return true;
+   #endif
+}
+
 /* D4WN's own folder: settings, autosaves, samples, the default place for songs.
    Mac: in Music - Documents is a protected folder there, and every access would ask the user again and again. */
 inline juce::File d4wnHome()

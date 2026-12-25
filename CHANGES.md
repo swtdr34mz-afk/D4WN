@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- See an instrument before you load it: rest the mouse on an SWTD plugin in the list for a new track, in the effect menus, in BEAT's KIT menu or on the shelf on the right, and a small picture of its panel shows beside it. The arrow keys do it too. The pictures come from the homepage the first time (internet needed) and stay on your computer; a plugin with a new look brings its new picture by itself
+- Linux: BUG and SHARE send straight to Discord now. Before, D4WN had no secure connection there and could only put the text on the clipboard
 
 ## 10.6
 - Fixed crashes: changing the sample rate or the audio interface with 4AM in the song; opening another song while the big channel in MIX was showing; taking a plugin away while MODS, H4ND, 3Y3, T1LT or a controller still had one of its knobs; moving the tempo twice in a row with audio in the song; closing a song with H4ND, 3Y3 or T1LT in it
