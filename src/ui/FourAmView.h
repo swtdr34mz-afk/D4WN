@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* 4AM's own panel in the lower zone, drawn exactly as its design sheet (4AM-B3): a night-city screen with worn neon
- * lines, flickering segments, scratches, VHS colour shift and grain. Two skins: CYAN (cyan with red) and PURPLE (red
+ * lines and flickering segments, and the neon's bloom. No grain, colour shift, torn lines or scratches any more (25.12.2026). Two skins: CYAN (cyan with red) and PURPLE (red
  * with violet); click the 4AM logo to switch.
  * All positions are the sheet's (1600 x 640, text at its baseline, sizes in points); the panel scales to the zone.
  * The still parts are drawn once into an image; only knobs and displays are drawn on change. The wear is random but
@@ -10,6 +10,7 @@
 #pragma once
 #include "ShareCard.h"
 #include "NightLook.h"
+#include "PanelPics.h"
 #include "../FourAmPlugin.h"
 #include "Theme.h"
 
@@ -31,8 +32,7 @@ public:
         const float sc = scale();
         const auto off = offset (sc);
         if (cache.isNull() || cacheScale != sc) renderStill (sc);
-        /* the whole panel, the live parts included, goes through the same "camera" as the sketch: VHS colour shift,
-           a few torn lines, grain and the neon's bloom - that is what makes it glow */
+        /* the whole panel, the live parts included, gets the neon's bloom - that is what makes it glow */
         frame = cache.createCopy();
         {
             Graphics fg (frame);
@@ -97,7 +97,6 @@ private:
     te::Plugin::Ptr keep { p };   /* (after p: members start in this order) */
     std::vector<Ctl> ctls;
     Image cache, frame; float cacheScale = 0;
-    std::vector<uint8> grain;
     int skin = 0, drag = -1, hover = -1, glitchT = 0;
     float dragStart = 0;
     std::vector<float> lastVals;
@@ -244,6 +243,7 @@ private:
                 skinFile().getParentDirectory().createDirectory();
                 skinFile().replaceWithText (String (skin));
                 cache = {};
+                PanelPics::get().redraw ("4AM");
                 break;
         }
         repaint();
@@ -351,19 +351,10 @@ private:
             for (int i = 0; i < 4; ++i) txt (g, sub[i], 482.0f + (float) i * 88, 503, 8.5f, subC, 0, Justification::horizontallyCentred);
             const char* csub[] = { "random stutters", "snaps in steps", "vocal chop" };
             for (int i = 0; i < 3; ++i) txt (g, csub[i], 895.0f + (float) i * 115, 570, 8.5f, subC, 0, Justification::horizontallyCentred);
-            Random sr (31);
-            for (int i = 0; i < 140; ++i)
-            {
-                const float x = sr.nextFloat() * DW, y = sr.nextFloat() * DH, l = 8.0f + sr.nextFloat() * 82.0f, a = sr.nextFloat() - 0.5f;
-                g.setColour ((skin == 0 ? Colour (0xffccf2ff) : Colour (0xffffd9e6)).withAlpha (0.03f + 0.06f * sr.nextFloat()));
-                g.drawLine (x, y, x + l * std::cos (a), y + l * std::sin (a), 0.4f + 0.6f * sr.nextFloat());
-            }
-            for (int i = 0; i < 3; ++i) { g.setColour (Colours::white.withAlpha (0.06f)); g.fillRect (0.0f, 100.0f + sr.nextFloat() * (DH - 160), DW, 2.0f + sr.nextFloat() * 4.0f); }
         }
-        grain = nightGrain (w, h);
     }
 
-    void post (Image& im, float sc) const { nightPost (im, sc, grain); }
+    void post (Image& im, float sc) const { nightBloom (im); (void) sc; }
 
     void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
     {

@@ -3696,7 +3696,7 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    if (isPositiveAndBelow (h, items.size()) && items[h].desc && hasPanelPic (*items[h].desc))   /* what it looks like, beside the shelf */
+    if (isPositiveAndBelow (h, items.size()) && (items[h].key == "builtin" || (items[h].desc && hasPanelPic (*items[h].desc))))   /* what it looks like, beside the shelf */
         PanelCard::get().over (items[h].name, *this, getScreenBounds(), e.getScreenPosition().y, 450);
     else PanelCard::gone (*this);
     setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabAt (e.position) >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);

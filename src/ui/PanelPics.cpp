@@ -208,9 +208,21 @@ void PanelPics::ahead (const StringArray& names)
     notify();
 }
 
+void PanelPics::own (const String& name, std::function<Image()> draw)
+{
+    const auto k = keyOf (name);
+    pics.erase (k); order.removeString (k);
+    if (draw) owns[k] = std::move (draw); else owns.erase (k);
+}
+
 Image PanelPics::of (const String& name)
 {
     const auto k = keyOf (name);
+    if (auto it = owns.find (k); it != owns.end())
+    {
+        if (auto p = pics.find (k); p != pics.end()) return p->second;
+        return pics[k] = it->second();
+    }
     if (k.isEmpty() || robotOn() || source().isEmpty()) return {};
     if (auto it = pics.find (k); it != pics.end()) { order.removeString (k); order.add (k); return it->second; }
     { const ScopedLock sl (lock); wanted.removeString (k); wanted.insert (0, k); while (wanted.size() > 4) wanted.remove (wanted.size() - 1); }
@@ -305,7 +317,7 @@ namespace
 {
 struct PluginItem : PopupMenu::CustomComponent
 {
-    explicit PluginItem (String n) : text (std::move (n)) {}
+    PluginItem (String n, String of) : text (std::move (n)), picture (std::move (of)) {}
     ~PluginItem() override { PanelCard::gone (*this); }
     void getIdealSize (int& w, int& h) override { getLookAndFeel().getIdealPopupMenuItemSize (text, false, 0, w, h); }
     void paint (Graphics& g) override
@@ -314,20 +326,25 @@ struct PluginItem : PopupMenu::CustomComponent
         getLookAndFeel().drawPopupMenuItem (g, getLocalBounds(), false, true, lit, false, false, text, {}, nullptr, nullptr);
         if (lit == was) return;
         was = lit;
-        if (lit) { if (auto* top = getTopLevelComponent()) PanelCard::get().over (text, *this, top->getScreenBounds(), getScreenBounds().getCentreY(), 140); }
+        if (lit) { if (auto* top = getTopLevelComponent()) PanelCard::get().over (picture, *this, top->getScreenBounds(), getScreenBounds().getCentreY(), 140); }
         else PanelCard::gone (*this);
     }
-    String text; bool was = false;
+    String text, picture; bool was = false;
 };
 }
 
 bool hasPanelPic (const PluginDescription& d) { return Session::isSwtd (d) && d.pluginFormatName != "D4WN"; }
 
+void addPictureItem (PopupMenu& m, const String& text, const String& pictureOf, std::function<void()> action)
+{
+    PopupMenu::Item it (text);
+    it.action = std::move (action);
+    it.customComponent = new PluginItem (text, pictureOf);
+    m.addItem (std::move (it));
+}
+
 void addPluginItem (PopupMenu& m, const PluginDescription& d, std::function<void()> action)
 {
     if (! hasPanelPic (d)) { m.addItem (d.name, std::move (action)); return; }
-    PopupMenu::Item it (d.name);
-    it.action = std::move (action);
-    it.customComponent = new PluginItem (d.name);
-    m.addItem (std::move (it));
+    addPictureItem (m, d.name, d.name, std::move (action));
 }

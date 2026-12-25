@@ -1326,6 +1326,7 @@ public:
     void setView (int);
     void toggleChords() { if (top.view == 1 && track.lowerTab() == TrackView::chordsT) track.setLower (-1); else { setView (1); track.setLower (TrackView::chordsT); } top.repaint(); }
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
+    void draw4am();
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
     void openAssist (te::AudioTrack&) override;
     AssistCard& assistCard() { return inspector.assistCard(); }

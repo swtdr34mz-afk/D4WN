@@ -16,7 +16,14 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 ## The panel pictures
 - src/ui/PanelPics.h: hovering over one of our plugins (menus through `addPluginItem`, the shelf) shows its panel. The list and the pictures are the homepage's (hub.json, as P0RT4L), so a new plugin
   or a new GUI needs nothing in here. Kept small in the app folder (`panels`). No web, no picture. Self-test `panels`; with real pictures: `panels panelspic`, D4WN_PANELS=<a hub.json>.
-- 4AM has no picture: there is none on the homepage. The real hub.json was not reachable from here (tried with files, and https with another page): look once in the finished 10.7.
+- 4AM draws its own (`PanelPics::own`, MainView::draw4am), so it always shows the look it has now.
+
+## 4AM without the noise (25.12.2026), branch `d4wn/4am-look`, PR #109 on `test` + `hold` until approved
+- Decided: 4AM's design STAYS (a new look was turned down). Only grain, colour shift, torn lines and scratches are gone (`nightBloom` instead of `nightPost`).
+  Pictures: `D4WN_4AMRAW=x.png D4WN --shot y.png 1 1600 1000 fouram|fourampurple [concrete] [allon]`.
+- When approved: take off `test` and `hold`; new pictures where 4AM is seen (homepage, manual). K1T, STIMMBRUCH, NOTE FX still have the noise.
+
+- The real hub.json was not reachable from here (tried with files, and https with another page): look once in the finished 10.7.
 - Linux has https now (NEEDS_CURL, looked for at run time); before, BUG and SHARE ended on the clipboard there.
 
 ## The robot (endurance test)
