@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 10.2
 - BEAT: the switch DAWLESS | DAW on HEXENKESSEL, HD-0815, T000R!, PILSNER-23, DAMPF and MF FRANZBÄR works in D4WN now. On DAWLESS the machine plays its own patterns and BEAT is quiet, before that both played at once. PLAYS in BEAT stays where you put it too, it jumped back
 - WÜSTENWIND, the ney, stands under INSTR now, and M1CR0 can tune it
 
