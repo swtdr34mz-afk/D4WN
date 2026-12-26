@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- SETUP > CONTROLLERS: every MIDI input has three switches now. NOTES plays your tracks, KNOBS turns things in D4WN, SYNC makes D4WN follow the device: its tempo, START, STOP and CONTINUE <!-- no-announce -->
+- It shows which device sends a clock, and how fast, before you switch SYNC on <!-- no-announce -->
+- Every MIDI output has a CLOCK switch there: D4WN sends its tempo, START and STOP <!-- no-announce -->
 
 ## 11.4
 - Windows: the panel pictures beside the instrument lists are there now. The small window was a see-through one, and Windows left the picture out of it

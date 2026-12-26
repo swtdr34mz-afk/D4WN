@@ -3,6 +3,7 @@
 #include "Session.h"
 #include "Card.h"
 #include "Po16.h"
+#include "ClockIn.h"
 #include "ErrorKits.h"
 #include "lxrKit.h"
 #include "lxrParams.h"
@@ -135,10 +136,12 @@ Session::Session (te::Engine& e) : engine (e)
     newSong();
     po16 = std::make_unique<Po16> (*this);
     po16->scan();
+    clockIn = std::make_unique<ClockFollow> (*this);
 }
 
 Session::~Session()
 {
+    clockIn.reset();
     po16.reset();
     linkPoll.reset();
     countTimer.reset();
@@ -526,14 +529,113 @@ static PropertiesFile& surfaceSettings();
 static const Identifier keyboardID ("d4wnKeyboard");
 
 String Session::keysOf (te::AudioTrack& t) const { return t.state.getProperty (keyboardID).toString(); }
-bool Session::portIsOn (const String& name) { return ! surfaceSettings().getBoolValue ("off:" + name, false); }
-
-void Session::setPortOn (const String& name, bool on)
+int Session::portUse (const String& name)
 {
-    if (on) surfaceSettings().removeValue ("off:" + name); else surfaceSettings().setValue ("off:" + name, true);
-    enableInputs();
-    say (name + (on ? " is on" : " is off: D4WN does not listen to it"));
+    const int u = surfaceSettings().getIntValue ("use:" + name, surfaceSettings().getBoolValue ("off:" + name, false) ? 0 : (int) midiuse::usual);
+    return u & (midiuse::usual | midiuse::sync);
 }
+
+void Session::setPortUse (const String& name, int use)
+{
+    const int was = portUse (name);
+    if (use == was) return;
+    auto& f = surfaceSettings();
+    f.removeValue ("off:" + name);        /* (up to 11.4 a port was on or off) */
+    f.setValue ("use:" + name, use);
+    if ((use & midiuse::sync) != 0)
+    {
+        for (auto& p : midiPorts()) if (p.name != name && (portUse (p.name) & midiuse::sync) != 0) f.setValue ("use:" + p.name, portUse (p.name) & ~midiuse::sync);
+        f.setValue ("clockFrom", name);
+        /* its own clock sent back to it: two devices that follow each other run away */
+        for (auto& o : midiOutputs()) if (shortPort (o) == shortPort (name) && isClockOut (o)) setClockOut (o, false);
+    }
+    else if (f.getValue ("clockFrom") == name) f.removeValue ("clockFrom");
+    f.saveIfNeeded();
+    enableInputs();
+    if (((use ^ was) & midiuse::sync) != 0) say ((use & midiuse::sync) != 0 ? "D4WN follows " + name + " now: its tempo, START and STOP" : String ("D4WN keeps the time itself again"));
+    else if (use == 0) say (name + " is off: D4WN does not listen to it");
+    else
+    {
+        StringArray w; if ((use & midiuse::notes) != 0) w.add ("notes"); if ((use & midiuse::knobs) != 0) w.add ("knobs"); if ((use & midiuse::sync) != 0) w.add ("clock");
+        say (name + ": D4WN takes its " + w.joinIntoString (", "));
+    }
+    changed();
+}
+
+void Session::setPortOn (const String& name, bool on) { setPortUse (name, on ? (int) midiuse::usual : 0); }
+String Session::clockMaster() const { return surfaceSettings().getValue ("clockFrom"); }
+
+/* ------------------------------------------------------------------- D4WN follows a MIDI clock --- */
+struct Session::ClockFollow : AsyncUpdater, private Timer
+{
+    explicit ClockFollow (Session& x) : s (x)
+    {
+        te::PhysicalMidiInputDevice::d4wnFilter = [] (te::PhysicalMidiInputDevice& d, const MidiMessage& m) { return midiuse::take (d.d4wnUse.load(), m); };
+        midiuse::onClock() = this;
+        startTimerHz (60);
+    }
+    ~ClockFollow() override { midiuse::onClock() = nullptr; cancelPendingUpdate(); pull (0); }
+
+    midiuse::Clock::State now() const { return midiuse::clock (midiuse::clockOf (port)).state (Time::getMillisecondCounterHiRes() * 0.001); }
+    void pull (double percent) { if (percent == pulled) return; pulled = percent; if (s.edit != nullptr) if (auto* c = s.edit->getCurrentPlaybackContext()) c->setSpeedCompensation (percent); }
+    void handleAsyncUpdate() override { timerCallback(); }
+
+    void timerCallback() override
+    {
+        if (const auto p = s.clockMaster(); p != port) { port = p; pull (0); leads = false; error = 0; if (port.isNotEmpty()) { const auto st = now(); starts = st.starts; stops = st.stops; } }
+        if (port.isEmpty() || s.edit == nullptr) return;
+        const auto st = now();
+        if (st.there != leads) { leads = st.there; s.changed(); }
+        auto& tr = s.edit->getTransport(); auto& ts = s.edit->tempoSequence;
+        const bool oneTempo = ts.getTempos().size() == 1;       /* a song with tempo changes keeps them: only START and STOP */
+
+        if (st.there && oneTempo && st.heard >= 24)
+        {
+            const double tenth = std::round (st.bpm * 10.0) / 10.0, to = std::abs (tenth - st.bpm) < 0.04 ? tenth : std::round (st.bpm * 100.0) / 100.0;
+            /* the same tempo several times in a row: not every tremble of the cable */
+            steady = std::abs (to - wantBpm) < 0.06 ? steady + 1 : 0; wantBpm = to;
+            if (steady >= 6 && std::abs (to - s.bpm()) > (std::abs (to - tenth) < 0.001 ? 0.045 : 0.09) && to >= 40.0 && to <= 300.0) s.takeBpm (to);
+        }
+
+        if (st.stops != stops) { stops = st.stops; if (st.starts == starts && (tr.isPlaying() || tr.isRecording())) s.stopPlay(); s.changed(); }
+        if (st.starts != starts)
+        {
+            starts = st.starts;
+            if (st.running)
+            {
+                /* from where it starts, not from where it is by now: the first kick is never cut off. What is missing is caught up at once */
+                const double late = (st.beat - std::floor (st.beat + 1.0e-6)) * 60.0 / jmax (40.0, s.bpm());
+                const double from = late < 0.15 ? std::floor (st.beat + 1.0e-6) : st.beat;
+                if (tr.isPlaying()) tr.stop (false, false);
+                tr.setPosition (ts.toTime (te::BeatPosition::fromBeats (from)));
+                s.startPlay(); s.changed();
+                error = 0; since = Time::getMillisecondCounter();
+            }
+        }
+
+        auto* c = s.edit->getCurrentPlaybackContext();
+        if (! (st.there && st.running && st.heard >= 24 && oneTempo && tr.isPlaying() && ! tr.isRecording()) || c == nullptr || Time::getMillisecondCounter() - since < 120) { pull (0); return; }
+        /* in step: the beat you hear is its beat. Whole bars don't matter: where you are in the song is yours */
+        const double mine = ts.toBeats (c->getAudibleTimelineTime()).inBeats();
+        double off = std::remainder (st.beat - mine, 4.0) * 60.0 / s.bpm();
+        if (tr.looping.get() && std::abs (off) > 0.5) return;       /* (on its way round the loop) */
+        error += (off - error) * (std::abs (off - error) > 0.05 ? 1.0 : 0.15);
+        const double a = std::abs (error);
+        if (a > 0.15)
+        {
+            if (Time::getMillisecondCounter() - jumped > 1000) { jumped = Time::getMillisecondCounter(); tr.setPosition (tr.getPosition() + te::TimeDuration::fromSeconds (error)); error = 0; }
+            pull (0); return;
+        }
+        if (a > 0.006) busy = true; else if (a < 0.0015) busy = false;
+        const int block = jmax (16, s.engine.getDeviceManager().getBlockSize());
+        pull (busy ? (error > 0 ? 1.0 : -1.0) * jlimit (jmax (0.5, 60.0 / block), 8.0, a * 200.0) : 0.0);
+    }
+
+    Session& s; String port;
+    bool leads = false, busy = false; int starts = 0, stops = 0, steady = 0;
+    double wantBpm = 0, error = 0, pulled = 0; uint32 since = 0, jumped = 0;
+};
+bool Session::clockLeads() const { return clockIn != nullptr && clockIn->leads; }
 
 String Session::shortPort (const String& name)
 {
@@ -561,7 +663,9 @@ std::vector<Session::Port> Session::midiPorts() const
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
     {
         if (d == nullptr || d->getDeviceType() == te::InputDevice::trackMidiDevice || d->getName() == "All MIDI Ins") continue;
-        Port p; p.name = d->getName(); p.on = d->isEnabled(); p.keyboard = isKeyboard (*d);
+        Port p; p.name = d->getName(); p.on = d->isEnabled(); p.use = portUse (p.name); p.daw = isDawPort (p.name);
+        p.keyboard = isKeyboard (*d) && (! p.on || (p.use & midiuse::notes) != 0);        /* (without its notes it plays nothing) */
+        if (const auto c = midiuse::clock (midiuse::clockOf (p.name)).state (Time::getMillisecondCounterHiRes() * 0.001); c.there && c.heard >= 24) p.clock = c.bpm;
         if (p.keyboard) p.plays = keyboardOwner (p.name);
         out.push_back (p);
     }
@@ -642,6 +746,12 @@ void Session::enableInputs()
         m->updateRetrospectiveBufferLength (rewindSeconds);
         /* always heard on the selected track, armed or not (Cubase / Ableton); R only decides what gets recorded */
         m->setMonitorMode (te::InputDevice::MonitorMode::on);
+        if (auto* ph = dynamic_cast<te::PhysicalMidiInputDevice*> (m.get()))
+        {
+            int use = portUse (m->getName());
+            if (isDawPort (m->getName()) && (use & midiuse::knobs) != 0) use |= midiuse::notes;   /* (its notes are buttons and pads) */
+            ph->d4wnUse = use | ((midiuse::clockOf (m->getName()) + 1) << 8);
+        }
         m->setEnabled (portIsOn (m->getName()));
     }
     edit->getTransport().ensureContextAllocated();
@@ -1865,7 +1975,12 @@ bool Session::isArmed (te::AudioTrack& t) const
 }
 
 double Session::bpm() const { return edit->tempoSequence.getTempos()[0]->getBpm(); }
-void Session::setBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
+void Session::setBpm (double b)
+{
+    if (clockLeads()) { say (clockMaster() + " sets the tempo (SETUP > CONTROLLERS > SYNC)"); return; }
+    takeBpm (b);
+}
+void Session::takeBpm (double b) { edit->tempoSequence.getTempos()[0]->setBpm (jlimit (40.0, 300.0, b)); songBpm() = bpm(); }
 double Session::songSeconds() const
 {
     double end = 0;
@@ -2104,6 +2219,7 @@ StringArray Session::midiOutputs() const
     auto& dm = engine.getDeviceManager();
     for (int i = 0; i < dm.getNumMidiOutDevices(); ++i)
         if (auto* d = dm.getMidiOutDevice (i)) out.add (d->getName());
+    out.addArray (testOutputs());
     return out;
 }
 

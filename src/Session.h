@@ -33,6 +33,7 @@ public:
     ~Session() override;
 
     te::Engine& engine;
+    struct ClockFollow; std::unique_ptr<ClockFollow> clockIn;   /* D4WN follows a MIDI clock (ClockIn.h) */
     std::unique_ptr<Po16> po16;   /* the Intech Studio PO16 and its 16 pots (Po16.h) */
     std::unique_ptr<te::Edit> edit;
     File file;
@@ -163,13 +164,19 @@ public:
        then plays this track always, selected or not, and no other one. Kept in the song */
     String keysOf (te::AudioTrack&) const;
     void setKeys (te::AudioTrack&, const String& keyboard);
-    struct Port { String name; bool on = true, keyboard = true; te::AudioTrack* plays = nullptr; };   /* plays: only this track (none: the selected one) */
+    struct Port { String name; bool on = true, keyboard = true; te::AudioTrack* plays = nullptr;    /* plays: only this track (none: the selected one) */
+                  int use = 3; bool daw = false; double clock = 0; };                                 /* use: midiuse::notes | knobs | sync; clock: the tempo it sends (0: none) */
     std::vector<Port> midiPorts() const;                              /* every MIDI input, for SETUP and the IN menu */
     void setPortOn (const String& name, bool on);                     /* kept for every song */
-    static bool portIsOn (const String& name);
+    static bool portIsOn (const String& name) { return portUse (name) != 0; }
+    static int portUse (const String& name);                          /* what D4WN takes from it (ClockIn.h): NOTES, KNOBS, SYNC */
+    void setPortUse (const String& name, int use);                    /* SYNC: only one at a time */
+    String clockMaster() const;                                       /* the port D4WN follows (empty: D4WN keeps the time) */
+    bool clockLeads() const;                                          /* ... and its clock is running in now */
     static String shortPort (const String& name);                     /* "Launchkey Mini MK4 37 MIDI" -> "MINI MK4 37" */
     te::AudioTrack* keyboardOwner (const String& keyboard) const;
     void routeKeyboards();
+    static StringArray& testOutputs() { static StringArray a; return a; }     /* self-tests: names that stand in for MIDI outputs */
     static StringArray& testKeyboards() { static StringArray a; return a; }   /* self-tests: virtual inputs that count as keyboards */
     /* how a MIDI take lands (Cubase): MERGE plays over what is there (with LOOP: every round is heard at once),
        REPLACE overwrites it, STACKED keeps every take in its own lane under the track (the newest plays) */
@@ -193,7 +200,8 @@ public:
     void setArmed (te::AudioTrack&, bool);
     bool isArmed (te::AudioTrack&) const;
     double bpm() const;
-    void setBpm (double);
+    void setBpm (double);                     /* by hand; while a MIDI clock leads it stays the clock's */
+    void takeBpm (double);
     double beatsNow() const;          /* the playhead in beats */
     te::BeatDuration loopLength() const;
 

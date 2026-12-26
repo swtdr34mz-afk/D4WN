@@ -354,6 +354,22 @@ d4wn_patch(audio_files/tracktion_AudioFile.cpp
 
 ]=])
 
+# What a MIDI input is used for (SETUP > CONTROLLERS, src/ClockIn.h): D4WN is asked before a message goes on to the tracks.
+d4wn_patch(playback/devices/tracktion_PhysicalMidiInputDevice.h
+[=[    juce::String openDevice() override;]=]
+[=[    static inline bool (*d4wnFilter) (PhysicalMidiInputDevice&, const juce::MidiMessage&) = nullptr;   /* D4WN: true = not for the tracks */
+    std::atomic<int> d4wnUse { 3 };
+
+    juce::String openDevice() override;]=])
+d4wn_patch(playback/devices/tracktion_PhysicalMidiInputDevice.cpp
+[=[void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
+{]=]
+[=[void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
+{
+    if (d4wnFilter != nullptr && d4wnFilter (*this, m))   /* D4WN */
+        return;
+]=])
+
 # A plugin that hands the host a broken buffer in a message (BazzISM 2 on Windows, as its window opened): JUCE copied it and
 # D4WN closed. On Windows the copy is guarded now: a buffer that can't be read is refused, the plugin carries on.
 set(D4WN_V3 "${DAW_TE_DIR}/modules/juce/modules/juce_audio_processors/format_types/juce_VST3PluginFormat.cpp")

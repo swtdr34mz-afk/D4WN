@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "../ClockIn.h"
 #include "CityWindow.h"
 #include "Views.h"
 #include "Hologram.h"
@@ -226,36 +227,83 @@ namespace
         std::vector<std::pair<String, bool>> names;
     };
 
-    struct Ports : Ctl       /* MIDI inputs: a switch each, and what it plays */
+    /* a row per MIDI port: its name, what it does right now, and its switches */
+    struct PortRows : Ctl, private Timer
     {
-        Ports (std::vector<Session::Port> p, std::function<void (const String&, bool)> f) : ports (std::move (p)), set (std::move (f)) { size (640, jmax (1, (int) ports.size()) * 34); }
-        Rectangle<float> line (int i) const { return face().withHeight (34.0f).translated (0, (float) i * 34.0f); }
+        struct Row { String name, what; int use = 0; bool lit = false; int hide = 0; };   /* hide: switches that mean nothing here */
+        PortRows (std::vector<String> chips, std::function<std::vector<Row>()> l, std::function<void (const String&, int)> f)
+            : names (std::move (chips)), look (std::move (l)), set (std::move (f)) { rows = look(); size (640, jmax (1, (int) rows.size()) * rowH - 8); startTimer (500); }
+        static constexpr int rowH = 50, chipW = 76;
+        Rectangle<float> line (int i) const { return face().withHeight ((float) rowH - 8.0f).translated (0, (float) (i * rowH)); }
+        Rectangle<float> chip (int i, int k) const { auto r = line (i); return Rectangle<float> ((float) chipW, 27.0f).withCentre ({ r.getRight() - ((float) names.size() - (float) k - 0.5f) * (float) (chipW + 6) + 3.0f, r.getCentreY() }); }
+        void timerCallback() override
+        {
+            auto n = look(); bool same = n.size() == rows.size();
+            for (size_t i = 0; same && i < n.size(); ++i) same = n[i].name == rows[i].name;
+            if (! same) return;                      /* (a port more or less: the page is made again when it is opened) */
+            for (size_t i = 0; i < n.size(); ++i) if (n[i].what != rows[i].what || n[i].use != rows[i].use || n[i].lit != rows[i].lit) { rows = std::move (n); repaint(); return; }
+        }
         void paint (Graphics& g) override
         {
-            for (int i = 0; i < (int) ports.size(); ++i)
+            const auto at = getMouseXYRelative().toFloat();
+            for (int i = 0; i < (int) rows.size(); ++i)
             {
-                auto& p = ports[(size_t) i];
+                auto& p = rows[(size_t) i];
                 auto r = line (i);
-                const bool over = isMouseOver() && r.contains (getMouseXYRelative().toFloat());
-                auto sw = Rectangle<float> (40, 19).withCentre ({ r.getX() + 21, r.getCentreY() });
-                if (p.on) halo (g, sw, theme::GLOW, 0.4f);
-                g.setColour (p.on ? theme::GLOW.withMultipliedBrightness (0.24f) : theme::WELL); g.fillRect (sw);
-                g.setColour (over ? theme::GLOW : p.on ? theme::GLOW.withMultipliedBrightness (0.7f) : edge()); g.drawRect (sw, 1.0f);
-                auto knob = sw.reduced (3.0f).withWidth (15.0f); if (p.on) knob.setX (sw.getRight() - 18.0f);
-                g.setColour (p.on ? ice() : soft().withMultipliedBrightness (over ? 0.7f : 0.42f)); g.fillRect (knob);
-                r.removeFromLeft (56);
-                const String what = ! p.on ? "off" : ! p.keyboard ? "pads, knobs, PLAY and REC" : p.plays != nullptr ? "plays " + p.plays->getName() + " only" : String ("plays the selected track");
-                text (g, what, r.removeFromRight (230), type (13), p.on && p.plays != nullptr ? theme::GLOW : soft(), Justification::centredRight);
-                text (g, p.name, r, type (14), p.on ? theme::TEXT : soft());
+                if (i > 0) { g.setColour (edge().withAlpha (0.35f)); g.fillRect (r.withHeight (1.0f).translated (0, -4.0f)); }
+                auto t = r.withTrimmedRight ((float) names.size() * (chipW + 6) + 12.0f);
+                text (g, p.name, t.removeFromTop (22), type (14), p.use != 0 ? theme::TEXT : soft());
+                text (g, p.what, t.withHeight (18), type (12), p.lit ? theme::GLOW : soft());
+                for (int k = 0; k < (int) names.size(); ++k)
+                {
+                    if ((p.hide >> k & 1) != 0) continue;
+                    const auto c = chip (i, k); const bool on = (p.use >> k & 1) != 0, over = isMouseOver() && c.contains (at);
+                    if (on) { halo (g, c, theme::GLOW, 0.4f); lit (g, c); }
+                    else { g.setColour (theme::WELL); g.fillRect (c); g.setColour (over ? theme::GLOW : edge()); g.drawRect (c, 1.0f); }
+                    text (g, names[(size_t) k], c, type (13), on ? Colours::white : over ? theme::TEXT : soft(), Justification::centred);
+                }
             }
         }
         void mouseMove (const MouseEvent&) override { repaint(); }
-        void mouseDown (const MouseEvent& e) override { press (((int) e.position.y - room) / 34); }
-        int count() const override { return ports.empty() ? 0 : 1; }
-        int chosen() const override { return ports.empty() ? -1 : ports[0].on ? 1 : 0; }
-        void press (int i) override { if (isPositiveAndBelow (i, (int) ports.size())) { auto& p = ports[(size_t) i]; p.on = ! p.on; repaint(); set (p.name, p.on); if (after) after(); } }
-        std::vector<Session::Port> ports; std::function<void (const String&, bool)> set;
+        void mouseDown (const MouseEvent& e) override { for (int i = 0; i < (int) rows.size(); ++i) for (int k = 0; k < (int) names.size(); ++k) if ((rows[(size_t) i].hide >> k & 1) == 0 && chip (i, k).contains (e.position)) { press (i * (int) names.size() + k); return; } }
+        int count() const override { return rows.empty() ? 0 : 1; }
+        int chosen() const override { return rows.empty() ? -1 : rows[0].use & 1; }
+        void press (int n) override
+        {
+            const int i = n / (int) names.size(), k = n % (int) names.size();
+            if (! isPositiveAndBelow (i, (int) rows.size())) return;
+            set (rows[(size_t) i].name, rows[(size_t) i].use ^ (1 << k));
+            rows = look(); repaint(); if (after) after();
+        }
+        std::vector<String> names; std::function<std::vector<Row>()> look; std::function<void (const String&, int)> set; std::vector<Row> rows;
     };
+
+    std::vector<PortRows::Row> inputRows (Session& s)
+    {
+        std::vector<PortRows::Row> out;
+        const auto master = s.clockMaster();
+        for (auto& p : s.midiPorts())
+        {
+            const bool notes = (p.use & midiuse::notes) != 0, knobs = (p.use & midiuse::knobs) != 0, sync = p.name == master;
+            const String tempo = String (p.clock, 1) + " BPM";
+            String w;
+            if (p.use == 0) w = "off";
+            else if (sync) w = p.clock > 0 ? "D4WN follows it: " + tempo : String ("D4WN waits for its clock - does it send one?");
+            else if (p.daw) w = "its pads, knobs, PLAY and REC";
+            else if (notes) w = p.plays != nullptr ? "plays " + p.plays->getName() + " only" : String ("plays the selected track");
+            else if (knobs) w = "knobs and buttons only, no notes";
+            if (! sync && p.use != 0 && p.clock > 0) w << "  /  sends a clock: " << tempo;
+            out.push_back ({ p.name, w, p.use, sync ? p.clock > 0 : notes && p.plays != nullptr, p.daw ? (int) midiuse::notes : 0 });
+        }
+        return out;
+    }
+
+    std::vector<PortRows::Row> outputRows (Session& s)
+    {
+        std::vector<PortRows::Row> out;
+        for (auto& n : s.midiOutputs()) { const bool on = s.isClockOut (n); out.push_back ({ n, on ? "gets D4WN's tempo, START and STOP" : "no clock", on ? 1 : 0, on }); }
+        return out;
+    }
 
     struct Stage : Ctl       /* the hologram on her projector */
     {
@@ -797,15 +845,24 @@ Page SetupWindow::build (int id)
         }
         if (s.surfaceName.startsWith ("Launchkey")) c.rows.push_back ({ "Launchkey: DAW mode", "switch it on again", "launchkey daw", ctl<Push> (String ("SWITCH ON"), std::function<void()> ([this] { s.launchkeyHandshake(); })) });
         c.rows.push_back ({ "MIDI monitor", "shows what arrives, in the help line", "midi monitor debug", ctl<Switch> (s.midiMonitor, std::function<void (bool)> ([this] (bool on) { s.midiMonitor = on; s.say (on ? "MIDI monitor on: play something" : "MIDI monitor off"); })) });
-        std::vector<std::pair<String, bool>> out;
-        const auto in = s.midiPorts();
-        for (int i = 0; i < s.engine.getDeviceManager().getNumMidiOutDevices(); ++i) if (auto* o = s.engine.getDeviceManager().getMidiOutDevice (i)) out.push_back ({ o->getName(), o->isEnabled() });
-        if (out.empty()) out.push_back ({ "none found", false });
+        const std::vector<std::pair<String, bool>> none { { "none found", false } };
         auto& mi = card ("MIDI INPUTS");
-        if (in.empty()) mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Names> (std::vector<std::pair<String, bool>> { { "none found", false } }), true });
-        else mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Ports> (in, std::function<void (const String&, bool)> ([this] (const String& n, bool on) { s.setPortOn (n, on); })), true });
+        if (s.midiPorts().empty()) mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Names> (none), true });
+        else
+        {
+            mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards notes knobs sync clock follow tempo slave external mpc", ctl<PortRows> (std::vector<String> { "NOTES", "KNOBS", "SYNC" },
+                                 std::function<std::vector<PortRows::Row>()> ([this] { return inputRows (s); }), std::function<void (const String&, int)> ([this] (const String& n, int use) {
+                                     for (auto& p : s.midiPorts()) if (p.name == n && p.daw) use = (use & ~midiuse::notes) | ((use & midiuse::knobs) != 0 ? midiuse::notes : 0);   /* (a DAW port's notes are its buttons) */
+                                     s.setPortUse (n, use); })), true });
+            mi.rows.push_back ({ "NOTES", "keys, pads, bends, pedals", "notes keys pads", ctl<Info> (String ("plays your tracks"), false) });
+            mi.rows.push_back ({ "KNOBS", "knobs, faders, buttons", "knobs control midi learn transport", ctl<Info> (String ("turns things in D4WN"), false) });
+            mi.rows.push_back ({ "SYNC", "one device at a time", "sync clock tempo start stop follow", ctl<Info> (String ("D4WN follows its tempo, START and STOP"), false) });
+        }
         mi.rows.push_back ({ "One keyboard for one track", "select the track, click IN: ALL KEYS on the left", "two keyboards split input track assign", ctl<Info> (String ("in the inspector"), false) });
-        card ("MIDI OUTPUTS").rows.push_back ({ "MIDI outputs", "", "midi out ports hardware", ctl<Names> (out), true });
+        auto& mo = card ("MIDI OUTPUTS");
+        if (s.midiOutputs().isEmpty()) mo.rows.push_back ({ "MIDI outputs", "", "midi out ports hardware", ctl<Names> (none), true });
+        else mo.rows.push_back ({ "MIDI outputs", "", "midi out ports hardware clock sync send master", ctl<PortRows> (std::vector<String> { "CLOCK" },
+                                  std::function<std::vector<PortRows::Row>()> ([this] { return outputRows (s); }), std::function<void (const String&, int)> ([this] (const String& n, int use) { s.setClockOut (n, (use & 1) != 0); })), true });
     }
     else if (id == songs)
     {
