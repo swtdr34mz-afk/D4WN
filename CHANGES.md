@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.2
 - BEAT: a clip that gets a pattern of its own never lands on a pattern of the drum machine that BEAT can't show. Before it could write over it. The other half is in the new versions of the machines <!-- no-announce -->
 
 ## 11.1
