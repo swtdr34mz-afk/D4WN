@@ -229,7 +229,7 @@ PanelCard::PanelCard()
     setWantsKeyboardFocus (false);
     setAccessible (false);
     setAlwaysOnTop (true);
-    setOpaque (true);   /* this is what kept it empty on Windows up to 11.3: a see-through window (JUCE + Direct2D) shows its lines and texts, but no Image. Never without it */
+    setOpaque (true);   /* without it this window stayed empty on Windows up to 11.3: its frame was on the screen, the picture was not (JUCE + Direct2D; measured, see HANDOFF) */
     PanelPics::get().onNew = [] { if (theCard != nullptr && theCard->owner != nullptr) theCard->startTimer (1); };
 }
 
