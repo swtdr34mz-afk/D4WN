@@ -21,6 +21,8 @@ int d4wnColourOnScreen (void* window);
 #include "Safety.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
+#include "ClockIn.h"
+#include <thread>
 #include "Po16.h"
 #include <ctime>
 #include "KitPlugin.h"
@@ -3919,6 +3921,92 @@ private:
                 if (auto* t = v.session.addTrack (nullptr))
                     if (auto* p = instrumentOf (*t)) { if (floatPluginHook()) floatPluginHook() (p); }
                 MessageManager::getInstance()->runDispatchLoopUntil (300);
+            }
+            if (args.contains ("midiuse"))   /* self-test: NOTES | KNOBS | SYNC of a MIDI input, and D4WN behind a clock. Following needs a sound card that runs in real time ("follow") */
+            {
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto ok = [this] (bool good, const String& what) { std::printf ("midiuse: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); if (! good) ++selfTestFails; };
+                auto& se = v.session;
+                /* which switch lets what in */
+                struct Ears : te::PhysicalMidiInputDevice::Listener { void handleIncomingMidiMessage (const MidiMessage& x) override { got.add (x.getRawData()[0]); } Array<int> got; } ears;
+                MidiDeviceInfo info; info.name = "MPC XL"; info.identifier = "selftest";
+                te::PhysicalMidiInputDevice dev (se.engine, info); dev.addListener (&ears);
+                auto heard = [&] (int use, const MidiMessage& x) { dev.d4wnUse = use; ears.got.clear(); dev.handleIncomingMidiMessage (x, dev.getMPESourceID()); return ! ears.got.isEmpty(); };
+                const auto on = MidiMessage::noteOn (1, 60, (uint8) 100), off = MidiMessage::noteOff (1, 60), cc = MidiMessage::controllerEvent (1, 74, 5), slide = MidiMessage::controllerEvent (3, 74, 5), wheel = MidiMessage::controllerEvent (1, 1, 5);
+                ok (heard (3, on) && heard (3, off) && heard (3, cc) && heard (3, wheel), "NOTES + KNOBS: everything, as before");
+                ok (heard (1, on) && heard (1, wheel) && heard (1, slide) && ! heard (1, cc) && ! heard (1, MidiMessage::midiMachineControlCommand (MidiMessage::mmc_play)), "NOTES alone: keys, wheel and MPE slide, no knob, no PLAY");
+                ok (heard (3, MidiMessage::noteOn (1, 61, (uint8) 100)) && heard (2, MidiMessage::noteOff (1, 61)), "NOTES switched off while a key is down: it still ends");
+                ok (! heard (2, on) && ! heard (2, wheel) && ! heard (2, MidiMessage::pitchWheel (1, 9000)) && heard (2, cc), "KNOBS alone: no notes");
+                ok (! heard (4, on) && ! heard (4, cc) && ! heard (7, MidiMessage::midiClock()), "SYNC alone: nothing plays, and a clock never goes to a track");
+                /* the clock's own arithmetic: 123.4 BPM over a trembling cable */
+                {
+                    midiuse::Clock c; Random r (5); const uint8 f8 = 0xf8, fa = 0xfa, fc = 0xfc, fb = 0xfb; const double step = 60.0 / 123.4 / 24.0; double t = 100.0; int k = 0;
+                    auto tick = [&] (int n) { for (int i = 0; i < n; ++i, ++k) c.message (&f8, 1, t + k * step + r.nextDouble() * 0.003); };
+                    tick (60); auto a = c.state (t + (k - 1) * step + 0.002);
+                    ok (a.there && ! a.running && std::abs (a.bpm - 123.4) < 0.3, "123.4 BPM is read as " + String (a.bpm, 2));
+                    c.message (&fa, 1, t + k * step - 0.001); tick (97); a = c.state (t + (k - 1) * step);
+                    ok (a.running && std::abs (a.beat - 4.0) < 0.01, "four beats after START it is on beat " + String (a.beat, 3));
+                    c.message (&fc, 1, t); tick (30); a = c.state (t + k * step); ok (! a.running && std::abs (a.beat - 97.0 / 24.0) < 0.001, "STOP: it stands");
+                    c.message (&fb, 1, t); tick (24); ok (std::abs (c.state (t + (k - 1) * step).beat - (97.0 + 23.0) / 24.0) < 0.01, "CONTINUE goes on from there");
+                    c.message (&fc, 1, t); const uint8 spp[] = { 0xf2, 32, 0 }; c.message (spp, 3, t); c.message (&fb, 1, t); tick (1); ok (std::abs (c.state (t + (k - 1) * step).beat - 8.0) < 0.01, "a song position is taken");
+                    ok (! c.state (t + k * step + 2.0).there, "the cable is out: no clock any more");
+                }
+                if (args.contains ("follow"))
+                {
+                    const String port ("MPC XL"); dev.d4wnUse = 7 | ((midiuse::clockOf (port) + 1) << 8);
+                    se.setPortUse (port, 7); wait (200); ok (se.clockMaster() == port, "SYNC: D4WN follows it");
+                    std::atomic<double> step { 60.0 / 97.3 / 24.0 }; std::atomic<int> cmd { 0 }; std::atomic<bool> quit { false }; std::atomic<int> ticks { -1 }; std::atomic<double> tickAt { 0 };
+                    std::thread box ([&] {
+                        Random r (3); double next = Time::getMillisecondCounterHiRes() * 0.001;
+                        while (! quit)
+                        {
+                            while (Time::getMillisecondCounterHiRes() * 0.001 < next) Thread::sleep (1);
+                            if (const int c = cmd.exchange (0); c != 0) { if (c == 0xfa) ticks = -1; dev.handleIncomingMidiMessage (c == 0xfa ? MidiMessage::midiStart() : c == 0xfb ? MidiMessage::midiContinue() : MidiMessage::midiStop(), 0); if (c == 0xfc) ticks = -100000; }
+                            ++ticks; tickAt = next;
+                            dev.handleIncomingMidiMessage (MidiMessage::midiClock(), 0);
+                            next += step.load();
+                        }
+                    });
+                    wait (2500);
+                    ok (se.clockLeads() && std::abs (se.bpm() - 97.3) < 0.06, "its tempo: " + String (se.bpm(), 2));
+                    se.setBpm (140); ok (std::abs (se.bpm() - 97.3) < 0.06, "BPM by hand: the clock keeps it");
+                    auto& tr = se.edit->getTransport(); tr.looping = false;
+                    auto offMs = [&] { const double n = Time::getMillisecondCounterHiRes() * 0.001, beat = ticks.load() / 24.0 + (n - tickAt.load()) / step.load() / 24.0;
+                                       auto* c = se.edit->getCurrentPlaybackContext(); return c == nullptr ? 9999.0 : (se.edit->tempoSequence.toBeats (c->getAudibleTimelineTime()).inBeats() - beat) * step.load() * 24.0 * 1000.0; };
+                    auto worst = [&] (int ms) { double w = 0; for (int i = 0; i < ms / 50; ++i) { wait (50); w = jmax (w, std::abs (offMs())); } return w; };
+                    cmd = 0xfa; wait (400); ok (tr.isPlaying(), "START: it plays");
+                    for (int i = 0; i < 6; ++i) { std::printf ("midiuse:      %.1f ms off\n", offMs()); wait (400); }
+                    const double w1 = worst (8000); ok (w1 < 15.0, "in step for 8 s, never more than " + String (w1, 1) + " ms off");
+                    step = 60.0 / 104.0 / 24.0; wait (5000); ok (std::abs (se.bpm() - 104.0) < 0.06, "the box is turned up: " + String (se.bpm(), 2));
+                    const double w2 = worst (5000); ok (w2 < 15.0, "and still in step: " + String (w2, 1) + " ms");
+                    cmd = 0xfc; wait (400); ok (! tr.isPlaying(), "STOP: it stops");
+                    cmd = 0xfa; wait (1000); ok (tr.isPlaying() && se.beatsNow() < 4.0, "START again: from the top");
+                    quit = true; box.join(); wait (1200);
+                    ok (! se.clockLeads() && tr.isPlaying(), "the cable is out: D4WN plays on");
+                    se.setBpm (120); ok (std::abs (se.bpm() - 120) < 0.01, "and the tempo is yours again");
+                    se.stop(); se.setPortUse (port, 3); ok (se.clockMaster().isEmpty(), "SYNC off");
+                }
+                if (args.contains ("midipic"))   /* the page with devices on it: /tmp/midi-setup.png */
+                {
+                    const StringArray names { "Launchkey Mini MK4 37 MIDI", "Launchkey Mini MK4 37 DAW", "MPC XL MIDI 1" };
+                    Session::testKeyboards() = names; Session::testOutputs() = { "Launchkey Mini MK4 37 MIDI", "MPC XL MIDI 1" };
+                    for (auto& n : names) { [[maybe_unused]] auto r = se.engine.getDeviceManager().createVirtualMidiDevice (n); }
+                    for (int i = 0; i < 12; ++i) { wait (500); if (se.midiPorts().size() > 2) break; }
+                    se.enableInputs(); se.setPortUse (names[2], 5);
+                    std::atomic<bool> quit { false };
+                    std::thread box ([&] { const uint8 f8 = 0xf8; auto& c = midiuse::clock (midiuse::clockOf (names[2])); while (! quit) { c.message (&f8, 1, Time::getMillisecondCounterHiRes() * 0.001); Thread::sleep (20); } });
+                    v.openSetup(); wait (300); v.setup()->show (3); wait (1500);
+                    ok (v.setup()->overlaps() == 0, "the page: nothing touches or is cut off");
+                    for (int part = 0; part < 2; ++part)
+                    {
+                        if (part == 1) { v.setup()->mouseWheelForTest (-10.0f); wait (300); }
+                        File o ("/tmp/midi-setup" + String (part) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (v.setup()->createComponentSnapshot (v.setup()->getLocalBounds(), true, 1.5f), os);
+                    }
+                    { File o ("/tmp/midi-top.png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (v.createComponentSnapshot ({ 0, 0, v.getWidth(), 110 }, true, 1.5f), os); }
+                    quit = true; box.join(); se.setPortUse (names[2], 3); Session::testOutputs().clear();
+                }
+                dev.removeListener (&ears);
+                std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {

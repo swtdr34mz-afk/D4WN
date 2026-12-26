@@ -31,6 +31,14 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - Tests: self-test `beatlink` here (with and without `beatfresh`, D4WN_KIT=<the .vst3>), group `link` in swtd-common's standard test. HERZRASEN, ENDEGELAENDE, DICHT, PILSNER-23 needed nothing.
 - Linux only so far, with a null sound card. Once, on the first start of DAUERWELLE, `beatlink` found the clip without a pattern; eight runs after that were fine.
 
+## MIDI ports: NOTES | KNOBS | SYNC (26.12.2026, wish: like the MPC's MIDI / Sync page)
+- src/ClockIn.h: which switch lets which message in, and the reading of a clock (a line through the last 96 ticks). The engine asks before a message goes to the tracks
+  (tools/engine_patch.cmake, `PhysicalMidiInputDevice::d4wnFilter`, `d4wnUse`). Kept in controllers.txt as `use:<port>`, the master as `clockFrom`; `off:<port>` from before still counts.
+- `Session::ClockFollow` (Session.cpp): START plays from the beat, never cutting off the first kick, and catches up with the engine's speed compensation; more than 150 ms off: it jumps. A song with tempo
+  changes follows START / STOP only. While recording nothing is pulled.
+- Self-tests: `midiuse` (in every build), `midiuse follow` (needs a sound card in real time: pulseaudio with a null sink; 7 ms at the most), `midiuse midipic` (pictures of the page in /tmp).
+- Not tried with a real device. No offset in ms yet, if a device should sound early or late.
+
 ## The robot (endurance test)
 - `src/Robot.h`: `D4WN --robot seed=7 steps=3000 [plugins=/folder/with/vst3s] [only=hand|song|undo]`. Real mouse and keys on whatever is on the screen, mixed with
   what the buttons call. A mistake: a crash, a hang (90 s), a track without fader or EQ, a song that is not the same after saving and opening.

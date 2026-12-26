@@ -38,7 +38,7 @@ public:
     int page() const { return current; }
     int rowsShown() const { return shownRows; }
     int overlaps() const;                               /* tests: controls that touch each other or a text */
-    int pressAll();                                     /* tests: every switch twice, so nothing stays changed */
+    int pressAll(); void mouseWheelForTest (float y) { view.setViewPosition (0, view.getViewPositionY() - (int) (y * 100)); }                                     /* tests: every switch twice, so nothing stays changed */
     int pressOther (const String& title);               /* tests: the next choice of this row; what was chosen before, -1 = not there */
     void pressRow (const String& title, int choice);
     void paintOverChildren (Graphics&) override;

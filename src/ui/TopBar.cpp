@@ -296,7 +296,8 @@ void TopBar::paint (Graphics& g)
     theme::glowText (g, String (s.bpm(), 1), bpmArea.reduced (10, 4).withTrimmedBottom (10), Justification::centredRight, 24.0f);
     g.setColour (theme::GLOW.withAlpha (0.55f));
     g.setFont (theme::font (10.0f));
-    g.drawText ("BPM", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredRight);
+    if (s.clockLeads()) g.setColour (theme::GLOW);
+    g.drawText (s.clockLeads() ? "SYNC" : "BPM", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredRight);
     /* how hard the computer works (audio thread): turns orange from 70 %, red from 90 % */
     {
         const float cpu = (float) s.engine.getDeviceManager().getCpuUsage();
