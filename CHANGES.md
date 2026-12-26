@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.3
 - Windows: D4WN no longer closes when a plugin hands it a broken message while its window opens (BazzISM 2).
 - Panel pictures: each one writes a line into the log, so a bug report shows where it stops <!-- no-announce -->
 
