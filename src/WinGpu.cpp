@@ -29,6 +29,21 @@ bool d4wnOnlySoftwareGpu()
     factory->Release();
     return any && ! hardware;
 }
+
+/* for the self-tests: the colour in the middle of this window as it stands on the screen (0xRRGGBB; -1: could not look).
+ * What JUCE says it has drawn and what arrives there are two things: the panel pictures were right in every snapshot and
+ * empty on the screen */
+int d4wnColourOnScreen (void* window)
+{
+    RECT r {};
+    if (! GetWindowRect ((HWND) window, &r)) return -1;
+    HDC dc = GetDC (nullptr);
+    if (dc == nullptr) return -1;
+    const COLORREF c = GetPixel (dc, (r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    ReleaseDC (nullptr, dc);
+    return c == CLR_INVALID ? -1 : (int) ((GetRValue (c) << 16) | (GetGValue (c) << 8) | GetBValue (c));
+}
 #else
 bool d4wnOnlySoftwareGpu() { return false; }
+int d4wnColourOnScreen (void*) { return -1; }
 #endif

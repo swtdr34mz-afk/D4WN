@@ -229,6 +229,7 @@ PanelCard::PanelCard()
     setWantsKeyboardFocus (false);
     setAccessible (false);
     setAlwaysOnTop (true);
+    setOpaque (true);   /* without it this window stayed empty on Windows up to 11.3: its frame was on the screen, the picture was not (JUCE + Direct2D; measured, see HANDOFF) */
     PanelPics::get().onNew = [] { if (theCard != nullptr && theCard->owner != nullptr) theCard->startTimer (1); };
 }
 
