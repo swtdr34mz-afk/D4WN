@@ -2859,7 +2859,7 @@ private:
                 auto& se = v.session; auto& list = se.engine.getPluginManager().knownPluginList;
                 const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-panels-" + String (Random::getSystemRandom().nextInt (1000000)));
                 dir.createDirectory();
-                PanelPics::folder() = dir.getChildFile ("kept"); PanelPics::source() = dir.getChildFile ("hub.json").getFullPathName();
+                PanelPics::folder() = dir.getChildFile ("kept"); PanelPics::source() = dir.getFullPathName().replaceCharacter ('\\', '/') + "/hub.json";   /* (with / on Windows too, as an address) */
                 auto wait = [] (auto&& there, int ms) { for (int i = 0; i < ms / 20 && ! there(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (20); return there(); };
                 auto picture = [&] (const String& f, int w, int h, Colour c)
                 {
@@ -2868,7 +2868,7 @@ private:
                 };
                 auto hub = [&] (const String& v6)
                 {
-                    const auto at = dir.getFullPathName() + "/";
+                    const auto at = dir.getFullPathName().replaceCharacter ('\\', '/') + "/";
                     dir.getChildFile ("hub.json").replaceWithText ("{ \"plugins\": ["
                         "{ \"id\": \"PROBLEM-6\", \"name\": \"PROBLEM 6\", \"image\": \"" + at + "six.jpg?v=" + v6 + "\", \"was\": [\"PROPHET-67\"] },"
                         "{ \"id\": \"FLUEGELSCHLAG\", \"name\": \"FL\\u00dcGELSCHLAG\", \"image\": \"" + at + "wing.jpg?v=1\" },"
