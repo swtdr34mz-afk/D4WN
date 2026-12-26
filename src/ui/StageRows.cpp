@@ -132,62 +132,82 @@ void StageRows::erase (Point<float> p)
 }
 
 /* ----------------------------------------------------------------------------------- pictures --- */
+/* a block is a strip of light behind black glass: brighter where its hand is further right, its up and down a fine line. When it
+ * plays it burns down like a fuse: what is over glows, the rest is still cold */
 void StageRows::drawBlock (Graphics& q, const StageBlock& b, bool on, bool picked, float at)
 {
     const auto r = boxOf (b); if (r.getWidth() < 1) return;
-    const Colour c = LiveStage::colourOf (b.fx);
-    if (on) { q.setColour (c.withAlpha (0.14f)); q.fillRoundedRectangle (r.expanded (4), 6); q.setColour (c.withAlpha (0.20f)); q.fillRoundedRectangle (r.expanded (2), 4); }
-    q.setColour (dark (0xff07090c)); q.fillRoundedRectangle (r, 3);
-    q.setGradientFill (ColourGradient (c.withAlpha (on ? 0.72f : 0.34f), 0, r.getY(), c.withAlpha (on ? 0.38f : 0.14f), 0, r.getBottom(), false)); q.fillRoundedRectangle (r, 3);
-    /* the way of its hand, left to right */
-    const auto in = r.reduced (3, 3); auto y = [&] (float v) { return in.getBottom() - v * in.getHeight(); };
-    Path p; p.startNewSubPath (in.getX(), y (b.x0)); p.lineTo (in.getRight(), y (b.x1));
-    Path fill (p); fill.lineTo (in.getBottomRight()); fill.lineTo (in.getBottomLeft()); fill.closeSubPath();
-    q.setColour (c.withAlpha (on ? 0.35f : 0.20f)); q.fillPath (fill);
-    q.setColour (c.interpolatedWith (Colours::white, on ? 0.6f : 0.25f).withAlpha (0.9f)); q.strokePath (p, PathStrokeType (1.4f));
-    if (on && at >= 0) { q.setColour (Colours::white); q.fillEllipse (Rectangle<float> (6, 6).withCentre ({ in.getX() + at * in.getWidth(), y (b.x0 + (b.x1 - b.x0) * at) })); }
-    q.setColour (picked ? Colours::white.withAlpha (0.95f) : c.withAlpha (on ? 1.0f : 0.65f)); q.drawRoundedRectangle (r.reduced (0.5f), 3, picked ? 1.6f : 1.0f);
+    const Colour c = LiveStage::cold(), o = LiveStage::hot(), pale = o.interpolatedWith (Colours::white, 0.6f);
+    q.setColour (dark (0xff04070a)); q.fillRect (r);
+    auto strip = [&] (Rectangle<float> part, Colour k, float g0, float g1) {
+        Graphics::ScopedSaveState ss (q); q.reduceClipRegion (part.getSmallestIntegerContainer());
+        q.setGradientFill (ColourGradient (k.withAlpha (g0), r.getX(), 0, k.withAlpha (g1), r.getRight(), 0, false)); q.fillRect (r);
+        /* a tube: light in the middle, night at the edges */
+        ColourGradient tube (Colours::black.withAlpha (0.55f), 0, r.getY(), Colours::black.withAlpha (0.62f), 0, r.getBottom(), false); tube.addColour (0.42, Colours::transparentBlack); tube.addColour (0.55, Colours::transparentBlack);
+        q.setGradientFill (tube); q.fillRect (r);
+    };
+    const float e0 = 0.16f + 0.42f * b.x0, e1 = 0.16f + 0.42f * b.x1;
+    strip (r, c, on ? e0 * 1.25f : e0, on ? e1 * 1.25f : e1);
+    if (on && at >= 0)
+    {
+        const float x = r.getX() + at * r.getWidth(); const auto past = r.withRight (jmax (r.getX() + 1, x));
+        q.setColour (o.withAlpha (0.10f)); q.fillRect (past.expanded (0, 4)); q.setColour (o.withAlpha (0.16f)); q.fillRect (past.expanded (0, 2));
+        strip (past, o, 0.45f + 0.35f * b.x0, 0.45f + 0.35f * b.x1);
+        const float w = jmin (past.getWidth(), 60.0f); q.setGradientFill (ColourGradient (pale.withAlpha (0.0f), x - w, 0, pale.withAlpha (0.85f), x, 0, false)); q.fillRect (past.withLeft (x - w));
+    }
+    const auto in = r.reduced (0, 3); auto y = [&] (float v) { return in.getBottom() - v * in.getHeight(); };
+    q.setColour ((on ? pale : c.interpolatedWith (Colours::white, 0.5f)).withAlpha (on ? 0.9f : 0.75f)); q.drawLine (r.getX(), y (b.y0), r.getRight(), y (b.y1), 1.0f);
+    q.setColour ((on ? o : c).withAlpha (on ? 0.9f : 0.55f)); q.fillRect (r.withWidth (1.5f));
+    if (picked)      /* the sight */
+    {
+        const auto a = r.expanded (1.0f); const float l = jmin (6.0f, a.getWidth() * 0.3f, a.getHeight() * 0.35f), w = 1.4f; q.setColour (Colours::white.withAlpha (0.95f));
+        for (float X : { a.getX(), a.getRight() - l }) for (float Y : { a.getY(), a.getBottom() - w }) q.fillRect (X, Y, l, w);
+        for (float X : { a.getX(), a.getRight() - w }) for (float Y : { a.getY(), a.getBottom() - l }) q.fillRect (X, Y, w, l);
+    }
 }
 
 void StageRows::drawSheet (Graphics& q)
 {
-    const float w = (float) getWidth(), nx = names(), bw = (w - nx) / (float) g.length;
-    const int every = g.length > 32 ? 4 : 1;
-    q.setColour (dark (0xff07090c)); q.fillRect (Rectangle<float> (nx, ruler, w - nx, (float) getHeight() - ruler));
-    for (int f = 0; f < numFx; ++f)
-    {
-        const auto r = rowOf (f); const Colour c = LiveStage::colourOf (f);
-        q.setColour (c.withAlpha (f & 1 ? 0.045f : 0.075f)); q.fillRect (r.withLeft (nx).reduced (0, 0.5f));
-        if (f == lane) { q.setGradientFill (ColourGradient (c.withAlpha (0.24f), 0, 0, c.withAlpha (0.04f), nx, 0, false)); q.fillRect (r.withWidth (nx - 4).reduced (0, 0.5f)); }
-        q.setColour (c.withAlpha (0.8f)); q.fillRect (r.withWidth (3).reduced (0, 2));
-        print (q, LiveStage::nameOf (f), r.withLeft (10).withRight (nx - 4), Justification::centredLeft, jlimit (8.5f, 12.0f, r.getHeight() * 0.62f), f == lane ? Colours::white : TEXT.withAlpha (0.85f));
-    }
+    const float w = (float) getWidth(), nx = names(), bw = (w - nx) / (float) g.length, H = (float) getHeight(); const Colour c = LiveStage::cold(), ice = c.interpolatedWith (Colours::white, 0.45f);
+    const int every = g.length > 32 ? 4 : 1; const auto all = Rectangle<float> (nx, ruler, w - nx, H - ruler);
+    q.setColour (dark (0xff04070a)); q.fillRect (all);
+    q.setGradientFill (ColourGradient (c.withAlpha (0.0f), 0, ruler, c.withAlpha (0.10f), 0, H, false)); q.fillRect (all);       /* the haze over the ground */
     for (int b = 0; b <= (int) g.length; b += every)
     {
         const float x = nx + (float) b * bw; const bool bar = b % 4 == 0;
-        q.setColour (Colours::white.withAlpha (bar ? 0.17f : 0.055f)); q.fillRect (jmin (x, w - 1), bar ? ruler - 5 : ruler, 1.0f, (float) getHeight());
+        if (bar && (b / 4) % 2 == 0 && b < (int) g.length) { q.setColour (Colours::white.withAlpha (0.018f)); q.fillRect (Rectangle<float> (x, ruler, bw * 4, H - ruler).getIntersection (all)); }
+        q.setColour (ice.withAlpha (bar ? 0.26f : 0.08f)); q.fillRect (jmin (x, w - 1), bar ? ruler - 5 : ruler, 1.0f, H);
         if (bar && b < (int) g.length) print (q, String (b / 4 + 1), Rectangle<float> (x + 4, 0, 40, ruler - 2), Justification::centredLeft, 9.5f, DIM);
     }
-    if (g.length <= 8) { q.setColour (Colours::white.withAlpha (0.025f)); for (int b = 0; b < (int) g.length * 4; ++b) if (b % 4) q.fillRect (nx + (float) b * bw * 0.25f, ruler, 1.0f, (float) getHeight()); }
+    if (g.length <= 8) { q.setColour (ice.withAlpha (0.035f)); for (int b = 0; b < (int) g.length * 4; ++b) if (b % 4) q.fillRect (nx + (float) b * bw * 0.25f, ruler, 1.0f, H); }
+    for (int f = 0; f < numFx; ++f)
+    {
+        const auto r = rowOf (f);
+        q.setColour (Colours::black.withAlpha (0.55f)); q.fillRect (r.withLeft (nx).withTop (r.getBottom() - 1));
+        if (f == lane) { q.setGradientFill (ColourGradient (c.withAlpha (0.26f), 0, 0, c.withAlpha (0.0f), nx, 0, false)); q.fillRect (r.withWidth (nx)); }
+        q.setColour (ice.withAlpha (0.28f)); q.fillRect (Rectangle<float> (3, 3).withCentre ({ 9.0f, r.getCentreY() }));
+        auto fo = mono (jlimit (8.5f, 11.0f, r.getHeight() * 0.58f)); fo.setExtraKerningFactor (0.10f); q.setFont (fo); q.setColour (f == lane ? Colours::white : ice.withAlpha (0.74f));
+        q.drawText (LiveStage::nameOf (f), r.withLeft (18).withRight (nx - 2), Justification::centredLeft);
+    }
     for (int i = 0; i < (int) g.blocks.size(); ++i) if (g.blocks[(size_t) i].start < g.length) drawBlock (q, g.blocks[(size_t) i], false, i == pick, -1);
-    if (g.blocks.empty()) print (q, "PAINT HERE:  click or drag - the effects come in time with the song", Rectangle<float> (nx, ruler, w - nx, (float) getHeight() - ruler), Justification::centred, 14.0f, TEXT.withAlpha (0.55f));
+    if (g.blocks.empty()) print (q, "PAINT HERE:  click or drag - the effects come in time with the song", all, Justification::centred, 14.0f, ice.withAlpha (0.6f));
 }
 
 void StageRows::drawTop (Graphics& q)
 {
     auto* pf = s.perform(); if (pf == nullptr || ! s.edit->getTransport().isPlaying()) return;
-    const double now = pf->beat.load(), pos = now - std::floor (now / g.length) * g.length; const bool on = running();
+    const double now = pf->beat.load(), pos = now - std::floor (now / g.length) * g.length; const bool on = running(); const Colour o = LiveStage::hot(), pale = o.interpolatedWith (Colours::white, 0.6f);
     if (on)
         for (int i = 0; i < (int) g.blocks.size(); ++i)
         {
             auto& b = g.blocks[(size_t) i]; if (pos < b.start || pos >= b.end()) continue;
             drawBlock (q, b, true, i == pick, (float) ((pos - b.start) / b.len));
-            const auto r = rowOf (b.fx); q.setColour (LiveStage::colourOf (b.fx)); q.fillRect (r.withWidth (5).reduced (0, 1));
+            const Point<float> at (9.0f, rowOf (b.fx).getCentreY()); q.setGradientFill (ColourGradient (o.withAlpha (0.8f), at.x, at.y, o.withAlpha (0.0f), at.x + 9, at.y, true)); q.fillEllipse (Rectangle<float> (18, 18).withCentre (at)); q.setColour (pale); q.fillRect (Rectangle<float> (3.5f, 3.5f).withCentre (at));
         }
+    /* a shaft of light that walks over the bars */
     const float x = names() + (float) (pos / g.length) * ((float) getWidth() - names()), h = (float) getHeight() - ruler;
-    const Colour c = on ? GLOW : DIM;
-    if (on) { q.setGradientFill (ColourGradient (c.withAlpha (0.0f), jmax (names(), x - 46), 0, c.withAlpha (0.16f), x, 0, false)); q.fillRect (Rectangle<float>::leftTopRightBottom (jmax (names(), x - 46), ruler, x, ruler + h)); }
-    q.setColour (c.interpolatedWith (Colours::white, on ? 0.6f : 0.0f)); q.fillRect (x - 0.8f, ruler, 1.6f, h);
+    if (on) { const float a = jmax (names(), x - 70); q.setGradientFill (ColourGradient (o.withAlpha (0.0f), x - 70, 0, o.withAlpha (0.13f), x, 0, false)); q.fillRect (Rectangle<float>::leftTopRightBottom (a, ruler, x, ruler + h)); }
+    q.setColour (on ? pale : DIM); q.fillRect (x - 0.6f, ruler - 3, 1.2f, h + 3);
 }
 
 /* --------------------------------------------------------------------------------- self-test --- */

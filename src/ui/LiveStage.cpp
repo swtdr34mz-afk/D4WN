@@ -14,14 +14,9 @@ float hash (int n) { uint32 x = (uint32) n * 0x9e3779b9u; x ^= x >> 15; x *= 0x8
 
 }
 
-/* the night's neon signs: cyan, magenta, amber, violet ... quieter with CALM LIGHTS */
-Colour LiveStage::colourOf (int i)
-{
-    static const uint32 c[numFx] = { 0xff00d4ff, 0xffff3d9a, 0xffffa726, 0xff9a6bff, 0xff3f8cff, 0xffff5a36,
-                                     0xff23e0a4, 0xffff4fd0, 0xff39c6e0, 0xff4fe3ff, 0xffffc23d, 0xffff4646 };
-    const Colour x (c[i]);
-    return calm() ? x.withMultipliedSaturation (0.55f).withMultipliedBrightness (0.85f) : x;
-}
+/* two lamps for the whole page: the cold haze of the city, and sodium for what is held or plays (StageLight.h) */
+Colour LiveStage::cold() { return lamp (Colour (0xff3aa6bc)); }
+Colour LiveStage::hot()  { return lamp (Colour (0xffff8a1f)); }
 
 const char* LiveStage::nameOf (int i)
 {
@@ -207,12 +202,6 @@ void LiveStage::listen()
     std::rotate (past.begin(), past.begin() + 1, past.end()); past.back() = now;
 }
 
-float LiveStage::wave (float t) const
-{
-    const float p = jlimit (0.0f, 1.0f, t) * (float) (shape.size() - 1); const size_t i = (size_t) p, j = jmin (i + 1, shape.size() - 1);
-    return mixf (shape[i], shape[j], p - (float) i);
-}
-
 void LiveStage::timerCallback()
 {
     const double ms = Time::getMillisecondCounterHiRes(), dt = lastMs > 0 ? jmin (0.1, (ms - lastMs) * 0.001) : 0.0; lastMs = ms;
@@ -263,250 +252,90 @@ void LiveStage::timerCallback()
     listen();
     const bool alive = play || lights || grabbed >= 0 || learning >= 0 || loud > 0.01f;
     if (alive) idleAt = Time::getMillisecondCounter();
-    startTimerHz (run || grabbed >= 0 ? 60 : alive ? 30 : 10);
+    startTimerHz (run || grabbed >= 0 ? 60 : alive ? 35 : 10);
     if (! alive && Time::getMillisecondCounter() - idleAt > 600) return;       /* silence: nothing is drawn */
-    if (grid) { rows.tick(); repaint (side().expanded (4).getSmallestIntegerContainer()); return; }
-    if (light::now()) { for (int i = 0; i < numFx; ++i) if (f[(size_t) i].lit > 0 || learning == i) repaint (field (i).getSmallestIntegerContainer()); return; }
-    repaint();
+    /* what is held moves with the screen, the others follow in turns: twelve pictures at once would be waste */
+    since += dt; if (since < 0.030) { if (grid) rows.tick(); return; }
+    const float step = (float) since; since = 0; ++turn;
+    if (grid) { rows.tick(); render (rows.row(), side(), step); repaint (side().expanded (5).getSmallestIntegerContainer()); return; }
+    for (int i = 0; i < numFx; ++i)
+    {
+        waited[(size_t) i] += step; const bool lively = f[(size_t) i].lit > 0 || over == i || learning == i;
+        if (! lively && (light::now() || (turn + i) % 3 != 0)) continue;
+        render (i, field (i), waited[(size_t) i]); waited[(size_t) i] = 0; repaint (field (i).expanded (5).getSmallestIntegerContainer());
+    }
 }
 
 /* ------------------------------------------------------------------------------ the pictures --- */
-void LiveStage::neon (Graphics& g, const Path& p, Colour c, float width, float a)
+/* one scene, as light, and then as a picture. Never more points than the eye needs */
+void LiveStage::render (int i, Rectangle<float> r, float dt)
 {
-    const auto j = PathStrokeType::curved; const auto e = PathStrokeType::rounded;
-    if (a > 0.45f) { g.setColour (c.withAlpha (0.07f * a)); g.strokePath (p, PathStrokeType (width * 7.0f, j, e)); }
-    g.setColour (c.withAlpha (0.18f * a)); g.strokePath (p, PathStrokeType (width * 3.0f, j, e));
-    g.setColour (c.interpolatedWith (Colours::white, 0.35f * a).withAlpha (jmin (1.0f, 0.95f * a))); g.strokePath (p, PathStrokeType (width, j, e));
-}
-
-void LiveStage::picture (Graphics& g, int i, Rectangle<float> r, float a, Colour c)
-{
-    const auto& fd = f[(size_t) i];
-    const float X = fd.x, Y = fd.y, W = r.getWidth(), H = r.getHeight(), cy = r.getCentreY(), lit = fd.lit;
-    const double beat = beatNow(); const float t = (float) std::fmod (clock, 1000.0);
-    auto px = [&] (float u) { return r.getX() + u * W; };
-    Path p;
-    auto line = [&] (int n, auto&& y) { Path q; for (int k = 0; k <= n; ++k) { const float u = (float) k / (float) n; const Point<float> at (px (u), y (u)); if (k == 0) q.startNewSubPath (at); else q.lineTo (at); } return q; };
-    switch (i)
-    {
-        case PerformFx::filter:
-        {
-            bool low = true; const float hz = PerformFx::xyFilter (X, low), R = 1.0f / (0.7f + 7.0f * Y * Y);
-            auto resp = [&] (float u) { if (hz <= 0) return 1.0f; const float w = 20.0f * std::pow (1000.0f, u) / hz, d = std::sqrt ((1 - w * w) * (1 - w * w) + w * w * R * R); return (low ? 1.0f : w * w) / jmax (0.02f, d); };
-            const int n = (int) bands.size();
-            for (int k = 0; k < n; ++k)
-            {
-                const float u = ((float) k + 0.5f) / (float) n, v = bands[(size_t) k] * mixf (1.0f, jmin (1.3f, resp (u)), lit), bh = jmax (1.5f, v * H * 0.62f);
-                g.setGradientFill (ColourGradient (c.withAlpha (0.75f * a), 0, r.getBottom() - bh, c.withAlpha (0.08f * a), 0, r.getBottom(), false));
-                g.fillRect (px ((float) k / (float) n) + 1.0f, r.getBottom() - bh, W / (float) n - 2.0f, bh);
-            }
-            p = line (90, [&] (float u) { return r.getBottom() - H * 0.5f - H * 0.22f * jlimit (-2.2f, 1.7f, std::log2 (jmax (0.05f, resp (u)))); });
-            neon (g, p, c, 1.8f, a);
-            break;
-        }
-        case PerformFx::stutter:
-        {
-            const int n = 16 >> PerformFx::stutterIdx (X), now = (int) (std::fmod (jmax (0.0, beat), 2.0) / 2.0 * n);
-            for (int k = 0; k < n; ++k)
-            {
-                const auto b = Rectangle<float> (px ((float) k / (float) n), r.getY(), W / (float) n, H).reduced (1.5f, 0);
-                const float amp = std::pow (1.0f - 0.3f * Y * lit, (float) k), h = k == now ? 1.0f : 0.42f;
-                g.setColour (c.withAlpha ((k == now ? 0.20f : 0.05f) * a)); g.fillRect (b);
-                Path q; const int m = jlimit (6, 40, (int) (b.getWidth() / 3));
-                for (int j = 0; j <= m; ++j) { const float u = (float) j / (float) m; const Point<float> at (b.getX() + u * b.getWidth(), cy - wave (u * 0.55f) * H * 0.36f * amp); if (j == 0) q.startNewSubPath (at); else q.lineTo (at); }
-                neon (g, q, c, 1.5f, a * h);
-            }
-            break;
-        }
-        case PerformFx::tapeStop:
-        {
-            const float stop = jlimit (0.12f, 1.0f, 0.12f + X * 0.95f), floor = 0.75f * Y;
-            for (int k = 0; k < 4; ++k)
-            {
-                float ph = -t * mixf (1.6f, 3.0f, loud) + (float) k * 0.5f; Path q;
-                for (int j = 0; j <= 120; ++j)
-                {
-                    const float u = (float) j / 120.0f, rate = jmax (floor, 1.0f - u / stop); ph += rate * 0.42f;
-                    const Point<float> at (px (u), cy + std::sin (ph) * H * (0.12f + 0.24f * (0.35f + 0.65f * loud)) * jmin (1.0f, rate * 3.0f) * (1.0f - (float) k * 0.22f));
-                    if (j == 0) q.startNewSubPath (at); else q.lineTo (at);
-                }
-                neon (g, q, c, k == 0 ? 2.0f : 1.0f, a * (1.0f - (float) k * 0.24f));
-            }
-            break;
-        }
-        case PerformFx::echo:
-        {
-            const float step = 0.07f + 0.06f * (float) PerformFx::echoIdx (X); const float fb = 0.35f + 0.6f * Y;
-            const float run = (float) std::fmod (jmax (0.0, beat), 1.0);
-            for (int k = 0; k < 14; ++k)
-            {
-                const float u = 0.08f + (float) k * step; if (u > 0.98f) break;
-                const float v = std::pow (fb, (float) k), rad = H * 0.38f * v * (0.55f + 0.45f * (k == 0 ? jmax (hit, 0.3f) : past[(size_t) jmax (0, 95 - k * 6)])), side = (k & 1) ? 1.0f : -1.0f;
-                Path q; q.addEllipse (Rectangle<float> (rad * 0.55f, rad * 1.7f).withCentre ({ px (u), cy + side * H * 0.06f * (float) (k > 0) }));
-                neon (g, q, c, 1.6f, a * jmax (0.12f, v));
-            }
-            const float u = 0.08f + std::fmod (run * 4.0f, 14.0f) * step;
-            if (u < 1.0f && lit > 0) { g.setColour (Colours::white.withAlpha (0.5f * lit)); g.fillEllipse (Rectangle<float> (5, 5).withCentre ({ px (u), cy })); }
-            break;
-        }
-        case PerformFx::wash:
-            for (int k = 0; k < 7; ++k)
-            {
-                const float o = (float) k / 6.0f, sp = 0.25f + 0.10f * (float) k, amp = H * (0.05f + 0.16f * (0.3f + 0.7f * loud)) * (0.5f + 0.9f * X);
-                p = line (48, [&] (float u) { return r.getY() + H * (0.28f + 0.5f * o) + std::sin (u * (4.0f + (float) k) + t * sp * 2.0f + (float) k) * amp + std::sin (u * 9.0f - t * sp) * amp * 0.35f; });
-                Path q (p); q.lineTo (r.getBottomRight()); q.lineTo (r.getBottomLeft()); q.closeSubPath();
-                g.setGradientFill (ColourGradient (c.withAlpha ((0.05f + 0.10f * Y) * a), 0, r.getY() + H * (0.2f + 0.5f * o), c.withAlpha (0.0f), 0, r.getBottom(), false)); g.fillPath (q);
-                g.setColour (c.interpolatedWith (Colours::white, 0.25f).withAlpha ((0.55f - 0.06f * (float) k) * a)); g.strokePath (p, PathStrokeType (1.2f));
-            }
-            break;
-        case PerformFx::riser:
-        {
-            const float up = mixf (0.35f, X, lit);
-            for (int k = 0; k < 15; ++k)
-            {
-                const float o = (float) k / 14.0f, bend = 1.4f + up * 5.0f;
-                p = line (30, [&] (float u) { return r.getBottom() - H * (0.04f + 0.10f * o) - std::pow (u, bend) * H * (0.25f + 0.62f * o); });
-                const float run = std::fmod (o + t * (0.15f + 0.8f * up), 1.0f);
-                neon (g, p, c, k % 5 == 4 ? 1.6f : 0.9f, a * (0.18f + 0.6f * run * (0.4f + 0.6f * Y)));
-            }
-            for (int k = 0; k < 26; ++k)       /* sparks: the noise */
-            {
-                const float u = std::fmod (hash (k) + t * (0.10f + 0.5f * hash (k + 90)) * (0.4f + up), 1.0f), v = std::pow (u, 1.5f + up * 3.0f) * (0.4f + 0.5f * hash (k + 40));
-                g.setColour (c.interpolatedWith (Colours::white, 0.5f).withAlpha (a * u * 0.8f)); g.fillEllipse (Rectangle<float> (2.4f, 2.4f).withCentre ({ px (u), r.getBottom() - 6 - v * H * 0.9f }));
-            }
-            break;
-        }
-        case PerformFx::erode:
-        {
-            const int n = 16, m = 6, now = (int) std::fmod (jmax (0.0, beat) * 4.0, 16.0), bar = (int) (beat / 4.0);
-            const float bw = W / (float) n, bh = H * 0.8f / (float) m;
-            for (int k = 0; k < n; ++k)
-                for (int j = 0; j < m; ++j)
-                {
-                    const float h = hash (k * 31 + j * 7 + bar * 3), acid = mixf (0.12f, X, lit), gone = jlimit (0.0f, 1.0f, (acid * 1.25f - h) * 4.0f) * mixf (0.6f, Y, lit);
-                    const float full = bands[(size_t) (k * 27 / 15)] * (float) m > (float) j ? 1.0f : 0.28f;
-                    const auto b = Rectangle<float> (px ((float) k / (float) n), r.getBottom() - (float) (j + 1) * bh, bw, bh).reduced (1.5f + gone * bw * 0.28f, 1.5f + gone * bh * 0.28f).translated (0, gone * bh * (0.6f + h));
-                    g.setColour (c.interpolatedWith (Colours::white, k == now ? 0.45f : 0.0f).withAlpha (a * (1.0f - 0.92f * gone) * full * (k == now ? 1.0f : 0.62f))); g.fillRect (b);
-                }
-            break;
-        }
-        case PerformFx::morph:
-        {
-            const float w = X * 3.999f; const int A = jmin (3, (int) w), B = jmin (3, A + 1); const float fr = w - (float) A;
-            const float R = H * 0.30f * (0.85f + 0.35f * jmax (loud * 0.6f, hit));
-            auto world = [&] (int k, float th) {
-                switch (k) { case 0: return 1.0f / jmax (std::abs (std::cos (th)), std::abs (std::sin (th))) * 0.82f;                                       /* TOY: a brick */
-                             case 1: { const float s6 = MathConstants<float>::twoPi / 6, q = std::fmod (th + 20 * s6, s6) - s6 / 2; return 0.95f / std::cos (q); }   /* GLASS: a cut stone */
-                             case 2: return 1.0f + 0.16f * std::sin (th * 3 + t * 4) + 0.10f * std::sin (th * 5 - t * 6);                                    /* RUBBER */
-                             default: return 1.0f + 0.42f * ((int) std::floor (th / MathConstants<float>::twoPi * 36.0f) & 1 ? 1.0f : -0.35f) * (0.7f + 0.6f * hash ((int) (th * 5.73f) + (int) (t * 9))); } };   /* BRUTAL */
-            for (int ring = 0; ring < 3; ++ring)
-            {
-                Path q; const float sc = R * (1.0f - 0.28f * (float) ring), rot = t * 0.25f * (ring & 1 ? -1.0f : 1.0f);
-                for (int k = 0; k < 144; ++k)
-                {
-                    const float th = (float) k / 144.0f * MathConstants<float>::twoPi, rr = sc * (mixf (world (A, th), world (B, th), fr) + wave ((float) (k % 72) / 72.0f) * 0.10f * (0.3f + Y));
-                    const Point<float> at (r.getCentreX() + std::cos (th + rot) * rr, cy + std::sin (th + rot) * rr); if (k == 0) q.startNewSubPath (at); else q.lineTo (at);
-                }
-                q.closeSubPath();
-                if (ring == 0) { g.setGradientFill (ColourGradient (c.withAlpha (0.22f * a * (0.4f + 0.6f * Y)), r.getCentreX(), cy, c.withAlpha (0.02f), r.getCentreX() + R * 1.3f, cy, true)); g.fillPath (q); }
-                neon (g, q, c, ring == 0 ? 1.8f : 1.0f, a * (1.0f - 0.3f * (float) ring));
-            }
-            break;
-        }
-        case PerformFx::entangle:
-        {
-            const int n = 11; std::array<int, 11> to {}; for (int k = 0; k < n; ++k) to[(size_t) k] = k;
-            const int seed = (int) (beat * 2.0); const float ch = mixf (0.2f, X, lit), into = (float) std::fmod (jmax (0.0, beat) * 2.0, 1.0);
-            auto shuffled = [&] (int sd) { auto o = to; for (int k = 0; k < (int) (ch * 14.0f); ++k) std::swap (o[(size_t) (hash (sd * 17 + k) * 10.99f)], o[(size_t) (hash (sd * 23 + k + 5) * 10.99f)]); return o; };
-            const auto was = shuffled (seed - 1), is = shuffled (seed); const float e = jmin (1.0f, into * 3.0f);
-            for (int k = 0; k < n; ++k)
-            {
-                const float y0 = r.getY() + H * (0.08f + 0.84f * (float) k / (float) (n - 1)), y1 = r.getY() + H * (0.08f + 0.84f * mixf ((float) was[(size_t) k], (float) is[(size_t) k], e * e * (3 - 2 * e)) / (float) (n - 1));
-                Path q; q.startNewSubPath (r.getX(), y0); q.lineTo (px (0.16f), y0); q.cubicTo (px (0.5f), y0, px (0.5f), y1, px (0.84f), y1); q.lineTo (r.getRight(), y1);
-                const float v = bands[(size_t) (k * 27 / 10)];
-                neon (g, q, c.withRotatedHue ((float) k * 0.018f), 1.0f + v * 1.6f, a * (0.25f + 0.75f * v) * (0.5f + 0.5f * Y));
-            }
-            break;
-        }
-        case PerformFx::ripple:
-        {
-            const Point<float> at (px (X), r.getBottom() - Y * H);
-            for (int k = 0; k < 9; ++k)
-            {
-                const float u = std::fmod ((float) k / 9.0f + t * 0.35f, 1.0f), v = past[(size_t) jlimit (0, 95, 95 - (int) (u * 80.0f))], rad = 6 + u * W * 0.75f;
-                Path q; q.addEllipse (Rectangle<float> (rad * 2, rad * 2 * 0.72f).withCentre (at));
-                neon (g, q, c, 1.0f + 2.2f * v, a * (1.0f - u) * (0.25f + 0.75f * v));
-            }
-            break;
-        }
-        case PerformFx::gate:
-        {
-            const int gi = PerformFx::gateIdx (X), n = gi == 0 ? 8 : gi == 1 ? 16 : 32; const uint32 pat = 0xB6D6;
-            const int now = (int) (std::fmod (jmax (0.0, beat), 4.0) / 4.0 * n);
-            for (int k = 0; k < n; ++k)
-            {
-                const bool open = (pat >> (15 - (k & 15)) & 1) != 0; const float v = 0.25f + 0.75f * past[(size_t) (95 - ((now - k + n) % n) * 2)], h = H * 0.86f * (open ? v : jmax (0.06f, v * (1.0f - mixf (0.8f, Y, lit))));
-                const auto b = Rectangle<float> (W / (float) n - (n > 16 ? 2.0f : 4.0f), h).withCentre ({ px (((float) k + 0.5f) / (float) n), cy });
-                if (open && k == now) { g.setColour (c.withAlpha (0.20f * a)); g.fillRoundedRectangle (b.expanded (4), 5); }
-                g.setColour (c.interpolatedWith (Colours::white, k == now ? 0.5f : 0.0f).withAlpha (a * (open ? (k == now ? 1.0f : 0.55f) : 0.22f))); g.fillRoundedRectangle (b, 2);
-            }
-            break;
-        }
-        default:   /* CRUSH: the wave as the box sees it */
-        {
-            const int n = jmax (7, roundToInt (mixf (64.0f, 9.0f, X))); const float q = std::pow (2.0f, mixf (5.0f, 1.0f, Y)); Path b;
-            for (int k = 0; k < n; ++k)
-            {
-                const float v = std::round (wave (((float) k + 0.5f) / (float) n) * q) / q, y = cy - v * H * 0.40f, x0 = px ((float) k / (float) n), x1 = px ((float) (k + 1) / (float) n);
-                g.setColour (c.withAlpha (0.13f * a)); g.fillRect (Rectangle<float>::leftTopRightBottom (x0 + 0.5f, jmin (y, cy), x1 - 0.5f, jmax (y, cy)));
-                if (k == 0) b.startNewSubPath (x0, y); else b.lineTo (x0, y); b.lineTo (x1, y);
-            }
-            p = line (80, [&] (float u) { return cy - wave (u) * H * 0.40f; });
-            g.setColour (c.withAlpha (0.22f * a)); g.strokePath (p, PathStrokeType (1.0f));
-            neon (g, b, c, 1.8f, a);
-            break;
-        }
-    }
+    const float k = jmin (1.0f, std::sqrt ((grid ? 30000.0f : 14000.0f) / jmax (1.0f, r.getWidth() * r.getHeight())));
+    const int w = roundToInt (r.getWidth() * k), h = roundToInt (r.getHeight() * k); if (w < 16 || h < 16) return;
+    auto& sc = scene[(size_t) i]; const auto& x = f[(size_t) i];
+    sc.fx = i; sc.size (w, h);
+    stagelight::Scene::What q; q.x = x.x; q.y = x.y; q.lit = x.lit;
+    if (i == PerformFx::filter) { q.cut = PerformFx::xyFilter (x.x, q.low); q.res = 1.0f / (0.7f + 7.0f * x.y * x.y); }
+    else if (i == PerformFx::stutter) q.parts = 16 >> PerformFx::stutterIdx (x.x);
+    else if (i == PerformFx::echo) q.idx = PerformFx::echoIdx (x.x);
+    else if (i == PerformFx::gate) { const int gi = PerformFx::gateIdx (x.x); q.parts = gi == 0 ? 8 : gi == 1 ? 16 : 32; }
+    const stagelight::Sound snd { shape.data(), bands.data(), past.data(), loud, hit, jmax (0.0, beatNow()), (float) std::fmod (clock, 3000.0), jlimit (0.004f, 0.12f, dt) };
+    sc.draw (snd, q, light::now());
+    auto& im = pic[(size_t) i];
+    if (im.getWidth() != w || im.getHeight() != h) im = Image (Image::RGB, w, h, false, SoftwareImageType());
+    Image::BitmapData d (im, Image::BitmapData::writeOnly);
+    const Colour c = cold(), o = hot();
+    sc.show ([&d] (int px, int py, float R, float G, float B) {
+        const PixelARGB v (255, (uint8) (R * 255.0f), (uint8) (G * 255.0f), (uint8) (B * 255.0f)); auto* to = d.getPixelPointer (px, py);
+        if (d.pixelFormat == Image::RGB) reinterpret_cast<PixelRGB*> (to)->set (v); else reinterpret_cast<PixelARGB*> (to)->set (v);
+    }, { c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() }, { o.getFloatRed(), o.getFloatGreen(), o.getFloatBlue() }, over == i ? 1.25f : 1.0f);
 }
 
 void LiveStage::drawField (Graphics& g, int i, Rectangle<float> r)
 {
     auto& x = f[(size_t) i];
-    const Colour c = colourOf (i);
-    const auto shape0 = chamfer (r, 9);
-    const float lit = x.lit, a = jmin (1.0f, 0.42f + 0.12f * loud + (over == i ? 0.14f : 0.0f) + 0.62f * lit);
-    const auto in = r.reduced (6);
+    const Colour c = hot(), pale = c.interpolatedWith (Colours::white, 0.55f), ice = cold().interpolatedWith (Colours::white, 0.45f);
+    const float lit = x.lit; const auto in = r.reduced (6);
     const Point<float> hand (in.getX() + x.x * in.getWidth(), in.getBottom() - x.y * in.getHeight());
+    const bool small = r.getHeight() < 80;
+    if (pic[(size_t) i].isNull()) render (i, r, 0.03f);
+    if (lit > 0) { g.setColour (c.withAlpha (0.05f * lit)); g.fillRect (r.expanded (4)); g.setColour (c.withAlpha (0.09f * lit)); g.fillRect (r.expanded (2)); }
     {
         Graphics::ScopedSaveState ss (g);
-        g.reduceClipRegion (shape0);
-        g.setGradientFill (ColourGradient (dark (0xff0c1016), 0, r.getY(), dark (0xff050608).interpolatedWith (c, 0.05f + 0.10f * lit), 0, r.getBottom(), false)); g.fillRect (r);
-        if (lit > 0) { g.setGradientFill (ColourGradient (c.withAlpha (0.30f * lit), hand.x, hand.y, c.withAlpha (0.0f), hand.x + r.getWidth() * 0.55f, hand.y, true)); g.fillRect (r); }
-        g.setColour (Colours::white.withAlpha (0.030f + 0.02f * lit));
-        for (int k = 1; k < 8; ++k) g.fillRect (r.getX() + r.getWidth() * (float) k / 8.0f, r.getY(), 1.0f, r.getHeight());
-        for (int k = 1; k < 4; ++k) g.fillRect (r.getX(), r.getY() + r.getHeight() * (float) k / 4.0f, r.getWidth(), 1.0f);
-        const bool small = r.getHeight() < 80;
-        picture (g, i, r.withTrimmedTop (small ? 16.0f : 26.0f).withTrimmedBottom (small ? 4.0f : 22.0f).reduced (8, 0), a, c);
-        /* the hand: its way, its cross, itself */
-        if (x.trail.size() > 1)
-            for (size_t k = 1; k < x.trail.size(); ++k)
+        g.reduceClipRegion (r.toNearestInt());
+        g.setImageResamplingQuality (Graphics::mediumResamplingQuality);
+        g.setOpacity (1.0f); g.drawImage (pic[(size_t) i], r);
+        /* the glass: dark towards the edges, so the writing stands on night */
+        const float th = small ? 26.0f : 38.0f;
+        g.setGradientFill (ColourGradient (Colours::black.withAlpha (0.85f), 0, r.getY(), Colours::transparentBlack, 0, r.getY() + th, false)); g.fillRect (r.withHeight (th));
+        g.setGradientFill (ColourGradient (Colours::transparentBlack, 0, r.getBottom() - 30, Colours::black.withAlpha (0.55f), 0, r.getBottom(), false)); g.fillRect (r.withTop (r.getBottom() - 30));
+        /* its way */
+        for (size_t k = 1; k < x.trail.size(); ++k)
+        {
+            auto at = [&] (Point<float> q) { return Point<float> (in.getX() + q.x * in.getWidth(), in.getBottom() - q.y * in.getHeight()); };
+            const float u = (float) k / (float) x.trail.size(); g.setColour (pale.withAlpha (0.60f * u * u)); g.drawLine ({ at (x.trail[k - 1]), at (x.trail[k]) }, 0.8f + 0.9f * u);
+        }
+        /* the hand: a sight, like the machine that looks into photographs */
+        auto sight = [&] (float s2, float len, Colour q, float w) {
+            g.setColour (q);
+            for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2)
             {
-                auto at = [&] (Point<float> q) { return Point<float> (in.getX() + q.x * in.getWidth(), in.getBottom() - q.y * in.getHeight()); };
-                const float u = (float) k / (float) x.trail.size();
-                g.setColour (c.interpolatedWith (Colours::white, 0.4f).withAlpha (0.55f * u * u)); g.drawLine ({ at (x.trail[k - 1]), at (x.trail[k]) }, 1.0f + 3.0f * u);
+                const float X = hand.x + (float) sx * s2, Y = hand.y + (float) sy * s2;
+                g.fillRect (sx < 0 ? X : X - len, Y - w * 0.5f, len, w); g.fillRect (X - w * 0.5f, sy < 0 ? Y : Y - len, w, len);
             }
+        };
         if (lit > 0.02f)
         {
-            g.setColour (Colours::white.withAlpha (0.16f * lit)); g.fillRect (hand.x - 0.5f, r.getY(), 1.0f, r.getHeight()); g.fillRect (r.getX(), hand.y - 0.5f, r.getWidth(), 1.0f);
-            const float rad = 9.0f + 7.0f * hit;
-            g.setGradientFill (ColourGradient (c.withAlpha (0.75f * lit), hand.x, hand.y, c.withAlpha (0.0f), hand.x + rad * 2.6f, hand.y, true)); g.fillEllipse (Rectangle<float> (rad * 5.2f, rad * 5.2f).withCentre (hand));
-            g.setColour (Colours::white.withAlpha (lit)); g.fillEllipse (Rectangle<float> (8, 8).withCentre (hand));
-            g.drawEllipse (Rectangle<float> (rad * 2, rad * 2).withCentre (hand), 1.4f);
+            g.setColour (pale.withAlpha (0.22f * lit)); g.fillRect (hand.x - 0.5f, r.getY(), 1.0f, r.getHeight()); g.fillRect (r.getX(), hand.y - 0.5f, r.getWidth(), 1.0f);
+            const float rad = 15.0f + 11.0f * hit;
+            g.setGradientFill (ColourGradient (pale.withAlpha (0.75f * lit), hand.x, hand.y, c.withAlpha (0.0f), hand.x + rad, hand.y, true)); g.fillEllipse (Rectangle<float> (rad * 2, rad * 2).withCentre (hand));
+            g.setColour (Colours::white.withAlpha (lit)); g.fillEllipse (Rectangle<float> (4.5f, 4.5f).withCentre (hand));
+            sight (12.0f + 3.0f * hit, 5.0f, pale.withAlpha (0.95f * lit), 1.2f);
         }
-        else { g.setColour (c.withAlpha (over == i ? 0.8f : 0.42f)); g.drawEllipse (Rectangle<float> (9, 9).withCentre (hand), 1.3f); }
+        else sight (6.0f, 3.0f, ice.withAlpha (over == i ? 0.95f : 0.45f), 1.0f);
         /* its name, what the hand does, how it runs */
-        const auto top = r.withHeight (small ? 18.0f : 26.0f).reduced (10, 0), low = r.withTrimmedTop (r.getHeight() - 20.0f).reduced (10, 0);
-        print (g, nameOf (i), top, Justification::centredLeft, small ? 11.0f : 12.5f, lit > 0.3f ? Colours::white : TEXT.withAlpha (0.86f));
+        const auto top = r.withHeight (small ? 18.0f : 26.0f).reduced (10, 0), low = r.withTrimmedTop (r.getHeight() - 22.0f).reduced (10, 0);
+        { auto fo = mono (small ? 10.5f : 11.5f); fo.setExtraKerningFactor (0.16f); g.setFont (fo); g.setColour (lit > 0.3f ? pale : ice.withAlpha (over == i ? 1.0f : 0.88f)); g.drawText (nameOf (i), top, Justification::centredLeft); }
         String how2;
         if (learning == i) how2 = (Time::getMillisecondCounter() / 300) % 2 == 0 ? "PRESS A PAD ..." : "";
         else if (x.on && x.len > 0) how2 = x.len < 1 ? String ("LOOP 1/2") : x.len < 4 ? "LOOP " + String (roundToInt (x.len)) + (x.len < 1.5 ? " BEAT" : " BEATS") : "LOOP " + String (roundToInt (x.len / 4)) + (x.len < 5 ? " BAR" : " BARS");
@@ -517,43 +346,43 @@ void LiveStage::drawField (Graphics& g, int i, Rectangle<float> r)
             const double left = jmax (0.0, x.until - beatNow());
             how2 = (how2.isNotEmpty() ? how2.upToFirstOccurrenceOf (" ", false, false) + "  " : String()) + String ((int) (left / 4)) + "." + String ((int) std::fmod (left, 4.0) + 1);
         }
-        print (g, how2, top, Justification::centredRight, 10.0f, x.on || learning == i ? c.interpolatedWith (Colours::white, 0.3f) : DIM);
-        if (! small && (lit > 0.05f || over == i)) print (g, PerformFx::reading (i, x.x, x.y), low, Justification::centredLeft, 11.0f, lit > 0.3f ? c.interpolatedWith (Colours::white, 0.55f) : DIM);
+        print (g, how2, top, Justification::centredRight, 10.0f, x.on || learning == i ? pale : DIM);
+        if (! small && (lit > 0.05f || over == i)) print (g, PerformFx::reading (i, x.x, x.y), low, Justification::centredLeft, 11.0f, lit > 0.3f ? pale : ice.withAlpha (0.8f));
         if (x.on && x.len > 0)       /* how far round the loop */
         {
             double at = std::fmod (beatNow() - x.from, x.len); if (at < 0) at += x.len;
-            g.setColour (c); g.fillRect (r.getX(), r.getBottom() - 2.5f, r.getWidth() * (float) (at / x.len), 2.5f);
+            const float to = r.getX() + r.getWidth() * (float) (at / x.len);
+            g.setGradientFill (ColourGradient (c.withAlpha (0.25f), r.getX(), 0, pale, to, 0, false)); g.fillRect (Rectangle<float>::leftTopRightBottom (r.getX(), r.getBottom() - 2.0f, to, r.getBottom()));
         }
     }
-    if (lit > 0) { g.setColour (c.withAlpha (0.16f * lit)); g.strokePath (shape0, PathStrokeType (5.0f)); }
-    g.setColour (c.withAlpha (mixf (over == i ? 0.55f : 0.26f, 1.0f, lit))); g.strokePath (chamfer (r.reduced (0.6f), 9), PathStrokeType (mixf (1.0f, 1.6f, lit)));
+    g.setColour (lit > 0 ? ice.withAlpha (0.14f).interpolatedWith (c.withAlpha (0.95f), lit) : ice.withAlpha (over == i ? 0.45f : 0.14f)); g.drawRect (r, 1.0f);
 }
 
 void LiveStage::paint (Graphics& g)
 {
     const auto d = g.getClipBounds().toFloat();
     if (grid) { drawSide (g); return; }
-    for (int i = 0; i < numFx; ++i) if (field (i).expanded (4).intersects (d)) drawField (g, i, field (i));
+    for (int i = 0; i < numFx; ++i) if (field (i).expanded (5).intersects (d)) drawField (g, i, field (i));
 }
 
 void LiveStage::drawSide (Graphics& g)
 {
-    const auto r = side(); const int i = rows.row(); auto* b = rows.chosen(); auto& x = f[(size_t) i]; const Colour c = colourOf (i);
+    const auto r = side(); const int i = rows.row(); auto* b = rows.chosen(); auto& x = f[(size_t) i]; const Colour c = hot();
     if (b != nullptr && x.lit < 0.02f) { x.x = b->x0; x.y = b->y0; }
     drawField (g, i, r);
     if (b == nullptr) { print (g, "choose a block: its hand is here", r.withTrimmedTop (r.getHeight() - 42.0f).withHeight (18).reduced (10, 0), Justification::centredLeft, 10.5f, DIM); return; }
     const auto in = r.reduced (6); auto pt = [&] (float u, float v) { return Point<float> (in.getX() + u * in.getWidth(), in.getBottom() - v * in.getHeight()); };
     const auto A = pt (b->x0, b->y0), B = pt (b->x1, b->y1); const bool one = A.getDistanceFrom (B) < 2.0f;
-    if (! one) { const float d[] = { 5, 4 }; g.setColour (Colours::white.withAlpha (0.75f)); g.drawDashedLine ({ A, B }, d, 2, 1.6f); }
+    if (! one) { const float d[] = { 5, 4 }; g.setColour (Colours::white.withAlpha (0.6f)); g.drawDashedLine ({ A, B }, d, 2, 1.0f); }
     auto dot = [&] (Point<float> p, const char* t, bool full) {
-        p = { jlimit (r.getX() + 11, r.getRight() - 11, p.x), jlimit (r.getY() + 11, r.getBottom() - 11, p.y) };
-        const auto e = Rectangle<float> (18, 18).withCentre (p);
-        g.setColour (full ? c : dark (0xff07090c)); g.fillEllipse (e); g.setColour (full ? Colours::white : c); g.drawEllipse (e, 1.5f);
-        print (g, t, e, Justification::centred, 10.5f, full ? Colours::black : Colours::white);
+        p = { jlimit (r.getX() + 10, r.getRight() - 10, p.x), jlimit (r.getY() + 10, r.getBottom() - 10, p.y) };
+        const auto e = Rectangle<float> (16, 16).withCentre (p);
+        g.setColour (full ? c : Colours::black.withAlpha (0.8f)); g.fillRect (e); g.setColour (full ? c.interpolatedWith (Colours::white, 0.6f) : c); g.drawRect (e, 1.0f);
+        print (g, t, e, Justification::centred, 10.0f, full ? Colours::black : Colours::white);
     };
     if (! one) dot (B, "B", false);
     dot (A, "A", true);
-    print (g, one ? "drag: the hand  |  SHIFT + drag: where it goes (B)" : "from A to B over the block", r.withTrimmedTop (r.getHeight() - 36.0f).withHeight (16).reduced (10, 0), Justification::centredLeft, 9.5f, TEXT.withAlpha (0.6f));
+    print (g, one ? "drag: the hand  |  SHIFT + drag: where it goes (B)" : "from A to B over the block", r.withTrimmedTop (r.getHeight() - 36.0f).withHeight (16).reduced (10, 0), Justification::centredLeft, 9.5f, Colours::white.withAlpha (0.8f));
 }
 
 /* ------------------------------------------------------------------------------- self-test --- */

@@ -14,6 +14,7 @@
 #include "../Session.h"
 #include "../PerformPlugin.h"
 #include "StageRows.h"
+#include "StageLight.h"
 
 class LiveStage : public Component, private Timer
 {
@@ -37,7 +38,7 @@ public:
     bool gridView() const { return grid; }
     void showGrid (bool);
     StageRows rows;                                      /* the GRID */
-    static Colour colourOf (int fx);
+    static Colour cold(), hot();
     bool anyRunning() const;
     Rectangle<float> field (int i) const;
     static const char* nameOf (int i);
@@ -69,9 +70,9 @@ private:
     Rectangle<float> side() const;
     void sideHand (Point<float>, bool both);
     void slide (int i);                                  /* only where the hand is */
-    void picture (Graphics&, int i, Rectangle<float> r, float a, Colour c);
-    static void neon (Graphics&, const Path&, Colour, float width, float a);
-    float wave (float t) const;                          /* the last moment of the mix, t 0..1 */
+    void render (int i, Rectangle<float>, float dt);     /* the scene of an effect (StageLight.h) */
+    std::array<stagelight::Scene, PerformFx::numFx> scene; std::array<Image, PerformFx::numFx> pic; std::array<float, PerformFx::numFx> waited {};
+    double since = 0; int turn = 0;
 
     Session& s;
     bool grid = false, sideB = false, sideGrab = false, sideBoth = false, posing = false; double quiet = 1; int forBars = 0;

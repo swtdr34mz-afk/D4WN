@@ -42,6 +42,8 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 ## The STAGE of the LIVE page (26.12.2026)
 - src/ui/LiveStage: FIELDS, twelve XY fields (PerformFx.h: what X and Y do, `reading`), PLAY / HOLD / LOOP, `until`: the beat an effect lets go by itself. src/ui/StageRows: GRID, the rows. src/StageGrid.h: its blocks as text,
   kept in PerformPlugin's state (`stageGrid`, `stageOn`, `stageBank`). Who holds an effect (mouse, grid, controller pad) is decided in ONE place, PerformPlugin::hold, in the audio.
+- The look (decided 26.12.: "more Blade Runner, not a toy"): two lamps for the whole page, `LiveStage::cold()` and `hot()`. Cold is at rest, sodium orange is held or playing, clips included. No candy colours, no round
+  corners, no neon outlines. src/ui/StageLight.h draws the twelve scenes as light, pure C++: `tools/stage_scenes.cpp` shows them all in a second, without D4WN.
 - The stage's beat (`PerformPlugin::beat`) goes on when the song goes round its loop, so a grid of 16 bars works over a loop of 4; a jump without a loop takes the song's place.
 - Tests: `perform` (sound, grid as text), self-test `livegrid` (mouse, bars, painting, UNDO, in time, export). In time only with a sound card. Pictures: `livegrid livestage livestay [fxgrid | keys]`.
 

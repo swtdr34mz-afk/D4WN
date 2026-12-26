@@ -1,10 +1,10 @@
 # Changes
 
 ## Unreleased
-- [minor] LIVE has a STAGE now: twelve effects, each a field you play with the mouse. Left-right and up-down are two things of the effect, and the field shows what it does to the sound <!-- no-announce -->
+- [minor] LIVE has a STAGE now: twelve effects, each a field you play with the mouse. Left-right and up-down are two things of the effect, and every field is a little night scene made of the sound that runs right now <!-- no-announce -->
 - PLAY keeps an effect as long as you press, HOLD until you click it away, LOOP repeats your movement in time. HOLD and LOOP can end by themselves after 1, 2, 4, 8 or 16 bars <!-- no-announce -->
 - GRID: paint the effects into the bars, twelve rows, four grids of 1 to 16 bars. Every block has its place on the field, and can move from A to B. It is kept in the song and in the export <!-- no-announce -->
-- The clips in LIVE show what is in them. The KEY EDITOR opens with KEYS or a double-click <!-- no-announce -->
+- The clips in LIVE show what is in them, and what plays glows. The KEY EDITOR opens with KEYS or a double-click <!-- no-announce -->
 
 ## 11.5
 - SETUP > CONTROLLERS: every MIDI input has three switches now. NOTES plays your tracks, KNOBS turns things in D4WN, SYNC makes D4WN follow the device: its tempo, START, STOP and CONTINUE <!-- no-announce -->

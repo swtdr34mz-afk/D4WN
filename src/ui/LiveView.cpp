@@ -354,7 +354,7 @@ void LiveView::paint (Graphics& g)
     if (playingScene >= 0 && ! ts.isEmpty())       /* the scene that plays: its row lies in light */
     {
         const auto row = cell (0, playingScene).withX (0).withRight (tracksEnd).expanded (0, 3);
-        g.setGradientFill (ColourGradient (GLOW.withAlpha (0.02f), 0, 0, GLOW.withAlpha (0.13f), tracksEnd, 0, false)); g.fillRect (row);
+        g.setGradientFill (ColourGradient (LiveStage::hot().withAlpha (0.01f), 0, 0, LiveStage::hot().withAlpha (0.08f), tracksEnd, 0, false)); g.fillRect (row);
     }
     for (int ti = 0; ti < ts.size(); ++ti)
     {
@@ -393,10 +393,10 @@ void LiveView::paint (Graphics& g)
             }
             if (c == nullptr)
             {
-                g.setColour (theme::dark (0xff08090c).withAlpha (0.8f));
-                g.fillPath (chamfer (r, 5));
-                g.setColour (dropHere ? GLOW : LINE.withMultipliedAlpha (0.75f));
-                g.strokePath (chamfer (r.reduced (0.5f), 5), PathStrokeType (dropHere ? 2.0f : 1.0f));
+                g.setColour (theme::dark (0xff05080b).withAlpha (0.8f));
+                g.fillRect (r);
+                g.setColour (dropHere ? GLOW : LINE.withMultipliedAlpha (0.55f));
+                g.drawRect (r, dropHere ? 2.0f : 1.0f);
                 /* the red dot: record into this slot (bright on the track the keyboard plays) */
                 g.setColour (REC.withAlpha (s.selectedTrack() == t ? 0.75f : 0.16f));
                 g.fillEllipse (recDot (r));
@@ -405,29 +405,26 @@ void LiveView::paint (Graphics& g)
             auto lh = c->getLaunchHandle();
             const bool playing = lh != nullptr && lh->getPlayingStatus() == te::LaunchHandle::PlayState::playing;
             const bool queued = lh != nullptr && lh->getQueuedStatus().has_value();
-            /* a lit window in the track's colour: what is in the clip, and where it is right now */
-            const auto pane = chamfer (r, 5);
-            const Colour deep = theme::dark (0xff07090c);
-            const float phase = playing ? (float) clipPhase (*c) : 0.0f;
+            /* black glass, the track's colour only as the light of its notes; what plays burns (the stage's two lamps) */
+            const Colour deep = theme::dark (0xff05080b), hot = LiveStage::hot(), mine = playing ? hot : col.withMultipliedSaturation (0.72f).withMultipliedBrightness (0.92f);
+            const float phase = playing ? (float) clipPhase (*c) : 0.0f; const bool tall = r.getHeight() > 34;
             {
                 Graphics::ScopedSaveState in (g);
-                g.reduceClipRegion (pane);
-                g.setGradientFill (ColourGradient (deep.interpolatedWith (col, playing ? 0.50f : 0.26f), 0, r.getY(), deep.interpolatedWith (col, playing ? 0.24f : 0.10f), 0, r.getBottom(), false));
+                g.reduceClipRegion (r.getSmallestIntegerContainer());
+                g.setGradientFill (ColourGradient (deep.interpolatedWith (mine, playing ? 0.10f : 0.05f), 0, r.getY(), deep.interpolatedWith (mine, playing ? 0.30f : 0.17f), 0, r.getBottom(), false));
                 g.fillRect (r);
-                if (playing)
-                {
-                    const float x = r.getX() + phase * r.getWidth();
-                    g.setGradientFill (ColourGradient (col.withAlpha (0.0f), x - r.getWidth() * 0.45f, 0, col.withAlpha (0.55f), x, 0, false));
-                    g.fillRect (Rectangle<float>::leftTopRightBottom (jmax (r.getX(), x - r.getWidth() * 0.45f), r.getY(), x, r.getBottom()));
-                }
-                drawInside (g, *c, r.reduced (4, 3).withTrimmedTop (r.getHeight() > 34 ? 13.0f : 0.0f), col, playing);
-                if (playing) { g.setColour (Colours::white.withAlpha (0.9f)); g.fillRect (r.getX() + phase * r.getWidth() - 0.75f, r.getY(), 1.5f, r.getHeight()); }
+                const float x = r.getX() + phase * r.getWidth();
+                if (playing) { g.setGradientFill (ColourGradient (hot.withAlpha (0.10f), r.getX(), 0, hot.withAlpha (0.62f), x + 0.01f, 0, false)); g.fillRect (r.withRight (x)); }
+                drawInside (g, *c, r.reduced (5, 3).withTrimmedTop (tall ? 13.0f : 0.0f), mine, playing);
+                if (! tall)       /* a low row: the name stands on night, not on the notes */
+                { const float w = jmin (r.getWidth(), 26.0f + GlyphArrangement::getStringWidth (font (11.0f, true), c->getName())); g.setGradientFill (ColourGradient (deep.withAlpha (0.86f), r.getX() + w * 0.75f, 0, deep.withAlpha (0.0f), r.getX() + w, 0, false)); g.fillRect (r.withWidth (w)); }
+                if (playing) { g.setColour (hot.interpolatedWith (Colours::white, 0.75f)); g.fillRect (x - 0.75f, r.getY(), 1.5f, r.getHeight()); }
+                g.setColour (playing ? hot : col.withAlpha (0.85f)); g.fillRect (r.withWidth (2.0f));
             }
-            if (playing) { g.setColour (col.withAlpha (0.22f)); g.strokePath (pane, PathStrokeType (5.0f)); }
-            g.setColour (playing ? col.interpolatedWith (Colours::white, 0.35f) : col.withAlpha (0.45f));
-            g.strokePath (chamfer (r.reduced (0.6f), 5), PathStrokeType (playing ? 1.5f : 1.0f));
-            if (queued && (now / 250) % 2 == 0) { g.setColour (Colours::white); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
-            if (dropHere) { g.setColour (GLOW); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
+            if (playing) { g.setColour (hot.withAlpha (0.10f)); g.drawRect (r.expanded (2.5f), 2.5f); }
+            g.setColour (playing ? hot.withAlpha (0.95f) : col.interpolatedWith (Colours::white, 0.2f).withAlpha (0.20f)); g.drawRect (r, 1.0f);
+            if (queued && (now / 250) % 2 == 0) { g.setColour (Colours::white); g.drawRect (r, 1.6f); }
+            if (dropHere) { g.setColour (GLOW); g.drawRect (r, 2.0f); }
             const auto head2 = r.getHeight() > 34 ? r.withHeight (16.0f).reduced (6, 0) : r.reduced (6, 0);
             Path p; const auto tri = Rectangle<float> (7, 8).withCentre ({ head2.getX() + 4.0f, head2.getCentreY() + (r.getHeight() > 34 ? 1.0f : 0.0f) });
             if (playing) p.addRectangle (tri.reduced (0, 0.5f)); else p.addTriangle (tri.getX(), tri.getY(), tri.getX(), tri.getBottom(), tri.getRight(), tri.getCentreY());
@@ -833,6 +830,7 @@ String LiveView::selfTest()
 void LiveView::demoStage (bool keys, bool grid)
 {
     auto ts = s.tracks(); Random r (7);
+    for (auto* t : ts) for (int sc = 0; sc < numScenes; ++sc) if (auto* sl = slot (*t, sc)) if (auto* old = sl->getClip()) old->removeFromParent();
     static const int scale[] = { 0, 3, 5, 7, 10 };
     for (int ti = 0; ti < jmin (7, ts.size()); ++ti)
         for (int sc = 0; sc < 5; ++sc)
