@@ -119,7 +119,7 @@ bool PanelPics::load (const String& key, bool show)
        draws empty there - the frame stood with nothing in it. The message thread turns the bytes into the picture */
     MemoryBlock mb;
     const bool fresh = ! f.existsAsFile();
-    if (fresh) { if (! fetch (e.url, mb, 12 << 20)) return false; }
+    if (fresh) { if (! fetch (e.url, mb, 12 << 20)) { Logger::writeToLog ("PANELS: " + e.id + " not fetched"); return false; } }
     else if (! show) return true;
     else if (! f.loadFileAsData (mb)) return false;
     shownUrl[key] = e.url;
@@ -127,9 +127,10 @@ bool PanelPics::load (const String& key, bool show)
        bytes as they came; the message thread decodes them and draws them smaller with a Graphics, as every panel does */
     MessageManager::callAsync ([key, id = e.id, mb, f, fresh, show] {
         auto img = ImageFileFormat::loadFrom (mb.getData(), mb.getSize());
-        if (! img.isValid()) { if (! fresh) f.deleteFile(); return; }   /* a broken file: fetched again next time */
+        if (! img.isValid()) { Logger::writeToLog ("PANELS: " + id + " not a picture (" + String ((int) mb.getSize()) + " bytes)"); if (! fresh) f.deleteFile(); return; }   /* a broken file: fetched again next time */
         if (fresh)
         {
+            Logger::writeToLog ("PANELS: " + id + " " + String (img.getWidth()) + "x" + String (img.getHeight()));
             f.getParentDirectory().createDirectory();
             if (f.replaceWithData (mb.getData(), mb.getSize()))
                 for (auto& old : f.getParentDirectory().findChildFiles (File::findFiles, false, id + "_*.jpg"))

@@ -328,6 +328,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
     add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_panels COMMAND SwtdDaw --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})   # Direct2D: the pictures beside the menus
 endif()
 
 # D4WN keeps a PDB on Windows (not shipped): a crash report's offsets become file and line with it

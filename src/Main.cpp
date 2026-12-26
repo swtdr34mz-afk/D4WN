@@ -2859,7 +2859,7 @@ private:
                 auto& se = v.session; auto& list = se.engine.getPluginManager().knownPluginList;
                 const auto dir = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-panels-" + String (Random::getSystemRandom().nextInt (1000000)));
                 dir.createDirectory();
-                PanelPics::folder() = dir.getChildFile ("kept"); PanelPics::source() = dir.getChildFile ("hub.json").getFullPathName();
+                PanelPics::folder() = dir.getChildFile ("kept"); PanelPics::source() = dir.getFullPathName().replaceCharacter ('\\', '/') + "/hub.json";   /* (with / on Windows too, as an address) */
                 auto wait = [] (auto&& there, int ms) { for (int i = 0; i < ms / 20 && ! there(); ++i) MessageManager::getInstance()->runDispatchLoopUntil (20); return there(); };
                 auto picture = [&] (const String& f, int w, int h, Colour c)
                 {
@@ -2868,7 +2868,7 @@ private:
                 };
                 auto hub = [&] (const String& v6)
                 {
-                    const auto at = dir.getFullPathName() + "/";
+                    const auto at = dir.getFullPathName().replaceCharacter ('\\', '/') + "/";
                     dir.getChildFile ("hub.json").replaceWithText ("{ \"plugins\": ["
                         "{ \"id\": \"PROBLEM-6\", \"name\": \"PROBLEM 6\", \"image\": \"" + at + "six.jpg?v=" + v6 + "\", \"was\": [\"PROPHET-67\"] },"
                         "{ \"id\": \"FLUEGELSCHLAG\", \"name\": \"FL\\u00dcGELSCHLAG\", \"image\": \"" + at + "wing.jpg?v=1\" },"
@@ -2934,6 +2934,16 @@ private:
                 }
                 expect (m != nullptr, "panels: the menu stays open");
                 expect (shown, "panels: the lit plugin's picture");
+                if (shown)   /* the card really shows the picture (lime), drawn as on the screen and in software */
+                {
+                    auto& c = PanelCard::get();
+                    const auto snap = SoftwareImageType().convert (c.createComponentSnapshot (c.getLocalBounds()));
+                    Image soft (Image::RGB, c.getWidth(), c.getHeight(), true, SoftwareImageType()); { Graphics g (soft); c.paintEntireComponent (g, false); }
+                    const auto a = snap.getPixelAt (snap.getWidth() / 2, snap.getHeight() / 2), b = soft.getPixelAt (soft.getWidth() / 2, soft.getHeight() / 2);
+                    std::printf ("panels: card %dx%d, screen %s, software %s\n", c.getWidth(), c.getHeight(), a.toDisplayString (false).toRawUTF8(), b.toDisplayString (false).toRawUTF8());
+                    expect (a.getGreen() > 200 && a.getRed() < 120, "panels: the card shows the picture (as on the screen)");
+                    expect (b.getGreen() > 200 && b.getRed() < 120, "panels: the card shows the picture (software)");
+                }
                 if (args.contains ("panelspic")) { File o ("/tmp/panels-screen.txt"); o.replaceWithText ((m != nullptr ? m->getScreenBounds().toString() : String()) + "\n" + PanelCard::get().getScreenBounds().toString()); ChildProcess c; c.start ("import -window root /tmp/panels-screen.png"); c.waitForProcessToFinish (8000); }
                 if (shown && m != nullptr) expect (! PanelCard::get().getScreenBounds().intersects (m->getScreenBounds()), "panels: beside the menu, not over it");
                 if (m != nullptr) m->keyPressed (KeyPress (KeyPress::returnKey));
