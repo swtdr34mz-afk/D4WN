@@ -353,3 +353,50 @@ d4wn_patch(audio_files/tracktion_AudioFile.cpp
     }
 
 ]=])
+
+# A plugin that hands the host a broken buffer in a message (BazzISM 2 on Windows, as its window opened): JUCE copied it and
+# D4WN closed. On Windows the copy is guarded now: a buffer that can't be read is refused, the plugin carries on.
+set(D4WN_V3 "${DAW_TE_DIR}/modules/juce/modules/juce_audio_processors/format_types/juce_VST3PluginFormat.cpp")
+file(READ "${D4WN_V3}" S)
+string(FIND "${S}" "/* D4WN: guarded setBinary */" AT)
+if(AT EQUAL -1)
+    string(REPLACE "\r\n" "\n" S "${S}")
+    set(OLD [=[            const auto* ptr = static_cast<const char*> (data);
+            return set (attr, std::vector<char> (ptr, ptr + size));]=])
+    set(NEW [=[            /* D4WN: guarded setBinary */
+            if (size > 0 && data == nullptr) return kInvalidArgument;
+            if (size > (256u << 20)) return kOutOfMemory;
+            std::vector<char> v (size);
+           #if JUCE_WINDOWS && JUCE_MSVC
+            if (size > 0 && ! d4wnCopyGuarded (v.data(), data, size)) return kInvalidArgument;
+           #else
+            if (size > 0) std::memcpy (v.data(), data, size);
+           #endif
+            return set (attr, std::move (v));]=])
+    string(FIND "${S}" "${OLD}" AT)
+    if(AT EQUAL -1)
+        message(WARNING "tools/engine_patch.cmake: JUCE's setBinary has changed, not guarded")
+    else()
+        string(REPLACE "${OLD}" "${NEW}" S "${S}")
+        set(HELPER [=[namespace juce
+{
+#if JUCE_WINDOWS && JUCE_MSVC
+static bool d4wnCopyGuarded (char* to, const void* from, Steinberg::uint32 n)   /* D4WN: a plugin's broken buffer is refused */
+{
+    __try { std::memcpy (to, from, n); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+#endif
+]=])
+        string(FIND "${S}" "namespace juce\n{" AT)
+        if(AT EQUAL -1)
+            message(WARNING "tools/engine_patch.cmake: no namespace juce in the VST3 host, not guarded")
+        else()
+            string(SUBSTRING "${S}" 0 ${AT} HEAD)
+            math(EXPR AT2 "${AT} + 16")
+            string(SUBSTRING "${S}" ${AT2} -1 TAIL)
+            file(WRITE "${D4WN_V3}" "${HEAD}${HELPER}${TAIL}")
+            message(STATUS "JUCE: VST3 setBinary guarded")
+        endif()
+    endif()
+endif()
