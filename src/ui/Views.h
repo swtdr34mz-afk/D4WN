@@ -21,6 +21,7 @@
 #include "Glide.h"
 #include "SearchField.h"
 #include "PanelPics.h"
+#include "LiveStage.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -891,6 +892,7 @@ class LiveView : public Component, public TooltipClient, public DragAndDropTarge
 {
 public:
     String selfTest();
+    void demoStage (bool keys, bool grid);   /* a picture of the page being played */
     void demoRec();   /* a picture of a slot being recorded, the pads' frame shown */
     explicit LiveView (Session&);
     ~LiveView() override;
@@ -957,11 +959,22 @@ private:
     std::pair<int, int> pressed { -1, -1 }, dropAt { -1, -1 };
     std::pair<int, int> cellAt (Point<float>) const;
     bool dropClip (te::Clip*, int track, int scene, bool copy);
-    PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view) */
+    PianoRoll editor { s };    /* the selected clip, below the grid (Ableton's detail view): in place of the big stage */
+    LiveStage stage { s };     /* PERFORM: twelve fields to play with the mouse */
+    CapButton modeBtn[3] { { "PLAY", 148 }, { "HOLD", 149 }, { "LOOP", 150 } }, offBtn { "ALL OFF", 151 }, keysBtn { "KEYS", 152 };
+    CapButton viewBtn[2] { { "FIELDS", 153 }, { "GRID", 154 } }, lenBtn { "NO END", 155 }, runBtn { "RUN", 156 }, bankBtn[4] { { "1", 157 }, { "2", 158 }, { "3", 159 }, { "4", 160 } }, sizeBtn { "4 BARS", 161 }, clearBtn { "CLEAR", 162 };
+    void stageButtons();       /* the ones of FIELDS or of GRID */
+    void showGrid (bool);
+    bool keysOpen = false;
+    void showKeys (bool);
+    int stageTop() const { return (int) stopCell (0).getBottom() + 12; }
+    /* what is in a clip, small */
+    void drawInside (Graphics&, te::Clip&, Rectangle<float>, Colour, bool playing);
+    std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     CapButton stopAll { "STOP ALL", 73 }, backToArr { "BACK TO ARRANGEMENT", 74 };
     static constexpr int numScenes = 8, maxColW = 136, minColW = 100, sceneW = 200, headH = 30, editorLeast = 130;
     /* a low window (a MacBook): the rows and pads get flatter, so the KEY EDITOR never lies over the pads */
-    float room() const { return jlimit (0.0f, 1.0f, (float) (getHeight() - editorLeast - 140 - (numScenes * 24 + 2 * 32)) / (float) (numScenes * 20 + 2 * 32)); }
+    float room() const { return jlimit (0.0f, 1.0f, (float) (getHeight() - editorLeast - 172 - (numScenes * 24 + 2 * 32)) / (float) (numScenes * 20 + 2 * 32)); }
     int rowHeight() const { return 24 + roundToInt (room() * 20.0f); }
     int padHeight() const { return 32 + roundToInt (room() * 32.0f); }
     int colW() const;                      /* the tracks share the width; past the smallest column they scroll */
@@ -983,7 +996,7 @@ private:
     void flowTick();
     /* PERFORM pads */
     Rectangle<float> pad (int i) const;
-    int heldPad = -1, learning = -1;
+    int learning = -1;
     uint32 learnSeen = 0;
     void padMenu (int);
     void loadPadMap();

@@ -184,9 +184,19 @@ as a file, copy it as text for Discord - and somewhere there are codes for hidde
 The clip launcher. Right-click a **scene**: store its **mix** (faders, pans, sends), its **chord set**, and its
 **FLOW** (plays for N bars, then the next / a random / any scene / stop - drawn as arrows).
 **SCENE MORPH**: pick A and B, the fader blends their mixes; **GLIDE** lets a scene's mix arrive over bars.
-**PERFORM** pads (hold): FILTER, STUTTER, TAPE STOP, ECHO, WASH, RISER - right-click to learn a pad of your controller.
 **REC SONG** writes what you play into the arrangement, sections included. **CAPTURE** keeps the last minutes you
 played. Right-click a clip: **MUTATE** makes a variation.
+
+**The STAGE** is under the clips: twelve effects for the whole song. **FIELDS**: press one and move. Left-right and up-down are two
+things of the effect, the line at the bottom says which. **PLAY**: it is there as long as you press. **HOLD**: it stays where you let
+go. **LOOP**: your movement goes on by itself, in time. A click takes it away. The button beside them says how long it stays: while you
+press, until you click, or 1 to 16 bars. **ALL OFF** lets everything go. Right-click a field: its settings, and a pad of your controller for it.
+
+**GRID** has the same effects as rows over the bars. Click or drag to paint, pull the right edge, right-click takes a block away,
+a click on a name plays the effect. The field on the right is the hand of the block you chose: drag it, or SHIFT + drag for a second
+place, then it moves from A to B. **RUN** switches the grid on, **1 2 3 4** are four of them, 1 to 16 bars long. It is kept in the song and in the export.
+
+**KEYS** opens the KEY EDITOR for the chosen clip, a double-click on a clip does too.
 
 ## MIX
 Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with characters (GLUE, DRUMS, SYNTH, VOX/GTR),

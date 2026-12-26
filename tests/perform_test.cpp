@@ -1,5 +1,6 @@
 /* PERFORM pads without the engine: every effect does something, stays finite and quiet enough, and lets go */
 #include "../src/PerformFx.h"
+#include "../src/StageGrid.h"
 #include <cstdio>
 #include <vector>
 #include <cmath>
@@ -88,6 +89,52 @@ int main()
             CHECK (fin && peak < 3.0, "settings at their ends stay sane");
             PerformFx::setting (fx, 0) = PerformFx::defaultSetting (fx, 0); PerformFx::setting (fx, 1) = PerformFx::defaultSetting (fx, 1);
         }
+    /* XY: the hand anywhere on a field, and wild over it: something happens, nothing explodes, no click when it comes down or goes */
+    for (int fx = 0; fx < PerformFx::numFx; ++fx)
+        for (int way = 0; way < 6; ++way)
+        {
+            PerformFx p; p.prepare (sr); p.bpm = 120;
+            std::vector<float> l (512), r (512), dry;
+            double peak = 0, diff = 0, dryD2 = 0, edgeD2 = 0; long t = 0; bool fin = true; float y1 = 0, y2 = 0, d1 = 0, d2 = 0;
+            for (int b = 0; b < 700; ++b)
+            {
+                const bool on = b >= 100 && b < 400;
+                p.play[fx] = on; p.held[fx] = on;
+                if (way < 4) { p.px[fx] = (float) (way & 1); p.py[fx] = (float) (way >> 1); }
+                else if (way == 4) { p.px[fx] = 0.2f; p.py[fx] = 0.6f; }
+                else { p.px[fx] = 0.5f + 0.5f * (float) std::sin (b * 0.9); p.py[fx] = 0.5f + 0.5f * (float) std::sin (b * 0.53); }
+                for (int i = 0; i < 512; ++i, ++t)
+                {
+                    const double tp = std::fmod ((double) t / sr, 0.25), env = std::min (1.0, tp / 0.003) * std::exp (-tp / 0.06);
+                    l[(size_t) i] = r[(size_t) i] = (float) (0.4 * env * std::sin (2 * 3.14159265 * 330 * tp) + 0.25 * std::sin (t * 0.0288));
+                }
+                dry = l;
+                float* ch[2] = { l.data(), r.data() };
+                p.process (ch, 2, 512);
+                for (int i = 0; i < 512; ++i)
+                {
+                    dryD2 = std::max (dryD2, (double) std::abs (dry[(size_t) i] - 2 * d1 + d2)); d2 = d1; d1 = dry[(size_t) i];
+                    if (((b >= 100 && b < 102) || (b >= 400 && b < 402)) && fx != PerformFx::crush && fx != PerformFx::riser) edgeD2 = std::max (edgeD2, (double) std::abs (l[(size_t) i] - 2 * y1 + y2));
+                    y2 = y1; y1 = l[(size_t) i];
+                    fin = fin && std::isfinite (l[(size_t) i]); peak = std::max (peak, (double) std::abs (l[(size_t) i]));
+                    if (on) diff += std::abs (l[(size_t) i] - dry[(size_t) i]);
+                }
+            }
+            if (! fin || peak > 2.6 || (way >= 4 && diff < 10) || edgeD2 > dryD2 * 3 + 0.004) std::printf ("xy fx %d way %d: peak %.2f diff %.1f edge %.4f (dry %.4f)\n", fx, way, peak, diff, edgeD2, dryD2);
+            CHECK (fin && peak < 2.6, "XY: finite and not too loud"); CHECK (way < 4 || diff > 10, "XY: it does something"); CHECK (edgeD2 <= dryD2 * 3 + 0.004, "XY: no click");
+        }
+    /* the GRID: painting, cutting, keeping */
+    {
+        StageGrid g; g.length = 16;
+        g.put ({ 1, 4, 4, 0.1f, 0.2f, 0.3f, 0.4f });
+        CHECK (g.at (1, 4) == 0 && g.at (1, 7.99) == 0 && g.at (1, 8) == -1 && g.at (2, 5) == -1, "GRID: a block is where it was painted");
+        g.put ({ 1, 5, 1 }); CHECK (g.blocks.size() == 3 && g.blocks[(size_t) g.at (1, 4.5)].len == 1 && g.blocks[(size_t) g.at (1, 6.5)].len == 2, "GRID: a block in a block cuts it in two");
+        g.put ({ 1, 0, 16 }); CHECK (g.blocks.size() == 1, "GRID: a long one covers the rest");
+        g.put ({ 3, 0.25, 0.5, 0.125f, 0, 1, 1 });
+        const auto h = StageGrid::read (g.text(), PerformFx::numFx);
+        CHECK (h.length == 16 && h.blocks.size() == 2 && h.blocks[1].fx == 3 && h.blocks[1].start == 0.25 && h.blocks[1].len == 0.5 && std::abs (h.blocks[1].x0 - 0.125f) < 0.002f, "GRID: it is kept");
+        for (auto* bad : { "", "x", "16;", "16;99,0,1,0,0,0,0", "16;1,-3,1,0,0,0,0", "1e9;1,0,1", ";;;;,,,,", "8;1,0,nan,0,0,0,0" }) CHECK (StageGrid::read (bad, PerformFx::numFx).blocks.empty(), "GRID: nonsense is left out");
+    }
     std::printf (fails == 0 ? "perform: all good\n" : "perform: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }
