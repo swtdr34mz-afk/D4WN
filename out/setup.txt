@@ -1,0 +1,2 @@
+setup: ok
+buttons: 288, lit 32

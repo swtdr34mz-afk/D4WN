@@ -1,0 +1,4 @@
+panels: card 408x183, screen 00FF01, software 00FF01
+panels: on the real screen 00ff01
+panels: ok
+buttons: 288, lit 32
