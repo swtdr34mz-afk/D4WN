@@ -23,6 +23,12 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - The real hub.json was not reachable from here (tried with files, and https with another page): look once in the finished 10.7.
 - Linux has https now (NEEDS_CURL, looked for at run time); before, BUG and SHARE ended on the clipboard there.
 
+## The BEAT link: which patterns are free (26.12.2026)
+- A machine says in `taken` (SwtdLink.h) which patterns no clip may get: they fit no grid, or it has fewer than 16. `Session::freeLinkPattern` skips them. Untouched factory patterns count as free
+  (MF FRANZBAER, HEXENKESSEL, DRUMFRUIT; `hostUses` keeps those a clip plays). New versions of eight machines, branch `d4wn-link` in each repo.
+- Tests: self-test `beatlink` here (with and without `beatfresh`, D4WN_KIT=<the .vst3>), group `link` in swtd-common's standard test. HERZRASEN, ENDEGELAENDE, DICHT, PILSNER-23 needed nothing.
+- Linux only so far, with a null sound card. Once, on the first start of DAUERWELLE, `beatlink` found the clip without a pattern; eight runs after that were fine.
+
 ## The robot (endurance test)
 - `src/Robot.h`: `D4WN --robot seed=7 steps=3000 [plugins=/folder/with/vst3s] [only=hand|song|undo]`. Real mouse and keys on whatever is on the screen, mixed with
   what the buttons call. A mistake: a crash, a hang (90 s), a track without fader or EQ, a song that is not the same after saving and opening.
@@ -36,8 +42,6 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - 4AM wrote behind its delay lines after a change to a lower sample rate. The SWTD plugins have not been looked at for the same mistake (a write position that `prepare` does not set back).
 
 ## Open
-- BEAT link, left in the machines (weekly plan, 8.1.): 1. a pattern that fits no grid is not reported, D4WN writes over it (HEXENKESSEL, HD-0815, T000R!); 2. MF FRANZBAER: untouched
-  factory patterns should count as free; 3. DAMPF ignores steps for a set never used. Details: docs/history/HANDOFF-to-10.5.md, "Open".
 - H4ND has the same crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix already.
 - Not tried on a real Windows / Mac: two keyboards, the plugin's card with P0RT4L, H4ND / 3Y3 / T1LT with a real camera or phone, how evenly the city runs.
 - F1N1SH doesn't do yet: automation inside the loop, fills. Decided against: T34CH, V1BR4, RIG for now.

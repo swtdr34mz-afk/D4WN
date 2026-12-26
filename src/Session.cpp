@@ -705,7 +705,7 @@ void Session::rackPicked()
     const auto now = t != nullptr ? t->itemID : te::EditItemID();
     if (now == linkedRack) return;
     if (linkedRack.isValid()) linkMemory[linkedRack.getRawID()] = { linkHash, linkRackHash, linkExtras, linkPats };
-    link.clear(); linkPats.clear(); linkParts.clear(); linkDetails = false;
+    link.clear(); linkPats.clear(); linkTaken.clear(); linkParts.clear(); linkDetails = false;
     linkHash = 0; linkRackHash = 0; linkExtras = -1;
     linkedRack = now;
     if (t == nullptr || dynamic_cast<te::ExternalPlugin*> (beatInstrument()) == nullptr) return;
@@ -2208,7 +2208,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();
-    linkPats.clear(); linkParts.clear(); linkDetails = false;
+    linkPats.clear(); linkTaken.clear(); linkParts.clear(); linkDetails = false;
     linkMemory.erase (t->itemID.getRawID()); linkExtras = -1;
     if (linkPoll != nullptr && rackCount() < 2) linkPoll->stopTimer();
     for (auto* c : stepClips())
@@ -2600,7 +2600,7 @@ bool Session::connectLink (bool importPattern)
     auto state = ValueTree::fromXml (*xml);
     link = swtd::link::read (state);
     linkDetails = swtd::link::hasDetails (state);
-    linkPats = swtd::link::readPatterns (state);
+    linkPats = swtd::link::readPatterns (state); linkTaken = swtd::link::readTaken (state);
     linkParts = swtd::link::readParts (state);
     if (link.empty()) return false;
     for (auto* c : stepClips()) c->state.removeProperty ("d4wnOnce", nullptr);   /* its patterns are its own: they repeat as they do there */
@@ -3414,7 +3414,7 @@ int Session::freeLinkPattern (int start) const
     {
         const int n = (start + k) % 16;
         auto* p = patternOf (linkPats, n);
-        bool used = p != nullptr && ! p->empty();
+        bool used = (p != nullptr && ! p->empty()) || std::find (linkTaken.begin(), linkTaken.end(), n) != linkTaken.end();   /* (it holds what no grid can show) */
         for (auto& q : linkParts) used = used || q.pattern == n;
         for (auto* c : stepClips()) used = used || clipPattern (*c) == n;
         if (! used) return n;
@@ -3443,6 +3443,7 @@ void Session::syncLinkPatterns (const ValueTree& machine)
     auto now = swtd::link::readPatterns (machine);
     auto parts = swtd::link::readParts (machine);
     if (t == nullptr) return;
+    linkTaken = swtd::link::readTaken (machine);
     if (! (parts == linkParts))
     {
         const bool untouched = t->state["d4wnLaid"].toString() == beatInstrument()->getName() + arrangementMark();
