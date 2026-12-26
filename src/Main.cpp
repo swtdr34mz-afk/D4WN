@@ -9,6 +9,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/Views.h"
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
+#include "TestExternal.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
 #include "StateBridge.h"
@@ -4009,6 +4010,7 @@ private:
                 dev.removeListener (&ears);
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
+            if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {
                 auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };

@@ -117,7 +117,36 @@ public:
     void setHardwareIn (te::AudioTrack&, const String& audioIn);
     void setClockOut (const String& midiOut, bool on);
     bool isClockOut (const String& midiOut) const;
-    int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */                                    /* mic, guitar, hardware synth */
+    int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */
+
+    /* EXTERNAL SYNTHS (External.cpp): a real synth beside the computer is a track like any other. Its notes go out on a MIDI
+       port, its sound comes back in through the interface - or it stays outside, then the track only sends notes */
+    static PluginDescription externalDesc (const String& midiOut);      /* how the instrument menus name it */
+    static constexpr const char* anyExternal = "EXTERNAL SYNTH";          /* (as a name: on the first port that is free) */
+    static bool isExternalDesc (const PluginDescription& d) { return d.fileOrIdentifier == "d4wn-external"; }
+    te::AudioTrack* addExternal (const String& midiOut);                /* empty: its port is chosen later */
+    void makeExternal (te::AudioTrack&, const String& midiOut);         /* the instrument of this track from now on */
+    String freeExternalPort() const;
+    StringArray externalPorts() const;                                  /* MIDI outputs without the controllers' own ports */
+    String externalUser (const String& midiOut, const te::AudioTrack* notThis) const;   /* the track that plays on it already */
+    bool externalIsThere (te::AudioTrack&) const;                       /* its MIDI port is plugged in */
+    bool externalHears (te::AudioTrack&) const;                         /* its sound comes in */
+    int channelSetting (te::AudioTrack&) const;                         /* 1..16, 0: as it is played (MPE) */
+    double externalMs (te::AudioTrack&) const;                          /* how late the synth answers */
+    void setExternalMs (te::AudioTrack&, double);
+    Array<te::AudioTrack*> unheardExternals() const;                    /* what an export would miss: it cannot hear them */
+    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {});   /* plays the song once and keeps their sound */
+    te::AudioTrack* externalSound (te::AudioTrack&) const;              /* the track with its recorded sound */
+    void setExternalLive (te::AudioTrack&, bool live);                  /* the synth itself, or its recorded sound */
+    void measureExternal (te::AudioTrack&);                             /* finds externalMs by itself */
+    struct ExternalJob { virtual ~ExternalJob() = default; bool measures = false; te::EditItemID track; float progress = 0; virtual bool isOn (te::EditItemID) const = 0; };
+    std::unique_ptr<ExternalJob> externalJob;                           /* runs right now: a recording or a measurement */
+    void stopExternalJob();
+    bool placeExternalSound (te::AudioTrack&, const File&);             /* (External.cpp) */
+    void tendExternals();                                               /* a few times a second: channel, delay, ports that come and go */
+    static bool isDawPortName (const String&);
+    String externalSig;
+    StringArray externalPlaying;                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);
     static bool isInstrumentTrack (te::AudioTrack&);
     StringArray audioInputs() const;                                    /* names of the interface inputs (opens them first) */

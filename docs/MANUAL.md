@@ -173,6 +173,18 @@ Devices that sit **in front of** the instrument and change the notes before it p
 
 **TO CLIP** writes what you hear into the clip as normal notes (the selected clip, or all of the track) and switches the NOTE FX off. Undo brings both back. M1CR0 stays on: a clip cannot hold a tuning.
 
+## EXTERNAL SYNTH
+A real synth beside the computer is a track like any other: **+ TRACK > External synth**, then its MIDI port. Or take **EXTERNAL SYNTH** from the shelf on the right. You play it, record its notes, edit them, put NOTE FX and CHORD MODE in front of it.
+
+Its panel shows the two cables. A note runs out along the cold one, the sound comes back along the hot one. A cable that hangs down is missing.
+- **MIDI PORT**: its own USB port, or the MIDI out of your interface. The same menu sends it the clock.
+- **CHANNEL**: the same number as in the synth. **AS IT IS PLAYED** keeps the channels, for an MPE keyboard and an MPE synth.
+- **SOUND IN**: the input its audio cable is in. Then it has its channel in the mixer, with EQ, compressor, effects and sends. **NONE**: it only gets notes and is heard outside of D4WN.
+- **TIME**: a synth answers a few milliseconds late. **MEASURE** sends six notes, listens and sets it; D4WN makes up for it. Choose a short, hard sound on the synth first. Without a sound input the notes wait by themselves for what D4WN plays.
+- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. FILE > Export asks you when a synth would be missing, and records all of them in one go.
+
+The same settings are in the INSPECTOR, under IN and OUT.
+
 ## CHORD MODE (F6)
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
 TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or

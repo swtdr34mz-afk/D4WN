@@ -6,6 +6,7 @@
 #include "FloatPanel.h"
 #include "FourAmView.h"
 #include "CommandPalette.h"
+#include "ExternalMenus.h"
 #include "BugReport.h"
 #include "CyberAlert.h"
 #include "../PluginScan.h"
@@ -815,6 +816,26 @@ void MainView::packDialog (bool presets)
 
 void MainView::exportDialog (bool stems)
 {
+    /* a render can't hear a synth that stands beside the computer: say it before, not after */
+    if (const auto deaf = session.unheardExternals(); ! deaf.isEmpty())
+    {
+        StringArray n; bool canRecord = true;
+        for (auto* t : deaf) { n.add (t->getName()); canRecord = canRecord && session.externalIsThere (*t) && session.externalHears (*t); }
+        const String who = n.joinIntoString (", ");
+        auto go = [safe = Component::SafePointer<MainView> (this), stems] { if (safe != nullptr) safe->exportFiles (stems); };
+        if (canRecord)
+            CyberAlert::show (*this, "Record " + who + " first?", "An export can't hear a synth beside the computer. D4WN plays the song once, keeps its sound, then exports.",
+                              { "Record first", "Export without", "Cancel" }, [this, go] (int i) { if (i == 0) session.recordExternals (session.unheardExternals(), go); else if (i == 1) go(); });
+        else
+            CyberAlert::show (*this, who + " will be missing", "An export can't hear a synth beside the computer. Choose its SOUND IN, then D4WN can record it first.",
+                              { "Export without", "Cancel" }, [go] (int i) { if (i == 0) go(); });
+        return;
+    }
+    exportFiles (stems);
+}
+
+void MainView::exportFiles (bool stems)
+{
     const auto name = session.isUntitled() ? String ("My song") : session.file.getFileNameWithoutExtension();
     const auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("D4WN");
     dir.createDirectory();
@@ -995,7 +1016,14 @@ void MainView::openPalette()
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
     add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
-    add ("TRACK", "Audio track (mic, guitar, hardware)", "", [this] { session.addAudioTrack(); session.changed(); });
+    for (auto& p : session.externalPorts()) add ("TRACK", "External synth on " + p, "", [this, d = Session::externalDesc (p)] { openNew (session.addTrack (&d)); });
+    add ("TRACK", "External synth (your own, on a MIDI port)", "", [this, d = Session::externalDesc (Session::anyExternal)] { openNew (session.addTrack (&d)); });
+    if (auto* xt = session.selectedTrack(); xt != nullptr && Session::isHardware (*xt))
+    {
+        add ("TRACK", "Record the sound of " + xt->getName(), "", [this] { if (auto* t = session.selectedTrack()) session.recordExternals ({ t }); });
+        add ("TRACK", "MEASURE how late " + xt->getName() + " answers", "", [this] { if (auto* t = session.selectedTrack(); t != nullptr && Session::isHardware (*t)) session.measureExternal (*t); });
+    }
+    add ("TRACK", "Audio track (mic, guitar)", "", [this] { session.addAudioTrack(); session.changed(); });
     add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
@@ -1259,7 +1287,8 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     m.addSectionHeader ("BUILT-IN");
     addPictureItem (m, "4AM synth", "4AM", [picked] { picked (nullptr); });
     draw4am();
-    m.addItem ("Audio track (mic, guitar, hardware synth)", [this] { session.addAudioTrack(); });
+    extmenu::instruments (m, session, picked);
+    m.addItem ("Audio track (mic, guitar)", [this] { session.addAudioTrack(); });
     if (! other.isEmpty())
     {
         PopupMenu sub;

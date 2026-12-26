@@ -7,6 +7,7 @@
 #include "ChannelButtons.h"
 #include "LaneEdit.h"
 #include "DeviceList.h"
+#include "ExternalMenus.h"
 #include "../Pump.h"
 #include "Hologram.h"
 #include "Light.h"
@@ -66,9 +67,15 @@ public:
         }
         for (int i = 0; i < 3; ++i) { addChildComponent (clipBtn[i]); clipBtn[i].textHeight = 10.5f; }
         for (int i = 0; i < 4; ++i) { addChildComponent (nextBtn[i]); nextBtn[i].textHeight = 10.5f; nextBtn[i].light = theme::GLOW; }
-        for (auto* b : { &inBtn, &outBtn }) { addChildComponent (*b); b->textHeight = 10.5f; }
+        for (auto* b : { &inBtn, &outBtn, &portBtn, &chanBtn, &soundBtn }) { addChildComponent (*b); b->textHeight = 10.5f; }
         inBtn.onClick = [this] { inMenu(); };
         outBtn.onClick = [this] { outMenu(); };
+        portBtn.onClick = [this] { extMenu (extmenu::ports, portBtn); };
+        chanBtn.onClick = [this] { extMenu (extmenu::channels, chanBtn); };
+        soundBtn.onClick = [this] { extMenu (extmenu::inputs, soundBtn); };
+        portBtn.setTooltip ("The MIDI port this synth hangs on");
+        chanBtn.setTooltip ("The MIDI channel it listens on");
+        soundBtn.setTooltip ("The input its sound comes in on. NONE: it is heard outside of D4WN");
         addChildComponent (holo);
         addChildComponent (listView);
         listView.setViewedComponent (&devices, false);
@@ -178,7 +185,7 @@ public:
         int used = facts.isEmpty() ? top : top + factRows() * 46 + (clipBtn[0].isVisible() ? 44 : 4);
         for (auto* kn : trackKnobs) if (kn->isVisible()) used = jmax (used, kn->getBottom() + 12);
         const bool list = devices.track() != nullptr && mode != Mode::none;
-        const int nBars = routing ? 4 + (bars[4].get ? 1 : 0) : 0, channelH = routing ? 18 + 2 * 22 + 8 + 18 + (nBars - 2) * 22 + 6 + 26 + 12 : 0;
+        const int nBars = routing ? 4 + (bars[4].get ? 1 : 0) : 0, channelH = routing ? 18 + 2 * 22 + 8 + 18 + (nBars - 2) * 22 + 6 + 26 + 12 + (external ? 32 : 0) : 0;
         listView.setVisible (list);
         if (list)
         {
@@ -196,6 +203,7 @@ public:
             used += h + 10;
         }
         inBtn.setVisible (routing); outBtn.setVisible (routing);
+        for (auto* b : { &portBtn, &chanBtn, &soundBtn }) b->setVisible (routing && external);
         for (int i = 0; i < 5; ++i) bars[i].setVisible (routing && i < nBars);
         if (routing)
         {
@@ -206,7 +214,15 @@ public:
             used += 6;
             const int half = (r.getWidth() - 6) / 2;
             inBtn.setBounds (r.getX(), used, half, 26); outBtn.setBounds (r.getX() + half + 6, used, half, 26);
-            used += 26 + 12;
+            used += 26;
+            if (external)      /* an external synth: its port, its channel, where its sound comes in */
+            {
+                used += 6;
+                const int side = (r.getWidth() - 12 - 54) / 2;
+                portBtn.setBounds (r.getX(), used, side, 26); chanBtn.setBounds (r.getX() + side + 6, used, 54, 26); soundBtn.setBounds (r.getRight() - side, used, side, 26);
+                used += 26;
+            }
+            used += 12;
         }
         /* ASSIST: one button; its card stands where she stands while it is open. On a small screen it takes the room
            of what is above it, and NEXT STEP's if that is not enough */
@@ -268,10 +284,19 @@ private:
     CapButton clipBtn[3] { { "QUANTIZE", 821 }, { "HUMANIZE", 822 }, { "DUPLICATE", 823 } };
     CapButton nextBtn[4] { { "", 831 }, { "", 832 }, { "", 833 }, { "", 834 } };
     /* ROUTING of the selected track: where it comes from, where it goes (master or a group), sends, ducking */
-    CapButton inBtn { "", 841 }, outBtn { "", 842 };
+    CapButton inBtn { "", 841 }, outBtn { "", 842 }, portBtn { "", 843 }, chanBtn { "", 844 }, soundBtn { "", 845 };
+    bool external = false;                    /* the selected track is an external synth */
     String duckText;
     bool routing = false;
     void inMenu();
+    void extMenu (void (*fill) (PopupMenu&, Session&, te::AudioTrack&, extmenu::After), Component& near)
+    {
+        auto* t = s.selectedTrack();
+        if (t == nullptr) return;
+        PopupMenu m;
+        fill (m, s, *t, [this] { sig = {}; });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (near));
+    }
     void quickFx (te::AudioTrack&, Component& near);
     void outMenu();
     enum class Mode { none, lane, clip, notes, track } mode = Mode::none;
@@ -315,6 +340,7 @@ private:
         String now = String (v) + "|" + (t != nullptr ? t->itemID.toString() : String()) + "|" + (c != nullptr ? c->itemID.toString() + String (c->getSequence().getNumNotes()) : String())
                      + "|" + String (s.beatLane) + "|" + String (selectedNotes().size()) + "|" + String ((int64) (pointer_sized_int) (selectedNotes().isEmpty() ? nullptr : selectedNotes().getFirst())) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
         now << "|" << (s.stepClip() != nullptr ? 1 : 0);
+        if (t != nullptr && Session::isHardware (*t)) if (auto* hw = s.hardwareOf (*t)) now << "|" << hw->outputDevice.get() << (s.externalIsThere (*t) ? 1 : 0) << hw->inputDevice.get() << (s.externalHears (*t) ? 1 : 0) << s.channelSetting (*t) << (hw->manualAdjustMs.get() == 0.0 ? 0 : 1);
         if (now != sig) { sig = now; rebuild(); }
         else if (++slow % (light::now() ? 4 : 2) == 0 || ModifierKeys::currentModifiers.isAnyMouseButtonDown())
             repaint (0, 0, getWidth(), holo.isVisible() ? holo.getY() : getHeight());   /* (she draws herself: eight times a second her whole picture came on top) */
@@ -339,7 +365,7 @@ private:
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto* k : trackKnobs) k->setVisible (false);
         for (auto& b : clipBtn) b.setVisible (false);
-        routing = false;
+        routing = external = false;
         const auto notes = selectedNotes();
         mode = v == 0 ? Mode::lane : clip != nullptr && v == 1 ? (notes.isEmpty() ? Mode::clip : Mode::notes) : t != nullptr ? Mode::track : Mode::none;
         lanes.setVisible (false);                 /* the lane's sound is edited in the KIT panel down below */
@@ -449,7 +475,8 @@ private:
             {
                 if (inst == nullptr && p->isSynth()) inst = p;
             }
-            sub = inst != nullptr ? String ("instrument track") : String ("audio track");
+            external = Session::isHardware (*t);
+            sub = external ? String ("external synth") : inst != nullptr ? String ("instrument track") : String ("audio track");
             auto* vp = t->getVolumePlugin();
             auto* pump = s.pumpOf (t);
             const bool ducked = pump != nullptr && pump->isEnabled();
@@ -489,8 +516,20 @@ private:
             outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
             auto* sc = s.sidechainOf (*t);
             duckText = sc != nullptr ? "DUCKS UNDER " + sc->getName().toUpperCase() : ! ducked ? String() : pump->getSource() == PumpPlugin::tempo ? String ("PUMPS IN TEMPO") : "DUCKS TO THE " + String (PumpPlugin::sourceName (pump->getSource()));
+            if (external)
+            {
+                auto* hw = s.hardwareOf (*t);
+                const auto port = hw->outputDevice.get(), in = hw->inputDevice.get();
+                portBtn.text = port.isEmpty() ? String ("MIDI: NONE") : Session::shortPort (port) + (s.externalIsThere (*t) ? "" : " (GONE)");
+                chanBtn.text = s.channelSetting (*t) > 0 ? "CH " + String (s.channelSetting (*t)) : String ("MPE");
+                soundBtn.text = in.isEmpty() ? String ("SOUND: NONE") : in.toUpperCase() + (s.externalHears (*t) ? "" : " (GONE)");
+                const String soundTip = "Bring its sound in here: which input of your interface is its audio cable in?", timeTip = "Is it in time? D4WN sends six notes and listens how late they come back.";
+                if (port.isEmpty()) next ("Which MIDI port does it hang on?", { { "MIDI PORT", [this] { extMenu (extmenu::ports, portBtn); } } });
+                else if (in.isEmpty() && ! tipsDone.contains (soundTip)) next (soundTip, { { "SOUND IN", [this] { extMenu (extmenu::inputs, soundBtn); } }, { "NOT NOW", [this, soundTip] { tipsDone.addIfNotAlreadyThere (soundTip); sig = {}; } } });
+                else if (s.externalHears (*t) && s.externalMs (*t) == 0.0 && ! tipsDone.contains (timeTip)) next (timeTip, { { "MEASURE", [this, id] { if (auto* x = extmenu::find (s, id)) s.measureExternal (*x); } }, { "NOT NOW", [this, timeTip] { tipsDone.addIfNotAlreadyThere (timeTip); sig = {}; } } });
+            }
             const String kickTip = "Make room for the kick: this track dips on every kick.";
-            if (! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr && ! tipsDone.contains (kickTip))
+            if (nextText.isEmpty() && ! external && ! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr && ! tipsDone.contains (kickTip))
                 next (kickTip, { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
                                  { "NOT NOW", [this, kickTip] { tipsDone.addIfNotAlreadyThere (kickTip); sig = {}; } } });
         }
@@ -511,6 +550,7 @@ public:
         repaint();
     }
     void showNow() { sig = {}; rebuild(); }
+    String externalWords() const { return external && portBtn.isVisible() ? portBtn.text + " | " + chanBtn.text + " | " + soundBtn.text : String(); }   /* tests */
     AssistCard& assistCard() { return card; }
     int routingSelfTest()   /* tests: the OUT menu's actions, without the menu */
     {
@@ -527,7 +567,7 @@ public:
     void forget()
     {
         assistFor = {}; card.setTrack (nullptr); card.setVisible (false); assistBtn.setVisible (false); cutBtn.setVisible (false); printBtn.setVisible (false);
-        routing = false; inBtn.setVisible (false); outBtn.setVisible (false);
+        routing = external = false; for (auto* b : { &inBtn, &outBtn, &portBtn, &chanBtn, &soundBtn }) b->setVisible (false);
         for (auto* k : trackKnobs) { k->setVisible (false); k->get = [] { return 0.0f; }; k->set = [] (float) {}; k->text = [] { return String(); }; }
         for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
         for (auto& b : clipBtn) { b.setVisible (false); b.onClick = nullptr; }

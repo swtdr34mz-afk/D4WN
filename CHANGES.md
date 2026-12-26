@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- EXTERNAL SYNTH: your own hardware synth as a track (+ TRACK, or the shelf on the right). Choose its MIDI port, channel and sound input, and play, record and mix it like a plugin <!-- no-announce -->
+- Its panel shows both cables: the notes that go out and the sound that comes back, so you see at once which one is missing <!-- no-announce -->
+- MEASURE finds out how late the synth answers and keeps it in time with everything else <!-- no-announce -->
+- RECORD ITS SOUND plays the song once and keeps the synth's sound on a track of its own. An export asks for it, because it can't hear a synth beside the computer <!-- no-announce -->
+- Notes to a MIDI port: the first note after a loop starts again is not cut off any more
+- Windows: D4WN really stays open now when a plugin hands it a broken message (BazzISM 2). The fix from 11.3 was not active
 
 ## 11.6
 -  LIVE has a STAGE now: twelve effects, each a field you play with the mouse. Left-right and up-down are two things of the effect, and every field is a little night scene made of the sound that runs right now <!-- no-announce -->

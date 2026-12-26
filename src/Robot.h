@@ -73,6 +73,7 @@ public:
         : win (window), v (mv), s (mv.session), set (st), done (std::move (finished)), rnd (st.seed)
     {
         robotOn() = true;
+        te::MidiOutputDevice::d4wnStandIns = { "ROBOT SYNTH MIDI 1", "ROBOT BOX" };
         log = std::fopen ("robot.log", "w");
         for (auto& p : set.plugins)                                /* files, or a folder full of them */
         {
@@ -414,6 +415,22 @@ private:
         add ("another instrument", 8, [this] { if (auto* t = anyTrack()) if (Session::isInstrumentTrack (*t)) s.setInstrument (*t, anyInstrument()); });
         add ("a drum machine", 3, [this] { for (auto& d : found) if (d.isInstrument && Session::isLinkMachine (d.name) && s.tracks().size() < 24) { s.addMachine (d); return; } });
         add ("BEAT's sound source", 3, [this] { auto* d = anyInstrument(); s.setBeatInstrument (d); });
+        /* external synths: their ports are stand-ins, there is no real one here */
+        add ("add an external synth", 3, [this] { if (s.tracks().size() < 24) { const auto p = s.externalPorts(); const auto d = Session::externalDesc (p.isEmpty() || rnd.nextInt (4) == 0 ? String() : p[rnd.nextInt (p.size())]); s.addTrack (&d); } });
+        add ("turn an external synth", 6, [this] {
+            const auto h = s.hardwareTracks(); if (h.isEmpty()) return;
+            auto& t = *h[rnd.nextInt (h.size())]; const auto p = s.externalPorts(), in = s.audioInputs();
+            switch (rnd.nextInt (8))
+            {
+                case 0: if (! p.isEmpty()) s.setHardwareOut (t, p[rnd.nextInt (p.size())]); break;
+                case 1: s.setHardwareIn (t, in.isEmpty() || rnd.nextInt (3) == 0 ? String() : in[rnd.nextInt (in.size())]); break;
+                case 2: s.setChannel (t, rnd.nextInt (17)); break;
+                case 3: s.setExternalMs (t, rnd.nextInt (60)); break;
+                case 4: s.recordExternals ({ &t }); break;
+                case 5: s.measureExternal (t); break;
+                case 6: s.setExternalLive (t, rnd.nextBool()); break;
+                default: if (auto* x = instrumentOf (t)) openPluginWindow (*x); break;
+            } });
         add ("mute or solo", 6, [this] { if (auto* t = anyTrack()) { if (rnd.nextBool()) t->setMute (! t->isMuted (false)); else t->setSolo (! t->isSolo (false)); } });
         add ("arm", 4, [this] { if (auto* t = anyTrack(); t != nullptr && ! Session::isReturnTrack (*t)) s.setArmed (*t, ! s.isArmed (*t)); });
         add ("move a track", 4, [this] { auto* a = anyTrack(); auto* b = anyTrack(); if (a != nullptr && b != nullptr && a != b) s.moveTrackNextTo (*a, *b, rnd.nextBool()); });

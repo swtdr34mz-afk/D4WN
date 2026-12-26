@@ -4,6 +4,7 @@
 #include "KitView.h"
 #include "VoiceView.h"
 #include "NoteFxView.h"
+#include "ExternalView.h"
 #include "BodyFxView.h"
 #include "Views.h"
 
@@ -1093,6 +1094,7 @@ void DockedPlugin::show (te::Plugin* p)
     if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) { own = std::make_unique<VoiceView> (*v); placeOwn(); return; }
     if (auto* n = dynamic_cast<NoteFxPlugin*> (p); n != nullptr && notefx::isBody (n->kind)) { own = std::make_unique<BodyFxView> (*n, session); placeOwn(); return; }
     if (auto* n = dynamic_cast<NoteFxPlugin*> (p)) { own = std::make_unique<NoteFxView> (*n, session); placeOwn(); return; }
+    if (auto* x = dynamic_cast<te::InsertPlugin*> (p); x != nullptr && session != nullptr) { own = std::make_unique<ExternalView> (*x, *session); placeOwn(); return; }
     auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
@@ -1459,6 +1461,24 @@ bool voiceClick (Component& c, const String& label)
     if (auto* k = dynamic_cast<VoiceView*> (&c)) return k->testClick (label);
     for (auto* x : c.getChildren()) if (voiceClick (*x, label)) return true;
     return false;
+}
+
+/* the self-test on that panel: "outside" (a word that does not fit), "look" (as if something played), or a button by its word */
+bool externalTest (Component& panel, const String& what, String* answer)
+{
+    auto* x = dynamic_cast<ExternalView*> (&panel);
+    if (x == nullptr) return false;
+    if (what == "outside") { if (answer != nullptr) *answer = x->outside(); return true; }
+    if (what == "look") { x->testLook ({ 48, 55, 60, 63 }, 0.8f); return true; }
+    return x->testClick (what);
+}
+
+/* the self-test finds the open panel of an external synth */
+Component* externalPanel (Component& c)
+{
+    if (dynamic_cast<ExternalView*> (&c) != nullptr) return &c;
+    for (auto* x : c.getChildren()) if (auto* e = externalPanel (*x)) return e;
+    return nullptr;
 }
 
 /* for the self-test: a button of the open NOTE FX by its word, or "step" */

@@ -43,7 +43,21 @@ int d4wnColourOnScreen (void* window)
     ReleaseDC (nullptr, dc);
     return c == CLR_INVALID ? -1 : (int) ((GetRValue (c) << 16) | (GetGValue (c) << 8) | GetBValue (c));
 }
+
+/* a plugin's message with a buffer that is not there (tools/engine_patch.cmake, setBinary): refused instead of a crash */
+#include <cstring>
+bool d4wnCopyGuarded (char* to, const void* from, unsigned int n)
+{
+   #if defined (_MSC_VER)
+    __try { std::memcpy (to, from, n); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+   #else
+    std::memcpy (to, from, n); return true;
+   #endif
+}
 #else
+#include <cstring>
 bool d4wnOnlySoftwareGpu() { return false; }
 int d4wnColourOnScreen (void*) { return -1; }
+bool d4wnCopyGuarded (char* to, const void* from, unsigned int n) { std::memcpy (to, from, n); return true; }
 #endif
