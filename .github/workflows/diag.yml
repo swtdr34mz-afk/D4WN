@@ -1,0 +1,38 @@
+name: diag
+on:
+  push:
+    branches: [diag/panel-shot]
+permissions:
+  contents: write
+jobs:
+  shot:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: tools/get_engine.sh deps/tracktion_engine
+      - shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDAW_TE_DIR=$PWD/deps/tracktion_engine
+      - run: cmake --build build --config Release --parallel 4 --target SwtdDaw
+      - shell: pwsh
+        run: |
+          mkdir out | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $env:D4WN_PANELS = "https://swtdr34mz-afk.github.io/hub.json"
+          $exe = (Get-ChildItem build -Recurse -Filter D4WN.exe | Select-Object -First 1).FullName
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          mkdir C:/tmp/setup -Force | Out-Null
+          foreach ($t in 'panels','setup') {
+            $p = Start-Process $exe -ArgumentList '--shot','x.png','0','1000','700','x',$t -PassThru -RedirectStandardOutput "out/$t.txt" -RedirectStandardError out/err.txt
+            for ($i = 0; $i -lt 60 -and -not $p.HasExited; $i++) {
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("$PWD/out/$t-$($i.ToString('00')).png"); $g.Dispose(); $bmp.Dispose(); Start-Sleep -Milliseconds 350 }
+            if (-not $p.HasExited) { $p.Kill() } }
+          Copy-Item C:/tmp/setup/*.png out/ -ErrorAction SilentlyContinue
+          exit 0
+      - if: always()
+        shell: bash
+        run: |
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git checkout --orphan diag/out; git rm -rfq --cached . ; git add -f out; git commit -qm "out"; git push -qf origin diag/out
