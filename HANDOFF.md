@@ -59,6 +59,18 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - After the last fix: six robots, 2500 steps each, three of them with HERZRASEN, DICHT, KONSEQUENT 73 and TIMEZONE. Only Linux so far, drawn without a graphics card.
 - 4AM wrote behind its delay lines after a change to a lower sample rate. The SWTD plugins have not been looked at for the same mistake (a write position that `prepare` does not set back).
 
+## Next: EXTERNAL SYNTH, then RECORD A SYNTH (both agreed on 26.12.2026)
+1. **External synth.** RIG stays hidden. `+ TRACK > External synth` (MainView showInstrumentMenu, the empty track's menu in MixView, Ctrl+K) calls `Session::addHardware` with a plain device. In the INSPECTOR (Frame.h, mode
+   track) a row more when `isHardware`: MIDI port, channel, sound in (NONE is allowed: then it only sends notes). `setHardwareOut / In`, `setChannel`, latency (`manualAdjustMs`) are there already.
+   Found while reading the engine, not fixed yet:
+   - Without a sound input no note goes out: `createInsertReturnNode` gives nothing, so no InsertNode is made and the send has no input. Return `makeNode<SilentNode> (2)` there (tools/engine_patch.cmake).
+   - The channel sits only on the clips. Live keys go out on the keyboard's channel: change it in `InsertSendNode::process`.
+   - `setHardwareOut` has to switch the port on (`setEnabled (true)`), and CONTROLLERS may use the same port for CLOCK.
+   - An export can't hear an external synth: say so, and offer to record its sound first.
+   - No MIDI port exists on the build machines: the test needs a stand-in output device that keeps what it gets.
+2. **RECORD A SYNTH**, a tile on the start screen for everyone: choose the synth, its MIDI port and the sound input, press REC once. D4WN plays every note itself, records, and packs the files as C0PYC4T needs them. Built on 1.
+   First read C0PYC4T (add the repo to the chat): its TWIN SCAN plan (which notes, how long) and its file format; share that code instead of writing it again. Show the plan before building. First test: a Take 5.
+
 ## Open
 - H4ND has the same crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix already.
 - Not tried on a real Windows / Mac: two keyboards, the plugin's card with P0RT4L, H4ND / 3Y3 / T1LT with a real camera or phone, how evenly the city runs.
