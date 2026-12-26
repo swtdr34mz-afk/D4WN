@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: the panel pictures beside the instrument lists are there now. The small window was a see-through one, and Windows left the picture out of it
 
 ## 11.3
 - Windows: D4WN no longer closes when a plugin hands it a broken message while its window opens (BazzISM 2).

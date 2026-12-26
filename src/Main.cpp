@@ -2,6 +2,7 @@
 #include <set>
 #include <exception>
 bool d4wnOnlySoftwareGpu();   /* src/WinGpu.cpp */
+int d4wnColourOnScreen (void* window);
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
@@ -2943,6 +2944,12 @@ private:
                     std::printf ("panels: card %dx%d, screen %s, software %s\n", c.getWidth(), c.getHeight(), a.toDisplayString (false).toRawUTF8(), b.toDisplayString (false).toRawUTF8());
                     expect (a.getGreen() > 200 && a.getRed() < 120, "panels: the card shows the picture (as on the screen)");
                     expect (b.getGreen() > 200 && b.getRed() < 120, "panels: the card shows the picture (software)");
+                   #if JUCE_WINDOWS   /* and what really stands on the screen: a snapshot was right while the screen stayed empty (up to 11.3) */
+                    MessageManager::getInstance()->runDispatchLoopUntil (600);
+                    const int real = d4wnColourOnScreen (c.getWindowHandle());
+                    std::printf ("panels: on the real screen %06x\n", real);
+                    expect (real != -1 && ((real >> 8) & 255) > 200 && (real >> 16) < 120, "panels: the picture is on the real screen");
+                   #endif
                 }
                 if (args.contains ("panelspic")) { File o ("/tmp/panels-screen.txt"); o.replaceWithText ((m != nullptr ? m->getScreenBounds().toString() : String()) + "\n" + PanelCard::get().getScreenBounds().toString()); ChildProcess c; c.start ("import -window root /tmp/panels-screen.png"); c.waitForProcessToFinish (8000); }
                 if (shown && m != nullptr) expect (! PanelCard::get().getScreenBounds().intersects (m->getScreenBounds()), "panels: beside the menu, not over it");

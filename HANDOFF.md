@@ -15,12 +15,14 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 ## The panel pictures
 - src/ui/PanelPics.h: hovering over one of our plugins (menus through `addPluginItem`, the shelf) shows its panel. The list and the pictures are the homepage's (hub.json, as P0RT4L), so a new plugin
   or a new GUI needs nothing in here. Kept small in the app folder (`panels`). No web, no picture. Self-test `panels`; with real pictures: `panels panelspic`, D4WN_PANELS=<a hub.json>.
+- Windows, empty up to 11.3: a see-through window (no `setOpaque (true)`) with an Image in it stays empty on the SCREEN (JUCE 9 + Direct2D), while every snapshot is right. Changing how the picture is
+  made (11.0, 11.1) could not help. Measured on a real Windows screen, nine variants; WinGpu.cpp `d4wnColourOnScreen` is the test for it (`panels`, runs on Windows in every build).
 - 4AM draws its own (`PanelPics::own`, MainView::draw4am), so it always shows the look it has now.
 
 ## The panels without the noise (25.12.2026): 4AM in 10.8, K1T / STIMMBRUCH / NOTE FX in the version after it
 - Decided: the design of 4AM, K1T, STIMMBRUCH and the NOTE FX STAYS (a new look for 4AM was turned down). Only grain, colour shift, torn lines and scratches are gone (NightLook.h: `nightBloom`).
   Pictures: `D4WN_4AMRAW=x.png D4WN --shot y.png 1 1600 1000 fouram|fourampurple [concrete] [allon]`, `x kitpanel`, `x voicepanel`, `x notefx nfx0`.
-- The real hub.json was not reachable from here (tried with files, and https with another page): look once in the finished 10.7.
+- The real hub.json and its pictures were loaded on a Windows runner on 26.12.: works.
 - Linux has https now (NEEDS_CURL, looked for at run time); before, BUG and SHARE ended on the clipboard there.
 
 ## The BEAT link: which patterns are free (26.12.2026)
