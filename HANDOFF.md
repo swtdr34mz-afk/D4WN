@@ -39,6 +39,12 @@ Everything older: docs/history/HANDOFF-to-9.2.md.
 - Self-tests: `midiuse` (in every build), `midiuse follow` (needs a sound card in real time: pulseaudio with a null sink; 7 ms at the most), `midiuse midipic` (pictures of the page in /tmp).
 - Not tried with a real device. No offset in ms yet, if a device should sound early or late.
 
+## The STAGE of the LIVE page (26.12.2026)
+- src/ui/LiveStage: FIELDS, twelve XY fields (PerformFx.h: what X and Y do, `reading`), PLAY / HOLD / LOOP, `until`: the beat an effect lets go by itself. src/ui/StageRows: GRID, the rows. src/StageGrid.h: its blocks as text,
+  kept in PerformPlugin's state (`stageGrid`, `stageOn`, `stageBank`). Who holds an effect (mouse, grid, controller pad) is decided in ONE place, PerformPlugin::hold, in the audio.
+- The stage's beat (`PerformPlugin::beat`) goes on when the song goes round its loop, so a grid of 16 bars works over a loop of 4; a jump without a loop takes the song's place.
+- Tests: `perform` (sound, grid as text), self-test `livegrid` (mouse, bars, painting, UNDO, in time, export). In time only with a sound card. Pictures: `livegrid livestage livestay [fxgrid | keys]`.
+
 ## The robot (endurance test)
 - `src/Robot.h`: `D4WN --robot seed=7 steps=3000 [plugins=/folder/with/vst3s] [only=hand|song|undo]`. Real mouse and keys on whatever is on the screen, mixed with
   what the buttons call. A mistake: a crash, a hang (90 s), a track without fader or EQ, a song that is not the same after saving and opening.

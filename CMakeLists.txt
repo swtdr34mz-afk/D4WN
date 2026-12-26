@@ -143,6 +143,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/PanelPics.cpp
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
+    src/ui/LiveStage.cpp src/ui/StageRows.cpp
     src/ui/LiveRec.cpp
     src/ui/MasterPage.cpp
     src/ui/ChordBar.cpp

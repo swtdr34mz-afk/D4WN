@@ -668,6 +668,7 @@ private:
                 expect (fail.isEmpty(), ("LIVE: " + fail).toRawUTF8());
                 std::printf ("livegrid: %s\n", fail.isEmpty() ? "ok" : fail.toRawUTF8());
                 if (l != nullptr && args.contains ("liverec")) l->demoRec();
+                if (l != nullptr && args.contains ("livestage")) l->demoStage (args.contains ("keys"), args.contains ("fxgrid"));
                 if (! args.contains ("livestay")) v.setView (args[2].getIntValue());
             }
             if (args.contains ("panelgone"))   /* an instrument deleted or swapped: its panel must not stay behind */
@@ -2028,7 +2029,7 @@ private:
             {
                 v.session.storeSceneMix (0); v.session.storeSceneMix (1);
                 v.session.setSceneFlow (0, { 4, -1 }); v.session.setSceneFlow (1, { 8, 0 }); v.session.setSceneFlow (2, { 2, -2 });
-                if (auto* pf = v.session.perform()) pf->fx.held[1] = true;
+                if (auto* pf = v.session.perform()) pf->uiHeld[1] = true;
             }
             if (args.contains ("chordbar")) { v.session.setChordMode (true); chordmode::Shared::get().current = 2; v.showChords(); }
             if (args.contains ("vca"))

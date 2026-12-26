@@ -6,6 +6,10 @@
  * MUTATE pads (after COLLAPSE): ERODE eats 1/16 slices of the mix and spreads while held, MORPH drives the mix through
  * four worlds (TOY, GLASS, RUBBER, BRUTAL), ENTANGLE swaps each 1/16 for another one from the last bar, RIPPLE makes
  * every hit echo (on the grid, then off it, then echoes of echoes). Plus GATE (a 1/16 chop) and CRUSH (bits and rate).
+ * XY (the fields of the LIVE page): with `play` on, the effect is where the hand is, now - no sweep of its own. X and Y:
+ * FILTER low-pass < | > high-pass, resonance. STUTTER size, fade. TAPE STOP how fast, how far. ECHO time, feedback. WASH size, mix.
+ * RISER pitch, level. ERODE how much is eaten, how deep. MORPH the world, how much of it. ENTANGLE chaos, mix. RIPPLE swarm, level.
+ * GATE rate, depth. CRUSH rate, bits. A controller's pad without a hand on the field plays as it always did, with the pad's settings.
  * Letting go brings everything back smoothly; echo and reverb tails ring out. Pure C++, testable on its own. */
 #pragma once
 #include <atomic>
@@ -21,7 +25,33 @@ class PerformFx
 public:
     enum Fx { filter, stutter, tapeStop, echo, wash, riser, erode, morph, entangle, ripple, gate, crush, numFx };
     std::atomic<bool> held[numFx] {};
+    std::atomic<bool> play[numFx] {}, again[numFx] {};      /* again: held on, but from the beginning (STUTTER takes a new slice) */
+    std::atomic<float> px[numFx] {}, py[numFx] {};
     std::atomic<float> bpm { 120.0f };
+
+    /* what the hand does on a field, in words */
+    static std::string reading (int fx, float x, float y)
+    {
+        char b[64];
+        const int px100 = (int) std::lround (x * 100), py100 = (int) std::lround (y * 100);
+        switch (fx)
+        {
+            case filter: { bool low = true; const float hz = xyFilter (x, low);
+                           if (hz <= 0) std::snprintf (b, sizeof b, "OPEN");
+                           else if (hz < 1000) std::snprintf (b, sizeof b, "%s %d Hz", low ? "LOW" : "HIGH", (int) hz); else std::snprintf (b, sizeof b, "%s %.1f kHz", low ? "LOW" : "HIGH", hz * 0.001f); return b; }
+            case stutter: case echo: case gate: return settingText (fx, 0, x) + "   " + settingText (fx, 1, fx == echo ? y * 0.85f : y);
+            case tapeStop: std::snprintf (b, sizeof b, "%s   to %d %%", settingText (fx, 0, x).c_str(), (int) std::lround (y * 75)); return b;
+            case morph: { static const char* t[] = { "TOY", "GLASS", "RUBBER", "BRUTAL" }; std::snprintf (b, sizeof b, "%s   %d %%", t[std::min (3, (int) (x * 4.0f))], py100); return b; }
+            case crush: std::snprintf (b, sizeof b, "rate / %d   %d bit", (int) std::lround (1 + x * 11), (int) std::lround (12 - y * 7)); return b;
+            default: std::snprintf (b, sizeof b, "%d %%   %d %%", px100, py100); return b;
+        }
+    }
+    static float xyFilter (float x, bool& low)      /* 0: open in the middle */
+    {
+        low = x < 0.5f;
+        if (x > 0.47f && x < 0.53f) return 0.0f;
+        return low ? 70.0f * std::pow (18000.0f / 70.0f, x / 0.47f) : 25.0f * std::pow (9000.0f / 25.0f, (x - 0.53f) / 0.47f);
+    }
 
     /* every pad has two settings (0..1), the same for all songs: each player tunes the pads to their own style.
        The defaults give the sound the pads had before they could be set. */
@@ -90,7 +120,7 @@ public:
     {
         for (auto* b : { &hist[0], &hist[1], &dly[0], &dly[1] }) std::fill (b->begin(), b->end(), 0.0f);
         for (auto& c : comb) for (auto& v : c) std::fill (v.begin(), v.end(), 0.0f);
-        cutoff = 1.0f; lpz[0] = lpz[1] = 0; hpz[0] = hpz[1] = hpx[0] = hpx[1] = 0;
+        cutoff = 1.0f; lpz[0] = lpz[1] = 0; for (auto& z : svf) z = 0; xyMix = 0; hpz[0] = hpz[1] = hpx[0] = hpx[1] = 0;
         tapeRate = 1.0f; tapePos = 0; tapeMix = 0; stutterOn = false; stutMix = 0; riserAmt = 0; washAmt = 0; echoIn = 0;
         w = 0; sliceN = 0; slicePos = 0;
         for (auto& t : heldT) t = 0;
@@ -105,7 +135,7 @@ public:
         for (auto& h : held) if (h.load()) return true;
         bool ripples = false;
         for (auto& v : rv) ripples = ripples || v.on;
-        return cutoff < 0.999f || tapeMix > 1.0e-4f || stutMix > 1.0e-4f || riserAmt > 1.0e-4f || washAmt > 1.0e-4f || echoIn > 1.0e-4f
+        return xyMix > 1.0e-4f || cutoff < 0.999f || tapeMix > 1.0e-4f || stutMix > 1.0e-4f || riserAmt > 1.0e-4f || washAmt > 1.0e-4f || echoIn > 1.0e-4f
             || acid > 1.0e-4f || erodeG < 0.999f || morphAmt > 1.0e-4f || morphMix > 1.0e-4f || entMix > 1.0e-4f || gateMix > 1.0e-4f || crushMix > 1.0e-4f
             || ripples || tailLeft > 0;
     }
@@ -118,7 +148,20 @@ public:
         const int H = (int) hist[0].size();
         const float beat = 60.0f / std::max (40.0f, bpm.load()) * sr;
         const float k = 1.0f / (0.02f * sr);   /* ~20 ms smoothing */
-        for (int f = 0; f < numFx; ++f) for (int j = 0; j < numPar; ++j) par[f][j] = setting (f, j).load();
+
+        for (int f = 0; f < numFx; ++f)
+        {
+            hand[f] = play[f].load() && held[f].load();
+            const float x = std::min (1.0f, std::max (0.0f, px[f].load())), y = std::min (1.0f, std::max (0.0f, py[f].load()));
+            if (hand[f] && ! wasHand[f]) { xs[f] = x; ys[f] = y; }      /* it begins where the hand comes down */
+            wasHand[f] = hand[f]; xt[f] = x; yt[f] = y;
+            /* the hand's place, else the pad's settings. Let go: it rings out as it was, nothing jumps back */
+            const bool byHand = f == stutter || f == echo || f == wash || f == gate || f == tapeStop;
+            if (held[f].load() || ! parSet)
+                for (int j = 0; j < numPar; ++j) parTo[f][j] = hand[f] && byHand && ! (f == tapeStop && j == 1) ? (j == 0 ? x : f == echo ? y * 0.85f : y) : setting (f, j).load();
+            for (int j = 0; j < numPar; ++j) if (! (parSet && glides (f, j))) par[f][j] = parTo[f][j];
+        }
+        parSet = true;
         bool any = false;
         for (auto& h : held) any = any || h.load();
         if (! any && ! active()) { for (int i = 0; i < n; ++i) { hist[0][(size_t) w] = L[i]; hist[1][(size_t) w] = R[i]; w = (w + 1) % H; } return; }
@@ -129,30 +172,43 @@ public:
             hist[0][(size_t) w] = L[i];
             hist[1][(size_t) w] = R[i];
             float l = L[i], r = R[i];
+            for (int f : { (int) stutter, (int) echo, (int) wash, (int) gate }) par[f][1] += (parTo[f][1] - par[f][1]) * k;
+            par[wash][0] += (parTo[wash][0] - par[wash][0]) * k;
+            for (int f = 0; f < numFx; ++f) if (hand[f]) { xs[f] += (xt[f] - xs[f]) * k; ys[f] += (yt[f] - ys[f]) * k; }
 
             /* STUTTER: the 1/16 before the press, again and again */
             static const float stutDiv[4] = { 8.0f, 4.0f, 2.0f, 1.0f };
             const int slice = std::max (128, (int) (beat / stutDiv[stutterIdx (par[stutter][0])]));
             const bool stH = held[stutter].load();
             stutMix += ((stH ? 1.0f : 0.0f) - stutMix) * k * 4.0f;   /* ~5 ms crossfade in and out: no click on press or release */
-            if (stH && ! stutterOn) { stutterOn = true; stutterStart = (w - slice + H) % H; stutterPos = 0; stutGain = 1.0f; }
+            if (stH && ! stutterOn) { stutterOn = true; stutterStart = (w - slice + H) % H; stutterPos = 0; stutterSeam = slice - 64; stutGain = 1.0f; }
+            if (again[stutter].load() && stutterOn && stH)      /* a new slice, faded over from where the old one was */
+            {
+                again[stutter] = false;
+                const int was = (stutterStart + stutterPos) % H; stutterStart = (w - slice + H) % H;
+                stutterSeam = (was - stutterStart + H) % H; stutterPos = 0; stutGain = 1.0f;
+            }
             if (stutterOn)
             {
                 const int p = (stutterStart + stutterPos) % H;
-                const float fade = std::min (1.0f, std::min ((float) stutterPos + 1.0f, (float) (slice - stutterPos)) / 64.0f);
+                const float fade = std::min (1.0f, ((float) stutterPos + 1.0f) / 64.0f);
                 /* the loop's own seam: fade the slice's end into its start */
-                const int q = (stutterStart + stutterPos + slice - 64 + H) % H;
+                const int q = (stutterStart + stutterPos + stutterSeam) % H;
                 const float sl = stutterPos < 64 ? hist[0][(size_t) p] * fade + hist[0][(size_t) q] * (1 - fade) : hist[0][(size_t) p];
                 const float sr2 = stutterPos < 64 ? hist[1][(size_t) p] * fade + hist[1][(size_t) q] * (1 - fade) : hist[1][(size_t) p];
                 stutGainS += (stutGain - stutGainS) * k * 4.0f;
                 l += (sl * stutGainS - l) * stutMix; r += (sr2 * stutGainS - r) * stutMix;
-                if (++stutterPos >= slice - 64) { stutterPos = 0; stutGain *= 1.0f - 0.3f * par[stutter][1]; }   /* FADE: each repeat quieter */
+                if (++stutterPos >= std::max (64, slice - 64)) { stutterSeam = stutterPos; stutterPos = 0; stutGain *= 1.0f - 0.3f * par[stutter][1]; }   /* FADE: each repeat quieter */
                 if (! stH && stutMix < 1.0e-4f) stutterOn = false;
             }
 
             /* TAPE STOP: the playback rate falls to zero over a beat (reads behind the write head) */
             const bool tpH = held[tapeStop].load();
-            if (tpH) { tapeRate = std::max (0.0f, tapeRate - 1.0f / (beat * tapeBeats (par[tapeStop][0]))); tapeMix = 1.0f; }
+            if (tpH)
+            {
+                const float floor = hand[tapeStop] ? 0.75f * ys[tapeStop] : 0.0f, d = 1.0f / (beat * tapeBeats (par[tapeStop][0]));
+                tapeRate = tapeRate > floor ? std::max (floor, tapeRate - d) : std::min (floor, tapeRate + d); tapeMix = 1.0f;
+            }
             else tapeMix += (0.0f - tapeMix) * k * 3.0f;              /* letting go: crossfade back to the live mix */
             if (tapeMix > 1.0e-4f)
             {
@@ -170,8 +226,9 @@ public:
             else { tapePos = 0; tapeRate = 1.0f; }
 
             /* FILTER: low-pass sweeping down over a bar while held */
-            const float cutTarget = held[filter].load() ? 0.0f : 1.0f;
-            cutoff += (cutTarget - cutoff) * (held[filter].load() ? 3.0f / (beat * 4.0f * barsOf (par[filter][0])) : k);
+            const bool sweep = held[filter].load() && ! hand[filter];
+            const float cutTarget = sweep ? 0.0f : 1.0f;
+            cutoff += (cutTarget - cutoff) * (sweep ? 3.0f / (beat * 4.0f * barsOf (par[filter][0])) : k);
             if (cutoff < 0.999f)
             {
                 const float lo = filterLow (par[filter][1]);
@@ -182,14 +239,40 @@ public:
                 l = lpz[0]; r = lpz[1];
             }
             else { lpz[0] = l; lpz[1] = r; }
+            /* the filter under the hand: left low-pass, right high-pass, up resonance (a state variable filter, safe while it moves) */
+            xyMix += ((hand[filter] ? 1.0f : 0.0f) - xyMix) * k * 2.0f;
+            if (xyMix > 1.0e-4f)
+            {
+                if ((i & 7) == 0)
+                {
+                    const float hz = xyFilter (xs[filter], svLow);
+                    svOpen = hz <= 0;
+                    svG = std::tan (3.14159265f * std::min (0.45f * sr, svOpen ? (svLow ? 18000.0f : 25.0f) : hz) / sr);
+                    svR = 1.0f / (0.7f + 7.0f * ys[filter] * ys[filter]);
+                }
+                float* io[2] = { &l, &r };
+                for (int c = 0; c < 2; ++c)
+                {
+                    float& a = svf[c * 2]; float& b = svf[c * 2 + 1];
+                    const float in = *io[c], hp = (in - (svR + svG) * a - b) / (1.0f + svG * (svG + svR)), bp = svG * hp + a, lp = svG * bp + b;
+                    a = svG * hp + bp; b = svG * bp + lp;
+                    float y = (svLow ? lp : hp) * (0.6f + 0.4f * std::min (1.0f, svR));      /* the peak takes no headroom */
+                    if (std::abs (y) > 1.0f) y = (y > 0 ? 1.0f : -1.0f) * (1.0f + std::tanh (std::abs (y) - 1.0f));
+                    *io[c] = in + (y - in) * xyMix;
+                }
+            }
+            else for (auto& z : svf) z = 0;
 
             /* ECHO: dotted 1/8, fed only while held */
             echoIn += ((held[echo].load() ? 1.0f : 0.0f) - echoIn) * k;
             {
                 const int D = (int) dly[0].size();
                 const int len = std::min (D - 1, (int) (beat * echoLen[echoIdx (par[echo][0])]));
-                const int rp = (dw - len + D) % D;
-                const float el = dly[0][(size_t) rp], er = dly[1][(size_t) rp];
+                if (echoB < 0) echoA = echoB = len;
+                if (len != echoB && echoFade >= 1.0f) { echoA = echoB; echoB = len; echoFade = 0; }     /* another time: faded over, no jump */
+                echoFade = std::min (1.0f, echoFade + 1.0f / (0.03f * sr));
+                const int rp = (dw - echoB + D) % D, ra = (dw - echoA + D) % D;
+                const float el = dly[0][(size_t) rp] * echoFade + dly[0][(size_t) ra] * (1 - echoFade), er = dly[1][(size_t) rp] * echoFade + dly[1][(size_t) ra] * (1 - echoFade);
                 const float efb = 0.9f * par[echo][1];
                 dly[0][(size_t) dw] = l * echoIn + er * efb;   /* ping-pong */
                 dly[1][(size_t) dw] = r * echoIn + el * efb;
@@ -218,7 +301,8 @@ public:
             }
 
             /* RISER: noise high-passed, swelling over two bars */
-            if (held[riser].load()) riserAmt = std::min (1.0f, riserAmt + 1.0f / (beat * 8.0f * barsOf (par[riser][0])));
+            if (hand[riser]) riserAmt += (0.05f + 0.95f * xs[riser] - riserAmt) * k;
+            else if (held[riser].load()) riserAmt = std::min (1.0f, riserAmt + 1.0f / (beat * 8.0f * barsOf (par[riser][0])));
             else riserAmt = std::max (0.0f, riserAmt - k);
             if (riserAmt > 1.0e-4f)
             {
@@ -231,7 +315,7 @@ public:
                     const float y = a * (hpz[s] + noise - hpx[s]);
                     hpx[s] = noise; hpz[s] = y;
                 }
-                const float lvl = riserAmt * riserAmt * 0.5f * par[riser][1];
+                const float lvl = (hand[riser] ? 0.12f + 0.38f * riserAmt : riserAmt * riserAmt * 0.5f) * (hand[riser] ? ys[riser] : par[riser][1]);
                 l += hpz[0] * lvl; r += hpz[1] * lvl;
             }
 
@@ -267,7 +351,8 @@ private:
         /* ERODE: slices get eaten; the acid spreads to neighbours while held, heals when let go */
         {
             const bool h = held[erode].load();
-            if (h) acid = std::min (1.0f, 0.15f + heldBeats (erode, i, beat) * speedOf (par[erode][0]) / 16.0f) * par[erode][1];
+            if (hand[erode]) acid = xs[erode];
+            else if (h) acid = std::min (1.0f, 0.15f + heldBeats (erode, i, beat) * speedOf (par[erode][0]) / 16.0f) * par[erode][1];
             else acid = std::max (0.0f, acid - 1.0f / (beat * 4.0f));
             if (newSlice)
             {
@@ -276,7 +361,7 @@ private:
                 else if (! eaten[s] && (rnd () < acid * 0.5f || ((eaten[prev] || eaten[next]) && rnd () < acid * 0.7f))) eaten[s] = true;
                 if (acid <= 0.0f) for (auto& e : eaten) e = false;
             }
-            const float tgt = (acid > 0.0f && eaten[sliceN & 15]) ? 0.0f : 1.0f;
+            const float tgt = (acid > 0.0f && eaten[sliceN & 15]) ? (hand[erode] ? 1.0f - ys[erode] : 0.0f) : 1.0f;
             erodeG += (tgt - erodeG) * k * 6.0f;   /* ~3 ms edges */
             l *= erodeG; r *= erodeG;
         }
@@ -285,12 +370,12 @@ private:
            then anything */
         {
             const bool h = held[entangle].load();
-            entMix += ((h ? 1.0f : 0.0f) - entMix) * k * 4.0f;
+            entMix += ((h ? (hand[entangle] ? ys[entangle] : 1.0f) : 0.0f) - entMix) * k * 4.0f;
             if (entMix > 1.0e-4f)
             {
                 if (newSlice && h)
                 {
-                    const float e = std::min (1.0f, 0.2f + heldBeats (entangle, i, beat) * speedOf (par[entangle][0]) / 12.0f) * par[entangle][1], x = rnd();
+                    const float e = hand[entangle] ? xs[entangle] : std::min (1.0f, 0.2f + heldBeats (entangle, i, beat) * speedOf (par[entangle][0]) / 12.0f) * par[entangle][1], x = rnd();
                     int sl = 0;
                     if (e < 0.4f) sl = x < 0.6f ? 8 : 0;
                     else if (e < 0.7f) sl = x < 0.7f ? 4 + (sliceN % 3) * 4 : 8;
@@ -315,8 +400,8 @@ private:
             if (h && hitGap == 0 && envF > envS * 1.8f + 0.01f)
             {
                 hitGap = (int) (S * 0.75f);
-                const float rr = std::min (1.0f, 0.2f + heldBeats (ripple, i, beat) * speedOf (par[ripple][0]) / 16.0f);
-                const float rl = 2.0f * par[ripple][1];
+                const float rr = hand[ripple] ? xs[ripple] : std::min (1.0f, 0.2f + heldBeats (ripple, i, beat) * speedOf (par[ripple][0]) / 16.0f);
+                const float rl = 2.0f * (hand[ripple] ? 0.8f * ys[ripple] : par[ripple][1]);
                 const int taps = 1 + (int) (rr * 3.0f);
                 for (int t = 0; t < taps; ++t)
                 {
@@ -341,7 +426,8 @@ private:
         /* MORPH: the mix goes through four worlds while held: TOY, GLASS, RUBBER, BRUTAL (2 beats each) */
         {
             const bool h = held[morph].load();
-            if (h) morphAmt = std::min ((float) worlds (par[morph][1]), 0.5f + heldBeats (morph, i, beat) * 0.5f * speedOf (par[morph][0]));
+            if (hand[morph]) morphAmt += (0.5f + 3.5f * xs[morph] - morphAmt) * k;
+            else if (h) morphAmt = std::min ((float) worlds (par[morph][1]), 0.5f + heldBeats (morph, i, beat) * 0.5f * speedOf (par[morph][0]));
             else morphAmt = std::max (0.0f, morphAmt - 4.0f / (0.25f * sr));
             if (morphAmt > 1.0e-4f || morphMix > 1.0e-4f)
             {
@@ -359,7 +445,7 @@ private:
                     mgHp = 1.0f - std::exp (-6.2831853f * lerp (HP) / sr);
                     mFb = lerp (FB); mDrv = lerp (DRV);
                 }
-                morphMix += (std::min (1.0f, morphAmt * 2.0f) - morphMix) * k * 3.0f;
+                morphMix += (std::min (1.0f, morphAmt * 2.0f) * (hand[morph] ? ys[morph] : 1.0f) - morphMix) * k * 3.0f;
                 const float mix = morphMix;
                 float io[2] = { l, r };
                 for (int c = 0; c < 2; ++c)
@@ -404,8 +490,8 @@ private:
             if (crushMix > 1.0e-4f)
             {
                 const float d = std::min (1.0f, 0.3f + heldBeats (crush, i, beat) * speedOf (par[crush][0]) / 8.0f) * par[crush][1];
-                if (h) crushDepth = d;
-                const float step = 1.0f / (1.0f + crushDepth * 11.0f), q = std::pow (2.0f, 11.0f - crushDepth * 7.0f);
+                if (h) { crushDepth = hand[crush] ? xs[crush] : d; crushBits = hand[crush] ? ys[crush] : d; }
+                const float step = 1.0f / (1.0f + crushDepth * 11.0f), q = std::pow (2.0f, 11.0f - crushBits * 7.0f);
                 if ((crushPh += step) >= 1.0f) { crushPh -= 1.0f; crushL = std::round (l * q) / q; crushR = std::round (r * q) / q; }
                 l += (crushL - l) * crushMix; r += (crushR - r) * crushMix;
             }
@@ -430,7 +516,13 @@ private:
     float morphAmt = 0, morphMix = 0, mz[4] {}, mgLp = 1, mgHp = 0, mFb = 0, mDrv = 0, mLfo = 0; std::vector<float> mcomb[2]; int mcw = 0;
     float gateMix = 0, gateG = 1, crushMix = 0, crushPh = 0, crushL = 0, crushR = 0, crushDepth = 0.3f;
     float stutMix = 0, tapeMix = 0, stutGain = 1, stutGainS = 1, gatePos = 0;
+    static bool glides (int f, int j) { return (j == 1 && (f == stutter || f == echo || f == wash || f == gate)) || (j == 0 && f == wash); }
+    float parTo[numFx][numPar] {}; bool parSet = false;
+    int stutterSeam = 0, echoA = -1, echoB = -1; float echoFade = 1;   /* what a changed length fades from */
     int gateN = 0;
+    /* the hand: where it is (smoothed), where it wants to be */
+    float xs[numFx] {}, ys[numFx] {}, xt[numFx] {}, yt[numFx] {}; bool wasHand[numFx] {}, hand[numFx] {};
+    float svf[4] {}, svG = 0.1f, svR = 1.0f, xyMix = 0, crushBits = 0.3f; bool svLow = true, svOpen = false;
     float par[numFx][numPar] {};
     static constexpr float echoLen[5] = { 0.25f, 0.5f, 0.75f, 1.0f, 1.5f };
 
