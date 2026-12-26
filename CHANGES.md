@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.4
 - Windows: the panel pictures beside the instrument lists are there now. The small window was a see-through one, and Windows left the picture out of it
 
 ## 11.3
