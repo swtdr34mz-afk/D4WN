@@ -1,7 +1,7 @@
 # Changes
 
 ## Unreleased
-- D4WN has a start screen: the sign over the city at 4 in the morning. While D4WN loads the sky turns to dawn, the sign comes together out of torn lines, the 4 strikes, and at the end the whole window flies apart in front of your projects <!-- no-announce -->
+- D4WN has a loading screen: the sign over the city at 4 in the morning. While D4WN loads the sky turns to dawn, the sign comes together out of torn lines, the 4 strikes, and at the end the whole window flies apart in front of your projects <!-- no-announce -->
 - It takes about four and a half seconds, a click or a key skips it. SETUP > LOOK switches it off. With CALM LIGHTS nothing flickers or tears <!-- no-announce -->
 - Closing D4WN while it is still starting doesn't lose the place of its window <!-- no-announce -->
 

@@ -13,7 +13,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
 - The start screen is on branch `feat/start-screen`, its PR is on `hold`: a test version for Windows, it waits for the word to go out. Then: Discord post and the online manual.
 
-## START SCREEN
+## START SCREEN (called "loading screen" in D4WN and in public texts: "start screen" is the one with the projects)
 - src/ui/StartPicture.h: only a picture, `render (image, seconds, how far, line, done)`, same seconds = same picture, about 11 ms on one slow core at 1120 x 560. The bar is the horizon, loading is the dawn.
 - src/ui/StartScreen.h: the loading in steps (`startWithScreen` in Main.cpp) on the message thread, the picture on its own thread. The bar never runs ahead of the loading. Whatever happens, `open()` comes.
 - Windows: that thread owns a layered window (src/WinStart.cpp). Mac, Linux: a JUCE window; its clock waits while the message thread loads.
