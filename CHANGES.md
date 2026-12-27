@@ -6,7 +6,7 @@
 - MEASURE finds out how late the synth answers and keeps it in time with everything else <!-- no-announce -->
 - RECORD ITS SOUND plays the song once and keeps the synth's sound on a track of its own. An export asks for it, because it can't hear a synth beside the computer <!-- no-announce -->
 - Notes to a MIDI port: the first note after a loop starts again is not cut off any more <!-- no-announce -->
-- Two crashes fixed: R3W1ND on a track that plays its LIVE clips, and the DUCK TO KICK tip of a track that was just deleted <!-- no-announce -->
+- Three crashes fixed: opening another song while an export runs (the export stops now), R3W1ND on a track that plays its LIVE clips, and the DUCK TO KICK tip of a track that was just deleted <!-- no-announce -->
 - Windows: D4WN really stays open now when a plugin hands it a broken message (BazzISM 2). The fix from 11.3 was not active <!-- no-announce -->
 
 ## 11.6

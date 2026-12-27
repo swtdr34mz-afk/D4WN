@@ -548,6 +548,9 @@ public:
     std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
     String renderLabel;
     void nextRender();
+    void dropRenders();
+    int renderSong = 0;     /* counts up when a song goes: what an export of the old one still sends is not for the new one */
+    File renderFile;
     te::Renderer::Parameters renderParams (const File&, bool master);
     String focusSig;
     ReferenceCountedArray<te::AutomatableParameter> focusKnobs;   /* held: a plugin removed meanwhile stays valid */

@@ -531,8 +531,8 @@ private:
         add ("UNDO", 22, [this] { for (int i = 1 + rnd.nextInt (6); --i >= 0;) s.stepBack(); });
         add ("REDO", 10, [this] { for (int i = 1 + rnd.nextInt (4); --i >= 0;) s.stepBack (true); });
         add ("save and open, compare", 4, [this] { roundTrip(); });
-        add ("open another song", 2, [this] { const auto f = songFile (rnd.nextInt (3)); if (f.existsAsFile() && ! s.exporting()) s.load (f); });
-        add ("a new song", 1, [this] { if (! s.exporting()) { s.newSong(); s.setupSong (Session::beats | Session::synths, rnd.nextInt (4) == 0 ? Session::Mode::beginner : Session::Mode::pro); v.applyMode(); } });
+        add ("open another song", 2, [this] { const auto f = songFile (rnd.nextInt (3)); if (f.existsAsFile()) s.load (f); });
+        add ("a new song", 1, [this] { { s.newSong(); s.setupSong (Session::beats | Session::synths, rnd.nextInt (4) == 0 ? Session::Mode::beginner : Session::Mode::pro); v.applyMode(); } });
         add ("autosave", 2, [this] { s.autosave(); });
         add ("time machine", 1, [this] { auto f = s.songVersions(); if (! f.isEmpty() && ! s.exporting()) s.restoreVersion (f[rnd.nextInt (f.size())]); });
         add ("F1N1SH", 2, [this] { if (allClips().size() > 40) return; const auto l = s.finishLoop(); if (l.bars > 0) s.finishSong (l, finish::plan (rnd.nextInt (finish::numForms), l.bars, l.tracks, (uint32_t) rnd.nextInt (100))); });

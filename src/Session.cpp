@@ -161,6 +161,7 @@ void Session::retireSong()
 {
     if (edit == nullptr) return;
     externalJob.reset();                    /* a synth that is being recorded or measured */
+    dropRenders();                          /* an export reads this song on a thread of its own */
     if (assist != nullptr) assist->forget();
     if (beforeSongGoes) beforeSongGoes();   /* windows that show its plugins close first */
     focusedEdit() = nullptr;
@@ -4564,12 +4565,13 @@ void Session::nextRender()
     job.p.destFile.getParentDirectory().createDirectory();
     job.p.destFile.deleteFile();
     auto done = job.done;
-    const auto dest = job.p.destFile;
+    const auto dest = renderFile = job.p.destFile;
     if (job.solo.isValid()) soloOnly (job.solo); else restoreSolo();
-    renderHandle = te::EditRenderer::render (job.p, [this, done, dest] (tl::expected<File, std::string> r) {
+    renderHandle = te::EditRenderer::render (job.p, [this, done, dest, song = renderSong] (tl::expected<File, std::string> r) {
         const bool ok = r.has_value();
         if (! ok) std::fprintf (stderr, "render failed: %s\n", r.error().c_str());
-        MessageManager::callAsync ([this, done, dest, ok] {
+        MessageManager::callAsync ([this, done, dest, ok, song] {
+            if (song != renderSong) return;   /* its song is gone, and so is this export */
             renderHandle.reset();
             if (ok && done) done (dest);
             if (! ok) say ("Export failed: " + dest.getFileName());
@@ -4604,6 +4606,22 @@ void Session::cancelExport()
     renderQueue.clear();
     if (renderHandle != nullptr) renderHandle->cancel();
     else renderHold.reset();
+}
+
+/* the song goes now: nothing may still read it. Waits for the render's thread (one block at most) and gives the song
+   its solo and mute buttons back. The half file goes too. */
+void Session::dropRenders()
+{
+    ++renderSong;
+    if (! exporting()) return;
+    const bool running = renderHandle != nullptr;
+    renderQueue.clear();
+    if (renderHandle != nullptr) { renderHandle->cancel(); renderHandle.reset(); }
+    restoreSolo();
+    renderHold.reset();
+    if (running && renderFile != File()) renderFile.deleteFile();
+    renderFile = File();
+    say ("The export was stopped: its song was closed");
 }
 
 void Session::exportSong (const File& f)
