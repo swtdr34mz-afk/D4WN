@@ -118,6 +118,7 @@ target_sources(SwtdDaw PRIVATE
     src/WinGpu.cpp
     src/Session.cpp
     src/External.cpp
+    src/Copycat.cpp
     src/Card.cpp
     src/SongPack.cpp
     src/Assist.cpp
@@ -230,6 +231,7 @@ target_compile_features(CaptureTest PRIVATE cxx_std_20)
 add_test(NAME capture COMMAND CaptureTest)
 add_executable(PerformTest tests/perform_test.cpp)
 target_compile_features(PerformTest PRIVATE cxx_std_20)
+target_compile_definitions(PerformTest PRIVATE _GLIBCXX_ASSERTIONS _MSVC_STL_HARDENING=1)   # an index behind the end stops it
 add_test(NAME perform COMMAND PerformTest)
 add_executable(FourAmTest tests/fouram_test.cpp)
 target_compile_features(FourAmTest PRIVATE cxx_std_20)

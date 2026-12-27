@@ -6,10 +6,12 @@
 #include "TestCard.h"
 #include "ui/Views.h"
 #include "ui/CyberAlert.h"
+#include "Copycat.h"
 
 Component* externalPanel (Component&);                 /* BeatView.cpp */
 bool d4wnCopyGuarded (char* to, const void* from, unsigned int n);     /* WinGpu.cpp */
 bool externalTest (Component& panel, const String& what, String* answer);
+bool startCardTest (MainView&, bool click);            /* MainView.cpp */
 
 inline int testExternal (MainView& v, const StringArray& args)
 {
@@ -219,7 +221,110 @@ inline int testExternal (MainView& v, const StringArray& args)
         if (x != nullptr) { t = x; play (1, 60); ok (on().size() == 1 && on()[0].second.getChannel() == 7, "and it plays at once"); }
     }
     f.deleteFile();
-    ok (se.tracks().size() >= before, "done");
+
+    /* RECORD A SYNTH: over to C0PYC4T and back. With D4WN_COPYCAT=<its .vst3> the real one, else what D4WN does of it */
+    {
+        const StringArray known { "GENERIC CC", "PROPHET REV2", "SEQUENTIAL TAKE 5", "SEQUENTIAL PROPHET 6", "ALESIS ANDROMEDA A6", "MOOG MATRIARCH", "MOOG SUB 37", "WALDORF M", "ARTURIA POLYBRUTE 12", "SEQUENTIAL PROPHET 12", "SEQUENTIAL PROPHET-5 / PROPHET-10", "GENERIC DRUMS", "ELEKTRON DIGITONE II" };
+        String wrong;
+        for (auto [port, synth] : { std::pair (take5.toRawUTF8(), 2), std::pair ("Prophet 6", 3), std::pair ("Prophet Rev2 MIDI 1", 1), std::pair ("Moog Subsequent 37", 6), std::pair ("PolyBrute 12", 8), std::pair ("Prophet 12 Desktop", 9), std::pair ("Elektron Digitone II", 12),
+                                    std::pair ("Moog Matriarch", 5), std::pair ("Waldorf M", 7), std::pair ("Prophet-5", 10), std::pair ("MiniNova", -1), std::pair ("USB MIDI Interface", -1), std::pair ("Moog Minitaur", -1), std::pair ("Launchkey Mini MK4 37 MIDI Out", -1), std::pair ("Microsoft GS Wavetable Synth", -1) })
+            if (const int g = copycat::guess (port, known); g != synth) wrong << port << " is " << (g < 0 ? String ("nothing") : known[g]) << "  ";
+        ok (wrong.isEmpty(), "the synth by the name of its port " + wrong);
+
+        MemoryBlock chunk; XmlElement xml ("STATE"); xml.createNewChildElement ("SYNTH")->setAttribute ("outPort", ""); AudioProcessor::copyXmlToBinary (xml, chunk); chunk.append ("behind it", 9);
+        MemoryBlock state; { XmlElement o ("VST3PluginState"); o.createNewChildElement ("IComponent")->addTextElement (chunk.toBase64Encoding()); AudioProcessor::copyXmlToBinary (o, state); }
+        String back;
+        const bool wrote = copycat::editState (state, [&] (XmlElement& x) { x.setAttribute ("outPort", String::fromUTF8 ("Größe & \"5\"")); return true; });
+        const bool read = copycat::editState (state, [&] (XmlElement& x) { back = x.getStringAttribute ("outPort"); return false; });
+        auto o = AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()); MemoryBlock c2; if (o != nullptr) c2.fromBase64Encoding (o->getChildByName ("IComponent")->getAllSubText());
+        ok (wrote && read && back == String::fromUTF8 ("Größe & \"5\"") && c2.getSize() > 9 && std::memcmp (static_cast<const char*> (c2.getData()) + c2.getSize() - 9, "behind it", 9) == 0, "its state: the port is changed, the rest stays");
+
+        auto isOn = [&dm] (const String& n) { for (int k = 0; k < dm.getNumMidiOutDevices(); ++k) if (auto* d = dm.getMidiOutDevice (k); d != nullptr && d->getName() == n) return d->isEnabled(); return false; };
+        ok (isOn (take5) && isOn (box), "both ports are D4WN's");
+        se.copycatHas = { take5 }; se.lendPorts (se.copycatHas);
+        ok (! isOn (take5) && isOn (box), "one is lent, the other one stays");
+        ok (until ([&] { return isOn (take5) && te::IODevice::d4wnLent().isEmpty(); }, 4000), "nobody has it: it comes back by itself");
+        wait (300); play (1, 62); ok (on().size() == 1, "and plays again");
+
+        const auto path = SystemStats::getEnvironmentVariable ("D4WN_COPYCAT", {});
+        if (path.isNotEmpty())
+        {
+            OwnedArray<PluginDescription> found; auto& pm = se.engine.getPluginManager();
+            for (auto* fm : pm.pluginFormatManager.getFormats()) if (fm->getName() == "VST3") pm.knownPluginList.scanAndAddFile (path, true, found, *fm);
+        }
+        panel = externalPanel (v);
+        if (panel == nullptr) { openNew (t); wait (400); panel = externalPanel (v); }
+        ok (panel != nullptr && externalTest (*panel, "plugin page", nullptr), "the page for C0PYC4T");
+        wait (2500);
+        String out; externalTest (*panel, "outside", &out); ok (out.isEmpty(), "every word fits there " + out);
+        const auto one = Session::shortPort (take5);
+        if (se.copycatPlugin() == nullptr)
+        {
+            ok (externalTest (*panel, "has GET C0PYC4T", nullptr) && se.lendToCopycat (*t).contains ("P0RT4L") && isOn (take5), "not installed: P0RT4L, and nothing is touched");
+            picture (*panel, "record-none.png", panel->getLocalBounds());
+        }
+        else
+        {
+            ok (se.copycatSynths().size() > 10 && se.copycatSynth (*t) == "SEQUENTIAL TAKE 5", "it knows " + String (se.copycatSynths().size()) + " synths, and this one is a " + se.copycatSynth (*t));
+            picture (*panel, "record-ready.png", panel->getLocalBounds());
+            const int n = se.tracks().size();
+            auto inState = [&] (const char* what) { String r; if (auto* p = se.copycatAt (*t)) if (auto* i = p->getAudioPluginInstance()) { MemoryBlock m; i->getStateInformation (m); copycat::editState (m, [&] (XmlElement& x) { r = x.getStringAttribute (what); return false; }); } return r; };
+            ok (externalTest (*panel, "OPEN C0PYC4T", nullptr) && se.copycatAt (*t) != nullptr && se.tracks().size() == n + 1, "OPEN C0PYC4T: it has a track beside the synth");
+            ok (until ([&] { return inState ("outPort") == take5; }, 4000), "it is set to the synth's port");
+            ok (inState ("channel") == "7" && inState ("device").contains ("TAKE 5") && inState ("label").contains ("TAKE 5"), "its channel and the right synth (" + inState ("channel") + ", " + inState ("label") + ")");
+            auto* ct = dynamic_cast<te::AudioTrack*> (se.copycatAt (*t)->getOwnerTrack());
+            ok (ct != nullptr && se.inputOf (*ct) == ins[0] && se.isArmed (*ct) && ct->pluginList[0] == se.copycatAt (*t), "it hears the synth's sound input, first in its track");
+            ok (! isOn (take5) && isOn (box) && ! se.hardwareOf (*t)->isEnabled(), "the port is its own, the synth's track sleeps");
+            wait (4000); ok (! isOn (take5), "and stays its own");
+            picture (v, "record-window.png", v.getLocalBounds());
+            panel = externalPanel (v);
+            if (panel == nullptr) { openNew (t); wait (400); panel = externalPanel (v); }
+            externalTest (*panel, "outside", &out); ok (out.isEmpty() && externalTest (*panel, "has SHOW C0PYC4T", nullptr), "the panel says so " + out);
+            picture (*panel, "record-lent.png", panel->getLocalBounds());
+
+            /* the song is saved like that, closed and opened again */
+            se.saveTo (f); wait (200); se.newSong(); 
+            ok (until ([&] { return isOn (take5); }, 9000), "another song: the port is back");
+            ok (se.load (f), "the song with it opens"); wait (500);
+            t = se.hardwareTracks().isEmpty() ? nullptr : se.hardwareTracks()[0];
+            ok (t != nullptr && se.copycatAt (*t) != nullptr && until ([&] { return ! isOn (take5); }, 6000) && inState ("outPort") == take5, "and C0PYC4T has the port again");
+            if (t != nullptr)
+            {
+                openNew (t); wait (400);
+                se.takeFromCopycat (*t);
+                ok (se.copycatAt (*t) == nullptr && se.hardwareOf (*t)->isEnabled() && until ([&] { return isOn (take5); }, 6000), "DONE: its track is gone, the synth has its port");
+                wait (600); play (1, 64); ok (on().size() == 1 && on()[0].second.getChannel() == 7, "and plays again");
+                /* and the short way: somebody just deletes its track */
+                ok (se.lendToCopycat (*t).isEmpty() && until ([&] { return inState ("outPort") == take5 && ! isOn (take5); }, 4000), "once more");
+                if (auto* p = se.copycatAt (*t)) se.deleteTrack (dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()));
+                ok (until ([&] { return isOn (take5) && se.hardwareOf (*t)->isEnabled(); }, 9000), "its track deleted by hand: the same");
+                until ([&] { return se.externalIsThere (*t); }, 2000);
+                { const auto what = se.lendToCopycat (*t); ok (what.isEmpty(), "and again " + what); } se.edit->undo();
+                ok (se.copycatAt (*t) == nullptr && se.hardwareOf (*t)->isEnabled() && until ([&] { return isOn (take5); }, 9000), "UNDO at once: as if nothing had been");
+                wait (600);
+            }
+            f.deleteFile();
+        }
+    }
+    /* the tile on the start screen, in a big and in a small window */
+    {
+        const auto was = v.getLocalBounds();
+        for (auto [w, h] : { std::pair (1100, 700), std::pair (1600, 1000) })
+        {
+            v.setSize (w, h); v.askMode(); wait (200);
+            ok (startCardTest (v, false), "RECORD A SYNTH has its place on the start screen at " + String (w) + " x " + String (h));
+            picture (v, "start-" + String (w) + ".png", v.getLocalBounds());
+        }
+        v.setSize (was.getWidth(), was.getHeight());
+        const bool clicked = startCardTest (v, true); wait (900);
+        const auto h = se.hardwareTracks();
+        ok (clicked && h.size() == 1 && se.tracks().size() == 1 && se.hardwareOf (*h[0])->outputDevice.get() == (se.copycatPlugin() != nullptr ? take5 : se.externalPorts()[0]), "a click: a song with the synth, on the port that C0PYC4T knows");
+        auto* q = externalPanel (v);
+        ok (q != nullptr && (externalTest (*q, "has OPEN C0PYC4T", nullptr) || externalTest (*q, "has GET C0PYC4T", nullptr)), "its panel is open on the page for C0PYC4T");
+        if (q != nullptr) picture (v, "start-click.png", v.getLocalBounds());
+        se.dropFresh();
+    }
+    ok (se.tracks().size() >= 1, "done");
    #if JUCE_WINDOWS
     /* (tools/engine_patch.cmake, setBinary) a plugin's message whose buffer is not there */
     { char to[64]; ok (! d4wnCopyGuarded (to, reinterpret_cast<const void*> ((pointer_sized_int) 0x10), 64) && d4wnCopyGuarded (to, "0123456789", 10), "a plugin's broken message is refused, D4WN stays"); }

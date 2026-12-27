@@ -114,6 +114,8 @@ public:
         for (auto* b : { &hist[0], &hist[1], &dly[0], &dly[1] }) b->assign ((size_t) n, 0.0f);
         for (auto& c : comb) for (auto& v : c) v.assign ((size_t) (sr * 0.05f), 0.0f);
         for (auto& c : mcomb) c.assign ((size_t) std::max (8.0f, sr * 0.0023f), 0.0f);
+        /* (the lines may be shorter now: every place in them starts over) */
+        dw = 0; echoA = echoB = -1; echoFade = 1; stutterStart = stutterPos = stutterSeam = 0;
         reset();
     }
     void reset()
@@ -217,8 +219,8 @@ public:
                 tapePos = std::min (tapePos, (float) H - 4.0f);
                 float rp = (float) w - tapePos;
                 while (rp < 0) rp += (float) H;
-                const int a = (int) rp, b = (a + 1) % H;
-                const float f = rp - (float) a;
+                const int whole = (int) rp, a = whole % H, b = (a + 1) % H;      /* (a hair below 0 and H on top rounds to H) */
+                const float f = rp - (float) whole;
                 l = (hist[0][(size_t) a] * (1 - f) + hist[0][(size_t) b] * f) * std::min (1.0f, tapeRate * 4.0f);
                 r = (hist[1][(size_t) a] * (1 - f) + hist[1][(size_t) b] * f) * std::min (1.0f, tapeRate * 4.0f);
                 l = dl + (l - dl) * tapeMix; r = dr + (r - dr) * tapeMix;
@@ -291,7 +293,7 @@ public:
                     {
                         auto& v = comb[c][s];
                         const int L2 = std::max (16, std::min ((int) v.size() - 1, (int) (len[c] * sr) + s * 23));
-                        const int p = cw % L2;
+                        const int p = (int) (cw % (unsigned) L2);
                         const float y = v[(size_t) p];
                         v[(size_t) p] = in + y * std::min (0.97f, fb[c] + (par[wash][0] - 0.5f) * 0.2f);
                         (s == 0 ? outL : outR) += y * 0.25f;
@@ -453,7 +455,7 @@ private:
                     float y = io[c];
                     mz[c] += mgHp * (y - mz[c]); y -= mz[c];                     /* high-pass */
                     auto& cb = mcomb[c];                                         /* GLASS: a bright ringing comb */
-                    const int N = (int) cb.size(), p = mcw % N;
+                    const int N = (int) cb.size(), p = (int) (mcw % (unsigned) N);
                     const float o = cb[(size_t) p];
                     cb[(size_t) p] = y + o * mFb;
                     y = y * (1.0f - mFb * 0.5f) + o * mFb * 0.6f;
@@ -513,7 +515,7 @@ private:
     float slicePos = 0; int sliceN = 0;
     float acid = 0, erodeG = 1; bool eaten[16] {};
     float entMix = 0, entOff = 0, entPrev = 0, entFade = 1;
-    float morphAmt = 0, morphMix = 0, mz[4] {}, mgLp = 1, mgHp = 0, mFb = 0, mDrv = 0, mLfo = 0; std::vector<float> mcomb[2]; int mcw = 0;
+    float morphAmt = 0, morphMix = 0, mz[4] {}, mgLp = 1, mgHp = 0, mFb = 0, mDrv = 0, mLfo = 0; std::vector<float> mcomb[2]; unsigned mcw = 0;   /* (they count for days) */
     float gateMix = 0, gateG = 1, crushMix = 0, crushPh = 0, crushL = 0, crushR = 0, crushDepth = 0.3f;
     float stutMix = 0, tapeMix = 0, stutGain = 1, stutGainS = 1, gatePos = 0;
     static bool glides (int f, int j) { return (j == 1 && (f == stutter || f == echo || f == wash || f == gate)) || (j == 0 && f == wash); }
@@ -529,7 +531,7 @@ private:
     float sr = 44100.0f;
     std::vector<float> hist[2], dly[2];
     std::vector<float> comb[4][2];
-    int w = 0, dw = 0, cw = 0;
+    int w = 0, dw = 0; unsigned cw = 0;
     bool stutterOn = false;
     int stutterStart = 0, stutterPos = 0, tailLeft = 0;
     float tapeRate = 1.0f, tapePos = 0, cutoff = 1.0f, lpz[2] {}, echoIn = 0, washAmt = 0, riserAmt = 0, hpz[2] {}, hpx[2] {};

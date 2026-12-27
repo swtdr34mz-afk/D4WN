@@ -17,6 +17,7 @@ public:
         setWantsKeyboardFocus (false);
         notes = plug.d4wnNotes.load();
         build();
+        if (forPlugin()) readSynths();
         startTimerHz (30);
     }
     void resized() override { cache = {}; dirty = true; }
@@ -43,6 +44,7 @@ public:
         drag = false;
         if (knobC().getDistanceFrom (q) < KR * 1.35f) { drag = true; dragStart = shownMs(); dragMs = dragStart; return; }
         for (int k = 0; k < numKeys; ++k) if (keyRect (k).contains (q) && ! overBlack (k, q)) { pressKey (k); return; }
+        for (int i = 0; i < 2; ++i) if (tab (i).contains (q)) { showPage (i == 1); return; }
         for (auto& c : chips) if (c.shown() && c.r.contains (q)) { c.click(); redraw(); return; }
     }
     void mouseDrag (const MouseEvent& e) override
@@ -68,20 +70,26 @@ public:
         int h = -1; String tip;
         if (knobC().getDistanceFrom (q) < KR * 1.35f) { h = 0; tip = hears() ? "How late the synth answers. Everything else in D4WN waits that long, so it is in time. MEASURE finds it" : "How much later (or earlier) the notes go out, on top of what D4WN works out itself"; }
         for (int i = 0; i < (int) chips.size(); ++i) if (chips[(size_t) i].shown() && chips[(size_t) i].r.contains (q)) { h = 100 + i; tip = chips[(size_t) i].tip; }
+        for (int i = 0; i < 2; ++i) if (tab (i).contains (q)) { h = 60 + i; tip = i == 0 ? "Its sound for this song: played once, recorded, on a track of its own" : "All of its sounds, knob by knob, so that it can become a plugin. C0PYC4T does that, a free plugin from P0RT4L"; }
         for (int k = 0; k < numKeys; ++k) if (keyRect (k).contains (q)) { h = 50; tip = "Click a key: the synth plays it"; }
         if (h != hover) { hover = h; setTooltip (tip); redraw(); }
     }
     void mouseExit (const MouseEvent&) override { if (hover >= 0) { hover = -1; redraw(); } }
 
+    /* the lower part has two pages: its sound for this song, or all of its sounds for a plugin (C0PYC4T) */
+    bool forPlugin() const { auto* t = track(); return t != nullptr && ! (working() && ! s.externalJob->measures) && (bool) t->state.getProperty (Session::forPluginID, false); }
+    void showPage (bool plugin) { if (auto* t = track()) t->state.setProperty (Session::forPluginID, plugin, nullptr); if (plugin) readSynths(); redraw(); }
+
     /* for the self-test */
     bool testClick (const String& start) { for (auto& c : chips) if (c.shown() && c.label().startsWith (start)) { c.click(); redraw(); return true; } return false; }
+    bool has (const String& start) const { for (auto& c : chips) if (c.shown() && c.label().startsWith (start)) return true; return false; }
     String word (int i) const { return i < (int) chips.size() ? chips[(size_t) i].label() : String(); }
     void testKey (int k) { pressKey (k); }
     void testLook (std::vector<int> down, float level) { for (int n : down) { pretend[n >> 6] |= uint64 (1) << (n & 63); pulses.push_back (0.25f + 0.2f * (float) pulses.size()); } for (int i = 0; i < trail; ++i) back[(size_t) i] = level * (0.55f + 0.45f * std::sin ((float) i * 0.55f)) * (0.6f + 0.4f * std::sin ((float) i * 0.13f)); frozen = true; redraw(); }
     String outside() const   /* a word that does not fit into its button, buttons that touch */
     {
         for (auto& c : chips) { const auto t = c.label(); if (GlyphArrangement::getStringWidth (theme::fontPt (size (c), 1), t) > c.r.getWidth() - 14.0f) return t; }
-        for (size_t a = 0; a < chips.size(); ++a) for (size_t b = a + 1; b < chips.size(); ++b) if (chips[a].r.intersects (chips[b].r)) return chips[a].label() + " / " + chips[b].label();
+        for (size_t a = 0; a < chips.size(); ++a) for (size_t b = a + 1; b < chips.size(); ++b) if (chips[a].shown() && chips[b].shown() && chips[a].r.intersects (chips[b].r)) return chips[a].label() + " / " + chips[b].label();
         return {};
     }
 
@@ -109,7 +117,7 @@ private:
     Point<float> toDesign (Point<float> q) const { const float sc = scale(); return (q - offset (sc)) / sc; }
     void redraw() { dirty = true; repaint(); }
     te::AudioTrack* track() const { return dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()); }
-    bool there() const { auto* t = track(); return t != nullptr && s.externalIsThere (*t); }
+    bool there() const { auto* t = track(); return t != nullptr && (s.externalIsThere (*t) || s.copycatAt (*t) != nullptr); }
     bool hears() const { auto* t = track(); return t != nullptr && s.externalHears (*t); }
     bool working() const { return s.externalJob != nullptr && track() != nullptr && s.externalJob->isOn (track()->itemID); }
     te::AudioTrack* sound() const { auto* t = track(); return t != nullptr ? s.externalSound (*t) : nullptr; }
@@ -123,6 +131,17 @@ private:
     static Point<float> jackOut() { return { 92, 222 }; }
     static Point<float> jackIn()  { return { 92, 382 }; }
     static Point<float> knobC()   { return { 1206, 514 }; }
+    static Rectangle<float> tab (int i) { return i == 0 ? Rectangle<float> (34, 486, 236, 30) : Rectangle<float> (288, 486, 262, 30); }
+    bool lent() const { auto* t = track(); return t != nullptr && s.copycatAt (*t) != nullptr; }
+    void readSynths()     /* (which ones C0PYC4T knows: it has to be started for that, once) */
+    {
+        got = s.copycatPlugin() != nullptr; asked = Time::getMillisecondCounter();
+        if (! got || synthsRead) return;
+        synthsRead = true;
+        SafePointer<ExternalView> safe (this);
+        Timer::callAfterDelay (30, [safe] { if (safe != nullptr) { safe->s.copycatSynths(); safe->redraw(); } });
+    }
+    bool got = false, synthsRead = false; uint32 asked = 0;
     static constexpr int firstKey = 36, numKeys = 37;     /* C2 to C5; what is played outside of them lights the same key in there */
     static bool black (int k) { return MidiMessage::isMidiNoteBlack (firstKey + k); }
     static Rectangle<float> keyRect (int k)
@@ -154,10 +173,11 @@ private:
     void chip (Rectangle<float> r, std::function<String()> label, const String& tip, std::function<bool()> on, std::function<void()> click, Colour c, float pt = 0, std::function<bool()> shown = [] { return true; })
     { chips.push_back ({ r, std::move (label), tip, std::move (on), std::move (click), std::move (shown), c, pt }); }
     static float size (const Chip& c) { return c.pt > 0 ? c.pt : 13.5f; }
+    bool asleep() { if (lent()) s.say ("C0PYC4T has this synth now: DONE gives it back"); return lent(); }
     void menu (void (*fill) (PopupMenu&, Session&, te::AudioTrack&, extmenu::After))
     {
         auto* t = track();
-        if (t == nullptr) return;
+        if (t == nullptr || asleep()) return;
         PopupMenu m;
         SafePointer<ExternalView> safe (this);
         fill (m, s, *t, [safe] { if (safe != nullptr) safe->redraw(); });
@@ -176,15 +196,45 @@ private:
               "The input of your interface its audio cable is in. NONE: the synth is heard outside of D4WN", never, [this] { menu (extmenu::inputs); }, HOT());
         chip ({ 1296, 474, 260, 56 }, [this] { return working() && s.externalJob->measures ? String ("LISTENING ...") : String ("MEASURE"); },
               "Six notes go out, D4WN hears when they come back and sets TIME. Choose a short, hard sound on the synth first", [this] { return working() && s.externalJob->measures; },
-              [this] { if (auto* t = track()) s.measureExternal (*t); }, HOT(), 15.0f);
+              [this] { if (auto* t = track(); t != nullptr && ! asleep()) s.measureExternal (*t); }, HOT(), 15.0f);
 
         chip ({ 44, 540, 330, 56 }, [this] { return working() && ! s.externalJob->measures ? String ("RECORDING  -  STOP") : sound() != nullptr ? String ("RECORD IT AGAIN") : String ("RECORD ITS SOUND"); },
               "Plays the song once and keeps what comes back, dry, on a track of its own. For an export, for more synths than you have, or for the day the synth is not there",
-              [this] { return working() && ! s.externalJob->measures; }, [this] { if (working()) { s.stop(); return; } if (auto* t = track()) s.recordExternals ({ t }); }, HOT(), 15.0f);
+              [this] { return working() && ! s.externalJob->measures; }, [this] { if (working()) { s.stop(); return; } if (auto* t = track()) s.recordExternals ({ t }); }, HOT(), 15.0f, [this] { return ! forPlugin(); });
         chip ({ 394, 540, 150, 56 }, [] { return String ("LIVE"); }, "The synth itself plays", [this] { auto* t = track(); return t != nullptr && sound() != nullptr && ! t->isMuted (false); },
-              [this] { if (auto* t = track()) s.setExternalLive (*t, true); }, ON(), 15.0f, [this] { return sound() != nullptr; });
+              [this] { if (auto* t = track()) s.setExternalLive (*t, true); }, ON(), 15.0f, [this] { return sound() != nullptr && ! forPlugin(); });
         chip ({ 552, 540, 190, 56 }, [] { return String ("RECORDED"); }, "Its recorded sound plays, the synth can be switched off", [this] { auto* t = track(); return t != nullptr && sound() != nullptr && t->isMuted (false); },
-              [this] { if (auto* t = track()) s.setExternalLive (*t, false); }, HOT(), 15.0f, [this] { return sound() != nullptr; });
+              [this] { if (auto* t = track()) s.setExternalLive (*t, false); }, HOT(), 15.0f, [this] { return sound() != nullptr && ! forPlugin(); });
+
+        /* the other page: which synth it is, and off to C0PYC4T */
+        chip ({ 44, 540, 330, 56 }, [this] { auto* t = track(); const auto n = t != nullptr ? s.copycatSynth (*t) : String(); return n.isEmpty() ? String ("CHOOSE IT") : cut (n.toUpperCase(), 30); },
+              "C0PYC4T knows these synths and which of their knobs it can turn by MIDI. Yours is not in the list: GENERIC CC, and teach it the knobs up there", [] { return false; }, [this] { synthMenu(); }, ON(), 15.0f, [this] { return forPlugin() && got && ! lent(); });
+        chip ({ 394, 540, 250, 56 }, [] { return String ("OPEN C0PYC4T"); }, "Puts C0PYC4T on a track beside it, set to the same port, channel and input, and hands the synth over to it",
+              [this] { return ready(); }, [this] { if (auto* t = track()) if (const auto what = s.lendToCopycat (*t); what.isNotEmpty()) s.say (what); }, HOT(), 15.0f, [this] { return forPlugin() && got && ! lent(); });
+        chip ({ 44, 540, 330, 56 }, [] { return String ("GET C0PYC4T IN P0RT4L"); }, "Free. Install it there and come back: D4WN finds it by itself", [] { return false; },
+              [] { URL ("https://swtdr34mz-afk.github.io/#p0rt4l").launchInDefaultBrowser(); }, HOT(), 15.0f, [this] { return forPlugin() && ! got && ! lent(); });
+        chip ({ 44, 540, 330, 56 }, [] { return String ("SHOW C0PYC4T"); }, "Its window: CHECK, START, and how far it is", [] { return true; }, [this] { if (auto* t = track()) s.lendToCopycat (*t); }, HOT(), 15.0f, [this] { return forPlugin() && lent(); });
+        chip ({ 394, 540, 250, 56 }, [] { return String ("DONE"); }, "C0PYC4T goes and the synth plays this track again. Is it still recording? Press STOP in its window first, then it packs what it has", [] { return false; },
+              [this] { if (auto* t = track()) s.takeFromCopycat (*t); }, ON(), 15.0f, [this] { return forPlugin() && lent(); });
+    }
+
+    bool ready() const { auto* t = track(); return t != nullptr && got && there() && hears() && s.copycatSynth (*t).isNotEmpty(); }
+    void synthMenu()
+    {
+        auto* t = track();
+        if (t == nullptr) return;
+        PopupMenu m;
+        SafePointer<ExternalView> safe (this);
+        const auto now = s.copycatSynth (*t);
+        auto item = [&] (const String& n, const String& shownAs) { m.addItem (shownAs, true, n == now, [safe, n] { if (safe == nullptr) return; if (auto* x = safe->track()) safe->s.setCopycatSynth (*x, n); safe->redraw(); }); };
+        m.addSectionHeader ("WHICH SYNTH IS IT?");
+        auto all = s.copycatSynths(); all.sortNatural();
+        for (auto& n : all) if (! n.startsWithIgnoreCase ("GENERIC")) item (n, n);
+        if (all.isEmpty()) m.addItem ("C0PYC4T does not answer", false, false, [] {});
+        m.addSeparator();
+        m.addSectionHeader ("NOT IN THE LIST");
+        for (auto& n : all) if (n.startsWithIgnoreCase ("GENERIC")) item (n, n + (n.containsIgnoreCase ("DRUM") ? "   (a drum machine)" : "   (any synth: the usual controllers, or teach it the knobs)"));
+        m.showMenuAsync (PopupMenu::Options().withMousePosition());
     }
 
     void pressKey (int k)
@@ -216,7 +266,8 @@ private:
             for (int i = 0; i < 2; ++i) { const auto h = p->d4wnHeld[i].load(); move = move || h != lit[i]; lit[i] = h; }
         }
         String now; now << title() << p->outputDevice.get() << (there() ? 1 : 0) << p->inputDevice.get() << (hears() ? 1 : 0) << (track() != nullptr ? s.channelSetting (*track()) : 0) << "|" << p->manualAdjustMs.get() << "|" << (sound() != nullptr ? 1 : 0)
-                        << (track() != nullptr && track()->isMuted (false) ? "m" : "") << (working() ? String (s.externalJob->progress, 2) : String()) << (p->isEnabled() ? "" : "off");
+                        << (track() != nullptr && track()->isMuted (false) ? "m" : "") << (working() ? String (s.externalJob->progress, 2) : String()) << (p->isEnabled() ? "" : "off") << (forPlugin() ? "p" : "") << (got ? 1 : 0) << (lent() ? "l" : "");
+        if (forPlugin() && isShowing() && Time::getMillisecondCounter() - asked > 1500) readSynths();
         if (now != sig) { sig = now; move = true; }
         if (move || moved) redraw();
         moved = move;                                     /* (once more after the last movement: everything dark again) */
@@ -249,7 +300,7 @@ private:
             g.setColour (HOT()); g.fillRect (r.getX(), r.getY(), 6.0f, 24.0f);
             txt (g, n, r.getX() + 16, r.getY() + 20, 15.0f, LEG(), 1, Justification::left, 1.5f); };
         section (scene(), "THE TWO CABLES");
-        section ({ 24, 484, 1060, 134 }, "ITS SOUND IN THE SONG");
+        section ({ 24, 484, 1060, 134 }, "");
         section ({ 1104, 94, 472, 524 }, "WHERE IT IS");
         for (auto& [n, y] : { std::pair ("MIDI PORT", 146.0f), std::pair ("CHANNEL", 234.0f), std::pair ("SOUND IN", 322.0f) }) txt (g, n, 1126, y, 12.5f, LEG().withAlpha (0.75f), 0, Justification::left, 0.8f);
         /* the name, in the metal of the other panels */
@@ -319,7 +370,7 @@ private:
     {
         const bool rec = working() && ! s.externalJob->measures;
         for (int i = 0; i < (int) chips.size(); ++i)
-            if (auto& c = chips[(size_t) i]; c.shown() && c.on() && ! (rec && i > 4)) txt (g, c.label(), c.r.getCentreX(), c.r.getCentreY() + size (c) * 0.38f, size (c), Colour (0xff04090c), 1, Justification::horizontallyCentred);
+            if (auto& c = chips[(size_t) i]; c.shown() && c.on() && ! (rec && i > 4 && i < 7)) txt (g, c.label(), c.r.getCentreX(), c.r.getCentreY() + size (c) * 0.38f, size (c), Colour (0xff04090c), 1, Justification::horizontallyCentred);
     }
 
     void drawLive (Graphics& g)
@@ -394,8 +445,8 @@ private:
         for (int k = 0; k < numKeys; ++k) if (down[(size_t) k] && black (k)) paintKey (g, k, true);
         auto* t = track();
         const int ch = t != nullptr ? s.channelSetting (*t) : 1;
-        txt (g, ! awake ? String ("OFF") : ! out ? String ("- -") : last >= 0 ? MidiMessage::getMidiNoteName (last, true, true, 3) + (n > 1 ? " +" + String (n - 1) : String()) : ch > 0 ? "CH " + String (ch) : String ("MPE"),
-             b.getX() + 137, b.getY() + 67, 23.0f, awake && out ? ON() : LEG().withAlpha (0.4f), 1, Justification::horizontallyCentred, 1.0f);
+        txt (g, lent() ? String ("C0PYC4T") : ! awake ? String ("OFF") : ! out ? String ("- -") : last >= 0 ? MidiMessage::getMidiNoteName (last, true, true, 3) + (n > 1 ? " +" + String (n - 1) : String()) : ch > 0 ? "CH " + String (ch) : String ("MPE"),
+             b.getX() + 137, b.getY() + 67, 23.0f, lent() ? HOT() : awake && out ? ON() : LEG().withAlpha (0.4f), 1, Justification::horizontallyCentred, 1.0f);
 
         /* TIME */
         {
@@ -419,9 +470,22 @@ private:
 
         /* its sound in the song: what the button does, or how far it is */
         {
-            const bool rec = working() && ! s.externalJob->measures;
+            const bool rec = working() && ! s.externalJob->measures, plug = forPlugin();
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto r = tab (i); const bool me = plug == (i == 1);
+                txt (g, i == 0 ? "ITS SOUND IN THE SONG" : "ALL OF IT, FOR A PLUGIN", r.getX() + 6, r.getY() + 18, 15.0f, me ? LEG() : LEG().withAlpha (hover == 60 + i ? 0.85f : 0.45f), 1, Justification::left, 1.5f);
+                if (me) { g.setColour (HOT()); g.fillRect (r.getX() + 6, r.getY() + 25, r.getWidth() - 14, 2.0f); }
+            }
             const float x = sound() != nullptr ? 766.0f : 398.0f;
-            if (rec)
+            auto two = [&g] (float at, const char* a, const char* b) { txt (g, a, at, 562, 12.5f, LEG().withAlpha (0.85f)); txt (g, b, at, 582, 12.5f, LEG().withAlpha (0.85f)); };
+            if (plug && ! rec)
+            {
+                if (lent()) two (668, "C0PYC4T HAS THE SYNTH AND ITS MIDI PORT NOW.", "DONE GIVES BOTH BACK TO THIS TRACK.");
+                else if (! got) two (398, "C0PYC4T PLAYS YOUR SYNTH THROUGH ALL OF ITS KNOBS AND RECORDS IT, SO THAT", "IT CAN BECOME A PLUGIN. FREE. INSTALLED? COME BACK, IT IS FOUND BY ITSELF.");
+                else { txt (g, "WHICH SYNTH", 46, 534, 10.5f, LEG().withAlpha (0.75f), 0, Justification::left, 0.8f); two (668, "IT PLAYS YOUR SYNTH THROUGH ALL OF ITS KNOBS,", "RECORDS IT AND PACKS A ZIP FOR THE DISCORD."); }
+            }
+            else if (rec)
             {
                 const Rectangle<float> line (398, 562, 660, 10);
                 g.setColour (Colour (0xff10181f)); g.fillRoundedRectangle (line, 5); g.setColour (HOT()); g.fillRoundedRectangle (line.withWidth (jmax (10.0f, line.getWidth() * s.externalJob->progress)), 5);
@@ -433,7 +497,7 @@ private:
         {
             auto& c = chips[(size_t) i];
             const bool rec = working() && ! s.externalJob->measures;
-            if (! c.shown() || (rec && i > 4)) continue;
+            if (! c.shown() || (rec && i > 4 && i < 7)) continue;
             const bool on = c.on(), hov = hover == 100 + i;
             const float pt = size (c);
             if (on)      /* lit from inside: brightest in the middle */
@@ -445,6 +509,6 @@ private:
             else KitView::worn (g, KitView::chamferPts (c.r, 6), c.colour.withAlpha (hov ? 0.95f : 0.55f), 1.3f, 5400 + i);
             if (! on) txt (g, c.label(), c.r.getCentreX(), c.r.getCentreY() + pt * 0.38f, pt, LEG(), 1, Justification::horizontallyCentred);
         }
-        if (! p->isEnabled()) txt (g, "SWITCHED OFF", 1068, 114, 12.5f, HOT(), 1, Justification::right, 0.6f);
+        if (! p->isEnabled()) txt (g, lent() ? "C0PYC4T HAS IT" : "SWITCHED OFF", 1068, 114, 12.5f, HOT(), 1, Justification::right, 0.6f);
     }
 };

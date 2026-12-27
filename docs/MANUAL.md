@@ -185,6 +185,13 @@ Its panel shows the two cables. A note runs out along the cold one, the sound co
 
 The same settings are in the INSPECTOR, under IN and OUT.
 
+### RECORD A SYNTH
+All of its sounds, so that it can become a plugin. The tile on the start screen makes a song with your synth in it; in a song it is the second page of the panel, **ALL OF IT, FOR A PLUGIN**. The recording is done by **C0PYC4T**, a free plugin from P0RT4L.
+- Set **MIDI PORT**, **CHANNEL** and **SOUND IN**, play a few keys on the panel: both cables have to light up.
+- **WHICH SYNTH**: often D4WN knows it from the name of its port. Yours is not in the list? GENERIC CC, and teach C0PYC4T its knobs.
+- **OPEN C0PYC4T** puts it on a track of its own, set to all that, and gives it the synth's MIDI port. Press CHECK there, then START, and leave the synth alone until it is done. It packs a ZIP.
+- **DONE** takes C0PYC4T away, and the synth plays its track again.
+
 ## CHORD MODE (F6)
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
 TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or

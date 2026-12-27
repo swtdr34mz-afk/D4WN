@@ -1469,6 +1469,8 @@ bool externalTest (Component& panel, const String& what, String* answer)
     auto* x = dynamic_cast<ExternalView*> (&panel);
     if (x == nullptr) return false;
     if (what == "outside") { if (answer != nullptr) *answer = x->outside(); return true; }
+    if (what == "plugin page") { x->showPage (true); return x->forPlugin(); }
+    if (what.startsWith ("has ")) return x->has (what.substring (4));
     if (what == "look") { x->testLook ({ 48, 55, 60, 63 }, 0.8f); return true; }
     return x->testClick (what);
 }

@@ -584,7 +584,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
 
     void timerCallback() override
     {
-        if (++tick % 6 == 0) s.tendExternals();
+        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); }
         if (const auto p = s.clockMaster(); p != port) { port = p; pull (0); leads = false; error = 0; if (port.isNotEmpty()) { const auto st = now(); starts = st.starts; stops = st.stops; } }
         if (port.isEmpty() || s.edit == nullptr) return;
         const auto st = now();
@@ -5939,6 +5939,7 @@ void Session::panic()
 /* everything the session itself holds of the song (controller knobs, LEARN): let go while the song still exists */
 void Session::releaseSongPointers()
 {
+    copycatNew = nullptr;
     focusKnobs.clear();
     focusSig = {};
     learnSnap.clear();

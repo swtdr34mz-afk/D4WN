@@ -145,6 +145,21 @@ public:
     bool placeExternalSound (te::AudioTrack&, const File&);             /* (External.cpp) */
     void tendExternals();                                               /* a few times a second: channel, delay, ports that come and go */
     static bool isDawPortName (const String&);
+    /* RECORD A SYNTH (Copycat.cpp): C0PYC4T plays and records it, so that it can become a plugin */
+    static inline const Identifier forPluginID { "d4wnForPlugin" };       /* the panel shows that page */
+    static bool isCopycat (const te::Plugin&);
+    std::unique_ptr<PluginDescription> copycatPlugin() const;           /* installed? */
+    StringArray copycatSynths();                                        /* the ones it knows */
+    String copycatPort();                                               /* a free port with a synth on it that C0PYC4T knows, else any free one */
+    String copycatSynth (te::AudioTrack&) const;                        /* the one that was chosen, or what its port is called like */
+    void setCopycatSynth (te::AudioTrack&, const String&);
+    te::ExternalPlugin* copycatAt (te::AudioTrack&) const;              /* the C0PYC4T that has this synth right now */
+    String lendToCopycat (te::AudioTrack&);                             /* what is missing for it, or nothing: it opens */
+    void takeFromCopycat (te::AudioTrack&);
+    void tendCopycat();
+    void lendPorts (const StringArray&);
+    void wakeAfterCopycat (te::AudioTrack&);
+    StringArray copycatHas; int copycatTick = 0, copycatGone = 0; te::Plugin::Ptr copycatNew;   /* (on its way into its track) */
     String externalSig;
     StringArray externalPlaying;                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);

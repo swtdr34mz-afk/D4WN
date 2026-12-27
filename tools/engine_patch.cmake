@@ -745,3 +745,51 @@ d4wn_patch(playback/devices/tracktion_MidiInputDevice.cpp
                             mc->removeFromParent();
                             slot->setClip (mc);
 ]=])
+
+# RECORD A SYNTH: C0PYC4T plays the synth past D4WN, on a MIDI port of its own - and on Windows a port is open in one place only. A
+# lent port is closed here, as if it were switched off, but nothing of that is saved: D4WN closed or crashed, and it is as before.
+set(D4WN_MARK "/* D4WN: lent ports, 1 */")
+d4wn_patch(playback/devices/tracktion_IODevice.h
+[=[    bool isEnabled() const;
+]=]
+[=[    bool isEnabled() const;
+
+    static void d4wnLend (const juce::StringArray& midiPorts);   /* D4WN (message thread; the device list has to be read again) */
+    static juce::StringArray d4wnLent();
+]=])
+d4wn_patch(playback/devices/tracktion_IODevice.cpp
+[=[bool IODevice::isEnabled() const
+{
+    return enabled;
+}
+]=]
+[=[static juce::SpinLock d4wnLentLock;
+static juce::StringArray d4wnLentPorts;
+static std::atomic<bool> d4wnAnyLent { false };
+
+void IODevice::d4wnLend (const juce::StringArray& midiPorts)
+{
+    const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+    d4wnLentPorts = midiPorts;
+    d4wnAnyLent = ! midiPorts.isEmpty();
+}
+
+juce::StringArray IODevice::d4wnLent()
+{
+    const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+    return d4wnLentPorts;
+}
+
+bool IODevice::isEnabled() const
+{
+    if (d4wnAnyLent && enabled && isMidi())
+    {
+        const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+
+        if (d4wnLentPorts.contains (name))
+            return false;
+    }
+
+    return enabled;
+}
+]=])

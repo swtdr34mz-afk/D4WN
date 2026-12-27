@@ -139,8 +139,8 @@ void Session::tendExternals()
     /* D4WN's own sound leaves the speakers this much after the notes leave the port */
     const double own = dev != nullptr ? (dev->getOutputLatencyInSamples() + (c != nullptr ? c->getLatencySamples() : 0)) / rate : 0.0;
     const bool plays = edit->getTransport().isPlaying();
-    const auto ports = midiOutputs();
-    StringArray ins;
+    StringArray ports, ins;      /* (open ones: a port that is lent or switched off is listed too) */
+    for (int k = 0; k < dm.getNumMidiOutDevices(); ++k) if (auto* d = dm.getMidiOutDevice (k); d != nullptr && d->isEnabled()) ports.add (d->getName());
     for (auto* w : dm.getWaveInputDevices()) if (w->isEnabled()) ins.add (w->getName());
     String now;
     for (auto* t : all)

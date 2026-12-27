@@ -1381,6 +1381,7 @@ private:
     ChordBar chordBar { session };
     bool chordBarShown = false;
     friend class StartCard;
+    friend bool startCardTest (MainView&, bool);
     std::unique_ptr<FileChooser> chooser;
     std::unique_ptr<Component> startCard, bugCard, palette;
     void scanPlugins();
@@ -1419,6 +1420,7 @@ public:
     void demoDuel() { setView (2); mix.demoDuel(); }
     String checkMastering() { return mix.checkMastering(); }
     MixView& mixer() { return mix; }
+    void recordSynth();
     void reportBug();
     void offerCrashReport();
     void lowerZone (int w) { track.setLower (w); }

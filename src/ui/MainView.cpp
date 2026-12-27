@@ -496,6 +496,7 @@ public:
         print (g, "TEMPLATES", lt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
         print (g, "pick one or more - D4WN sets up the tracks", lt.withHeight (18).withTrimmedLeft (110), Justification::centredLeft, 11.0f, DIM.withAlpha (0.7f));
         for (int i = 0; i < kTiles; ++i) tile (g, i);
+        recordTile (g);
         auto lv = levelRow().toFloat();
         for (int i = 0; i < 2; ++i)
         {
@@ -568,6 +569,7 @@ public:
     {
         int h = -1;
         if (emptyArea().contains (e.getPosition())) h = 100;
+        if (recordArea().contains (e.getPosition())) h = 101;
         for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) h = 200 + i;
         int rh = -1;
         for (int i = 0; i < recent.size(); ++i) if (removeBox (i).contains (e.getPosition())) rh = i;
@@ -578,6 +580,7 @@ public:
     void mouseDown (const MouseEvent& e) override
     {
         if (emptyArea().contains (e.getPosition())) { empty(); return; }
+        if (recordArea().contains (e.getPosition())) { recordSynth(); return; }
         for (int i = 0; i < recent.size(); ++i)
             if (recentRow (i).contains (e.getPosition()))
             {
@@ -631,7 +634,9 @@ private:
         const int w = (a.getWidth() - 12) / 2, h = tileH();   /* compact tiles: room for COMMUNITY below */
         return { a.getX() + (i % 2) * (w + 12), a.getY() + (i / 2) * (h + 12), w, h };
     }
-    int tileH() const { return jlimit (90, 150, (leftArea().getHeight() - 28 - 12 - 18 - 40 - 34 - 20 - 36) / 2); }
+    int tileH() const { return jlimit (90, 150, (leftArea().getHeight() - 28 - 12 - 18 - 40 - 34 - 20 - 36 - recH - 16) / 2); }
+    static constexpr int recH = 62;
+    Rectangle<int> recordArea() const { auto a = leftArea().withTrimmedTop (28 + 2 * tileH() + 12 + 18 + 40 + 18); return a.withWidth ((a.getWidth() - 12) / 2 * 2 + 12).withHeight (jmin (recH + 6, communityRow().getY() - 20 - 14 - a.getY())); }
     Rectangle<int> levelRow() const { return leftArea().withTrimmedTop (28 + 2 * tileH() + 12 + 18).withHeight (40); }
     Rectangle<int> levelBtn (int i) const { auto r = levelRow(); return { r.getX() + i * 128, r.getY(), 120, r.getHeight() }; }
     Rectangle<int> recentRow (int i) const { return rightArea().withTrimmedTop (28 + (i + 1) * 52).withHeight (46); }
@@ -698,6 +703,33 @@ private:
         if (on) { g.setColour (col); g.fillRect (r.getRight() - 32, r.getY() + 18, 14.0f, 3.0f); }
     }
 
+    /* RECORD A SYNTH: not a template but a job, so it starts right away. The two cables of its panel, small */
+    void recordTile (Graphics& g)
+    {
+        using namespace theme;
+        const auto r = recordArea().toFloat();
+        const bool h = hover == 101;
+        g.setColour (h ? REC.withAlpha (0.12f) : theme::dark (0xff0b0c0f));
+        g.fillPath (chamfer (r, 12));
+        g.setColour (h ? REC : LINE_HI);
+        g.strokePath (chamfer (r.reduced (0.5f), 12), PathStrokeType (h ? 1.6f : 1.0f));
+        const Rectangle<float> b (r.getX() + 16, r.getCentreY() - 17, 70, 34);
+        const Rectangle<float> box (b.getX(), b.getY() + 4, 14, 22), syn (b.getRight() - 32, b.getY() + 4, 32, 24);
+        g.setColour (h ? TEXT : DIM);
+        g.drawRect (box, 1.5f); g.drawRect (syn, 1.5f);
+        for (int k = 1; k < 5; ++k) g.drawVerticalLine (roundToInt (syn.getX() + (float) k * 6.4f), syn.getY() + 13, syn.getBottom());
+        g.drawHorizontalLine ((int) syn.getY() + 13, syn.getX(), syn.getRight());
+        for (int k = 0; k < 2; ++k)
+        {
+            Path c; const float y0 = box.getY() + (k == 0 ? 5.0f : 15.0f), y1 = syn.getY() + (k == 0 ? 4.0f : 12.0f);      /* they hang, like cables */
+            c.startNewSubPath (box.getRight(), y0); c.cubicTo (box.getRight() + 8, y0 + 9, syn.getX() - 9, y1 + 9, syn.getX(), y1);
+            g.setColour (k == 0 ? GLOW : REC); g.strokePath (c, PathStrokeType (1.8f));
+        }
+        const auto txt = r.withTrimmedLeft (100).withTrimmedRight (12).withSizeKeepingCentre (r.getWidth() - 112, 42.0f);
+        print (g, "RECORD A SYNTH", txt.withHeight (20), Justification::centredLeft, 14.5f, h ? TEXT : TEXT.withAlpha (0.8f));
+        print (g, "a real one, beside the computer: all of its sounds, so that it can become a plugin", txt.withTrimmedTop (22), Justification::centredLeft, 11.0f, DIM);
+    }
+
     static void glyph (Graphics& g, int i, Rectangle<float> r, Colour c)
     {
         g.setColour (c);
@@ -754,6 +786,25 @@ private:
         close();
     }
 
+public:
+    bool recordFits() const
+    {
+        const auto r = recordArea();
+        for (int i = 0; i < kTiles; ++i) if (tileArea (i).intersects (r)) return false;
+        return r.getHeight() >= 48 && ! levelRow().intersects (r) && ! communityRow().withTrimmedTop (-20).intersects (r) && leftArea().contains (r);
+    }
+    /* a song with the synth in it, its panel open on the page for C0PYC4T */
+    void recordSynth()
+    {
+        main.session.setupSong (Session::emptySong, pro ? Session::Mode::pro : Session::Mode::beginner);
+        place();
+        main.applyMode();
+        main.setView (1);
+        main.recordSynth();
+        close();
+    }
+private:
+
     void empty()
     {
         main.session.setupSong (Session::emptySong, pro ? Session::Mode::pro : Session::Mode::beginner);
@@ -772,6 +823,26 @@ private:
         close();
     }
 };
+
+/* self-test: RECORD A SYNTH on the start screen. false: the tile touches something or there is no start screen */
+bool startCardTest (MainView& v, bool click)
+{
+    auto* c = dynamic_cast<StartCard*> (v.startCard.get());
+    if (c == nullptr || ! c->recordFits()) return false;
+    if (click) c->recordSynth();
+    return true;
+}
+
+/* the selected external synth, or a new one, with its panel on the page for C0PYC4T */
+void MainView::recordSynth()
+{
+    auto* t = session.selectedTrack();
+    if (t == nullptr || ! Session::isHardware (*t)) t = session.addExternal (session.copycatPort());
+    if (t == nullptr) return;
+    t->state.setProperty (Session::forPluginID, true, nullptr);
+    openNew (t);
+    session.say ("RECORD A SYNTH: its MIDI port and SOUND IN on the right, which synth it is below, then OPEN C0PYC4T");
+}
 
 /* D4WN crashed last time and the crash wasn't reported yet: the bug card opens by itself with it (one click) */
 void MainView::offerCrashReport()
@@ -1017,6 +1088,7 @@ void MainView::openPalette()
     add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
     for (auto& p : session.externalPorts()) add ("TRACK", "External synth on " + p, "", [this, d = Session::externalDesc (p)] { openNew (session.addTrack (&d)); });
+    add ("TRACK", "RECORD A SYNTH, so that it can become a plugin (C0PYC4T)", "", [this] { recordSynth(); });
     add ("TRACK", "External synth (your own, on a MIDI port)", "", [this, d = Session::externalDesc (Session::anyExternal)] { openNew (session.addTrack (&d)); });
     if (auto* xt = session.selectedTrack(); xt != nullptr && Session::isHardware (*xt))
     {
