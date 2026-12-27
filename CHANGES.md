@@ -5,6 +5,10 @@
 - Linux: on a fine screen D4WN no longer starts tiny. It picks a size that fits the screen by itself, until you choose one in SETUP > LOOK <!-- no-announce -->
 - The tour is easier to read: bigger text, and A - / A + right there make all of D4WN smaller or bigger <!-- no-announce -->
 
+## 12.4
+- A keyboard that sends on another MIDI channel than 1 plays every synth now, live and in a recording. Before, a synth with parts, one per channel, stayed silent under the keys, but played the clips you drew
+- MPE keyboards, split keyboards and pads on channel 10 keep their channels <!-- no-announce -->
+
 ## 12.3
 - Dawn has seven new clips for quiet moments. You see them when the song rests and in calm passages. Her clips are downloaded once with this update, so it is a bigger one <!-- no-announce -->
 

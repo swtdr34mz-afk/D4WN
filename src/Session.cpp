@@ -584,7 +584,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
 {
     explicit ClockFollow (Session& x) : s (x)
     {
-        te::PhysicalMidiInputDevice::d4wnFilter = [] (te::PhysicalMidiInputDevice& d, const MidiMessage& m) { return midiuse::take (d.d4wnUse.load(), m); };
+        te::PhysicalMidiInputDevice::d4wnFilter = [] (te::PhysicalMidiInputDevice& d, MidiMessage& m) { return midiuse::take (d.d4wnUse.load(), m); };
         midiuse::onClock() = this;
         startTimerHz (60);
     }
@@ -713,6 +713,11 @@ void Session::routeKeyboards()
                     if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id)); t != nullptr && t != sel && keysOf (*t).isEmpty()) { to = id; break; }
             }
         }
+        if (keys && dev.getDeviceType() == te::InputDevice::physicalMidiDevice)      /* one channel goes to channel 1 (OneChannel.h), but not to a hardware synth that takes it AS IT IS PLAYED */
+        {
+            auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, to));
+            midiuse::channels (midiuse::clockOf (dev.getName())).raw = t != nullptr && isHardware (*t) && channelSetting (*t) == 0;
+        }
         if (now.size() == 1 && now[0] == to) continue;      /* (setting it again would switch its R off) */
         if (to.isValid()) { [[maybe_unused]] auto r = in->setTarget (to, true, nullptr, 0); }
         else for (auto id : now) { [[maybe_unused]] auto r = in->removeTarget (id, nullptr); }
@@ -765,7 +770,10 @@ void Session::enableInputs()
         {
             int use = portUse (m->getName());
             if (isDawPort (m->getName()) && (use & midiuse::knobs) != 0) use |= midiuse::notes;   /* (its notes are buttons and pads) */
-            ph->d4wnUse = use | ((midiuse::clockOf (m->getName()) + 1) << 8);
+            const int slot = midiuse::clockOf (m->getName());
+            if (midiuse::mpeByName (m->getName().toLowerCase().toRawUTF8())) midiuse::channels (slot).many = true;
+            if (! isKeyboard (*m)) midiuse::channels (slot).raw = true;      /* a DAW port's buttons, a PO-16: every channel means something */
+            ph->d4wnUse = use | ((slot + 1) << 8);
         }
         m->setEnabled (portIsOn (m->getName()));
     }
@@ -2236,6 +2244,7 @@ void Session::setChannel (te::AudioTrack& t, int ch)
     for (auto* c : t.getClips())
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) mc->setMidiChannel (te::MidiChannel (channelOf (t)));
     if (auto* i = hardwareOf (t)) i->d4wnChannel = channelSetting (t);
+    routeKeyboards();
     changed();
 }
 

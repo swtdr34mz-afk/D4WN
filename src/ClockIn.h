@@ -8,6 +8,7 @@
  * never passed on to the tracks, but every port's is read: SETUP says which device sends one, before you ask for it. */
 #pragma once
 #include "Common.h"
+#include "OneChannel.h"
 
 namespace midiuse
 {
@@ -99,9 +100,12 @@ inline int clockOf (const juce::String& port)
     names.add (port); return names.size() - 1;
 }
 
+/* the channels of each port's notes (OneChannel.h), numbered like the clocks */
+inline OneChannel& channels (int i) { static std::array<OneChannel, maxClocks> c; return c[(size_t) juce::jlimit (0, maxClocks - 1, i)]; }
+
 /* the MIDI thread: true = not for the tracks. onClock: START, STOP, CONTINUE came */
 inline std::atomic<juce::AsyncUpdater*>& onClock() { static std::atomic<juce::AsyncUpdater*> a { nullptr }; return a; }
-inline bool take (int use, const juce::MidiMessage& m)
+inline bool take (int use, juce::MidiMessage& m)
 {
     const auto* d = m.getRawData(); const int n = m.getRawDataSize();
     const int kind = kindOf (d, n);
@@ -112,6 +116,9 @@ inline bool take (int use, const juce::MidiMessage& m)
         if ((use & sync) != 0 && d[0] >= 0xfa && d[0] <= 0xfc) if (auto* a = onClock().load()) a->triggerAsyncUpdate();
         return true;
     }
-    return kind != 0 && (use & kind) == 0;
+    if (kind != 0 && (use & kind) == 0) return true;
+    if (const int c = (use >> 8) - 1; c >= 0)
+        if (const int ch = channels (c).map (d, n, juce::Time::getMillisecondCounterHiRes()); ch > 0 && ch != m.getChannel()) m.setChannel (ch);
+    return false;
 }
 } // namespace midiuse
