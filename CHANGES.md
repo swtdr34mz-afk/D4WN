@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.9
 - HEULSUSE stands on the SYNTH shelf now, not under INSTR <!-- no-announce -->
 
 ## 11.8
