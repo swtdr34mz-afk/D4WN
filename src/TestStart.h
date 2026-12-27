@@ -20,11 +20,11 @@ inline int testStart (const StringArray& args)
         const String how = calm ? "CALM LIGHTS: " : "";
         StartPicture one (fonts, 0.75f, "1.0", calm, 5), two (fonts, 0.75f, "1.0", calm, 5);
         Image a, b, early, end;
-        one.render (early, 0.6, 0.1f, "AUDIO ENGINE"); one.render (a, 4.0, 1.0f, "GOOD MORNING"); two.render (b, 4.0, 1.0f, "GOOD MORNING");
+        one.render (early, 4.0, 0.1f, "GOOD MORNING"); one.render (a, 4.0, 1.0f, "GOOD MORNING"); two.render (b, 4.0, 1.0f, "GOOD MORNING");
         ok (same (a, b), how + "the same moment is the same picture");
         const auto [there, light] = look (a); const auto [t0, dark] = look (early); ignoreUnused (t0);
         ok (there > 78 && there < 90 && light > 14, how + "the sign stands there: " + String (there, 1) + " % of the room, light " + String (light, 1));
-        ok (dark < light * 0.7, how + "it gets light while it loads: " + String (dark, 1) + " -> " + String (light, 1));
+        ok (dark < light - 0.3, how + "the line gets longer while it loads: " + String (dark, 1) + " -> " + String (light, 1));
         ok (a.getPixelAt (2, 2).getAlpha() == 0 && a.getPixelAt (a.getWidth() / 2, a.getHeight() / 2).getAlpha() == 255, how + "around it there is nothing");
         one.render (end, 4.7, 1.0f, "GOOD MORNING", 0.5);
         ok (look (end).first < 0.5, how + "at the end nothing is left of it");

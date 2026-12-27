@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* The picture of the start screen: the D4WN sign of the homepage over a wet street at 4 in the morning. The loading bar is the
- * horizon: the further it gets, the more the sky behind the towers turns to dawn. The sign comes together out of torn lines,
- * its 4 strikes like an old tube, now and then the signal tears - and at the end the whole window does.
+/* The picture of the start screen: the D4WN sign of the homepage on black, a thin line of light under it shows how far the loading
+ * is. The sign comes together out of torn lines, its 4 strikes like an old tube, now and then the signal tears - and at the end
+ * the whole window does. (11.8 had a city at dawn behind it: git show v11.8:src/ui/StartPicture.h)
  *
  * Only a picture: render (image, seconds, how far it is, what it does right now). The same seconds give the same picture. No window,
  * no engine: StartScreen.h draws it on a thread of its own. Worked out in bytes, the rows shared out over a few cores. */
@@ -34,7 +34,6 @@ public:
         together();
         juce::Random r (4);
         for (auto& g : grain) g = (juce::int8) (r.nextInt (7) - 3);
-        for (auto& d : drops) d = { r.nextFloat(), r.nextFloat(), 0.5f + r.nextFloat(), r.nextFloat() };
         out.resize ((size_t) (W * H * 4)); shiftWin.assign ((size_t) H, 0); shiftSig.assign ((size_t) H, 0); split.assign ((size_t) H, 0); seen.assign ((size_t) H, 1.0f);
     }
     int width() const { return W; }
@@ -64,7 +63,6 @@ private:
     Fonts fonts; float sc; juce::String version; bool calm; int seed, W = 0, H = 0;
     juce::Image sky[3], frame, edge, sign, four, tube, hud, burn, cover, words; juce::String wordsAre;
     std::array<juce::int8, 65536> grain {};
-    struct Drop { float x, y, z, a; }; std::array<Drop, 260> drops {};
     std::vector<juce::uint8> out; std::vector<int> shiftWin, shiftSig, split; std::vector<float> seen;
     static constexpr float HY = 356;                                    /* the horizon = the loading bar */
     static constexpr float BX = MX + 56, BW = DW - 2 * (MX + 56), SX = 556;
@@ -389,23 +387,6 @@ private:
             for (int n = 0; n < 3; ++n) { auto& to = o[RGB[n]]; to = add (to + (int) (on * (26.0f + lit * 215.0f * cyan[n]))); }
         }
         glowDot (front, y, 60, 16, cyan, 0.40f * on); glowDot (front, y, 12, 6, white, 0.95f * on);
-    }
-    void rain (double t, float p)
-    {
-        for (auto& d : drops)
-        {
-            const float speed = 1.35f + d.z * 0.9f, y = (float) std::fmod ((double) d.y + t * speed, 1.0), len = 16.0f + 30.0f * d.z, x = MX + (DW - 2 * MX) * d.x - y * 62.0f, py = MY + y * (HY - MY + 60 * d.z);
-            const float near2 = juce::jmax (0.0f, 1.0f - std::abs (x - DW * 0.5f) / 520.0f), k = (0.020f + 0.055f * d.a * d.a) * (0.5f + near2) * (0.8f + 0.5f * p);
-            const float c[3] = { 140 + 100 * p, 185, 225 - 70 * p };
-            for (int i = 0; i < (int) (len * sc); ++i)
-            {
-                const int yy = (int) (py * sc) + i; const float fx = (x - (float) i / sc * 0.16f) * sc; const int xx = (int) fx; if (yy < 0 || yy >= H || xx < 1 || xx >= W - 1) continue;
-                const float q = (float) i / (len * sc), a = k * q * (2.0f - q) * 1.5f, u = fx - (float) xx; auto* o = out.data() + (size_t) ((yy * W + xx) * 4); for (int n = 0; n < 3; ++n) { auto &l = o[RGB[n]], &r = o[RGB[n] + 4]; l = add (l + (int) (c[n] * a * (1 - u))); r = add (r + (int) (c[n] * a * u)); }
-            }
-            /* where it hits the water */
-            if (y > 0.86f && d.a > 0.6f) { const float g = (y - 0.86f) / 0.14f, rx = 3 + 12 * g, gy = HY + 16 + 100 * d.z * d.a; const int n = 90; for (int i = 0; i < n; ++i) { const float w = (float) i / (float) n * 6.2832f; const int xx = (int) ((x + std::cos (w) * rx) * sc), yy = (int) ((gy + std::sin (w) * rx * 0.28f) * sc);
-                if (xx > 0 && xx < W && yy > 0 && yy < H) { auto* o = out.data() + (size_t) ((yy * W + xx) * 4); for (int q = 0; q < 3; ++q) o[RGB[q]] = add (o[RGB[q]] + (int) (c[q] * 0.075f * (1 - g) * juce::jmin (1.0f, rx / 11.0f))); } } }
-        }
     }
     void text (float p, const juce::String& line, double t)
     {
