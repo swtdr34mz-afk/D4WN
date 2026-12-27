@@ -121,6 +121,8 @@ jobs:
           # (macOS has no timeout command: a watchdog kills it after 120 s)
           D4WN_SMOKE=12 $RUN "$B" > start.log 2>&1 & pid=$!
           ( sleep 120; kill $pid 2>/dev/null ) & dog=$!
+          # (Mac: what is really on the screen meanwhile, in the build's files, shots/)
+          if [ "$RUNNER_OS" = macOS ]; then mkdir -p shots; for i in 1 2 3 4 5 6 7 8 9; do sleep 0.8; screencapture -x "shots/start-$i.png" 2>/dev/null || true; done; fi
           wait $pid; code=$?
           kill $dog 2>/dev/null || true
           set -e

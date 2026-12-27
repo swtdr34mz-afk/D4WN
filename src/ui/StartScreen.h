@@ -44,7 +44,9 @@ public:
        #if ! JUCE_WINDOWS
         view = std::make_unique<Face> (*this);
         view->setBounds (Desktop::getInstance().getDisplays().physicalToLogical (place, screen));
-        view->setAlwaysOnTop (JUCE_LINUX != 0);      /* (Mac: only while the big window opens behind it) */
+       #if JUCE_LINUX
+        view->setAlwaysOnTop (true);                 /* (Mac: only while the big window opens behind it) */
+       #endif
         view->addToDesktop (0);
         view->setVisible (true); view->toFront (true);
        #endif
