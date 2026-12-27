@@ -218,12 +218,12 @@ private:
             if (! byPlugin.count (pl)) order.add (pl);
             auto& sub = byPlugin[pl];
             if (sub.getNumItems() >= 400) continue;
-            te::AutomatableParameter::Ptr p (ap);
-            te::Modifier::Ptr mod (m);
-            sub.addItem (ap->getParameterName(), assignmentOf (*ap, *m) == nullptr, false, [this, p, mod] {
-                p->addModifier (*mod, 0.5f);
-                rebuildTargets();
-                repaint();
+            /* (nothing in the menu holds the song: it may go while the menu is still open - the robot) */
+            sub.addItem (ap->getParameterName(), assignmentOf (*ap, *m) == nullptr, false, [safe = SafePointer<ModCard> (this), p = te::makeSafeRef (*ap)] {
+                if (safe == nullptr || p.get() == nullptr) return;
+                p->addModifier (*safe->m, 0.5f);
+                safe->rebuildTargets();
+                safe->repaint();
             });
         }
         for (auto* pl : order)

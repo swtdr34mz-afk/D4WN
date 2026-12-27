@@ -8,6 +8,7 @@
 #include "LaneEdit.h"
 #include "SampleBrowser.h"
 #include "FinishWindow.h"
+#include "ExternalMenus.h"
 
 void openPluginWindow (te::Plugin& p)
 {
@@ -27,7 +28,7 @@ void openPluginWindow (te::Plugin& p)
         o.launchAsync();
         return;
     }
-    if (dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr)
+    if (dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr || dynamic_cast<te::InsertPlugin*> (&p) != nullptr)
     {
         if (pluginDock() && pluginDock() (p)) return;
         if (floatPluginHook()) floatPluginHook() (&p);
@@ -1101,6 +1102,12 @@ void Arrange::mouseDown (const MouseEvent& e)
                 m.addSubMenu ("Input", in, in.getNumItems() > 0);
             }
             else { PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard", in); }
+            if (Session::isHardware (*t))
+            {
+                PopupMenu a, b, c;
+                extmenu::ports (a, s, *t, {}); extmenu::channels (b, s, *t, {}); extmenu::inputs (c, s, *t, {});
+                m.addSubMenu ("MIDI port", a); m.addSubMenu ("Channel", b); m.addSubMenu ("Sound in", c);
+            }
             m.addItem ("Rename...", [this, t] {
                 auto* w = new AlertWindow ("Rename track", {}, MessageBoxIconType::NoIcon);
                 w->addTextEditor ("n", t->getName());
@@ -1162,7 +1169,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                         if (auto* tr = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id))) s.setInstrument (*tr, d);
                     });
                 });
-            m.addItem ("Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
+            m.addItem (Session::isHardware (*t) ? "Record its sound (the song plays once)" : "Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
             m.addItem ("Delete track", [this, t] { s.deleteTrack (t); });
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
@@ -3485,7 +3492,7 @@ bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
-    const bool ours = dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr;
+    const bool ours = hasOwnPanel (p);
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     plugTab.text = p.getName().toUpperCase();
@@ -3543,6 +3550,7 @@ void InstrumentZone::rebuild()
         for (auto& d : ours) if (icons::shelfOf (d) == t) add (d, t, true);
         for (auto& d : oursFx) if (icons::shelfOf (d) == t) add (d, t, true);
         if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.tab = t; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
+        if (t == icons::synthShelf) { Item it; it.desc = Session::externalDesc (Session::anyExternal); it.name = it.desc->name; it.tab = t; it.group = "BUILT IN"; it.id = "inst:external"; it.key = "external"; now.add (it); }
         for (auto& d : others) if (icons::shelfOf (d) == t) add (d, t, false);
         for (auto& d : othersFx) if (icons::shelfOf (d) == t) add (d, t, false);
     }
@@ -3760,7 +3768,7 @@ void InstrumentZone::tileMenu (int i)
     m.addSubMenu ("Add to folder", folders);
     if (shelf >= 0) m.addItem ("Remove from " + lib.folders[shelf].name, [f = shelf, k = it.key] { PluginLibrary::get().removeFrom (f, k); });
     m.addSeparator();
-    if (it.key != "builtin")
+    if (it.key != "builtin" && it.key != "external")
         m.addItem (lib.isHidden (it.key) ? "Show it again" : "Hide it (never used)", [k = it.key] { PluginLibrary::get().setHidden (k, ! PluginLibrary::get().isHidden (k)); });
     m.showMenuAsync (PopupMenu::Options().withMousePosition());
 }
@@ -3846,6 +3854,7 @@ const PluginDescription* InstrumentZone::fromDragId (te::Engine& e, const String
     builtin = id == "inst:builtin";
     if (builtin) return nullptr;
     static PluginDescription found;
+    if (id == "inst:external") { found = Session::externalDesc (Session::anyExternal); return &found; }
     for (int k = 0; k < notefx::numKinds; ++k) if (const auto n = Session::noteFxDesc (k); id.fromFirstOccurrenceOf (":", false, false) == n.createIdentifierString()) { found = n; return &found; }
     if (const auto v = Session::voiceTuneDesc(); id.fromFirstOccurrenceOf (":", false, false) == v.createIdentifierString()) { found = v; return &found; }
     if (auto d = e.getPluginManager().knownPluginList.getTypeForIdentifierString (id.fromFirstOccurrenceOf (":", false, false)))

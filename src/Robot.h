@@ -36,9 +36,9 @@ inline StringArray describeSong (Session& s)
         for (auto* c : cs)
         {
             if (c->getLengthInBeats().inBeats() < 1.0e-6) continue;   /* (a take of nothing: the engine drops it when the song opens) */
-            String k = "  clip " + c->getName() + " " + String (c->getStartBeat().inBeats(), 3) + " + " + String (c->getLengthInBeats().inBeats(), 3) + (c->isMuted() ? " muted" : "");
+            String k = "  clip " + c->getName() + " " + String (c->getStartBeat().inBeats() + 1.0e-5, 3) + " + " + String (c->getLengthInBeats().inBeats() + 1.0e-5, 3) + (c->isMuted() ? " muted" : "");
             if (auto* mc = dynamic_cast<te::MidiClip*> (c)) k << ", " << mc->getSequence().getNumNotes() << " notes";
-            if (auto* sc = dynamic_cast<te::StepClip*> (c)) { if (s.linked() && ! s.rackPlays()) k = k.replace (" muted", "");   /* (the machine plays itself: BEAT is quiet) */ int on = 0; auto pat = sc->getPattern (0); for (int ch = 0; ch < sc->getChannels().size(); ++ch) for (int n = 0; n < pat.getNumNotes(); ++n) on += pat.getNote (ch, n) ? 1 : 0; k << ", " << on << " steps of " << pat.getNumNotes(); }
+            if (auto* sc = dynamic_cast<te::StepClip*> (c)) { if (s.linked() && ! s.rackPlays()) k = k.replace (" muted", "");   /* (the machine plays itself: BEAT is quiet) */ int on = 0; auto pat = sc->getPattern (0); for (int ch = 0; ch < sc->getChannels().size(); ++ch) for (int n = 0; n < pat.getNumNotes(); ++n) on += pat.getNote (ch, n) ? 1 : 0; k << ", " << on << " steps of " << (Session::repeats (*sc) ? pat.getNumNotes() : jmin (pat.getNumNotes(), Session::stepsOfClip (*sc))); }   /* (a pattern that does not repeat only grows, room behind the clip's end is no difference) */
             d.add (k);
         }
         int slots = 0; for (auto* sl : t->getClipSlotList().getClipSlots()) slots += sl != nullptr && sl->getClip() != nullptr ? 1 : 0;
@@ -73,6 +73,7 @@ public:
         : win (window), v (mv), s (mv.session), set (st), done (std::move (finished)), rnd (st.seed)
     {
         robotOn() = true;
+        te::MidiOutputDevice::d4wnStandIns = { "ROBOT SYNTH MIDI 1", "ROBOT BOX" };
         log = std::fopen ("robot.log", "w");
         for (auto& p : set.plugins)                                /* files, or a folder full of them */
         {
@@ -414,6 +415,22 @@ private:
         add ("another instrument", 8, [this] { if (auto* t = anyTrack()) if (Session::isInstrumentTrack (*t)) s.setInstrument (*t, anyInstrument()); });
         add ("a drum machine", 3, [this] { for (auto& d : found) if (d.isInstrument && Session::isLinkMachine (d.name) && s.tracks().size() < 24) { s.addMachine (d); return; } });
         add ("BEAT's sound source", 3, [this] { auto* d = anyInstrument(); s.setBeatInstrument (d); });
+        /* external synths: their ports are stand-ins, there is no real one here */
+        add ("add an external synth", 3, [this] { if (s.tracks().size() < 24) { const auto p = s.externalPorts(); const auto d = Session::externalDesc (p.isEmpty() || rnd.nextInt (4) == 0 ? String() : p[rnd.nextInt (p.size())]); s.addTrack (&d); } });
+        add ("turn an external synth", 6, [this] {
+            const auto h = s.hardwareTracks(); if (h.isEmpty()) return;
+            auto& t = *h[rnd.nextInt (h.size())]; const auto p = s.externalPorts(), in = s.audioInputs();
+            switch (rnd.nextInt (8))
+            {
+                case 0: if (! p.isEmpty()) s.setHardwareOut (t, p[rnd.nextInt (p.size())]); break;
+                case 1: s.setHardwareIn (t, in.isEmpty() || rnd.nextInt (3) == 0 ? String() : in[rnd.nextInt (in.size())]); break;
+                case 2: s.setChannel (t, rnd.nextInt (17)); break;
+                case 3: s.setExternalMs (t, rnd.nextInt (60)); break;
+                case 4: if (! set.undo) s.recordExternals ({ &t }); break;       /* (these two go on for a while: nothing to compare yet) */
+                case 5: if (! set.undo) s.measureExternal (t); break;
+                case 6: s.setExternalLive (t, rnd.nextBool()); break;
+                default: if (auto* x = instrumentOf (t)) openPluginWindow (*x); break;
+            } });
         add ("mute or solo", 6, [this] { if (auto* t = anyTrack()) { if (rnd.nextBool()) t->setMute (! t->isMuted (false)); else t->setSolo (! t->isSolo (false)); } });
         add ("arm", 4, [this] { if (auto* t = anyTrack(); t != nullptr && ! Session::isReturnTrack (*t)) s.setArmed (*t, ! s.isArmed (*t)); });
         add ("move a track", 4, [this] { auto* a = anyTrack(); auto* b = anyTrack(); if (a != nullptr && b != nullptr && a != b) s.moveTrackNextTo (*a, *b, rnd.nextBool()); });
@@ -514,8 +531,8 @@ private:
         add ("UNDO", 22, [this] { for (int i = 1 + rnd.nextInt (6); --i >= 0;) s.stepBack(); });
         add ("REDO", 10, [this] { for (int i = 1 + rnd.nextInt (4); --i >= 0;) s.stepBack (true); });
         add ("save and open, compare", 4, [this] { roundTrip(); });
-        add ("open another song", 2, [this] { const auto f = songFile (rnd.nextInt (3)); if (f.existsAsFile() && ! s.exporting()) s.load (f); });
-        add ("a new song", 1, [this] { if (! s.exporting()) { s.newSong(); s.setupSong (Session::beats | Session::synths, rnd.nextInt (4) == 0 ? Session::Mode::beginner : Session::Mode::pro); v.applyMode(); } });
+        add ("open another song", 2, [this] { const auto f = songFile (rnd.nextInt (3)); if (f.existsAsFile()) s.load (f); });
+        add ("a new song", 1, [this] { { s.newSong(); s.setupSong (Session::beats | Session::synths, rnd.nextInt (4) == 0 ? Session::Mode::beginner : Session::Mode::pro); v.applyMode(); } });
         add ("autosave", 2, [this] { s.autosave(); });
         add ("time machine", 1, [this] { auto f = s.songVersions(); if (! f.isEmpty() && ! s.exporting()) s.restoreVersion (f[rnd.nextInt (f.size())]); });
         add ("F1N1SH", 2, [this] { if (allClips().size() > 40) return; const auto l = s.finishLoop(); if (l.bars > 0) s.finishSong (l, finish::plan (rnd.nextInt (finish::numForms), l.bars, l.tracks, (uint32_t) rnd.nextInt (100))); });

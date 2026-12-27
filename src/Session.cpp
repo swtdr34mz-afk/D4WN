@@ -160,6 +160,8 @@ static const Identifier consoleSongID ("d4wnConsoleSound");   /* this song has t
 void Session::retireSong()
 {
     if (edit == nullptr) return;
+    externalJob.reset();                    /* a synth that is being recorded or measured */
+    dropRenders();                          /* an export reads this song on a thread of its own */
     if (assist != nullptr) assist->forget();
     if (beforeSongGoes) beforeSongGoes();   /* windows that show its plugins close first */
     focusedEdit() = nullptr;
@@ -168,12 +170,20 @@ void Session::retireSong()
     if (overrideOn == edit.get()) { edit->getParameterChangeHandler().removeListener (autoOverride); overrideOn = nullptr; }
 }
 
+/* a menu that is still open belongs to the old song, and what it offers holds that song's plugins. It closes, and the song
+   goes right after it (a menu is taken apart a moment later) */
+static void letGo (std::unique_ptr<te::Edit> old)
+{
+    if (old != nullptr && PopupMenu::dismissAllActiveMenus())
+        MessageManager::callAsync ([keep = std::shared_ptr<te::Edit> (std::move (old))] {});
+}
+
 void Session::newSong()
 {
     retireSong();
     for (auto& f : beforeSongChange) f();
     releaseSongPointers();
-    edit.reset();
+    letGo (std::move (edit));
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     /* the engine writes a recording's path relative to the song's file - and takes that for a folder while there is no
@@ -255,6 +265,7 @@ bool Session::load (const File& f)
     retireSong();
     for (auto& fn : beforeSongChange) fn();
     releaseSongPointers();
+    letGo (std::move (edit));
     edit = std::move (loaded);
     focusedEdit() = edit.get();
     songBpm() = bpm();
@@ -269,7 +280,7 @@ bool Session::load (const File& f)
     ensureKit();                                    /* songs from before K1T: their sampler becomes one */
     for (auto& v : vcas()) setVcaDb (v.id, v.db);   /* the VCA gains pick their level up again */
     for (auto* t : tracks())                        /* a song that records from the interface opens its inputs */
-        if (isHardware (*t) || inputOf (*t).isNotEmpty()) { openAudioInputs(); break; }
+        if (inputOf (*t).isNotEmpty() || (hardwareOf (*t) != nullptr && hardwareOf (*t)->inputDevice.get().isNotEmpty())) { openAudioInputs(); break; }
     enableInputs();
     hushSong();                                     /* a note a controller or plugin sent while the song opened never hangs */
     edit->getUndoManager().clearUndoHistory();      /* UNDO ends where the song begins: what D4WN set up itself is not undone */
@@ -582,6 +593,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
 
     void timerCallback() override
     {
+        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); }
         if (const auto p = s.clockMaster(); p != port) { port = p; pull (0); leads = false; error = 0; if (port.isNotEmpty()) { const auto st = now(); starts = st.starts; stops = st.stops; } }
         if (port.isEmpty() || s.edit == nullptr) return;
         const auto st = now();
@@ -632,7 +644,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
     }
 
     Session& s; String port;
-    bool leads = false, busy = false; int starts = 0, stops = 0, steady = 0;
+    bool leads = false, busy = false; int starts = 0, stops = 0, steady = 0, tick = 0;
     double wantBpm = 0, error = 0, pulled = 0; uint32 since = 0, jumped = 0;
 };
 bool Session::clockLeads() const { return clockIn != nullptr && clockIn->leads; }
@@ -920,7 +932,7 @@ void Session::setKitLock (int ch, int st, int knob, float value)
 {
     auto* c = stepClip();
     auto* chan = c != nullptr ? c->getChannels()[ch] : nullptr;
-    if (chan == nullptr || st < 0 || st >= 128) return;
+    if (chan == nullptr || st < 0 || st >= 128 || (value >= 0 && (knob < 0 || knob >= kit::NKNOB))) return;
     auto all = knobLocks (chan->state);
     if (value >= 0) { if (kitLocks (ch, st).size() >= 16 && all.count ({ st, knob }) == 0) return; all[{ st, knob }] = jmin (1.0f, value); }
     else for (auto it = all.begin(); it != all.end();) { if (it->first.first == st && (knob < 0 || it->first.second == knob)) it = all.erase (it); else ++it; }
@@ -1034,6 +1046,7 @@ void Session::hushSong()
 
 te::AudioTrack* Session::addTrack (const PluginDescription* instrument)
 {
+    if (instrument != nullptr && isExternalDesc (*instrument)) return addExternal (instrument->name == anyExternal ? freeExternalPort() : instrument->name);
     const OneUndoStep one (*edit, "Add track");
     if (instrument != nullptr && isLinkMachine (instrument->name))
     {
@@ -1202,6 +1215,7 @@ bool Session::noteFxToClip (te::AudioTrack& t)
 
 void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
 {
+    if (d != nullptr && isExternalDesc (*d)) { const auto port = d->name == anyExternal ? freeExternalPort() : d->name; if (isRack (t)) addExternal (port); else makeExternal (t, port); return; }
     const OneUndoStep one (*edit, "Instrument");
     if (isRack (t)) { if (&t != beatTrack()) selectTrack (&t); setBeatInstrument (d); return; }
     if (d != nullptr && isLinkMachine (d->name) && beatTrack() != nullptr && ! isRack (t))
@@ -1614,6 +1628,7 @@ void Session::startPlay()
 {
     auto& tr = edit->getTransport();
     playStartedAt = tr.getPosition();
+    tendExternals();
     tr.play (false);
 }
 
@@ -2187,8 +2202,13 @@ Colour Session::colourOf (te::AudioTrack& t) const
 
 /* ---------------------------------------------------------------------------------- hardware --- */
 static const Identifier hwID ("d4wnHw"), chID ("d4wnCh");
+static const char* nameless = "EXTERNAL SYNTH";
 
-bool Session::isHardware (te::AudioTrack& t) { return t.state.getProperty (hwID).toString().isNotEmpty(); }
+bool Session::isHardware (te::AudioTrack& t)
+{
+    for (auto* p : t.pluginList) if (dynamic_cast<te::InsertPlugin*> (p) != nullptr) return true;
+    return false;
+}
 
 Array<te::AudioTrack*> Session::hardwareTracks() const
 {
@@ -2204,12 +2224,15 @@ te::InsertPlugin* Session::hardwareOf (te::AudioTrack& t) const
 }
 
 int Session::channelOf (te::AudioTrack& t) const { return jlimit (1, 16, (int) t.state.getProperty (chID, 1)); }
+int Session::channelSetting (te::AudioTrack& t) const { return jlimit (0, 16, (int) t.state.getProperty (chID, 1)); }
+bool Session::isDawPortName (const String& n) { return isDawPort (n); }
 
 void Session::setChannel (te::AudioTrack& t, int ch)
 {
-    t.state.setProperty (chID, jlimit (1, 16, ch), nullptr);
+    t.state.setProperty (chID, jlimit (0, 16, ch), nullptr);      /* 0: the channels as they are played (MPE) */
     for (auto* c : t.getClips())
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) mc->setMidiChannel (te::MidiChannel (channelOf (t)));
+    if (auto* i = hardwareOf (t)) i->d4wnChannel = channelSetting (t);
     changed();
 }
 
@@ -2225,12 +2248,26 @@ StringArray Session::midiOutputs() const
 
 void Session::setHardwareOut (te::AudioTrack& t, const String& out)
 {
-    if (auto* i = hardwareOf (t)) { i->outputDevice = out; i->updateDeviceTypes(); }
+    auto& dm = engine.getDeviceManager();
+    for (int k = 0; k < dm.getNumMidiOutDevices(); ++k)            /* (it may be off, from another program's days) */
+        if (auto* d = dm.getMidiOutDevice (k); d != nullptr && d->getName() == out && ! d->isEnabled()) { d->setEnabled (true); break; }
+    if (auto* i = hardwareOf (t))
+    {
+        /* it is called like its port, unless you gave the track a name of your own */
+        const auto was = i->name.get(), now = out.isNotEmpty() ? shortPort (out) : String (nameless);
+        if (t.state.getProperty (hwID).toString() == "external") { if (t.getName() == was) t.setName (now); i->name = now; }
+        i->outputDevice = out; i->updateDeviceTypes();
+    }
     changed();
 }
 
 void Session::setHardwareIn (te::AudioTrack& t, const String& in)
 {
+    if (in.isNotEmpty())
+    {
+        openAudioInputs();
+        for (auto* w : engine.getDeviceManager().getWaveInputDevices()) if (w->getName() == in && ! w->isEnabled()) { w->setEnabled (true); break; }
+    }
     if (auto* i = hardwareOf (t)) { i->inputDevice = in; i->updateDeviceTypes(); }
     changed();
 }
@@ -4537,12 +4574,13 @@ void Session::nextRender()
     job.p.destFile.getParentDirectory().createDirectory();
     job.p.destFile.deleteFile();
     auto done = job.done;
-    const auto dest = job.p.destFile;
+    const auto dest = renderFile = job.p.destFile;
     if (job.solo.isValid()) soloOnly (job.solo); else restoreSolo();
-    renderHandle = te::EditRenderer::render (job.p, [this, done, dest] (tl::expected<File, std::string> r) {
+    renderHandle = te::EditRenderer::render (job.p, [this, done, dest, song = renderSong] (tl::expected<File, std::string> r) {
         const bool ok = r.has_value();
         if (! ok) std::fprintf (stderr, "render failed: %s\n", r.error().c_str());
-        MessageManager::callAsync ([this, done, dest, ok] {
+        MessageManager::callAsync ([this, done, dest, ok, song] {
+            if (song != renderSong) return;   /* its song is gone, and so is this export */
             renderHandle.reset();
             if (ok && done) done (dest);
             if (! ok) say ("Export failed: " + dest.getFileName());
@@ -4577,6 +4615,22 @@ void Session::cancelExport()
     renderQueue.clear();
     if (renderHandle != nullptr) renderHandle->cancel();
     else renderHold.reset();
+}
+
+/* the song goes now: nothing may still read it. Waits for the render's thread (one block at most) and gives the song
+   its solo and mute buttons back. The half file goes too. */
+void Session::dropRenders()
+{
+    ++renderSong;
+    if (! exporting()) return;
+    const bool running = renderHandle != nullptr;
+    renderQueue.clear();
+    if (renderHandle != nullptr) { renderHandle->cancel(); renderHandle.reset(); }
+    restoreSolo();
+    renderHold.reset();
+    if (running && renderFile != File()) renderFile.deleteFile();
+    renderFile = File();
+    say ("The export was stopped: its song was closed");
 }
 
 void Session::exportSong (const File& f)
@@ -4615,6 +4669,7 @@ void Session::exportStems (const File& folder)
 /* Ableton's "bounce to new track": the track as audio on a new track under it, the original muted (nothing lost) */
 void Session::bounceInPlace (te::AudioTrack& t)
 {
+    if (isHardware (t)) { recordExternals ({ &t }); return; }      /* only the synth itself can play it: in real time */
     edit->getTransport().stop (false, true);
     auto f = file.getParentDirectory().getChildFile ("Bounces").getChildFile (File::createLegalFileName (t.getName()) + " " + Time::getCurrentTime().formatted ("%H%M%S") + ".wav");
     auto p = renderParams (f, false);
@@ -5893,6 +5948,7 @@ void Session::panic()
 /* everything the session itself holds of the song (controller knobs, LEARN): let go while the song still exists */
 void Session::releaseSongPointers()
 {
+    copycatNew = nullptr;
     focusKnobs.clear();
     focusSig = {};
     learnSnap.clear();

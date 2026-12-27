@@ -33,6 +33,12 @@ struct Host
 };
 
 void openPluginWindow (te::Plugin&);
+/* D4WN draws the panel of these itself: they always dock */
+inline bool hasOwnPanel (te::Plugin& p)
+{
+    return dynamic_cast<FourAmPlugin*> (&p) != nullptr || dynamic_cast<KitPlugin*> (&p) != nullptr || dynamic_cast<VoiceTunePlugin*> (&p) != nullptr || dynamic_cast<NoteFxPlugin*> (&p) != nullptr
+        || dynamic_cast<te::InsertPlugin*> (&p) != nullptr;      /* an external synth */
+}
 te::Plugin* instrumentOf (te::AudioTrack&);
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
@@ -1375,6 +1381,7 @@ private:
     ChordBar chordBar { session };
     bool chordBarShown = false;
     friend class StartCard;
+    friend bool startCardTest (MainView&, bool);
     std::unique_ptr<FileChooser> chooser;
     std::unique_ptr<Component> startCard, bugCard, palette;
     void scanPlugins();
@@ -1413,6 +1420,7 @@ public:
     void demoDuel() { setView (2); mix.demoDuel(); }
     String checkMastering() { return mix.checkMastering(); }
     MixView& mixer() { return mix; }
+    void recordSynth();
     void reportBug();
     void offerCrashReport();
     void lowerZone (int w) { track.setLower (w); }
@@ -1424,6 +1432,7 @@ public:
     void offerRestore();
     void packDialog (bool presets);
     void exportDialog (bool stems);
+    void exportFiles (bool stems);                     /* the file chooser and the export itself */
     void openPalette();
     class CommandPalette* commandPalette() const;      /* self-test */
     void closePalette();

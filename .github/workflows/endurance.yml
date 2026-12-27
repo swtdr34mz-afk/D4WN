@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   robot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04      # (not -latest: its newer standard library and clang 18 don't build the engine together)
     timeout-minutes: 340
     strategy:
       fail-fast: false

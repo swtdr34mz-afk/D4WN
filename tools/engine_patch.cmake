@@ -371,8 +371,10 @@ d4wn_patch(playback/devices/tracktion_PhysicalMidiInputDevice.cpp
 ]=])
 
 # A plugin that hands the host a broken buffer in a message (BazzISM 2 on Windows, as its window opened): JUCE copied it and
-# D4WN closed. On Windows the copy is guarded now: a buffer that can't be read is refused, the plugin carries on.
-set(D4WN_V3 "${DAW_TE_DIR}/modules/juce/modules/juce_audio_processors/format_types/juce_VST3PluginFormat.cpp")
+# D4WN closed. On Windows the copy is guarded: a buffer that can't be read is refused, the plugin carries on (d4wnCopyGuarded is
+# in src/WinGpu.cpp). JUCE 9 keeps this code in a file of its own: from 11.3 to 11.6 this looked in the old one, found nothing
+# and only warned. If it does not fit any more, the build stops.
+set(D4WN_V3 "${DAW_TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h")
 file(READ "${D4WN_V3}" S)
 string(FIND "${S}" "/* D4WN: guarded setBinary */" AT)
 if(AT EQUAL -1)
@@ -383,36 +385,427 @@ if(AT EQUAL -1)
             if (size > 0 && data == nullptr) return kInvalidArgument;
             if (size > (256u << 20)) return kOutOfMemory;
             std::vector<char> v (size);
-           #if JUCE_WINDOWS && JUCE_MSVC
             if (size > 0 && ! d4wnCopyGuarded (v.data(), data, size)) return kInvalidArgument;
-           #else
-            if (size > 0) std::memcpy (v.data(), data, size);
-           #endif
             return set (attr, std::move (v));]=])
     string(FIND "${S}" "${OLD}" AT)
-    if(AT EQUAL -1)
-        message(WARNING "tools/engine_patch.cmake: JUCE's setBinary has changed, not guarded")
-    else()
-        string(REPLACE "${OLD}" "${NEW}" S "${S}")
-        set(HELPER [=[namespace juce
-{
-#if JUCE_WINDOWS && JUCE_MSVC
-static bool d4wnCopyGuarded (char* to, const void* from, Steinberg::uint32 n)   /* D4WN: a plugin's broken buffer is refused */
-{
-    __try { std::memcpy (to, from, n); return true; }
-    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
-}
-#endif
-]=])
-        string(FIND "${S}" "namespace juce\n{" AT)
-        if(AT EQUAL -1)
-            message(WARNING "tools/engine_patch.cmake: no namespace juce in the VST3 host, not guarded")
-        else()
-            string(SUBSTRING "${S}" 0 ${AT} HEAD)
-            math(EXPR AT2 "${AT} + 16")
-            string(SUBSTRING "${S}" ${AT2} -1 TAIL)
-            file(WRITE "${D4WN_V3}" "${HEAD}${HELPER}${TAIL}")
-            message(STATUS "JUCE: VST3 setBinary guarded")
-        endif()
+    string(FIND "${S}" "\nnamespace juce\n{" AT2)
+    if(AT EQUAL -1 OR AT2 EQUAL -1)
+        message(FATAL_ERROR "tools/engine_patch.cmake: JUCE's setBinary has changed, the guard does not fit any more")
     endif()
+    string(REPLACE "${OLD}" "${NEW}" S "${S}")
+    string(SUBSTRING "${S}" 0 ${AT2} HEAD)
+    string(SUBSTRING "${S}" ${AT2} -1 TAIL)
+    file(WRITE "${D4WN_V3}" "${HEAD}\nbool d4wnCopyGuarded (char* to, const void* from, unsigned int n);   /* D4WN */\n${TAIL}")
+    message(STATUS "JUCE: VST3 setBinary guarded")
 endif()
+
+# External synths (Session::addExternal): the insert plugin is their instrument. Its notes go out without a sound input too, on
+# the channel of the track; an export never reads a live input; what goes out and comes in can be seen and recorded.
+set(D4WN_MARK "/* D4WN: external synth, 1 */")
+d4wn_patch(plugins/internal/tracktion_InsertPlugin.h
+[=[    bool takesMidiInput() override;
+]=]
+[=[    bool takesMidiInput() override;
+    bool isSynth() override                     { return true; }   /* D4WN: it stands where the synth of a track stands */
+
+    std::atomic<int> d4wnChannel { 0 };         /* every note on this channel, 0: as it is played (MPE) */
+    std::atomic<double> d4wnLater { 0 };        /* seconds: without a sound input the notes wait for what D4WN plays itself */
+    std::atomic<int> d4wnNotes { 0 };           /* how many went out */
+    std::atomic<juce::uint64> d4wnHeld[2] {};   /* the keys that are down on it, one bit each */
+    juce::uint16 d4wnOn[128] = {}, d4wnPedal = 0;                  /* on which channels: only the audio thread, they outlive a new graph */
+    std::atomic<float> d4wnPeak { 0 };          /* what came back since somebody looked */
+
+    struct D4wnTap                              /* the audio thread tells it what goes out and what comes back, by the graph's own clock */
+    {
+        virtual ~D4wnTap() = default;
+        virtual void noteOut (juce::int64 sample) = 0;
+        virtual void soundIn (const float* const* channels, int numChannels, int numSamples, juce::int64 sample) = 0;
+    };
+    std::atomic<D4wnTap*> d4wnTap { nullptr };
+    juce::SpinLock d4wnTapLock;
+    void d4wnSetTap (D4wnTap* t)                { const juce::SpinLock::ScopedLockType l (d4wnTapLock); d4wnTap = t; }
+]=])
+d4wn_patch(playback/graph/tracktion_InsertSendNode.cpp
+[=[    auto buffers = returnNode->getProcessedOutput();
+    setAudioOutput (returnNode.get(), buffers.audio.getStart (pc.buffers.audio.getNumFrames()));
+    pc.buffers.midi.copyFrom (buffers.midi);
+]=]
+[=[    auto buffers = returnNode->getProcessedOutput();
+    setAudioOutput (returnNode.get(), buffers.audio.getStart (pc.buffers.audio.getNumFrames()));
+    pc.buffers.midi.copyFrom (buffers.midi);
+
+    {   /* D4WN */
+        const float* chans[8] = {};
+        const int n = std::min (8, (int) buffers.audio.getNumChannels()), len = (int) pc.buffers.audio.getNumFrames();
+        float top = 0;
+
+        for (int c = 0; c < n; ++c)
+        {
+            chans[c] = buffers.audio.data.channels[c] + buffers.audio.data.offset;
+
+            for (int i = 0; i < len; ++i)
+                top = std::max (top, std::abs (chans[c][i]));
+        }
+
+        if (top > owner.d4wnPeak.load (std::memory_order_relaxed))
+            owner.d4wnPeak = top;
+
+        if (owner.d4wnTap.load (std::memory_order_relaxed) != nullptr)
+        {
+            const juce::SpinLock::ScopedLockType l (owner.d4wnTapLock);
+
+            if (auto* t = owner.d4wnTap.load())
+                t->soundIn (chans, n, len, pc.referenceSampleRange.getStart());
+        }
+    }
+]=]
+[=[    auto buffers = input->getProcessedOutput();
+    setAudioOutput (input, buffers.audio.getStart (pc.buffers.audio.getNumFrames()));
+    pc.buffers.midi.copyFrom (buffers.midi);
+]=]
+[=[    auto buffers = input->getProcessedOutput();
+    setAudioOutput (input, buffers.audio.getStart (pc.buffers.audio.getNumFrames()));
+    pc.buffers.midi.copyFrom (buffers.midi);
+
+    d4wnSend (pc);
+}
+
+/* D4WN: what goes out to the synth. Every note gets its end, on the channel it began on: at STOP, at a jump, when the track is
+   muted, when the channel is changed while a key is down. A plugin is silenced by the engine there, a port was forgotten */
+void InsertSendNode::d4wnSend (ProcessContext& pc)
+{
+    auto& midi = pc.buffers.midi;
+    const int channel = owner.d4wnChannel.load (std::memory_order_relaxed);
+    const bool silent = d4wnMute != nullptr && ! d4wnMute->shouldTrackContentsBeProcessed();
+    const bool cut = silent || midi.isAllNotesOff || (d4wnPlay != nullptr && d4wnPlay->didPlayheadJump());
+    midi.isAllNotesOff = false;
+
+    if (silent)
+        midi.clear();
+
+    d4wnOut.clear();
+
+    auto letGo = [this] (int note, double time)
+    {
+        for (int c = 0; c < 16; ++c)
+            if ((owner.d4wnOn[note] >> c) & 1)
+                d4wnOut.addMidiMessage (juce::MidiMessage::noteOff (c + 1, note), time, {});
+
+        owner.d4wnOn[note] = 0;
+        owner.d4wnHeld[note >> 6].fetch_and (~(juce::uint64 (1) << (note & 63)));
+    };
+
+    if (cut)
+    {
+        if (owner.d4wnHeld[0].load() != 0 || owner.d4wnHeld[1].load() != 0)
+            for (int n = 0; n < 128; ++n)
+                letGo (n, 0.0);
+
+        for (int c = 0; c < 16; ++c)
+            if ((owner.d4wnPedal >> c) & 1)
+                d4wnOut.addMidiMessage (juce::MidiMessage::controllerEvent (c + 1, 64, 0), 0.0, {});
+
+        owner.d4wnPedal = 0;
+    }
+
+    for (auto& m : midi)
+    {
+        if (m.isNoteOff())
+        {
+            const int n = m.getNoteNumber();
+
+            if (channel > 0)
+            {
+                letGo (n, m.getTimeStamp());
+                continue;
+            }
+
+            const auto bit = (juce::uint16) (1 << (m.getChannel() - 1));
+            owner.d4wnOn[n] = (juce::uint16) (owner.d4wnOn[n] & ~bit);
+
+            if (owner.d4wnOn[n] == 0)
+                owner.d4wnHeld[n >> 6].fetch_and (~(juce::uint64 (1) << (n & 63)));
+        }
+
+        if (channel > 0 && m.getChannel() > 0)
+            m.setChannel (channel);
+
+        if (m.isController() && m.getControllerNumber() == 64)
+        {
+            const auto bit = (juce::uint16) (1 << (m.getChannel() - 1));
+            owner.d4wnPedal = (juce::uint16) (m.getControllerValue() >= 64 ? owner.d4wnPedal | bit : owner.d4wnPedal & ~bit);
+        }
+
+        if (m.isAllNotesOff() || m.isAllSoundOff())
+            for (int n = 0; n < 128; ++n)
+                if (owner.d4wnOn[n] != 0)
+                    letGo (n, m.getTimeStamp());
+
+        if (m.isNoteOn())
+        {
+            const int n = m.getNoteNumber();
+            owner.d4wnOn[n] = (juce::uint16) (owner.d4wnOn[n] | (1 << (m.getChannel() - 1)));
+            owner.d4wnHeld[n >> 6].fetch_or (juce::uint64 (1) << (n & 63));
+            ++owner.d4wnNotes;
+
+            if (owner.d4wnTap.load (std::memory_order_relaxed) != nullptr)
+            {
+                const juce::SpinLock::ScopedLockType l (owner.d4wnTapLock);
+
+                if (auto* t = owner.d4wnTap.load())
+                    t->noteOut (pc.referenceSampleRange.getStart() + (juce::int64) std::lround (m.getTimeStamp() * d4wnRate));
+            }
+        }
+
+        d4wnOut.add (m);
+    }
+
+    midi.swapWith (d4wnOut);
+
+    if (const double later = owner.d4wnLater.load (std::memory_order_relaxed); later > 0 && ! midi.isEmpty())
+        midi.addToTimestamps (later);
+]=]
+[=[                input = &in->getInputNode();
+]=]
+[=[                input = &in->getInputNode();
+                d4wnPlay = in->d4wnPlay;
+                d4wnMute = in->d4wnMute;
+]=]
+[=[void InsertSendNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo&)
+{
+]=]
+[=[void InsertSendNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& d4wnInfo)
+{
+    d4wnRate = d4wnInfo.sampleRate;
+    d4wnOut.reserve (256);
+]=])
+d4wn_patch(playback/graph/tracktion_InsertSendNode.h
+[=[    Node* input = nullptr;
+};
+]=]
+[=[    Node* input = nullptr;
+
+    /* D4WN */
+    void d4wnSend (ProcessContext&);
+    double d4wnRate = 44100.0;
+    MidiMessageArray d4wnOut;
+    tracktion::graph::PlayHeadState* d4wnPlay = nullptr;
+    const TrackMuteState* d4wnMute = nullptr;
+};
+]=]
+[=[    bool isInitialised = false;
+};
+]=]
+[=[    bool isInitialised = false;
+
+public:
+    /* D4WN: whether the song jumped, whether the track is muted. The send node takes them over with the input */
+    tracktion::graph::PlayHeadState* d4wnPlay = nullptr;
+    const TrackMuteState* d4wnMute = nullptr;
+};
+]=]
+[=[class InsertSendNode;
+]=]
+[=[class InsertSendNode;
+class TrackMuteState;
+]=])
+d4wn_patch(playback/tracktion_MidiNoteDispatcher.cpp
+[=[            if (buffer.isAllNotesOff)
+                midiOut.sendNoteOffMessages();
+]=]
+[=[            if (buffer.isAllNotesOff)
+            {
+                midiOut.sendNoteOffMessages();
+                buffer.isAllNotesOff = false;   /* D4WN: once. A millisecond later it would cut off the first note of the next round */
+            }
+]=]
+[=[        const std::scoped_lock sl (state.bufferMutex);
+        state.buffer.mergeFromAndClear (pendingBuffer);
+]=]
+[=[        /* D4WN: what waits here waits by the clock on the wall, not by the place in the song: a jump (STOP, the loop) would
+           throw away what is still on its way, and a note without its end hangs */
+        double wall = 0;
+
+        {
+            const std::scoped_lock s (timeLock);
+            wall = hiResClockOfMasterTime * 0.001 - masterTime.inSeconds();
+        }
+
+        pendingBuffer.addToTimestamps (wall);
+        const std::scoped_lock sl (state.bufferMutex);
+        state.buffer.mergeFromAndClear (pendingBuffer);
+]=]
+[=[                auto currentTime = getCurrentTime();
+
+                if (noteTime > currentTime + TimeDuration::fromSeconds (0.25))
+]=]
+[=[                auto currentTime = TimePosition::fromSeconds (juce::Time::getMillisecondCounterHiRes() * 0.001);
+
+                if (noteTime > currentTime + TimeDuration::fromSeconds (1.0))
+]=])
+set(D4WN_MARK "/* D4WN: notes only, 1 */")
+d4wn_patch(playback/graph/tracktion_EditNodeBuilder.cpp
+[=[            if (auto insertReturnNode = createInsertReturnNode (*insertPlugin, playHeadState, params))
+                node = makeNode<InsertNode> (std::move (node), *insertPlugin, std::move (insertReturnNode),
+                                             SampleRateAndBlockSize { params.sampleRate, params.blockSize });
+]=]
+[=[            if (auto insertReturnNode = createInsertReturnNode (*insertPlugin, playHeadState, params))
+            {
+                auto insertNode = std::make_unique<InsertNode> (std::move (node), *insertPlugin, std::move (insertReturnNode),
+                                                                SampleRateAndBlockSize { params.sampleRate, params.blockSize });
+                insertNode->d4wnPlay = &playHeadState;   /* D4WN */
+                insertNode->d4wnMute = trackMuteState;
+                node = std::move (insertNode);
+            }
+]=]
+[=[    if (insert.getReturnDeviceType() != InsertPlugin::noDevice)
+        for (auto i : insert.edit.getAllInputDevices())
+            if (i->owner.getName() == insert.inputDevice)
+                return createLiveInputNodeForDevice (*i, playHeadState, params, EditItemID());
+
+    return {};
+]=]
+[=[    if (insert.getReturnDeviceType() != InsertPlugin::noDevice && ! params.forRendering)
+        for (auto i : insert.edit.getAllInputDevices())
+            if (i->owner.getName() == insert.inputDevice)
+                return createLiveInputNodeForDevice (*i, playHeadState, params, EditItemID());
+
+    return makeNode<SilentNode> (2);   /* D4WN: no sound input: the notes still go out */
+]=])
+# The self-tests have no MIDI port: names in d4wnStandIns are ports that only d4wnEars hears.
+set(D4WN_MARK "/* D4WN: stand-in ports, 1 */")
+d4wn_patch(playback/devices/tracktion_MidiOutputDevice.h
+[=[    juce::String openDevice() override;
+    void closeDevice() override;
+]=]
+[=[    static inline juce::StringArray d4wnStandIns;   /* D4WN: self-tests */
+    static inline std::function<void (MidiOutputDevice&, const juce::MidiMessage&)> d4wnEars;
+    bool d4wnStandIn() const                    { return deviceInfo.identifier.startsWith ("d4wn:"); }
+
+    juce::String openDevice() override;
+    void closeDevice() override;
+]=])
+d4wn_patch(playback/devices/tracktion_MidiOutputDevice.cpp
+[=[    if (getMidiOutput().outputDevice == nullptr)
+]=]
+[=[    if (getMidiOutput().outputDevice == nullptr && ! getMidiOutput().d4wnStandIn())
+]=]
+[=[    if (getMidiOutput().outputDevice != nullptr)
+]=]
+[=[    if (getMidiOutput().outputDevice != nullptr || getMidiOutput().d4wnStandIn())
+]=]
+[=[    if (isConnectedToExternalController())
+        return;
+
+    if (outputDevice != nullptr)
+    {
+]=]
+[=[    if (isConnectedToExternalController())
+        return;
+
+    if (outputDevice != nullptr || d4wnStandIn())
+    {
+]=]
+[=[    if (outputDevice != nullptr)
+        outputDevice->sendMessageNow (message);
+]=]
+[=[    if (outputDevice != nullptr)
+        outputDevice->sendMessageNow (message);
+    else if (d4wnEars && d4wnStandIn())
+        d4wnEars (*this, message);
+]=]
+[=[            else if (deviceInfo.identifier.isNotEmpty())
+            {]=]
+[=[            else if (d4wnStandIn())
+            {
+            }
+            else if (deviceInfo.identifier.isNotEmpty())
+            {]=])
+d4wn_patch(playback/tracktion_DeviceManager.cpp
+[=[            midiOuts = juce::MidiOutput::getAvailableDevices();
+]=]
+[=[            midiOuts = juce::MidiOutput::getAvailableDevices();
+
+            for (auto& n : MidiOutputDevice::d4wnStandIns)
+                midiOuts.add ({ n, "d4wn:" + n });
+
+]=])
+
+# R3W1ND while the track plays its LIVE clips: the new clip goes from the track into a slot, and was freed on the way (the robot).
+set(D4WN_MARK "/* D4WN: into a slot, 1 */")
+d4wn_patch(playback/devices/tracktion_MidiInputDevice.cpp
+[=[                            prepareClipForLauncher (*mc);
+
+                            mc->removeFromParent();
+                            slot->setClip (mc);
+]=]
+[=[                            const Clip::Ptr keep (mc);   /* D4WN */
+                            prepareClipForLauncher (*mc);
+
+                            mc->removeFromParent();
+                            slot->setClip (mc);
+]=])
+
+# RECORD A SYNTH: C0PYC4T plays the synth past D4WN, on a MIDI port of its own - and on Windows a port is open in one place only. A
+# lent port is closed here, as if it were switched off, but nothing of that is saved: D4WN closed or crashed, and it is as before.
+set(D4WN_MARK "/* D4WN: lent ports, 1 */")
+d4wn_patch(playback/devices/tracktion_IODevice.h
+[=[    bool isEnabled() const;
+]=]
+[=[    bool isEnabled() const;
+
+    static void d4wnLend (const juce::StringArray& midiPorts);   /* D4WN (message thread; the device list has to be read again) */
+    static juce::StringArray d4wnLent();
+]=])
+d4wn_patch(playback/devices/tracktion_IODevice.cpp
+[=[bool IODevice::isEnabled() const
+{
+    return enabled;
+}
+]=]
+[=[static juce::SpinLock d4wnLentLock;
+static juce::StringArray d4wnLentPorts;
+static std::atomic<bool> d4wnAnyLent { false };
+
+void IODevice::d4wnLend (const juce::StringArray& midiPorts)
+{
+    const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+    d4wnLentPorts = midiPorts;
+    d4wnAnyLent = ! midiPorts.isEmpty();
+}
+
+juce::StringArray IODevice::d4wnLent()
+{
+    const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+    return d4wnLentPorts;
+}
+
+bool IODevice::isEnabled() const
+{
+    if (d4wnAnyLent && enabled && isMidi())
+    {
+        const juce::SpinLock::ScopedLockType sl (d4wnLentLock);
+
+        if (d4wnLentPorts.contains (name))
+            return false;
+    }
+
+    return enabled;
+}
+]=])
+
+# UNDO brings back an automation curve whose plugin is already gone while something still holds the parameter (a knob of the inspector,
+# the controller): it counted itself in at the plugin, in freed memory (the robot).
+set(D4WN_MARK "/* D4WN: after the plugin, 2 */")
+d4wn_patch(model/automation/tracktion_AutomatableParameter.cpp
+[=[    void triggerAsyncIteratorUpdate()
+    {
+        if (int numPoints = curve.getNumPoints();
+]=]
+[=[    void triggerAsyncIteratorUpdate()
+    {
+        if (parameter.d4wnOrphan)      /* D4WN */
+            return;
+
+        if (int numPoints = curve.getNumPoints();
+]=])

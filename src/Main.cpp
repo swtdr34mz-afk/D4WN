@@ -9,6 +9,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/Views.h"
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
+#include "TestExternal.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
 #include "StateBridge.h"
@@ -854,6 +855,33 @@ private:
                 expect (Session::songsFolder() == d4wnHome(), "SONGS FOLDER: cleared - Documents/D4WN again");
                 if (before.isNotEmpty()) Session::songsFolderSetting().replaceWithText (before);
                 mine.deleteRecursively();
+                /* another song is opened while this one is being exported (the robot, seed 972173: the export's thread went on
+                   reading the song that was gone) - in the middle of it, and right after the button was pressed */
+                {
+                    const auto out = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-export-test"), song = File::createTempFile (".d4wn");
+                    out.deleteRecursively(); out.createDirectory();
+                    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                    se.saveTo (song);
+                    for (int round = 0; round < 6; ++round)
+                    {
+                        const auto wav = out.getChildFile ("mix" + String (round) + ".wav");
+                        if (round % 2 == 0) se.exportSong (wav); else se.exportStems (out);
+                        expect (se.exporting(), "EXPORT: it runs");
+                        if (round > 1) wait (round * 15);
+                        if (round == 2) se.newSong(); else se.load (song);
+                        expect (! se.exporting(), "EXPORT: another song, and the old export is over");
+                        wait (400);
+                        expect (! se.exporting(), "EXPORT: and nothing of it comes back");
+                        int solo = 0; for (auto* t : se.tracks()) solo += t->isSolo (false) ? 1 : 0;
+                        expect (solo == 0, "EXPORT: no solo is left behind");
+                    }
+                    se.load (song);
+                    const auto wav = out.getChildFile ("last.wav");
+                    se.exportSong (wav);
+                    for (int i = 0; i < 1200 && se.exporting(); ++i) wait (25);
+                    expect (wav.getSize() > 10000, "EXPORT: the next one is written as always");
+                    Session::forgetRecent (song); song.deleteFile(); out.deleteRecursively();
+                }
                 std::printf ("freshsong: ok\n");
             }
             if (args.contains ("cyberalert"))   /* the save question: a picture to look at */
@@ -4015,6 +4043,7 @@ private:
                 dev.removeListener (&ears);
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
+            if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {
                 auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };

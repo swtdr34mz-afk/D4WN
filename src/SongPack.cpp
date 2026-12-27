@@ -168,7 +168,10 @@ String Session::whatIsMissing()
     int audio = 0;
     for (auto* a : audioClips()) if (! a->getSourceFileReference().getFile().existsAsFile()) ++audio;
     for (auto* t : tracks()) for (auto* p : t->pluginList.getPlugins()) if (auto* k = dynamic_cast<KitPlugin*> (p)) audio += k->missing;
+    StringArray synths;
+    for (auto* t : hardwareTracks()) if (auto* i = hardwareOf (*t); i != nullptr && i->outputDevice.get().isNotEmpty() && ! externalIsThere (*t)) synths.addIfNotAlreadyThere (shortPort (i->outputDevice.get()));
     String s;
+    if (synths.size() > 0) s << "Not plugged in: " << synths.joinIntoString (", ") << ". ";
     if (plugins.size() > 0) s << "Not installed here: " << plugins.joinIntoString (", ") << " (its sound stays in the song). ";
     if (audio > 0) s << audio << (audio == 1 ? " recording or sample is" : " recordings or samples are") << " not on this computer - on the other one use FILE > Pack song, it takes everything along";
     return s;

@@ -117,7 +117,51 @@ public:
     void setHardwareIn (te::AudioTrack&, const String& audioIn);
     void setClockOut (const String& midiOut, bool on);
     bool isClockOut (const String& midiOut) const;
-    int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */                                    /* mic, guitar, hardware synth */
+    int importW1r3d (const File&, const Array<var>& library);           /* returns the number of devices added */
+
+    /* EXTERNAL SYNTHS (External.cpp): a real synth beside the computer is a track like any other. Its notes go out on a MIDI
+       port, its sound comes back in through the interface - or it stays outside, then the track only sends notes */
+    static PluginDescription externalDesc (const String& midiOut);      /* how the instrument menus name it */
+    static constexpr const char* anyExternal = "EXTERNAL SYNTH";          /* (as a name: on the first port that is free) */
+    static bool isExternalDesc (const PluginDescription& d) { return d.fileOrIdentifier == "d4wn-external"; }
+    te::AudioTrack* addExternal (const String& midiOut);                /* empty: its port is chosen later */
+    void makeExternal (te::AudioTrack&, const String& midiOut);         /* the instrument of this track from now on */
+    String freeExternalPort() const;
+    StringArray externalPorts() const;                                  /* MIDI outputs without the controllers' own ports */
+    String externalUser (const String& midiOut, const te::AudioTrack* notThis) const;   /* the track that plays on it already */
+    bool externalIsThere (te::AudioTrack&) const;                       /* its MIDI port is plugged in */
+    bool externalHears (te::AudioTrack&) const;                         /* its sound comes in */
+    int channelSetting (te::AudioTrack&) const;                         /* 1..16, 0: as it is played (MPE) */
+    double externalMs (te::AudioTrack&) const;                          /* how late the synth answers */
+    void setExternalMs (te::AudioTrack&, double);
+    Array<te::AudioTrack*> unheardExternals() const;                    /* what an export would miss: it cannot hear them */
+    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {});   /* plays the song once and keeps their sound */
+    te::AudioTrack* externalSound (te::AudioTrack&) const;              /* the track with its recorded sound */
+    void setExternalLive (te::AudioTrack&, bool live);                  /* the synth itself, or its recorded sound */
+    void measureExternal (te::AudioTrack&);                             /* finds externalMs by itself */
+    struct ExternalJob { virtual ~ExternalJob() = default; bool measures = false; te::EditItemID track; float progress = 0; virtual bool isOn (te::EditItemID) const = 0; };
+    std::unique_ptr<ExternalJob> externalJob;                           /* runs right now: a recording or a measurement */
+    void stopExternalJob();
+    bool placeExternalSound (te::AudioTrack&, const File&);             /* (External.cpp) */
+    void tendExternals();                                               /* a few times a second: channel, delay, ports that come and go */
+    static bool isDawPortName (const String&);
+    /* RECORD A SYNTH (Copycat.cpp): C0PYC4T plays and records it, so that it can become a plugin */
+    static inline const Identifier forPluginID { "d4wnForPlugin" };       /* the panel shows that page */
+    static bool isCopycat (const te::Plugin&);
+    std::unique_ptr<PluginDescription> copycatPlugin() const;           /* installed? */
+    StringArray copycatSynths();                                        /* the ones it knows */
+    String copycatPort();                                               /* a free port with a synth on it that C0PYC4T knows, else any free one */
+    String copycatSynth (te::AudioTrack&) const;                        /* the one that was chosen, or what its port is called like */
+    void setCopycatSynth (te::AudioTrack&, const String&);
+    te::ExternalPlugin* copycatAt (te::AudioTrack&) const;              /* the C0PYC4T that has this synth right now */
+    String lendToCopycat (te::AudioTrack&);                             /* what is missing for it, or nothing: it opens */
+    void takeFromCopycat (te::AudioTrack&);
+    void tendCopycat();
+    void lendPorts (const StringArray&);
+    void wakeAfterCopycat (te::AudioTrack&);
+    StringArray copycatHas; int copycatTick = 0, copycatGone = 0; te::Plugin::Ptr copycatNew;   /* (on its way into its track) */
+    String externalSig;
+    StringArray externalPlaying;                                    /* mic, guitar, hardware synth */
     void deleteTrack (te::AudioTrack*);
     static bool isInstrumentTrack (te::AudioTrack&);
     StringArray audioInputs() const;                                    /* names of the interface inputs (opens them first) */
@@ -519,6 +563,9 @@ public:
     std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
     String renderLabel;
     void nextRender();
+    void dropRenders();
+    int renderSong = 0;     /* counts up when a song goes: what an export of the old one still sends is not for the new one */
+    File renderFile;
     te::Renderer::Parameters renderParams (const File&, bool master);
     String focusSig;
     ReferenceCountedArray<te::AutomatableParameter> focusKnobs;   /* held: a plugin removed meanwhile stays valid */

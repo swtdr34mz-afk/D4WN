@@ -7,8 +7,40 @@
 static int fails = 0;
 #define CHECK(c, msg) do { if (! (c)) { std::printf ("FAIL: %s\n", msg); ++fails; } } while (0)
 
+/* another sample rate while the effects still sound (the robot: written behind the end of the echo's line), and TAPE STOP pressed
+   in the very moment the memory starts over (read one behind its end). This test is built so that it notices */
+static void rates()
+{
+    for (int fx = 0; fx < PerformFx::numFx; ++fx)
+    {
+        PerformFx p; p.bpm = 90;
+        for (double sr : { 96000.0, 44100.0, 192000.0, 64000.0, 48000.0, 8000.0 })
+        {
+            p.prepare (sr);
+            std::vector<float> l (512), r (512); float* ch[2] = { l.data(), r.data() };
+            for (int b = 0; b * 512 < (int) (sr * 3.8); ++b)
+            {
+                p.held[fx] = b % 200 < 150; p.held[PerformFx::echo] = true;
+                for (size_t i = 0; i < 512; ++i) l[i] = r[i] = 0.3f * std::sin ((float) (b * 512 + (int) i) * 0.03f);
+                p.process (ch, 2, 512);
+                for (auto v : l) CHECK (std::isfinite (v), "finite after another rate");
+            }
+        }
+    }
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        PerformFx p; p.bpm = 60; p.prepare (sr); p.setting (PerformFx::tapeStop, 0) = 1.0f;
+        std::vector<float> l (4), r (4); float* ch[2] = { l.data(), r.data() };
+        for (int i = 0; i < (int) sr; ++i) p.process (ch, 2, 4);      /* four seconds: once round */
+        p.held[PerformFx::tapeStop] = true;
+        p.process (ch, 2, 4);
+        CHECK (std::isfinite (l[0]), "TAPE STOP where the memory starts over");
+    }
+}
+
 int main()
 {
+    rates();
     const double sr = 48000;
     for (int fx = 0; fx < PerformFx::numFx; ++fx)
     {

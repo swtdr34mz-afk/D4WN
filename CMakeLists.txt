@@ -125,6 +125,8 @@ target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
     src/Session.cpp
+    src/External.cpp
+    src/Copycat.cpp
     src/Card.cpp
     src/SongPack.cpp
     src/Assist.cpp
@@ -237,6 +239,7 @@ target_compile_features(CaptureTest PRIVATE cxx_std_20)
 add_test(NAME capture COMMAND CaptureTest)
 add_executable(PerformTest tests/perform_test.cpp)
 target_compile_features(PerformTest PRIVATE cxx_std_20)
+target_compile_definitions(PerformTest PRIVATE _GLIBCXX_ASSERTIONS _MSVC_STL_HARDENING=1)   # an index behind the end stops it
 add_test(NAME perform COMMAND PerformTest)
 add_executable(FourAmTest tests/fouram_test.cpp)
 target_compile_features(FourAmTest PRIVATE cxx_std_20)
@@ -335,8 +338,10 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook onestep goneknob WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_panels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_external COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
     add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_external COMMAND SwtdDaw --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_panels COMMAND SwtdDaw --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})   # Direct2D: the pictures beside the menus
 endif()
 

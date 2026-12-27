@@ -22,6 +22,11 @@ for ((seed = FIRST; seed < FIRST + COUNT; ++seed)); do
         echo "== seed $seed: WRONG (exit $code, $((SECONDS - t0)) s)"
         grep -E 'robot, seed|ERROR: Addr|runtime error|terminate called|Assertion' "$D/out.txt" | head -5
         grep -E '^ +#[0-9]+ ' "$D/out.txt" | grep -vE '/juce_(events|core)/|__asan|libc\.so' | head -${ROBOT_FRAMES:-14} | sed 's/ (BuildId.*//' | cut -c1-230
+        # D4WN's own crash note has addresses only: the file and line of each (needs a build with line tables)
+        if [ -f "$D/home/Documents/D4WN/crash.txt" ] && SYM=$(command -v llvm-symbolizer || command -v llvm-symbolizer-18); then
+            grep "^$APP(" "$D/home/Documents/D4WN/crash.txt" | grep -o '(+0x[0-9a-f]*)' | tr -d '(+)' | awk 'NR > 4' | head -${ROBOT_FRAMES:-14} |
+                "$SYM" --obj="$APP" --functions=short --inlines --output-style=GNU 2> /dev/null | paste -d' ' - - | sed "s#$PWD/##; s/^/   at /" | cut -c1-200 | head -30
+        fi
         echo "   the last steps:"; tail -6 "$D/robot.log" | sed 's/^/   /' | cut -c1-200
     else
         echo "== seed $seed: ok ($((SECONDS - t0)) s) $(grep -o 'robot, seed.* mistakes.*' "$D/out.txt" | tail -1)"

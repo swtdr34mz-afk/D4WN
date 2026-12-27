@@ -173,6 +173,25 @@ Devices that sit **in front of** the instrument and change the notes before it p
 
 **TO CLIP** writes what you hear into the clip as normal notes (the selected clip, or all of the track) and switches the NOTE FX off. Undo brings both back. M1CR0 stays on: a clip cannot hold a tuning.
 
+## EXTERNAL SYNTH
+A real synth beside the computer is a track like any other: **+ TRACK > External synth**, then its MIDI port. Or take **EXTERNAL SYNTH** from the shelf on the right. You play it, record its notes, edit them, put NOTE FX and CHORD MODE in front of it.
+
+Its panel shows the two cables. A note runs out along the cold one, the sound comes back along the hot one. A cable that hangs down is missing.
+- **MIDI PORT**: its own USB port, or the MIDI out of your interface. The same menu sends it the clock.
+- **CHANNEL**: the same number as in the synth. **AS IT IS PLAYED** keeps the channels, for an MPE keyboard and an MPE synth.
+- **SOUND IN**: the input its audio cable is in. Then it has its channel in the mixer, with EQ, compressor, effects and sends. **NONE**: it only gets notes and is heard outside of D4WN.
+- **TIME**: a synth answers a few milliseconds late. **MEASURE** sends six notes, listens and sets it; D4WN makes up for it. Choose a short, hard sound on the synth first. Without a sound input the notes wait by themselves for what D4WN plays.
+- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. FILE > Export asks you when a synth would be missing, and records all of them in one go.
+
+The same settings are in the INSPECTOR, under IN and OUT.
+
+### RECORD A SYNTH
+All of its sounds, so that it can become a plugin. The tile on the start screen makes a song with your synth in it; in a song it is the second page of the panel, **ALL OF IT, FOR A PLUGIN**. The recording is done by **C0PYC4T**, a free plugin from P0RT4L.
+- Set **MIDI PORT**, **CHANNEL** and **SOUND IN**, play a few keys on the panel: both cables have to light up.
+- **WHICH SYNTH**: often D4WN knows it from the name of its port. Yours is not in the list? GENERIC CC, and teach C0PYC4T its knobs.
+- **OPEN C0PYC4T** puts it on a track of its own, set to all that, and gives it the synth's MIDI port. Press CHECK there, then START, and leave the synth alone until it is done. It packs a ZIP.
+- **DONE** takes C0PYC4T away, and the synth plays its track again.
+
 ## CHORD MODE (F6)
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
 TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or
