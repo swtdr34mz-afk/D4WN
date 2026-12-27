@@ -152,7 +152,10 @@ inline int testExternal (MainView& v, const StringArray& args)
         }
         ok (se.unheardExternals().isEmpty(), "an export misses nothing any more");
         wait (300); if (panel != nullptr) { picture (*panel, "external-recorded.png", panel->getLocalBounds()); String s; externalTest (*panel, "outside", &s); ok (s.isEmpty(), "panel with a recording: every word fits " + s); }
-        if (panel != nullptr) { ok (externalTest (*panel, "LIVE", nullptr) && ! t->isMuted (false) && snd != nullptr && snd->isMuted (false), "LIVE: the synth again"); ok (externalTest (*panel, "RECORDED", nullptr) && t->isMuted (false), "RECORDED: its sound"); }
+        if (panel != nullptr) { ok (externalTest (*panel, "LIVE", nullptr) && ! t->isMuted (false) && snd != nullptr && snd->isMuted (false), "LIVE: the synth again"); ok (externalTest (*panel, "RECORDED", nullptr) && t->isMuted (false), "RECORDED: its sound"); se.stepBack(); se.stepBack(); wait (100); ok (t->isMuted (false), "both on the UNDO list"); }
+        { const int n = se.tracks().size(); se.setExternalLive (*t, true); se.stepBack(); wait (100); ok (t->isMuted (false) && se.externalSound (*t) == snd && se.tracks().size() == n, "UNDO: LIVE goes back to RECORDED"); }
+        se.stepBack(); wait (200); ok (se.externalSound (*t) == nullptr && ! t->isMuted (false), "UNDO after the recording: its track is gone and the synth plays, not silence");
+        se.stepBack (true); wait (200); snd = se.externalSound (*t); ok (snd != nullptr && t->isMuted (false), "REDO: both are back");
         const int k = se.tracks().size();
         se.recordExternals ({ t }); wait (700); se.stop(); until ([&] { return se.externalJob == nullptr; }); wait (200);
         ok (se.tracks().size() == k && se.externalSound (*t) == snd && t->isMuted (false), "STOP in the middle: everything as before");

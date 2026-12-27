@@ -530,7 +530,7 @@ private:
             }
             const String kickTip = "Make room for the kick: this track dips on every kick.";
             if (nextText.isEmpty() && ! external && ! ducked && t != s.beatTrack() && s.beatTrack() != nullptr && inst != nullptr && ! tipsDone.contains (kickTip))
-                next (kickTip, { { "DUCK TO KICK", [this, t] { s.duckTo (*t, PumpPlugin::kick); sig = {}; } },
+                next (kickTip, { { "DUCK TO KICK", [this, id] { if (auto* x = extmenu::find (s, id)) s.duckTo (*x, PumpPlugin::kick); sig = {}; } }      /* (by its number: the track may be gone by the time you click) */,
                                  { "NOT NOW", [this, kickTip] { tipsDone.addIfNotAlreadyThere (kickTip); sig = {}; } } });
         }
         else { title = "NOTHING SELECTED"; sub = "click a track, a clip or a rack lane"; colour = DIM; }

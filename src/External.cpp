@@ -168,6 +168,9 @@ void Session::tendExternals()
 }
 
 /* ------------------------------------------------------------------------------------ its sound --- */
+/* (the engine leaves M and S out of UNDO. Here the switch belongs to the step: UNDO after a recording must not leave a silent synth) */
+static void muteWithUndo (te::Track& t, bool on) { t.state.setProperty (te::IDs::mute, on, &t.edit.getUndoManager()); }
+
 te::AudioTrack* Session::externalSound (te::AudioTrack& t) const
 {
     const auto id = t.itemID.toString();
@@ -178,9 +181,10 @@ te::AudioTrack* Session::externalSound (te::AudioTrack& t) const
 void Session::setExternalLive (te::AudioTrack& t, bool live)
 {
     auto* snd = externalSound (t);
-    if (snd == nullptr) { t.setMute (false); return; }
     newUndoStep (*edit, live ? "The synth itself" : "Its recorded sound");
-    t.setMute (! live); snd->setMute (live);
+    muteWithUndo (t, ! live && snd != nullptr);
+    if (snd == nullptr) { changed(); return; }
+    muteWithUndo (*snd, live);
     say (live ? t.getName() + " plays itself again, its recorded sound is muted" : "The recorded sound of " + t.getName() + " plays, the synth is muted");
     changed();
 }
@@ -535,8 +539,8 @@ bool Session::placeExternalSound (te::AudioTrack& t, const File& f)
     for (int i = clips.size(); --i >= 0;) clips[i]->removeFromParent();
     auto c = nt->insertWaveClip (t.getName(), f, { { te::TimePosition(), te::TimeDuration::fromSeconds (len) }, te::TimeDuration() }, false);
     if (c == nullptr) return false;
-    nt->setMute (false);
-    t.setMute (true);
+    muteWithUndo (*nt, false);
+    muteWithUndo (t, true);
     changed();
     return true;
 }

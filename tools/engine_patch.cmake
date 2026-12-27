@@ -730,3 +730,18 @@ d4wn_patch(playback/tracktion_DeviceManager.cpp
                 midiOuts.add ({ n, "d4wn:" + n });
 
 ]=])
+
+# R3W1ND while the track plays its LIVE clips: the new clip goes from the track into a slot, and was freed on the way (the robot).
+set(D4WN_MARK "/* D4WN: into a slot, 1 */")
+d4wn_patch(playback/devices/tracktion_MidiInputDevice.cpp
+[=[                            prepareClipForLauncher (*mc);
+
+                            mc->removeFromParent();
+                            slot->setClip (mc);
+]=]
+[=[                            const Clip::Ptr keep (mc);   /* D4WN */
+                            prepareClipForLauncher (*mc);
+
+                            mc->removeFromParent();
+                            slot->setClip (mc);
+]=])

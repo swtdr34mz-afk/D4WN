@@ -20,6 +20,7 @@ Where every part lives: docs/history/HANDOFF-to-11.6.md (panel pictures, BEAT li
 - TIME = `manualAdjustMs`. With a sound input the engine delays everything else; without one the notes wait (`d4wnLater`: the card's output delay + the graph's + TIME).
 - RECORD ITS SOUND writes what comes in, dry, from the song's first beat; it lands on a copy of the channel (`d4wnSoundOf`), the synth is muted.
 - Self-test `external` (every build, Linux and Windows) on src/TestCard.h: a sound card and a synth that are not there, in real time. `extpics`: pictures.
+- The engine keeps M and S out of UNDO; here the mute is on the list (`muteWithUndo`), or UNDO after a recording leaves a silent synth.
 - Not tried with a real synth yet. No program change, no knobs of the synth from D4WN.
 
 ## Next: RECORD A SYNTH (agreed on 26.12.2026, the plan is waiting for a yes)

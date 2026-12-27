@@ -36,9 +36,9 @@ inline StringArray describeSong (Session& s)
         for (auto* c : cs)
         {
             if (c->getLengthInBeats().inBeats() < 1.0e-6) continue;   /* (a take of nothing: the engine drops it when the song opens) */
-            String k = "  clip " + c->getName() + " " + String (c->getStartBeat().inBeats(), 3) + " + " + String (c->getLengthInBeats().inBeats(), 3) + (c->isMuted() ? " muted" : "");
+            String k = "  clip " + c->getName() + " " + String (c->getStartBeat().inBeats() + 1.0e-5, 3) + " + " + String (c->getLengthInBeats().inBeats() + 1.0e-5, 3) + (c->isMuted() ? " muted" : "");
             if (auto* mc = dynamic_cast<te::MidiClip*> (c)) k << ", " << mc->getSequence().getNumNotes() << " notes";
-            if (auto* sc = dynamic_cast<te::StepClip*> (c)) { if (s.linked() && ! s.rackPlays()) k = k.replace (" muted", "");   /* (the machine plays itself: BEAT is quiet) */ int on = 0; auto pat = sc->getPattern (0); for (int ch = 0; ch < sc->getChannels().size(); ++ch) for (int n = 0; n < pat.getNumNotes(); ++n) on += pat.getNote (ch, n) ? 1 : 0; k << ", " << on << " steps of " << pat.getNumNotes(); }
+            if (auto* sc = dynamic_cast<te::StepClip*> (c)) { if (s.linked() && ! s.rackPlays()) k = k.replace (" muted", "");   /* (the machine plays itself: BEAT is quiet) */ int on = 0; auto pat = sc->getPattern (0); for (int ch = 0; ch < sc->getChannels().size(); ++ch) for (int n = 0; n < pat.getNumNotes(); ++n) on += pat.getNote (ch, n) ? 1 : 0; k << ", " << on << " steps of " << (Session::repeats (*sc) ? pat.getNumNotes() : jmin (pat.getNumNotes(), Session::stepsOfClip (*sc))); }   /* (a pattern that does not repeat only grows, room behind the clip's end is no difference) */
             d.add (k);
         }
         int slots = 0; for (auto* sl : t->getClipSlotList().getClipSlots()) slots += sl != nullptr && sl->getClip() != nullptr ? 1 : 0;
@@ -426,8 +426,8 @@ private:
                 case 1: s.setHardwareIn (t, in.isEmpty() || rnd.nextInt (3) == 0 ? String() : in[rnd.nextInt (in.size())]); break;
                 case 2: s.setChannel (t, rnd.nextInt (17)); break;
                 case 3: s.setExternalMs (t, rnd.nextInt (60)); break;
-                case 4: s.recordExternals ({ &t }); break;
-                case 5: s.measureExternal (t); break;
+                case 4: if (! set.undo) s.recordExternals ({ &t }); break;       /* (these two go on for a while: nothing to compare yet) */
+                case 5: if (! set.undo) s.measureExternal (t); break;
                 case 6: s.setExternalLive (t, rnd.nextBool()); break;
                 default: if (auto* x = instrumentOf (t)) openPluginWindow (*x); break;
             } });
