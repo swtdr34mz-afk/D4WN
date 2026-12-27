@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.2
 - A song that was saved with SOLO on opened silent, and nothing said why. Now D4WN tells you when it opens one
 - While a track is on SOLO the display shows a yellow lamp with its name, wherever the track is. One click on it and everything plays again
 
