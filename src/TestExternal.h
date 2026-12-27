@@ -318,7 +318,8 @@ inline int testExternal (MainView& v, const StringArray& args)
         v.setSize (was.getWidth(), was.getHeight());
         const bool clicked = startCardTest (v, true); wait (900);
         const auto h = se.hardwareTracks();
-        ok (clicked && h.size() == 1 && se.tracks().size() == 1 && se.hardwareOf (*h[0])->outputDevice.get() == (se.copycatPlugin() != nullptr ? take5 : se.externalPorts()[0]), "a click: a song with the synth, on the port that C0PYC4T knows");
+        const auto on = h.size() == 1 ? se.hardwareOf (*h[0])->outputDevice.get() : String();
+        ok (clicked && se.tracks().size() == 1 && (on == take5 || (on == box && se.copycatPlugin() == nullptr)), "a click: a song with the synth, on the port that C0PYC4T knows (" + on + ")");   /* (never Windows' own little synth) */
         auto* q = externalPanel (v);
         ok (q != nullptr && (externalTest (*q, "has OPEN C0PYC4T", nullptr) || externalTest (*q, "has GET C0PYC4T", nullptr)), "its panel is open on the page for C0PYC4T");
         if (q != nullptr) picture (v, "start-click.png", v.getLocalBounds());
