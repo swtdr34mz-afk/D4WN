@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Dawn has seven new clips for quiet moments. You see them when the song rests and in calm passages. Her clips are downloaded once with this update, so it is a bigger one <!-- no-announce -->
 
 ## 12.1
 - The Discord links go to an invite that never expires (the old one ends on 28 December) <!-- no-announce -->
