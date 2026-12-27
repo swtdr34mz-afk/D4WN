@@ -69,8 +69,6 @@ static File danceFile() { return d4wnHome().getChildFile ("holodance.txt"); }
 bool Hologram::dances() { return danceFile().loadFileAsString().trim() != "0"; }
 void Hologram::setDances (bool on) { danceFile().getParentDirectory().createDirectory(); danceFile().replaceWithText (on ? "1" : "0"); }
 
-/* her clips: 'HOLO', count, fps, width, height, x0, x1, y1 (the clips keep the top y1 of their frame), then per clip
-   id, pool, frame count and the frame sizes, then the JPEGs (grey: brightness only, the colours come from the still) */
 /* Windows, Linux: next to the program (a .deb puts it in /usr/share/d4wn); Mac: in the app's Resources */
 static File dancePackFile()
 {
@@ -83,51 +81,34 @@ static File dancePackFile()
    #endif
 }
 
-namespace
+/* the clips are a file next to the program (CMakeLists.txt, D4WN_DANCE_PACK), read from the disk as she dances; without
+   it she just stands still */
+static const holo::ClipPack& clipPack()
 {
-    struct ClipPack
-    {
-        int fps = 10, w = 0, h = 0; float x0 = 0, x1 = 1, y1 = 1;
-        struct Clip { int pool = 0; std::vector<std::pair<const uint8*, int>> frames; };
-        std::vector<Clip> clips;
-        static const ClipPack& get()
-        {
-            static ClipPack p = [] {
-                ClipPack k;
-                /* the clips are a file next to the program (CMakeLists.txt, D4WN_DANCE_PACK), read from the disk as she
-                   dances; without it she just stands still */
-                static std::unique_ptr<juce::MemoryMappedFile> whole;
-                whole = std::make_unique<juce::MemoryMappedFile> (dancePackFile(), juce::MemoryMappedFile::readOnly);
-                const auto* d = (const uint8*) whole->getData();
-                const int size = d != nullptr ? (int) whole->getSize() : 0;
-                if (size < 24 || std::memcmp (d, "HOLO", 4) != 0) return k;
-                auto u16 = [d] (int at) { return (int) (d[at] | (d[at + 1] << 8)); };
-                auto u32 = [d] (int at) { return (int) ((uint32) d[at] | ((uint32) d[at + 1] << 8) | ((uint32) d[at + 2] << 16) | ((uint32) d[at + 3] << 24)); };
-                auto f32 = [&] (int at) { uint32 v = (uint32) u32 (at); float f; std::memcpy (&f, &v, 4); return f; };
-                const int n = u16 (4); k.fps = u16 (6); k.w = u16 (8); k.h = u16 (10);
-                k.x0 = f32 (12); k.x1 = f32 (16); k.y1 = f32 (20);
-                int at = 24;
-                std::vector<std::vector<int>> sizes;
-                for (int i = 0; i < n && at + 8 <= size; ++i)
-                {
-                    Clip c; c.pool = u16 (at + 2); const int fr = u32 (at + 4); at += 8;
-                    std::vector<int> sz; for (int f = 0; f < fr; ++f) { sz.push_back (u32 (at)); at += 4; }
-                    k.clips.push_back (c); sizes.push_back (sz);
-                }
-                for (size_t i = 0; i < k.clips.size(); ++i)
-                    for (int len : sizes[i]) { if (at + len > size) break; k.clips[i].frames.push_back ({ d + at, len }); at += len; }
-                return k; } ();
-            return p;
-        }
-    };
+    static const holo::ClipPack p = [] {
+        holo::ClipPack k;
+        static std::unique_ptr<juce::MemoryMappedFile> whole;
+        whole = std::make_unique<juce::MemoryMappedFile> (dancePackFile(), juce::MemoryMappedFile::readOnly);
+        k.open ((const uint8_t*) whole->getData(), whole->getSize());
+        return k; } ();
+    return p;
 }
 
-int Hologram::clipCount() { return (int) ClipPack::get().clips.size(); }
+int Hologram::clipCount() { return (int) clipPack().clips.size(); }
+
+/* for the start check of the builds: the first and a middle picture of every clip can be read */
+int Hologram::readableClips()
+{
+    holo::ClipReader r; std::vector<uint8> px; int n = 0;
+    for (int c = 0; c < clipCount(); ++c)
+        if (r.read (clipPack(), c, 0, px) && r.read (clipPack(), c, (int) clipPack().clips[(size_t) c].frames.size() / 2, px)) ++n;
+    return n;
+}
 
 Rectangle<float> Hologram::danceArea (float sway, float hover) const
 {
     /* she fills the panel from the top of her head (about 6 % down the clip frame) to just below her knees */
-    const auto& p = ClipPack::get();
+    const auto& p = clipPack();
     const float frameH = p.h > 0 ? (float) p.h / jmax (0.1f, p.y1) : 1280.0f;   /* the clips keep only the top y1 of the frame */
     const float aspect = p.w > 0 ? (float) p.w / frameH : 0.5625f;
     const float fit = 0.80f;   /* the panel ends just below her knees (80 % down the clip frame) */
@@ -139,22 +120,10 @@ const Hologram::Gray& Hologram::gray (int clip, int frame)
 {
     for (auto* g : { &grayA, &grayB }) if (g->clip == clip && g->frame == frame) return *g;
     Gray& g = (grayA.clip == clip && grayA.frame == frame - 1) ? grayB : grayA;   /* keep the neighbour */
-    const auto& p = ClipPack::get();
-    const auto& f = p.clips[(size_t) clip].frames[(size_t) frame];
-    auto im = ImageFileFormat::loadFrom (f.first, (size_t) f.second);
+    const auto& p = clipPack();
     g.clip = clip; g.frame = frame;
-    g.rgb.assign ((size_t) (p.w * p.h * 3), 0);
-    if (im.isValid() && im.getWidth() == p.w && im.getHeight() == p.h)
-    {
-        im = im.convertedToFormat (Image::RGB);
-        Image::BitmapData b (im, Image::BitmapData::readOnly);
-        for (int y = 0; y < p.h; ++y)
-        {
-            auto* o = &g.rgb[(size_t) (y * p.w * 3)];
-            const auto* px = b.getLinePointer (y);
-            for (int x = 0; x < p.w; ++x, px += b.pixelStride, o += 3) { const auto* c = reinterpret_cast<const PixelRGB*> (px); o[0] = c->getRed(); o[1] = c->getGreen(); o[2] = c->getBlue(); }
-        }
-    }
+    if (reader == nullptr) reader = std::make_unique<holo::ClipReader>();
+    reader->read (p, clip, frame, g.rgb);
     return g;
 }
 
@@ -162,7 +131,7 @@ const Hologram::Gray& Hologram::gray (int clip, int frame)
    colours; black is the empty air around her, and she fades out at the edges of the area the clips cover */
 void Hologram::composeClip (int clip, double pos)
 {
-    const auto& p = ClipPack::get();
+    const auto& p = clipPack();
     const int n = (int) p.clips[(size_t) clip].frames.size();
     if (n == 0) return;
     if (clip == clipImgClip && std::abs (pos - clipImgPos) < 1e-6) return;
@@ -245,10 +214,22 @@ void Hologram::resized()
     for (int i = 0; i < n; ++i) { answer[i].setBounds (row.removeFromLeft (w)); row.removeFromLeft (4); }
 }
 
+/* in the tour she talks bigger, and her box grows with what she says */
+static AttributedString guideWords (const String& t, Colour c)
+{
+    AttributedString as; as.append (t, theme::font (16.0f, false), c); as.setWordWrap (AttributedString::byWord);
+    return as;
+}
+float Hologram::guideTextH (float width) const
+{
+    TextLayout tl; tl.createLayout (guideWords (line, theme::TEXT), width);
+    return tl.getHeight();
+}
+
 Rectangle<float> Hologram::bubbleArea() const
 {
     /* low on the figure, above NEXT STEP; taller when it asks */
-    const float h = guide ? 138.0f : questionIdx != -1 ? 118.0f : 86.0f;
+    const float h = guide ? jmax (138.0f, guideTextH ((float) getWidth() - 48.0f) + 34.0f) : questionIdx != -1 ? 118.0f : 86.0f;
     return Rectangle<float> (12.0f, (float) getHeight() - h - 14.0f, (float) getWidth() - 24.0f, h);
 }
 
@@ -478,7 +459,7 @@ void Hologram::paint (Graphics& g)
     /* the director: what she does right now (see HoloDirector.h) */
     {
         auto& tr = s.edit->getTransport();
-        const bool canMove = ! light::now() && ! guide && dances() && ! ClipPack::get().clips.empty();
+        const bool canMove = ! light::now() && ! guide && dances() && ! clipPack().clips.empty();
         holo::DirectorIn in;
         in.nowMs = now;
         in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
@@ -514,7 +495,7 @@ void Hologram::paint (Graphics& g)
         if (! canMove) in.msSinceInput = 0;   /* no idle scenes either */
         if (! directorReady)
         {
-            const auto& pk = ClipPack::get();
+            const auto& pk = clipPack();
             std::vector<holo::ClipInfo> ci;
             for (auto& c : pk.clips) ci.push_back ({ c.pool, (double) c.frames.size() / (double) jmax (1, pk.fps) });
             director.setClips (ci);
@@ -571,7 +552,7 @@ void Hologram::paint (Graphics& g)
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
-    const auto fd = isStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
+    const auto fd = isStill ? dest : dance.withHeight (dance.getHeight() * clipPack().y1);
     /* the bloom: a soft halo that breathes with her (the still's; the clips carry their own glow) */
     if (isStill && glow.isValid())
     {
@@ -668,7 +649,7 @@ void Hologram::paint (Graphics& g)
     }
     };
     drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
-    const auto fdNow = figStill ? dest : dance.withHeight (dance.getHeight() * ClipPack::get().y1);
+    const auto fdNow = figStill ? dest : dance.withHeight (dance.getHeight() * clipPack().y1);
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -734,11 +715,11 @@ void Hologram::paint (Graphics& g)
         g.strokePath (box, PathStrokeType (1.0f));
         auto tx = b.reduced (12, 8);
         g.setColour (theme::GLOW.withAlpha (fade));
-        g.setFont (theme::font (10.0f));
+        g.setFont (theme::font (guide ? 12.0f : 10.0f));
         g.drawText ("//  D4WN", tx.removeFromTop (14), Justification::centredLeft);
         const int shown = jmin (line.length(), (int) typed);
         AttributedString as;
-        as.append (line.substring (0, shown), theme::font (13.0f, false), theme::TEXT.withAlpha (fade));
+        as.append (line.substring (0, shown), theme::font (guide ? 16.0f : 13.0f, false), theme::TEXT.withAlpha (fade));
         as.setWordWrap (AttributedString::byWord);
         TextLayout tl; tl.createLayout (as, tx.getWidth());
         tl.draw (g, tx.withHeight (tl.getHeight() + 2));

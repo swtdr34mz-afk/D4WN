@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #pragma once
 #include "HoloDirector.h"
+#include "DawnClips.h"
 #include "../Common.h"
 #include "Theme.h"
 class Session;
@@ -14,7 +15,8 @@ class Hologram : public Component, private Timer
 public:
     explicit Hologram (Session&);
     ~Hologram() override;
-    static int clipCount();        /* how many dance clips the file next to the program has (0: it is missing) */
+    static int clipCount();            /* how many dance clips the file next to the program has (0: it is missing) */
+    static int readableClips();        /* how many of them can really be read (the start check of the builds) */
     static inline double danceBeatOverride = -1.0;   /* shots: dance as if the song stood at this beat */
     static inline int shotPlaying = -1;               /* shots: 0 stopped, 1 playing */
     static inline int shotClip = -1; static inline double shotPos = 0;   /* pictures: exactly this moment of this clip */
@@ -64,10 +66,12 @@ private:
     int clipImgClip = -1; double clipImgPos = -1;
     struct Gray { int clip = -1, frame = -1; std::vector<uint8> rgb; };
     Gray grayA, grayB;
+    std::unique_ptr<holo::ClipReader> reader;
     int energy = 0; double energyAt = 0;
     double transStart = -1e9;            /* a cut between two pictures: the glitch that hides it */
     Image prevFig; Rectangle<float> prevRel { 0, 0, 1, 1 }; bool prevStill = true;
     const Gray& gray (int clip, int frame);
+    float guideTextH (float width) const;
     void composeClip (int clip, double pos);
     Rectangle<float> danceArea (float sway, float hover) const;   /* where a clip frame sits: head to knees fill the panel */
     void loadFigure();

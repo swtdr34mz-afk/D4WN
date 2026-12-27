@@ -72,36 +72,18 @@ juce_add_binary_data(D4wnData SOURCES
     res/city.bin
     res/devices.json)
 
-# Dawn's dance clips (about 50 of the 62 MB of a download, and they hardly ever change) are a file of their own next to
-# the program, dance-<start of its SHA-256>.pack, so an update can leave them out: P0RT4L keeps the installed file when
+# Dawn's dance clips (AV1 video, more than half of a download, and they hardly ever change) are a file of their own next
+# to the program, dance-<start of its SHA-256>.pack, so an update can leave them out: P0RT4L keeps the installed file when
 # the new version wants the same one. New clips = a new name = the whole download once.
-set(DANCE_PARTS "")
-set(DANCE_WANT 0)
-foreach(i 1 2 3 4)
-    set(part ${CMAKE_CURRENT_SOURCE_DIR}/res/hologram_clips_${i}.bin)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${part})
-    list(APPEND DANCE_PARTS ${part})
-    file(SIZE ${part} n)
-    math(EXPR DANCE_WANT "${DANCE_WANT} + ${n}")
-endforeach()
+set(DANCE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/res/dawn_clips.bin)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${DANCE_SRC})
 set(DANCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/dance)
 file(REMOVE_RECURSE ${DANCE_DIR})
 file(MAKE_DIRECTORY ${DANCE_DIR})
-if(CMAKE_HOST_WIN32)
-    string(REPLACE ";" "+" DANCE_SRC "hologram_clips_1.bin;hologram_clips_2.bin;hologram_clips_3.bin;hologram_clips_4.bin")
-    file(TO_NATIVE_PATH "${DANCE_DIR}/all.tmp" DANCE_OUT)
-    execute_process(COMMAND cmd /c copy /b ${DANCE_SRC} ${DANCE_OUT} WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/res OUTPUT_QUIET)
-else()
-    execute_process(COMMAND cat ${DANCE_PARTS} OUTPUT_FILE ${DANCE_DIR}/all.tmp)
-endif()
-file(SIZE ${DANCE_DIR}/all.tmp DANCE_SIZE)
-if(NOT DANCE_SIZE EQUAL DANCE_WANT)
-    message(FATAL_ERROR "the dance clips were not put together right: ${DANCE_SIZE} bytes instead of ${DANCE_WANT}")
-endif()
-file(SHA256 ${DANCE_DIR}/all.tmp DANCE_SHA)
+file(SHA256 ${DANCE_SRC} DANCE_SHA)
 string(SUBSTRING ${DANCE_SHA} 0 8 DANCE_SHA)
 set(DANCE_PACK dance-${DANCE_SHA}.pack)
-file(RENAME ${DANCE_DIR}/all.tmp ${DANCE_DIR}/${DANCE_PACK})
+configure_file(${DANCE_SRC} ${DANCE_DIR}/${DANCE_PACK} COPYONLY)
 target_compile_definitions(SwtdDaw PRIVATE D4WN_DANCE_PACK="${DANCE_PACK}")
 if(APPLE)
     set(DANCE_TO "$<TARGET_BUNDLE_CONTENT_DIR:SwtdDaw>/Resources")
@@ -194,6 +176,7 @@ else()
     target_compile_options(D4wnLxr PRIVATE -w -O2)
 endif()
 
+add_subdirectory(third_party/dav1d)   # reads Dawn's clips
 target_link_libraries(SwtdDaw PRIVATE
     tracktion::tracktion_core
     tracktion::tracktion_engine
@@ -204,7 +187,8 @@ target_link_libraries(SwtdDaw PRIVATE
     juce::juce_opengl
     juce::juce_recommended_config_flags
     D4wnData
-    D4wnLxr)
+    D4wnLxr
+    D4wnAv1)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     target_compile_options(SwtdDaw PRIVATE -Wno-unknown-pragmas)
@@ -232,6 +216,10 @@ add_test(NAME mind COMMAND MindTest)
 add_executable(HoloTest tests/holo_test.cpp)
 target_compile_features(HoloTest PRIVATE cxx_std_20)
 add_test(NAME holo COMMAND HoloTest)
+add_executable(ClipsTest tests/clips_test.cpp)
+target_compile_features(ClipsTest PRIVATE cxx_std_20)
+target_link_libraries(ClipsTest PRIVATE D4wnAv1)
+add_test(NAME clips COMMAND ClipsTest ${CMAKE_CURRENT_SOURCE_DIR}/res/dawn_clips.bin)
 add_executable(ChordTest tests/chord_test.cpp)
 target_compile_features(ChordTest PRIVATE cxx_std_20)
 add_test(NAME chordmode COMMAND ChordTest)

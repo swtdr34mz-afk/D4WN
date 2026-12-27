@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- D4WN is much smaller: the Windows download went from 94 to about 37 MB. Dawn still has all of her 29 clips, they are packed as real video now <!-- no-announce -->
+- Linux: on a fine screen D4WN no longer starts tiny. It picks a size that fits the screen by itself, until you choose one in SETUP > LOOK <!-- no-announce -->
+- The tour is easier to read: bigger text, and A - / A + right there make all of D4WN smaller or bigger <!-- no-announce -->
 
 ## 12.3
 - Dawn has seven new clips for quiet moments. You see them when the song rests and in calm passages. Her clips are downloaded once with this update, so it is a bigger one <!-- no-announce -->
