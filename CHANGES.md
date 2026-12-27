@@ -3,6 +3,9 @@
 ## Unreleased
 - The loading screen is a quieter one now: only the sign on black, as on the homepage, with a thin line of light that shows how far D4WN is. Glitches, the 4 that strikes, SETUP > LOOK and the click that skips it stay <!-- no-announce -->
 
+## 11.9
+- HEULSUSE stands on the SYNTH shelf now, not under INSTR <!-- no-announce -->
+
 ## 11.8
 - D4WN has a loading screen: the sign over the city at 4 in the morning. While D4WN loads the sky turns to dawn, the sign comes together out of torn lines, the 4 strikes, and at the end the whole window flies apart in front of your projects <!-- no-announce -->
 - It takes about four and a half seconds, a click or a key skips it. SETUP > LOOK switches it off. With CALM LIGHTS nothing flickers or tears <!-- no-announce -->
