@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 11.7
 - EXTERNAL SYNTH: your own hardware synth as a track (+ TRACK, or the shelf on the right). Choose its MIDI port, channel and sound input, and play, record and mix it like a plugin <!-- no-announce -->
 - Its panel shows both cables: the notes that go out and the sound that comes back, so you see at once which one is missing <!-- no-announce -->
 - MEASURE finds out how late the synth answers and keeps it in time with everything else <!-- no-announce -->
