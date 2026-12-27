@@ -7,6 +7,11 @@
 - STIMMBRUCH: STUDIO looks ahead and tunes best, LIVE is under a millisecond late. A track you arm is LIVE by itself. They replace LOW, MID and HIGH
 - STIMMBRUCH: twelve more scales, among them HIJAZ, RAST and BAYATI with their quarter tones
 
+## 12.5
+- D4WN is much smaller: the Windows download went from 94 to about 37 MB. Dawn still has all of her 29 clips, they are packed as real video now <!-- no-announce -->
+- Linux: on a fine screen D4WN no longer starts tiny. It picks a size that fits the screen by itself, until you choose one in SETUP > LOOK <!-- no-announce -->
+- The tour is easier to read: bigger text, and A - / A + right there make all of D4WN smaller or bigger <!-- no-announce -->
+
 ## 12.4
 - A keyboard that sends on another MIDI channel than 1 plays every synth now, live and in a recording. Before, a synth with parts, one per channel, stayed silent under the keys, but played the clips you drew
 - MPE keyboards, split keyboards and pads on channel 10 keep their channels <!-- no-announce -->

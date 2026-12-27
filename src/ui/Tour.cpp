@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Tour.h"
 #include "../Session.h"
+#include "Views.h"
 
 static const char* const praiseLines[] = {
     "Nice. You got it.",
@@ -23,7 +24,34 @@ Tour::Tour (Session& se) : s (se), holo (se)
     for (auto* b : { &nextB, &skipB }) { addAndMakeVisible (*b); b->textHeight = 11.0f; }
     nextB.onClick = [this] { next(); };
     skipB.onClick = [this] { finish (false); };
+    for (auto* b : { &smaller, &bigger }) { addAndMakeVisible (*b); b->textHeight = 13.0f; }
+    smaller.onClick = [this] { changeSize (-1); };
+    bigger.onClick = [this] { changeSize (1); };
     setVisible (false);
+}
+
+int Tour::sizeStep (int dir) const
+{
+    const auto screen = screenAt100 (this);
+    const int now = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f);
+    int to = 0;
+    for (int p : uiSizes) if (uiSizeFits (p, screen) && (dir > 0 ? p > now && to == 0 : p < now)) to = p;
+    return to;
+}
+
+void Tour::changeSize (int dir)
+{
+    const int q = sizeStep (dir);
+    if (q == 0) return;
+    uiSizeFile().getParentDirectory().createDirectory();
+    uiSizeFile().replaceWithText (String (q));
+    /* not in the middle of the click: the window changes its size under the mouse */
+    MessageManager::callAsync ([safe = Component::SafePointer<Tour> (this), q]
+    {
+        if (safe == nullptr) return;
+        applyUiSize (safe->getTopLevelComponent(), q);
+        if (safe != nullptr) { safe->resized(); safe->repaint(); }
+    });
 }
 
 bool Tour::offeredAlready (Session& se) { return se.uiSetting ("tour.offered", 0) != 0; }
@@ -118,15 +146,22 @@ void Tour::timerCallback()
 
 void Tour::layoutGuide()
 {
-    const int w = jmin (330, getWidth() / 3), h = jmin (getHeight() - 110, 720);
+    const int w = jmin (330, getWidth() / 3), h = jmin (getHeight() - 142, 720);
     /* she stands where there is room: away from the lit spot */
     const int freeL = hole.isEmpty() ? getWidth() : hole.getX(), freeR = hole.isEmpty() ? getWidth() : getWidth() - hole.getRight();
     guideLeft = hole.isEmpty() ? false : freeL >= freeR;
     int x = hole.isEmpty() ? (getWidth() - w) / 2 : guideLeft ? jmax (16, freeL / 2 - w / 2) : getWidth() - w - jmax (16, freeR / 2 - w / 2);
     x = jlimit (8, jmax (8, getWidth() - w - 8), x);
-    const int y = jmax (40, (getHeight() - h - 44) / 2 + 10);
+    const int y = jmax (40, (getHeight() - h - 76) / 2 + 10);
     holo.setBounds (x, y, w, h);
     auto row = Rectangle<int> (x + 12, y + h + 6, w - 24, 30);
+    auto size = row.translated (0, 36).withHeight (26);
+    smaller.setBounds (size.removeFromLeft (44));
+    size.removeFromLeft (4);
+    bigger.setBounds (size.removeFromLeft (44));
+    sizeText = size.withTrimmedLeft (12);
+    smaller.setEnabled (sizeStep (-1) != 0);
+    bigger.setEnabled (sizeStep (1) != 0);
     if (skipB.isVisible() && nextB.isVisible())
     {
         const int bw = (row.getWidth() - 6) / 2;
@@ -144,7 +179,15 @@ bool Tour::hitTest (int x, int y)
 {
     /* clicks into the lit spot go through to D4WN's real controls; everything else is blocked */
     if (idx < 0) return false;
+    for (auto* b : { &nextB, &skipB, &smaller, &bigger }) if (b->isVisible() && b->getBounds().contains (x, y)) return true;   /* she may stand half over the spot */
     if (! hole.isEmpty() && hole.expanded (6).contains (x, y)) return false;
+    return true;
+}
+
+bool Tour::buttonsWork()
+{
+    for (auto* b : { &nextB, &skipB, &smaller, &bigger })
+        if (b->isVisible() && b->isEnabled() && getComponentAt (b->getBounds().getCentre()) != b) return false;
     return true;
 }
 
@@ -170,6 +213,7 @@ void Tour::paint (Graphics& g)
         g.setColour (theme::GLOW.withAlpha (0.85f));
         g.strokePath (ring, PathStrokeType (1.3f));
     }
+    theme::print (g, "SIZE  " + String (roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f)) + " %", sizeText.toFloat(), Justification::centredLeft, 12.0f, theme::TEXT);
     /* where you are in the tour */
     const int n = (int) steps.size();
     if (idx > 0 && idx < n - 1)

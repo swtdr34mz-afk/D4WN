@@ -1,3 +1,4 @@
+# Made the first clips of Dawn (JPEG pack, up to 12.4). The pack is AV1 since then: new clips go in with tools/addclips.py
 import numpy as np, io, struct, subprocess, sys
 from PIL import Image, ImageFilter
 W,H=396,578; FPS=15; Q=52
