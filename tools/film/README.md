@@ -9,3 +9,4 @@ D4WN films itself: a song written by hand, played by the real program, with a re
 
 `script.txt`: what happens and when. `cuts.txt`: where the camera looks. `song.py`, `lanes.py`: the music.
 A synth's WELCOME window comes once: write anything but `new` into `~/.config/<NAME>/welcome.txt`.
+5. The homepage has it 1280 wide (`cut.py ... --w 1280 --textpx 50`, then two passes at 570k): `img/d4wn/film/song.mp4`; the names and seconds in its title bar are `CAPS` in index.html. `end.sh` makes the 1080p one with the card at the end.

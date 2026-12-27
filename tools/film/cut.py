@@ -8,7 +8,7 @@ cuts.txt, one line a shot (window coordinates of the 1920 x 1080 window; a shot 
 import sys, json, subprocess, argparse, numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 ap = argparse.ArgumentParser(); ap.add_argument('dir'); ap.add_argument('cuts'); ap.add_argument('out'); ap.add_argument('--time', action='store_true'); ap.add_argument('--w', type=int, default=1920)
-ap.add_argument('--sheet'); ap.add_argument('--from', dest='a', type=float, default=0); ap.add_argument('--to', dest='z', type=float, default=1e9); ap.add_argument('--crf', type=int, default=18); ap.add_argument('--notext', action='store_true')
+ap.add_argument('--sheet'); ap.add_argument('--from', dest='a', type=float, default=0); ap.add_argument('--to', dest='z', type=float, default=1e9); ap.add_argument('--crf', type=int, default=18); ap.add_argument('--notext', action='store_true'); ap.add_argument('--textpx', type=int, default=38)
 o = ap.parse_args()
 W, H, S = o.w, o.w * 9 // 16, 2.0
 shots, texts, hides = [], [], []
@@ -44,7 +44,7 @@ def arrow(px):                                                    # the hand
     al = np.asarray(outer) / 255.; soft = cv2.GaussianBlur(al, (0, 0), px / 18) * .5; soft = np.roll(soft, (px // 16, px // 24), (0, 1)); al2 = np.maximum(al, soft)
     return np.repeat((inner[..., None] * 255).astype(np.uint8), 3, 2), al2[..., None].astype(np.float32)
 hand = arrow(int(62 * U)); tip = 62 * U * 2.2 / 24
-cap = {t: plate(t, int(38 * U)) for _, t in texts if t}
+cap = {t: plate(t, int(o.textpx * U)) for _, t in texts if t}
 def at(lst, t, d=None):
     r = d
     for x in lst:
