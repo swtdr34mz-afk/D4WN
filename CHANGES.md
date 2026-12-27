@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.3
 - Dawn has seven new clips for quiet moments. You see them when the song rests and in calm passages. Her clips are downloaded once with this update, so it is a bigger one <!-- no-announce -->
 
 ## 12.2
