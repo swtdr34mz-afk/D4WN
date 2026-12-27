@@ -63,7 +63,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--film") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest") || cmd.contains ("--robot")
+        return cmd.contains ("--shot") || cmd.contains ("--film") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest") || cmd.contains ("--robot") || cmd.contains ("--song ")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -178,6 +178,7 @@ public:
        #endif
         if (args[0] == "--render") { render (args); return; }
         if (args[0] == "--tunetest") { tuneTest (args); return; }
+        if (args[0] == "--song") { setApplicationReturnValue (hearSong (args)); quit(); return; }
         if (args[0] == "--switchtest") { setApplicationReturnValue (switchtest::run (*engine, args.size() > 1 ? args[1].unquoted() : String())); quit(); return; }
         if (args[0] == "--export")   /* the in-app export path: song + stems + bounce, on the render thread */
         {
@@ -4243,6 +4244,30 @@ private:
                 std::printf ("timeshown: song %s\n", TopBar::clockText (v.session.songSeconds()).toRawUTF8());
                 if (! args.contains ("timestay")) v.session.setUiSetting ("posTime", 0);
             }
+            if (args.contains ("sololamp"))   /* a song saved with a track on SOLO says so when it opens, and one click in the display hears all of it */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                wait (150);
+                expect (se.soloed().isEmpty() && ! v.soloLamp().isVisible(), "SOLO: the lamp is on without a solo");
+                const File was = se.file, song = File::getSpecialLocation (File::tempDirectory).getChildFile ("d4wn-solo.d4wn");
+                auto* last = se.tracks().getLast(); last->setSolo (true);
+                const String name = last->getName();
+                se.saveTo (song); last->setSolo (false);
+                expect (se.load (song) && se.soloed() == StringArray (name), "SOLO: not kept in the song");
+                expect (se.status.contains ("SOLO is on (" + name + ")"), "SOLO: the song opens silent and nothing says why");
+                wait (150);
+                expect (v.soloLamp().isVisible() && v.soloLamp().getParentComponent()->getLocalBounds().contains (v.soloLamp().getBounds()), "SOLO: no lamp in the display");
+                if (! args.contains ("solostay"))
+                {
+                    const auto mid = v.soloLamp().getLocalBounds().getCentre().toFloat(); const auto now = Time::getCurrentTime();
+                    v.soloLamp().mouseUp (MouseEvent (Desktop::getInstance().getMainMouseSource(), mid, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, &v.soloLamp(), &v.soloLamp(), now, mid, now, 1, false));
+                    wait (150);
+                    expect (se.soloed().isEmpty() && ! v.soloLamp().isVisible(), "SOLO: a click on the lamp does not end it");
+                }
+                std::printf ("sololamp: %s\n", name.toRawUTF8());
+                song.deleteFile(); se.file = was;
+            }
             if (args.contains ("repeatsteps"))
             {
                 const String err = v.session.repeatTest();
@@ -4350,6 +4375,45 @@ private:
 
     /* D4WN --render <plugin.vst3|builtin> <out.wav>: a song with beats, the 4AM synth and (if given) a plugin
        playing a GM drum pattern, rendered offline through the whole master chain; fails if silent or broken */
+    /* --song <song.d4wn> <out.wav> [folder with vst3s] [nosolo]: a song somebody sent. What it lacks here, what is on solo or mute,
+       and how loud its export is, ten seconds at a time (tools: for bug reports) */
+    int hearSong (const StringArray& args)
+    {
+        if (args.size() < 3) { std::printf ("song: --song <song.d4wn> <out.wav> [vst3 folder] [nosolo]\n"); return 2; }
+        const auto at = [&] (int i) { return File::getCurrentWorkingDirectory().getChildFile (args[i].unquoted()); };
+        if (args.size() > 3 && args[3] != "nosolo")
+            for (auto& v : at (3).findChildFiles (File::findDirectories, true, "*.vst3"))
+            {
+                OwnedArray<PluginDescription> found;
+                for (auto* f : engine->getPluginManager().pluginFormatManager.getFormats())
+                    if (f->getName() == "VST3") engine->getPluginManager().knownPluginList.scanAndAddFile (v.getFullPathName(), true, found, *f);
+                std::printf ("song: %s %s\n", v.getFileName().toRawUTF8(), found.isEmpty() ? "NOT LOADED" : "found"); std::fflush (stdout);
+            }
+        Session s (*engine);
+        s.revealExports = false;
+        if (! s.load (at (1))) { std::printf ("song: does not open\n"); return 1; }
+        std::printf ("song: D4WN says: %s\n", s.status.toRawUTF8());
+        MessageManager::getInstance()->runDispatchLoopUntil (2500);
+        if (args.contains ("nosolo")) for (auto* t : s.tracks()) t->setSolo (false);
+        for (auto* t : s.tracks())
+            if (t->isSolo (false) || t->isMuted (false)) std::printf ("song: %s%s%s\n", t->getName().toRawUTF8(), t->isSolo (false) ? " SOLO" : "", t->isMuted (false) ? " MUTE" : "");
+        const File out = at (2);
+        out.deleteFile();
+        s.exportSong (out);
+        while (s.exporting()) MessageManager::getInstance()->runDispatchLoopUntil (50);
+        AudioFormatManager fm; fm.registerBasicFormats();
+        std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (out));
+        if (rd == nullptr) { std::printf ("song: no export\n"); return 1; }
+        const auto ten = (int64) (rd->sampleRate * 10.0);
+        for (int64 p = 0; p < rd->lengthInSamples; p += ten)
+        {
+            Range<float> r[2]; rd->readMaxLevels (p, jmin (ten, rd->lengthInSamples - p), r, 2);
+            const float peak = jmax (r[0].getEnd(), -r[0].getStart(), r[1].getEnd(), -r[1].getStart());
+            std::printf ("song: %4d s  %6.1f dB\n", (int) (p / (int64) rd->sampleRate), Decibels::gainToDecibels (peak, -120.0f));
+        }
+        return 0;
+    }
+
     void render (const StringArray& args)
     {
         int code = 1;

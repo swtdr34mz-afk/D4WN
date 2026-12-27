@@ -7,6 +7,7 @@ TopBar::TopBar (Session& se) : s (se)
 {
     for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
         addAndMakeVisible (b);
+    addChildComponent (solo);
 
     play.icon = CapButton::play; play.text = {};
     stop.icon = CapButton::stop; stop.text = {};
@@ -229,6 +230,7 @@ void TopBar::resized()
     display = r.removeFromLeft (getWidth() < 1700 ? 180 : tight ? 230 : 250).toFloat();
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
+    solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
     r.removeFromLeft (8);
     const bool undoFits = getWidth() >= 1340;   /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
     for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2); } }
@@ -304,7 +306,8 @@ void TopBar::paint (Graphics& g)
         g.setColour (cpu > 0.9f ? theme::REC : cpu > 0.7f ? theme::WARN : theme::GLOW.withAlpha (0.55f));
         g.drawText ("CPU " + String (roundToInt (cpu * 100)) + "%", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredLeft);
     }
-    g.drawText (s.uiSetting ("posTime", 0) != 0 ? "TIME  /  SONG " + clockText (s.songSeconds(), false) : String ("BAR . BEAT . TICK"), posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
+    if (! solo.isVisible())
+        g.drawText (s.uiSetting ("posTime", 0) != 0 ? "TIME  /  SONG " + clockText (s.songSeconds(), false) : String ("BAR . BEAT . TICK"), posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
     if (toastUntil != 0)
     {
         g.setColour (Colour (0xf0050708));

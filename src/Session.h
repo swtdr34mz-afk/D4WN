@@ -270,6 +270,8 @@ public:
     bool packSong (const File& to, bool presets);
     File unpackSong (const File& pack);
     String whatIsMissing();
+    StringArray soloed() const;                                       /* the tracks and groups on SOLO: while there is one, all others are silent */
+    void soloOff();
     void newSong();
     void retireSong();   /* stop the song and close its automation writing, before it is freed */
     static File songsFolder();

@@ -104,6 +104,39 @@ struct ZoneBar : StretchableLayoutResizerBar
     }
 };
 
+/* in the display, only while a track is on SOLO: which one, and a click hears every track again. The S itself can be
+   far down in a long song, and a song saved with it on opened silent */
+class SoloLamp : public Component, public SettableTooltipClient
+{
+public:
+    explicit SoloLamp (Session& se) : s (se) { setMouseCursor (MouseCursor::PointingHandCursor); setVisible (false); }
+    void look (bool room)   /* the top bar's clock asks */
+    {
+        const auto names = s.soloed();
+        if (names != shown)
+        {
+            shown = names;
+            setTooltip ("SOLO: only " + names.joinIntoString (", ") + (names.size() > 1 ? " play" : " plays") + ", everything else is silent. Click: SOLO off");
+            repaint();
+        }
+        if (const bool on = room && names.size() > 0; on != isVisible()) { setVisible (on); if (auto* p = getParentComponent()) p->repaint (getBounds().expanded (8)); }
+    }
+    void paint (Graphics& g) override
+    {
+        g.setColour (isMouseOver() ? theme::WARN.brighter (0.25f) : theme::WARN);
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), 2.0f);
+        g.setColour (Colour (0xff140c00));
+        g.setFont (theme::font (10.0f));
+        g.drawFittedText (shown.size() == 1 ? "SOLO: " + shown[0] : "SOLO: " + String (shown.size()) + " TRACKS", getLocalBounds().reduced (6, 0), Justification::centredLeft, 1, 0.8f);
+    }
+    void mouseEnter (const MouseEvent&) override { repaint(); }
+    void mouseExit (const MouseEvent&) override { repaint(); }
+    void mouseUp (const MouseEvent& e) override { if (getLocalBounds().contains (e.getPosition())) { s.soloOff(); look (true); } }
+private:
+    Session& s;
+    StringArray shown;
+};
+
 /* ------------------------------------------------------------------------------- top bar --- */
 class TopBar : public Component, public DragAndDropTarget, private Timer
 {
@@ -136,6 +169,7 @@ public:
     void typeBpm();
     /* the display counts bars, or minutes and seconds (right-click it) */
     static String clockText (double seconds, bool tenths = true);
+    SoloLamp solo { s };
     void positionMenu();
     void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
@@ -153,6 +187,7 @@ private:
     double shownBeat = -1, shownBpm = -1;
     void timerCallback() override
     {
+        solo.look (toastUntil == 0);
         auto b = s.beatsNow(), t = s.bpm();
         if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
@@ -1319,6 +1354,7 @@ public:
     bool isInterestedInFileDrag (const StringArray& files) override { for (auto& f : files) if (Session::isPluginFile (File (f))) return true; return false; }
     void filesDropped (const StringArray& files, int, int) override { Array<File> fs; for (auto& f : files) fs.add (File (f)); session.usePluginFiles (fs, nullptr); }
     void openPluginFile();
+    SoloLamp& soloLamp() { return top.solo; }   /* tests */
     int editorSelfTest() { setView (1); return track.editorSelfTest(); }
     String editorStepTest() { setView (1); return track.editorStepTest(); }
     ~MainView() override;

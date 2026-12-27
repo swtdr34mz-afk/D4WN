@@ -158,6 +158,19 @@ File Session::unpackSong (const File& pack)
     return song;
 }
 
+StringArray Session::soloed() const
+{
+    StringArray names;
+    if (edit != nullptr) for (auto* t : te::getAllTracks (*edit)) if (t->isSolo (false)) names.add (t->getName());
+    return names;
+}
+
+void Session::soloOff()
+{
+    for (auto* t : te::getAllTracks (*edit)) if (t->isSolo (false)) t->setSolo (false);
+    say ("SOLO is off: every track plays");
+}
+
 /* after a song opened: what it needs and this computer does not have, in one sentence */
 String Session::whatIsMissing()
 {
