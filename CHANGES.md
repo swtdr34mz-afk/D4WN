@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The Discord links go to an invite that never expires (the old one ends on 28 December) <!-- no-announce -->
 
 ## 12.0
 - The loading screen is a quieter one now: only the sign on black, as on the homepage, with a thin line of light that shows how far D4WN is. Glitches, the 4 that strikes, SETUP > LOOK and the click that skips it stay <!-- no-announce -->

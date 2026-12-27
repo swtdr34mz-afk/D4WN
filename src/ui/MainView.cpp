@@ -395,7 +395,7 @@ public:
         nameEd.setColour (TextEditor::textColourId, theme::TEXT);
         nameEd.setJustification (Justification::centredLeft);
         static const char* names[3] = { "DISCORD", "HOMEPAGE", "KO-FI" };
-        static const char* urls[3] = { "https://discord.gg/38wPnGZb7", "https://swtdr34mz-afk.github.io", "https://ko-fi.com/swtdr34mz" };
+        static const char* urls[3] = { "https://discord.gg/QEp8KqBcdG", "https://swtdr34mz-afk.github.io", "https://ko-fi.com/swtdr34mz" };
         for (int i = 0; i < 3; ++i)
         {
             community[i].text = names[i];
