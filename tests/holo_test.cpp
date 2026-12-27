@@ -49,9 +49,10 @@ static Stats run (Director& d, double bpm, int energy, double minutes, uint32_t 
 int main()
 {
     std::vector<ClipInfo> clips;
-    /* the 22 long clips, as in the pack: idle 1, calm 2, groove 4, dance 8, wild 16 */
+    /* the 29 long clips, as in the pack: idle 1, calm 2, groove 4, dance 8, wild 16 */
     const int pools[] = { 8 | 16, 8 | 16, 1 | 2, 2 | 4, 8, 4, 1 | 2, 4, 8, 8 | 16, 4, 4, 8, 1 | 4 | 8, 2 | 4, 1 | 2, 4 | 8, 8 | 16,
-                          1 | 2, 1 | 2 | 32, 1 | 2, 1 | 2 | 4 };   /* and the four quiet poses, one of them from the side */
+                          1 | 2, 1 | 2 | 32, 1 | 2, 1 | 2 | 4,   /* the four quiet poses, one of them from the side */
+                          1 | 2, 1 | 2, 1 | 2, 1 | 2, 1 | 2 | 4, 1 | 2 | 4, 1 | 2 };   /* and seven more */
     for (int p : pools) clips.push_back ({ p, 15.0 });
 
     {   /* stopped, busy: still; play: at once, mid-clip, with a glitch */

@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Dawn has seven new clips for quiet moments. You see them when the song rests and in calm passages. Her clips are downloaded once with this update, so it is a bigger one <!-- no-announce -->
 
 ## 12.2
 - A song that was saved with SOLO on opened silent, and nothing said why. Now D4WN tells you when it opens one

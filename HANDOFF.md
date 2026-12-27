@@ -11,6 +11,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## State, 27.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
+- After 12.1: seven more quiet clips for Dawn (31-37 in the pack, 29 clips, 99 MB; `tools/addclips.py`), post on the homepage waits for the release.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
 ## START SCREEN (called "loading screen" in D4WN and in public texts: "start screen" is the one with the projects)
