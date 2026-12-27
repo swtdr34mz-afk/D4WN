@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.0
 - The loading screen is a quieter one now: only the sign on black, as on the homepage, with a thin line of light that shows how far D4WN is. Glitches, the 4 that strikes, SETUP > LOOK and the click that skips it stay <!-- no-announce -->
 
 ## 11.9
