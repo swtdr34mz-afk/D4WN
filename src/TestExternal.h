@@ -306,6 +306,38 @@ inline int testExternal (MainView& v, const StringArray& args)
             f.deleteFile();
         }
     }
+    /* a song goes while a menu with its plugins is open */
+    {
+        for (int round = 0; round < 2; ++round)
+        {
+            {
+                PopupMenu m;
+                for (auto* x : se.tracks()) for (auto* q : x->pluginList) m.addItem (q->getName(), [p = te::Plugin::Ptr (q)] { p->setEnabled (true); });
+                m.showMenuAsync (PopupMenu::Options().withTargetScreenArea ({ 200, 200, 10, 10 }));
+            }
+            wait (150);
+            se.newSong(); wait (200);
+            ok (! PopupMenu::dismissAllActiveMenus(), "a new song: the old one's menu is gone");
+        }
+    }
+
+    /* a knob is still held somewhere, its track is gone, and UNDO brings its curve back */
+    {
+        auto* x = se.addTrack (nullptr); wait (200);
+        auto* vol = x != nullptr ? x->getVolumePlugin() : nullptr;
+        if (ok (vol != nullptr, "a track with a fader"))
+        {
+            te::AutomatableParameter::Ptr held (vol->volParam.get());
+            auto* um = &se.edit->getUndoManager();
+            held->getCurve().addPoint (te::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, um);
+            se.edit->getUndoManager().beginNewTransaction ("clear"); held->getCurve().clear (um);
+            se.edit->getUndoManager().beginNewTransaction ("track"); se.deleteTrack (x); wait (2500);      /* (the engine frees its plugins after a second) */
+            const auto weak = te::makeSafeRef (*held);
+            for (int i = 0; i < 3; ++i) { se.edit->undo(); wait (150); }
+            ok (weak.get() != nullptr, "UNDO of a curve whose plugin is gone, with the knob still held");
+        }
+    }
+
     /* the tile on the start screen, in a big and in a small window */
     {
         const auto was = v.getLocalBounds();

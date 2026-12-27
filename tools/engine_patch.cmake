@@ -793,3 +793,19 @@ bool IODevice::isEnabled() const
     return enabled;
 }
 ]=])
+
+# UNDO brings back an automation curve whose plugin is already gone while something still holds the parameter (a knob of the inspector,
+# the controller): it counted itself in at the plugin, in freed memory (the robot).
+set(D4WN_MARK "/* D4WN: after the plugin, 2 */")
+d4wn_patch(model/automation/tracktion_AutomatableParameter.cpp
+[=[    void triggerAsyncIteratorUpdate()
+    {
+        if (int numPoints = curve.getNumPoints();
+]=]
+[=[    void triggerAsyncIteratorUpdate()
+    {
+        if (parameter.d4wnOrphan)      /* D4WN */
+            return;
+
+        if (int numPoints = curve.getNumPoints();
+]=])

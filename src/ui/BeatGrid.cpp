@@ -876,6 +876,7 @@ void BeatGrid::timerCallback()
 /* ------------------------------------------------------------------------------------ the hand --- */
 String BeatGrid::getTooltip()
 {
+    ensure();       /* (the help line asks by itself, also right after a track went and before the next picture: the robot) */
     const auto p = getMouseXYRelative().toFloat();
     if (flickerChip().contains (p)) return "FLICKER: steps with a chance below 100 % flicker while the song plays";
     if (onHeadEdge (p)) return "Drag: more or less room for the names";

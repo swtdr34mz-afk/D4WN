@@ -8,7 +8,7 @@
 - RECORD A SYNTH (start screen, or the synth's panel): D4WN hands your synth over to C0PYC4T, set to its port, channel, sound input and model. C0PYC4T plays it through all of its knobs and records it, so that it can become a plugin <!-- no-announce -->
 - Notes to a MIDI port: the first note after a loop starts again is not cut off any more <!-- no-announce -->
 - Crash fixed: the effects of the STAGE and PERFORM after a change to a lower sample rate, and TAPE STOP in one unlucky moment <!-- no-announce -->
-- Three more crashes fixed: opening another song while an export runs (the export stops now), R3W1ND on a track that plays its LIVE clips, and the DUCK TO KICK tip of a track that was just deleted <!-- no-announce -->
+- More rare crashes fixed: the mouse on BEAT while a track is deleted, a song that closes under an open menu, opening another song while an export runs (the export stops now), R3W1ND on a track that plays its LIVE clips, and the DUCK TO KICK tip of a track that was just deleted <!-- no-announce -->
 - Windows: D4WN really stays open now when a plugin hands it a broken message (BazzISM 2). The fix from 11.3 was not active <!-- no-announce -->
 
 ## 11.6

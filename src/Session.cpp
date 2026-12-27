@@ -170,12 +170,20 @@ void Session::retireSong()
     if (overrideOn == edit.get()) { edit->getParameterChangeHandler().removeListener (autoOverride); overrideOn = nullptr; }
 }
 
+/* a menu that is still open belongs to the old song, and what it offers holds that song's plugins. It closes, and the song
+   goes right after it (a menu is taken apart a moment later) */
+static void letGo (std::unique_ptr<te::Edit> old)
+{
+    if (old != nullptr && PopupMenu::dismissAllActiveMenus())
+        MessageManager::callAsync ([keep = std::shared_ptr<te::Edit> (std::move (old))] {});
+}
+
 void Session::newSong()
 {
     retireSong();
     for (auto& f : beforeSongChange) f();
     releaseSongPointers();
-    edit.reset();
+    letGo (std::move (edit));
     file = songsFolder().getChildFile ("Untitled.d4wn");
     edit = te::createEmptyEdit (engine, file);
     /* the engine writes a recording's path relative to the song's file - and takes that for a folder while there is no
@@ -257,6 +265,7 @@ bool Session::load (const File& f)
     retireSong();
     for (auto& fn : beforeSongChange) fn();
     releaseSongPointers();
+    letGo (std::move (edit));
     edit = std::move (loaded);
     focusedEdit() = edit.get();
     songBpm() = bpm();

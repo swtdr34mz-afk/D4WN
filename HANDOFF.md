@@ -10,7 +10,7 @@ Where every part lives: docs/history/HANDOFF-to-11.6.md (panel pictures, BEAT li
 (city, mixer, mastering, SAY IT, FOLLOW, BodyFx, D1GG3R, BL1ND, F1N1SH, cards, two keyboards, plugin search), HANDOFF-to-9.2.md (older).
 
 ## State, 27.12.2026
-- 11.6 (STAGE) is out. EXTERNAL SYNTH and RECORD A SYNTH: branch `feat/external-synth`, PR #120 on `hold` until both were tried with a real synth.
+- 11.7 brings EXTERNAL SYNTH and RECORD A SYNTH (PR #120, given free on 27.12.2026). Its Discord post waits in announcements/queue/ on the homepage, the online manual in a draft PR there (`after-release`).
 
 ## EXTERNAL SYNTH
 - src/External.cpp (track, ports, `tendExternals` 10x a second, MEASURE, RECORD ITS SOUND), src/ui/ExternalView.h (the panel), src/ui/ExternalMenus.h (port, channel, sound in: same menus
@@ -23,7 +23,7 @@ Where every part lives: docs/history/HANDOFF-to-11.6.md (panel pictures, BEAT li
 - The engine keeps M and S out of UNDO; here the mute is on the list (`muteWithUndo`), or UNDO after a recording leaves a silent synth.
 - Not tried with a real synth yet. No program change, no knobs of the synth from D4WN.
 
-## RECORD A SYNTH (same PR)
+## RECORD A SYNTH
 - src/Copycat.h (reads and changes the SYNTH element in C0PYC4T's state; the synth by the name of its port), src/Copycat.cpp (over to it and back), the second page of ExternalView.h, the tile in
   StartCard (MainView.cpp). C0PYC4T itself needed no change (tried with 3.1): `outPort`, `inPort`, `channel` in its state, the synths are its programs.
 - C0PYC4T opens the port itself, and on Windows a port is open once only: as long as a C0PYC4T is in the song its ports are lent (`te::IODevice::d4wnLend`, engine patch "lent ports": closed here,
@@ -31,8 +31,8 @@ Where every part lives: docs/history/HANDOFF-to-11.6.md (panel pictures, BEAT li
 - Test: part of `external`. `D4WN_COPYCAT=<C0PYC4T.vst3>` runs it with the real plugin (built from its repo: `Copycat_VST3`), without it only what D4WN does. Not tried: Windows with a real port, a real synth.
 
 ## Open
-- Next: nothing agreed. After "out": hold off, 11.7, the Discord text is in the PR, online manual `manuals/d4wn`.
-- The guard against a plugin's broken message (BazzISM 2) was not in 11.3 to 11.6: the patch looked in a file JUCE 9 no longer has, and only warned. It is in this PR, and a miss stops the build.
+- Next: nothing agreed.
+- The guard against a plugin's broken message (BazzISM 2) was not in 11.3 to 11.6: the patch looked in a file JUCE 9 no longer has, and only warned. In 11.7 it is there, and a miss stops the build.
 - H4ND has a crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix.
 - Not tried on a real Windows / Mac: two keyboards, the plugin's card with P0RT4L, H4ND / 3Y3 / T1LT with a real camera or phone, how evenly the city runs, SYNC with a real device.
 - F1N1SH doesn't do yet: automation inside the loop, fills. Decided against: T34CH, V1BR4, RIG for now.
