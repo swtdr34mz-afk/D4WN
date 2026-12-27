@@ -29,8 +29,8 @@ public:
         W = juce::roundToInt (DW * sc); H = juce::roundToInt (DH * sc);
         for (int k = 0; k < 3; ++k) sky[k] = street (k);
         frame = window(); edge = rim();
-        sign = letters (false); four = letters (true); tube = darkTube(); hud = marks();
-        glow = blurred (sign, 13.0f, 1.15f); burn = blurred (four, 17.0f, 1.5f);
+        sign = letters(); four = theFour(); tube = darkTube(); hud = marks();
+        burn = blurred (four, 17.0f, 1.5f);
         together();
         juce::Random r (4);
         for (auto& g : grain) g = (juce::int8) (r.nextInt (7) - 3);
@@ -62,7 +62,7 @@ public:
 
 private:
     Fonts fonts; float sc; juce::String version; bool calm; int seed, W = 0, H = 0;
-    juce::Image sky[3], frame, edge, sign, four, tube, hud, glow, burn, cover, words; juce::String wordsAre;
+    juce::Image sky[3], frame, edge, sign, four, tube, hud, burn, cover, words; juce::String wordsAre;
     std::array<juce::int8, 65536> grain {};
     struct Drop { float x, y, z, a; }; std::array<Drop, 260> drops {};
     std::vector<juce::uint8> out; std::vector<int> shiftWin, shiftSig, split; std::vector<float> seen;
@@ -94,31 +94,39 @@ private:
         juce::Path o; juce::PathStrokeType s (w, round ? juce::PathStrokeType::curved : juce::PathStrokeType::mitered, round ? juce::PathStrokeType::rounded : juce::PathStrokeType::butt);
         s.createStrokedPath (o, p, {}, 4.0f); return o;
     }
-    juce::Image letters (bool the4) const
+    juce::Image theFour() const
     {
         auto im = blank(); juce::Graphics g (im);
-        const auto to = place().scaled (sc);
-        if (the4)
+        const auto f = strokes (1);
+        for (auto [w, c] : { std::pair (7.4f, 0xffff34cfu), std::pair (4.4f, 0xffff96eau), std::pair (2.0f, 0xfffff6feu) }) { g.setColour (juce::Colour (c)); g.fillPath (stroked (f, w, true), place().scaled (sc)); }
+        return im;
+    }
+    /* D, W, N layer by layer as on the homepage (the SVG in its index.html): a shadow in cyan on the left and one in magenta on the
+       right, their light, then the mint face with its dark lines. The face is cut, and what shines through the cuts and stands out at
+       its points are the shadows. Behind it black, as there: the street would change the colours */
+    juce::Image letters() const
+    {
+        const auto to = place().scaled (sc); const auto shape = stroked (strokes (0), 24.0f, false);
+        auto drawn = [&] (float dx) { auto im = blank(); juce::Graphics g (im); g.setColour (juce::Colours::white); g.fillPath (shape, juce::AffineTransform::translation (dx, 0).followedBy (to)); return im; };
+        const auto here = drawn (0), left = drawn (-4), right = drawn (4), light = blurred (here, 12.7f, 1.0f);
+        auto face = blank(), paint = blank();
         {
-            const auto f = strokes (1);
-            for (auto [w, c] : { std::pair (7.4f, 0xffff34cfu), std::pair (4.4f, 0xffff96eau), std::pair (2.0f, 0xfffff6feu) }) { g.setColour (juce::Colour (c)); g.fillPath (stroked (f, w, true), to); }
-            return im;
+            juce::Graphics g (face); { juce::Path p; p.addRectangle (-200, 4, 1000, 96); g.saveState(); g.reduceClipRegion (p, to); g.setColour (juce::Colours::white); g.fillPath (shape, to); g.restoreState(); }
+            g.addTransform (to); g.setColour (juce::Colours::black);
+            for (auto [x0, x1, y] : { std::tuple (-20.0f, 130.0f, 50.0f), std::tuple (300.0f, 420.0f, 30.0f), std::tuple (460.0f, 580.0f, 66.0f) }) g.fillRect (x0, y - 1.75f, x1 - x0, 3.5f);
+            for (auto [x0, y0, x1, y1] : { std::tuple (40.f, -10.f, 20.f, 120.f), std::tuple (330.f, -10.f, 320.f, 120.f), std::tuple (500.f, -10.f, 488.f, 120.f) }) g.drawLine (x0, y0, x1, y1, 3.5f);
         }
-        const auto face = stroked (strokes (0), 24.0f, false);
-        g.setColour (juce::Colours::white); g.fillPath (face, to);
-        /* the tube lines of an old screen, and the cuts */
-        auto lines = blank(); { juce::Graphics l (lines); l.addTransform (to); l.setColour (juce::Colours::black.withAlpha (0.55f)); for (float y = -12; y < 108; y += 4) l.fillRect (-40.0f, y, 640.0f, 1.4f);
-            l.setColour (juce::Colours::black); for (auto [a, b, y] : { std::tuple (-20.0f, 130.0f, 50.0f), std::tuple (300.0f, 420.0f, 30.0f), std::tuple (460.0f, 580.0f, 66.0f) }) l.fillRect (a, y - 1.75f, b - a, 3.5f);
-            for (auto [x0, y0, x1, y1] : { std::tuple (40.f, -10.f, 20.f, 120.f), std::tuple (330.f, -10.f, 320.f, 120.f), std::tuple (500.f, -10.f, 488.f, 120.f) }) l.drawLine (x0, y0, x1, y1, 3.5f); }
-        juce::Image::BitmapData a (im, juce::Image::BitmapData::readWrite), b (lines, juce::Image::BitmapData::readOnly);
-        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x)
+        { juce::Graphics g (paint); g.fillAll (juce::Colour (0xffb8f9fc)); g.addTransform (to); g.setColour (juce::Colours::black.withAlpha (0.55f)); for (float y = -12; y < 108; y += 4) g.fillRect (-200.0f, y, 1000.0f, 1.4f); }
+        auto im = blank(); juce::Image::BitmapData o (im, juce::Image::BitmapData::writeOnly);
+        const juce::Image::BitmapData L (left, juce::Image::BitmapData::readOnly), R (right, juce::Image::BitmapData::readOnly), G (light, juce::Image::BitmapData::readOnly), F (face, juce::Image::BitmapData::readOnly), P (paint, juce::Image::BitmapData::readOnly);
+        for (int y = juce::jmax (0, (int) (90 * sc)); y < juce::jmin (H, (int) (HY * sc)); ++y) for (int x = 0; x < W; ++x)
         {
-            auto* s = reinterpret_cast<juce::PixelARGB*> (a.getPixelPointer (x, y)); const auto* c = reinterpret_cast<const juce::PixelARGB*> (b.getPixelPointer (x, y));
-            if (s->getAlpha() == 0) continue;
-            /* from white-cyan above to blue below; the lines are dark, but still there: the street does not shine through */
-            const float at = juce::jlimit (0.0f, 1.0f, (((float) y / sc - 168.0f) / LS + 6.0f) / 106.0f); const auto col = at < 0.5f ? juce::Colour (0xffd9fffb).interpolatedWith (juce::Colour (0xff36e0ff), at * 2.0f) : juce::Colour (0xff36e0ff).interpolatedWith (juce::Colour (0xff1a6cff), at * 2.0f - 1.0f);
-            const int k = (255 - c->getAlpha()) * s->getAlpha() / 255;
-            s->setARGB (s->getAlpha(), (juce::uint8) (col.getRed() * k / 255), (juce::uint8) (col.getGreen() * k / 255), (juce::uint8) (col.getBlue() * k / 255));
+            auto at = [x, y] (const juce::Image::BitmapData& d) { return (float) reinterpret_cast<const juce::PixelARGB*> (d.getPixelPointer (x, y))->getRed() / 255.0f; };
+            const float l = at (L), r = at (R); float a = 1.0f - (1.0f - l) * (1.0f - r), v[3] = { 0, 0, 0 };
+            auto over = [&] (float k, float red, float green, float blue) { const float q[3] = { red, green, blue }; for (int n = 0; n < 3; ++n) v[n] = v[n] * (1.0f - k) + q[n] * k; a = a * (1.0f - k) + k; };
+            over (0.35f * l, 0, 229, 255); over (0.30f * r, 255, 43, 214); over (0.55f * at (G), 54, 224, 255);
+            const auto* p = reinterpret_cast<const juce::PixelARGB*> (P.getPixelPointer (x, y)); over (at (F), p->getRed(), p->getGreen(), p->getBlue());
+            reinterpret_cast<juce::PixelARGB*> (o.getPixelPointer (x, y))->setARGB ((juce::uint8) juce::roundToInt (a * 255.0f), (juce::uint8) juce::roundToInt (v[0]), (juce::uint8) juce::roundToInt (v[1]), (juce::uint8) juce::roundToInt (v[2]));
         }
         return im;
     }
@@ -130,9 +138,14 @@ private:
         const auto f = strokes (1);
         g.setColour (juce::Colour (0xff2a1d26)); g.fillPath (stroked (f, 7.8f, true));
         g.setColour (juce::Colour (0xff6d5063)); g.fillPath (stroked (f, 1.3f, true), juce::AffineTransform::translation (-1.2f, -1.6f));
-        g.setColour (juce::Colour (0xff1a1419)); g.fillRoundedRectangle (218, 96, 8, 9, 1.5f); g.fillRoundedRectangle (254, 68, 9, 8, 1.5f);
-        g.setColour (juce::Colour (0xb08a8f96)); g.fillRoundedRectangle (219, 38, 6, 2.4f, 1); g.fillRoundedRectangle (204, 70.8f, 2.4f, 6, 1); g.fillRoundedRectangle (238, 70.8f, 2.4f, 6, 1);
+        fittings (g);
         return im;
+    }
+    static void fittings (juce::Graphics& g)      /* its two caps and four holders: they stand in front of the light */
+    {
+        g.setColour (juce::Colour (0xff151015)); g.fillRoundedRectangle (218, 96, 8, 9, 1.5f); g.fillRoundedRectangle (254, 68, 9, 8, 1.5f);
+        g.setColour (juce::Colour (0xbf8a8f96)); g.fillRoundedRectangle (219, 38, 6, 2.4f, 1); g.fillRoundedRectangle (204, 70.8f, 2.4f, 6, 1); g.fillRoundedRectangle (238, 70.8f, 2.4f, 6, 1);
+        juce::Path p; p.addRoundedRectangle (186.0f, 35.0f, 6.0f, 2.4f, 1.0f); g.fillPath (p, juce::AffineTransform::rotation (-0.8203f, 189, 36));
     }
     juce::Image marks() const           /* the small signs around it */
     {
@@ -269,15 +282,15 @@ private:
        they cover (cover, the same in all four bytes), the burning 4 with its light (burn) */
     void together()
     {
-        cover = blank();
-        juce::Image::BitmapData S (sign, juce::Image::BitmapData::readWrite), T (tube, juce::Image::BitmapData::readOnly), U (hud, juce::Image::BitmapData::readOnly), F (four, juce::Image::BitmapData::readOnly), B (burn, juce::Image::BitmapData::readWrite), C (cover, juce::Image::BitmapData::writeOnly);
+        cover = blank(); auto front = blank(); { juce::Graphics g (front); g.addTransform (place().scaled (sc)); fittings (g); }
+        juce::Image::BitmapData S (sign, juce::Image::BitmapData::readWrite), T (tube, juce::Image::BitmapData::readOnly), U (hud, juce::Image::BitmapData::readOnly), F (four, juce::Image::BitmapData::readOnly), B (burn, juce::Image::BitmapData::readWrite), C (cover, juce::Image::BitmapData::writeOnly); const juce::Image::BitmapData N (front, juce::Image::BitmapData::readOnly);
         for (int y = 0; y < H; ++y)
         {
-            auto *s = S.getLinePointer (y), *b = B.getLinePointer (y), *c = C.getLinePointer (y); const auto *d = T.getLinePointer (y), *u = U.getLinePointer (y), *f = F.getLinePointer (y);
-            for (int x = 0; x < W; ++x, s += 4, b += 4, c += 4, d += 4, u += 4, f += 4)
+            auto *s = S.getLinePointer (y), *b = B.getLinePointer (y), *c = C.getLinePointer (y); const auto *d = T.getLinePointer (y), *u = U.getLinePointer (y), *f = F.getLinePointer (y), *o = N.getLinePointer (y);
+            for (int x = 0; x < W; ++x, s += 4, b += 4, c += 4, d += 4, u += 4, f += 4, o += 4)
             {
                 const int sa = s[juce::PixelARGB::indexA], both = 255 - (255 - sa) * (255 - d[juce::PixelARGB::indexA]) / 255;
-                for (int n = 0; n < 4; ++n) { s[n] = add (s[n] + d[n] * (255 - sa) / 255 + u[n]); b[n] = add (b[n] + f[n]); c[n] = (juce::uint8) both; }
+                for (int n = 0; n < 4; ++n) { s[n] = add (s[n] + d[n] * (255 - sa) / 255 + u[n]); b[n] = (juce::uint8) (juce::jmin (255, b[n] + f[n]) * (255 - o[juce::PixelARGB::indexA]) / 255); c[n] = (juce::uint8) both; }
             }
         }
         tube = {}; hud = {}; four = {};
@@ -373,9 +386,9 @@ private:
         const float dawn = p * 2.0f; const int k0 = juce::jmin (1, (int) dawn); const int mix = juce::roundToInt ((dawn - (float) k0) * 256.0f);
         text (p, line, t);
         const juce::Image::BitmapData A (sky[k0], juce::Image::BitmapData::readOnly), B (sky[k0 + 1], juce::Image::BitmapData::readOnly), S (sign, juce::Image::BitmapData::readOnly), V (cover, juce::Image::BitmapData::readOnly),
-                                      G (glow, juce::Image::BitmapData::readOnly), F (burn, juce::Image::BitmapData::readOnly), X (words, juce::Image::BitmapData::readOnly);
+                                      F (burn, juce::Image::BitmapData::readOnly), X (words, juce::Image::BitmapData::readOnly);
         const float hum = calm ? 1.0f : 0.94f + 0.06f * std::sin ((float) t * 53.0f) * std::sin ((float) t * 7.1f), on = calm ? smooth ((float) t / 0.6f) : smooth ((float) ((t - 0.18) / 0.35));
-        const int f4 = juce::roundToInt (256.0f * tubeLight (t) * hum), gc = juce::roundToInt (256.0f * 0.62f * on * hum), lit = juce::roundToInt (256.0f * on);
+        const int f4 = juce::roundToInt (256.0f * tubeLight (t) * hum), lit = juce::roundToInt (256.0f * on);
         const int ground = juce::jmin (H, (int) (HY * sc)), stride = W * 4;
         const float scan = calm ? -1000.0f : (float) std::fmod (t * 0.72 + 0.35, 1.45) * DH;
         crew.rows (0, ground, [&] (int y)
@@ -384,15 +397,15 @@ private:
             const float sd = std::abs ((float) y / sc - scan); const int beam = sd < 26 ? juce::roundToInt ((1.0f - sd / 26.0f) * (sd < 1.2f ? 34.0f : 9.0f)) : 0;
             for (int i = 0; i < stride; ++i) o[i] = (juce::uint8) ((a[i] * (256 - mix) + b[i] * mix) >> 8);
             /* the signal on top. Its three colours may lie beside each other */
-            const int dx = shiftSig[(size_t) y], sp = split[(size_t) y], see = juce::roundToInt (256.0f * seen[(size_t) y]), sg = see * lit >> 8, gl = gc * see >> 8, fl = f4 * see >> 8;
-            const auto *s = S.getLinePointer (y), *v = V.getLinePointer (y), *g = G.getLinePointer (y), *f = F.getLinePointer (y);
+            const int dx = shiftSig[(size_t) y], sp = split[(size_t) y], see = juce::roundToInt (256.0f * seen[(size_t) y]), sg = see * lit >> 8, fl = f4 * see >> 8;
+            const auto *s = S.getLinePointer (y), *v = V.getLinePointer (y), *f = F.getLinePointer (y);
             auto over = [&] (int by, int first, int step)
             {
                 const int x0 = juce::jlimit (0, W, by), x1 = juce::jlimit (0, W, W + by), off = by * 4;
                 for (int i = x0 * 4 + first; i < x1 * 4; i += step)
                 {
-                    const int j = i - off, under = juce::jmin (255, o[i] + (g[j] * gl >> 8));
-                    o[i] = (juce::uint8) juce::jmin (255, (under * (256 - (v[j] * sg >> 8)) >> 8) + (s[j] * sg >> 8) + (f[j] * fl >> 8));
+                    const int j = i - off;
+                    o[i] = (juce::uint8) juce::jmin (255, (o[i] * (256 - (v[j] * sg >> 8)) >> 8) + (s[j] * sg >> 8) + (f[j] * fl >> 8));
                 }
             };
             if (sp == 0) over (dx, 0, 1);
@@ -404,7 +417,7 @@ private:
         {
             const float z = 0.4f + 0.6f * rnd (i, 201), dir = i % 3 == 0 ? -1.0f : 1.0f, way = (float) std::fmod (rnd (i, 202) + t * (0.030 + 0.045 * z), 1.0), x = dir > 0 ? MX + way * (DW - 2 * MX) : DW - MX - way * (DW - 2 * MX), y = 74 + 215 * rnd (i, 203) + 5 * std::sin ((float) t * 0.9f + (float) i);
             const float lamp[3] = { 1.0f, 0.90f, 0.72f }, back[3] = { 1.0f, 0.16f, 0.10f };
-            glowDot (x + 3 * dir * z, y, 7 * z, 4.5f * z, lamp, 0.55f * z * on); glowDot (x + 3 * dir * z, y, 2.0f * z, 1.6f * z, lamp, 1.0f * on); glowDot (x - 4 * dir * z, y + 0.6f, 4.5f * z, 3.4f * z, back, (std::fmod (t + i * 0.31, 0.9) < 0.12 ? 1.2f : 0.45f) * z * on);
+            glowDot (x + 3 * dir * z, y, 7 * z, 4.5f * z, lamp, 0.55f * z * on, &V); glowDot (x + 3 * dir * z, y, 2.0f * z, 1.6f * z, lamp, 1.0f * on, &V); glowDot (x - 4 * dir * z, y + 0.6f, 4.5f * z, 3.4f * z, back, (std::fmod (t + i * 0.31, 0.9) < 0.12 ? 1.2f : 0.45f) * z * on, &V);
         }
         bar (p, t);
         /* the wet street: everything above it once more, upside down, stretched and in motion */
@@ -440,12 +453,13 @@ private:
             }
         });
     }
-    void glowDot (float cx, float cy, float rx, float ry, const float (&c)[3], float k)      /* light added, in points */
+    void glowDot (float cx, float cy, float rx, float ry, const float (&c)[3], float k, const juce::Image::BitmapData* behind = nullptr)      /* light added, in points; behind the sign if asked */
     {
-        const int x0 = juce::jmax (0, (int) ((cx - rx) * sc)), x1 = juce::jmin (W - 1, (int) ((cx + rx) * sc)), y0 = juce::jmax (0, (int) ((cy - ry) * sc)), y1 = juce::jmin (H - 1, (int) ((cy + ry) * sc));
+        const float strength = k; const int x0 = juce::jmax (0, (int) ((cx - rx) * sc)), x1 = juce::jmin (W - 1, (int) ((cx + rx) * sc)), y0 = juce::jmax (0, (int) ((cy - ry) * sc)), y1 = juce::jmin (H - 1, (int) ((cy + ry) * sc));
         for (int y = y0; y <= y1; ++y) for (int x = x0; x <= x1; ++x)
         {
             const float u = ((float) x / sc - cx) / rx, v = ((float) y / sc - cy) / ry, q = 1.0f - u * u - v * v; if (q <= 0) continue;
+            if (behind != nullptr) k = strength * (1.0f - (float) *behind->getPixelPointer (x, y) / 255.0f);
             auto* o = out.data() + (size_t) ((y * W + x) * 4); const float a = q * q * q * k * 255.0f; for (int n = 0; n < 3; ++n) { auto& to = o[RGB[n]]; to = add (to + (int) (c[n] * a)); }
         }
     }
@@ -528,7 +542,7 @@ private:
             const float a = away * (done >= 0 ? seen[(size_t) sy] : 1.0f); if (a <= 0.0f) return;
             const float raw = open < 1.0f ? (1.0f - open) * 210.0f * std::exp (-std::abs ((float) y - mid) / (26.0f * sc)) : 0.0f, fy = std::abs ((float) sy - mid) / sc, burst = flash * (0.85f * std::exp (-fy / 34.0f) + 0.10f);
             const int more[3] = { (int) (raw * 0.80f + burst * 255.0f), (int) (raw * 0.95f + burst * 176.0f), (int) (raw + burst * 96.0f) }, all = juce::roundToInt (a * 256.0f);
-            const int lineDark = (int) ((float) y / juce::jmax (1.0f, sc)) % 3 == 0 ? 238 : 256, dx = shiftWin[(size_t) sy], x0 = juce::jlimit (0, W, dx), x1 = juce::jlimit (0, W, W + dx);
+            const int lineDark = (int) ((float) y / juce::jmax (1.0f, sc)) % 3 == 0 ? 245 : 256, dx = shiftWin[(size_t) sy], x0 = juce::jlimit (0, W, dx), x1 = juce::jlimit (0, W, W + dx);
             const auto *m = M.getLinePointer (sy) + (x0 - dx) * 4, *e = E.getLinePointer (sy) + (x0 - dx) * 4, *s = out.data() + (size_t) (sy * W * 4 + (x0 - dx) * 4); o += x0 * 4;
             for (int x = x0; x < x1; ++x, o += 4, m += 4, e += 4, s += 4)
             {
