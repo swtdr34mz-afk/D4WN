@@ -78,7 +78,7 @@ inline const char* const drumShelf = "DRUM";
 inline const char* const fxShelf = "FX";
 
 /* INSTR: what plays like a real instrument - pianos, wind, brass, strings. Ours by name (their VST3 category only says
-   "Synth"), everybody else's by category */
+   "Synth"; HEULSUSE stays a synth), everybody else's by category */
 inline String shelfOf (const PluginDescription& d)
 {
     if (auto* c = Session::isSwtd (d) ? card::of (d.name) : nullptr)
@@ -89,7 +89,7 @@ inline String shelfOf (const PluginDescription& d)
     if (! d.isInstrument) return fxShelf;
     const String n = d.name.toUpperCase();
     if (d.manufacturerName.containsIgnoreCase ("swtd"))
-        for (auto* k : { "HEULSUSE", "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "HEILANDZACK", "HEISSE LUFT", "PEQUOD", "KAVIAR", "STENWIND" })
+        for (auto* k : { "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "HEILANDZACK", "HEISSE LUFT", "PEQUOD", "KAVIAR", "STENWIND" })
             if (n.contains (k)) return instrShelf;
     if (d.category.containsIgnoreCase ("drum") || lookOf (d.name, false).kind == drums) return drumShelf;
     if (d.category.containsIgnoreCase ("piano") || d.category.containsIgnoreCase ("sampler")) return instrShelf;

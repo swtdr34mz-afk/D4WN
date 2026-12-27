@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- HEULSUSE stands on the SYNTH shelf now, not under INSTR <!-- no-announce -->
 
 ## 11.8
 - D4WN has a loading screen: the sign over the city at 4 in the morning. While D4WN loads the sky turns to dawn, the sign comes together out of torn lines, the 4 strikes, and at the end the whole window flies apart in front of your projects <!-- no-announce -->
