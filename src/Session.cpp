@@ -289,7 +289,10 @@ bool Session::load (const File& f)
     noteRecent (f);
     pushKeys();
     changed();
-    if (const auto m = whatIsMissing(); m.isNotEmpty()) say (m);
+    auto m = whatIsMissing();
+    if (const auto solos = soloed(); solos.size() > 0)   /* a song saved with SOLO on opened silent, and nothing said why */
+        m = "SOLO is on (" + solos.joinIntoString (", ") + "), everything else is silent. Click SOLO in the display to hear it all. " + m;
+    if (m.isNotEmpty()) say (m);
     return true;
 }
 

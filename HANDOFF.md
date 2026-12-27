@@ -20,6 +20,10 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - D4WN's own window goes on the desktop in `Window::open()`, not before: JUCE shows it as soon as it is resizable. Messages after the start go through `afterOpening` (Common.h), or they land in front of the start screen.
 - Not with `--shot`, `--robot`, `--export` ... Start test: `D4WN_SMOKE=12` ends with 4 if the window isn't open or the screen wasn't there; Windows takes pictures of the real screen (shots/ in the build's files). Self-test `startpic`.
 
+## A song somebody sent
+- `D4WN --song <song.d4wn> <out.wav> [folder with vst3s] [nosolo]` (with xvfb-run): what it lacks, who is on solo or mute, and how loud the export is every ten seconds. The Linux plugins come from their releases. The bug bot's mode `files` fetches what is attached to a bug.
+- #442 "opens, but no sound" was a track left on SOLO. Since then: SoloLamp in the display (Views.h), a line when such a song opens, self-test `sololamp`.
+
 ## Open
 - Next: nothing agreed.
 - Small, found by the robot (undo only, seed 975669, step 2060): REDO after moving the ARRANGER's sections leaves a muted clip 16 beats long that was 12. No crash. Not looked at yet.
