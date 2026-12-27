@@ -4035,6 +4035,16 @@ private:
                 ok (heard (1, on) && heard (1, wheel) && heard (1, slide) && ! heard (1, cc) && ! heard (1, MidiMessage::midiMachineControlCommand (MidiMessage::mmc_play)), "NOTES alone: keys, wheel and MPE slide, no knob, no PLAY");
                 ok (heard (3, MidiMessage::noteOn (1, 61, (uint8) 100)) && heard (2, MidiMessage::noteOff (1, 61)), "NOTES switched off while a key is down: it still ends");
                 ok (! heard (2, on) && ! heard (2, wheel) && ! heard (2, MidiMessage::pitchWheel (1, 9000)) && heard (2, cc), "KNOBS alone: no notes");
+                {   /* a keyboard on channel 3 plays and records like one on channel 1, an MPE one keeps its channels (OneChannel.h) */
+                    struct Chans : te::PhysicalMidiInputDevice::Listener { void handleIncomingMidiMessage (const MidiMessage& x) override { got << x.getChannel() << " "; } String got; } ch;
+                    dev.addListener (&ch);
+                    auto play = [&] (const String& port, std::initializer_list<MidiMessage> l) { dev.d4wnUse = 3 | ((midiuse::clockOf (port) + 1) << 8); ch.got.clear(); for (auto& x : l) dev.handleIncomingMidiMessage (x, dev.getMPESourceID()); return ch.got.trim(); };
+                    const auto one = play ("KEYS ON THREE", { MidiMessage::noteOn (3, 60, (uint8) 100), MidiMessage::controllerEvent (3, 64, 127), MidiMessage::pitchWheel (3, 9000), MidiMessage::noteOff (3, 60) });
+                    ok (one == "1 1 1 1", "a keyboard on channel 3 plays on channel 1: " + one);
+                    const auto mpe = play ("SOME MPE KEYS", { MidiMessage::pitchWheel (2, 8192), MidiMessage::noteOn (2, 60, (uint8) 100), MidiMessage::pitchWheel (3, 8192), MidiMessage::noteOn (3, 64, (uint8) 100), MidiMessage::noteOff (2, 60), MidiMessage::noteOff (3, 64) });
+                    ok (mpe == "2 2 3 3 2 3", "an MPE keyboard keeps its channels: " + mpe);
+                    dev.removeListener (&ch);
+                }
                 ok (! heard (4, on) && ! heard (4, cc) && ! heard (7, MidiMessage::midiClock()), "SYNC alone: nothing plays, and a clock never goes to a track");
                 /* the clock's own arithmetic: 123.4 BPM over a trembling cable */
                 {
