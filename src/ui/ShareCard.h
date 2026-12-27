@@ -36,7 +36,7 @@ inline void open (const String& kind, const String& presetName, const String& ex
             folder().getChildFile (fileName).replaceWithText (text);
             folder().getChildFile (File::createLegalFileName (name) + ".png").replaceWithData (data.getData(), data.getSize());
             folder().getChildFile (fileName).revealToUser();
-            URL ("https://discord.gg/38wPnGZb7").launchInDefaultBrowser();
+            URL ("https://discord.gg/QEp8KqBcdG").launchInDefaultBrowser();
             tellUser (MessageBoxIconType::NoIcon, "SHARE",
                 "Couldn't send it from here. The picture and the preset file are in Documents/D4WN/Shared (just opened) - drop them into the presets channel on Discord.");
         };

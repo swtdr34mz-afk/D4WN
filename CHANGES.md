@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The Discord links go to an invite that never expires (the old one ends on 28 December) <!-- no-announce -->
 
 ## 11.9
 - HEULSUSE stands on the SYNTH shelf now, not under INSTR <!-- no-announce -->

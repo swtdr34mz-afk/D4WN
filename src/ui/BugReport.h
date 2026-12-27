@@ -178,7 +178,7 @@ private:
     void fallback()
     {
         SystemClipboard::copyTextToClipboard ("D4WN · " + title.getText() + "\n\n" + body.getText() + "\n\n(D4WN " + DAW_VERSION + ", " + SystemStats::getOperatingSystemName() + ")");
-        URL ("https://discord.gg/38wPnGZb7").launchInDefaultBrowser();
+        URL ("https://discord.gg/QEp8KqBcdG").launchInDefaultBrowser();
         status = "Couldn't send it from here. It's copied: paste it into bug reports on Discord (just opened).";
         statusColour = theme::WARN;
         repaint();
