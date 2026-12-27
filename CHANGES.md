@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.4
 - A keyboard that sends on another MIDI channel than 1 plays every synth now, live and in a recording. Before, a synth with parts, one per channel, stayed silent under the keys, but played the clips you drew
 - MPE keyboards, split keyboards and pads on channel 10 keep their channels <!-- no-announce -->
 
