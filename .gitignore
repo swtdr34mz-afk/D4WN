@@ -2,3 +2,4 @@ build/
 deps/
 shots/
 *.d4wn
+__pycache__/

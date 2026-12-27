@@ -29,6 +29,8 @@ public:
     bool running() const { return idx >= 0; }
     int step() const { return idx; }
     Rectangle<int> spot() const { return hole; }
+    void changeSize (int dir);                  /* A - / A + */
+    bool buttonsWork();                         /* tests: every button gets its click, also over the lit spot */
     void next();                                /* tests: as if the step was done */
     String saying() const { return holo.saying(); }
     static bool offeredAlready (Session&);
@@ -43,6 +45,9 @@ private:
     Session& s;
     Hologram holo;
     CapButton nextB { "NEXT", 961 }, skipB { "SKIP TOUR", 962 };
+    CapButton smaller { "A -", 963 }, bigger { "A +", 964 };   /* the size of everything, right where it is noticed first */
+    Rectangle<int> sizeText;
+    int sizeStep (int dir) const;               /* the next size in that direction that fits this screen (0: none) */
     int idx = -1, missing = 0, praiseN = 0;
     double enteredAt = 0, praisedAt = 0;
     int64 enteredWall = 0;

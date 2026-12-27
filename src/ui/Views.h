@@ -56,8 +56,27 @@ inline bool gpuDrawing() { return ! noGpuFile().existsAsFile(); }
 inline void setGpuDrawing (bool on) { if (on) noGpuFile().deleteFile(); else { noGpuFile().getParentDirectory().createDirectory(); noGpuFile().replaceWithText ("off\n"); } }
 /* how big everything is drawn, in percent (small screens, laptops): the whole of D4WN, its menus and the plugins in it */
 inline File uiSizeFile() { return d4wnHome().getChildFile ("ui-size.txt"); }
-inline int uiSize() { return jlimit (100, 200, uiSizeFile().existsAsFile() ? uiSizeFile().loadFileAsString().getIntValue() : 100); }
 constexpr int uiSizes[] = { 100, 110, 125, 150, 175, 200 };
+/* nobody has chosen a size yet: Windows and macOS enlarge D4WN themselves, Linux only by whole numbers - with 140 % on a
+   16" screen of 2560 x 1440 everything came out tiny. So there the size follows how fine the screen really is.
+   dpi: dots per inch of the glass, scale: what the system already enlarges */
+inline int uiSizeByDpi (double dpi, double scale)
+{
+    if (! (dpi > 100.0 && dpi < 400.0) || scale <= 0.0) return 100;   /* (projectors and some TVs tell nonsense) */
+    const double want = jmin (150.0, 100.0 * dpi / (130.0 * scale));
+    int best = 100;
+    for (int p : uiSizes) if (std::abs (p - want) < std::abs (best - want)) best = p;
+    return best;
+}
+inline int uiSizeByItself()
+{
+   #if JUCE_LINUX || JUCE_BSD
+    if (auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        return uiSizeByDpi (d->dpi, d->scale / (double) Desktop::getInstance().getGlobalScaleFactor());
+   #endif
+    return 100;
+}
+inline int uiSize() { return uiSizeFile().existsAsFile() ? jlimit (100, 200, uiSizeFile().loadFileAsString().getIntValue()) : uiSizeByItself(); }
 constexpr int leastW = 1100, leastH = 640;               /* below that D4WN's own places run out */
 /* the screen, measured at 100 % */
 inline Rectangle<int> screenAt100 (const Component* on)

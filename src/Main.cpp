@@ -126,9 +126,9 @@ public:
                 const bool open = window != nullptr && window->isShowing(), through = startScreen == nullptr && (! StartScreen::wanted() || startPictures > 30);
                 std::printf ("smoke: %s, window %s\n", startReport.toRawUTF8(), open ? "open" : "NOT OPEN");
                 if (! open || ! through) JUCEApplicationBase::getInstance()->setApplicationReturnValue (4);
-                const int clips = Hologram::clipCount();   /* (her clips are a file of their own: it must have come along) */
+                const int clips = Hologram::readableClips();   /* (her clips are a file of their own: it must have come along) */
                 std::printf ("smoke: alive, %d dance clips\n", clips); std::fflush (stdout);
-                if (clips == 0) JUCEApplicationBase::getInstance()->setApplicationReturnValue (3);
+                if (clips == 0 || clips != Hologram::clipCount()) JUCEApplicationBase::getInstance()->setApplicationReturnValue (3);
                 JUCEApplicationBase::quit();
             });
         auto args = StringArray::fromTokens (cmd, true);
@@ -2076,10 +2076,11 @@ private:
                 int spots = 0, steps = 0;
                 for (int guard = 0; t->running() && guard < 40; ++guard)
                 {
-                    MessageManager::getInstance()->runDispatchLoopUntil (650);
+                    MessageManager::getInstance()->runDispatchLoopUntil (SystemStats::getEnvironmentVariable ("D4WN_TOUR_WAIT", "650").getIntValue());
                     if (! t->running()) break;
                     const int i = t->step();
                     ++steps;
+                    expect (t->buttonsWork(), "tour: its buttons get their clicks");
                     if (! t->spot().isEmpty()) { ++spots; expect (v.getLocalBounds().contains (t->spot()), "tour: the spot lies inside the window"); }
                     auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f);
                     PNGImageFormat png;
@@ -2089,6 +2090,18 @@ private:
                     t->next();
                 }
                 expect (! t->running(), "tour: it ends");
+                {   /* A + and A - in the tour */
+                    const bool had = uiSizeFile().existsAsFile(); const auto old = uiSizeFile().loadFileAsString(); const float was = Desktop::getInstance().getGlobalScaleFactor();
+                    v.startTour (3);
+                    t->changeSize (1); MessageManager::getInstance()->runDispatchLoopUntil (200);
+                    const float up = Desktop::getInstance().getGlobalScaleFactor(); const int saved = uiSize();
+                    t->changeSize (-1); MessageManager::getInstance()->runDispatchLoopUntil (200);
+                    const float back = Desktop::getInstance().getGlobalScaleFactor();
+                    std::printf ("tour: size %.2f -> %.2f (kept %d) -> %.2f\n", was, up, saved, back);
+                    expect (up > was && saved == roundToInt (up * 100.0f) && std::abs (back - was) < 0.01f && t->running(), "tour: A + and A - change the size and the tour goes on");
+                    t->finish (false);
+                    if (had) uiSizeFile().replaceWithText (old); else uiSizeFile().deleteFile();
+                }
                 expect (steps >= 12 && spots >= 9, "tour: the steps light up their spots");
                 std::printf ("tour: %d steps, %d spots\n", steps, spots);
             }
@@ -4287,6 +4300,8 @@ private:
             if (args.contains ("uisize"))   /* 125 %: a window, everything in it bigger, never bigger than the screen */
             {
                 const Rectangle<int> hd (1920, 1040), small (1366, 728);
+                expect (uiSizeByDpi (184, 1.0) == 150 && uiSizeByDpi (109, 1.0) == 100 && uiSizeByDpi (163, 1.0) == 125 && uiSizeByDpi (220, 2.0) == 100
+                        && uiSizeByDpi (0, 1.0) == 100 && uiSizeByDpi (900, 1.0) == 100, "size: by itself, from how fine the screen is");
                 expect (uiSizeFor (125, hd) == 125 && uiSizeFor (200, hd) == 150 && uiSizeFor (150, small) == 110, "size: what fits a screen");
                 struct Win : DocumentWindow { Win (Component& c) : DocumentWindow ("size", Colours::black, 0) { setContentNonOwned (&c, true); setVisible (true); } };
                 Win win (v);
