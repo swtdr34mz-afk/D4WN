@@ -7,9 +7,11 @@ int d4wnColourOnScreen (void* window);
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "ui/FourAmView.h"
 #include "ui/Views.h"
+#include "ui/StartScreen.h"
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
 #include "TestExternal.h"
+#include "TestStart.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
 #include "StateBridge.h"
@@ -118,69 +120,20 @@ public:
         });
         /* D4WN_SMOKE=seconds: start normally, quit after that long (the Windows build checks the real start with it) */
         if (const int smoke = SystemStats::getEnvironmentVariable ("D4WN_SMOKE", {}).getIntValue(); smoke > 0)
-            Timer::callAfterDelay (smoke * 1000, []
+            Timer::callAfterDelay (smoke * 1000, [this]
             {
+                /* the window is open by then, and the start screen has been and gone */
+                const bool open = window != nullptr && window->isShowing(), through = startScreen == nullptr && (! StartScreen::wanted() || startPictures > 30);
+                std::printf ("smoke: %s, window %s\n", startReport.toRawUTF8(), open ? "open" : "NOT OPEN");
+                if (! open || ! through) JUCEApplicationBase::getInstance()->setApplicationReturnValue (4);
                 const int clips = Hologram::clipCount();   /* (her clips are a file of their own: it must have come along) */
                 std::printf ("smoke: alive, %d dance clips\n", clips); std::fflush (stdout);
                 if (clips == 0) JUCEApplicationBase::getInstance()->setApplicationReturnValue (3);
                 JUCEApplicationBase::quit();
             });
-        /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
-           the engine's default limit of four silently refused the rest */
-        /* the audio guard: did the last run die while an audio interface was being opened? Then the saved device is
-           not opened again (it would crash again, at every start) - D4WN starts with the default one and says so */
-        const auto audioMark = audioOpeningFile();
-        const bool audioRecover = audioMark.existsAsFile() && ! cmd.contains ("--shot") && ! cmd.contains ("--export");
-        const String lastAudio = audioRecover ? audioMark.loadFileAsString().trim() : String();
-        audioMark.getParentDirectory().createDirectory();
-        audioMark.replaceWithText ("start");
-        struct Behaviour : te::EngineBehaviour
-        {
-            explicit Behaviour (bool r) : recover (r) {}
-            bool recover;
-            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; l.maxPluginsOnTrack = 32; return l; }
-            /* the interface is opened below by D4WN itself, without its inputs until a song needs them (no mic
-               question on a Mac) */
-            bool autoInitialiseDeviceManager() override { return false; }
-            bool shouldOpenAudioInputByDefault() override { return false; }
-        };
-        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
-        if (audioRecover)
-        {
-            Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");
-            engine->getPropertyStorage().removeProperty (te::SettingID::audio_device_setup);
-            Timer::callAfterDelay (2500, [] {
-                tellUser (MessageBoxIconType::WarningIcon, "AUDIO",
-                    "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
-                    "So it starts with the standard audio device now. Your songs are fine.\n\n"
-                    "Try the interface again in SETUP > AUDIO - or use Windows Audio, that works with every interface.");
-            });
-        }
-        d4wn::inputs::start (*engine);   /* the stored (or, after a crash, the standard) device - inputs only if wanted */
-        audioMark.deleteFile();
-
-        /* plugins are looked at in a helper process: one that crashes there doesn't take D4WN down */
-        engine->getPluginManager().knownPluginList.setCustomScanner (std::make_unique<pluginscan::Scanner>());
-        engine->getPluginManager().createBuiltInType<SafetyPlugin>();
-        engine->getPluginManager().createBuiltInType<MasterPlugin>();
-        engine->getPluginManager().createBuiltInType<StripEqPlugin>();
-        engine->getPluginManager().createBuiltInType<ConsolePlugin>();
-        engine->getPluginManager().createBuiltInType<FourAmPlugin>();
-        engine->getPluginManager().createBuiltInType<ConsoleCompPlugin>();
-        engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
-        engine->getPluginManager().createBuiltInType<ChordModePlugin>();
-        engine->getPluginManager().createBuiltInType<PerformPlugin>();
-        engine->getPluginManager().createBuiltInType<GatePlugin>();
-        engine->getPluginManager().createBuiltInType<PrePlugin>();
-        engine->getPluginManager().createBuiltInType<PumpPlugin>();
-        engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
-        te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
-        te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
-        engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
-        engine->getPluginManager().createBuiltInType<KitPlugin>();
-        engine->getPluginManager().createBuiltInType<ReferencePlugin>();
-        engine->getPluginManager().createBuiltInType<MonitorPlugin>();
         auto args = StringArray::fromTokens (cmd, true);
+        if (! args[0].startsWith ("--") && StartScreen::wanted()) { startWithScreen(); return; }
+        makeEngine(); openAudio(); teachEngine();
         if (args[0] == "--appicon")   /* the program icon (resources/d4wn-icon.png): the sun of the logo on a dark tile */
         {
             const int n = 1024;
@@ -274,13 +227,110 @@ public:
             return;
         }
         window = std::make_unique<Window> (*engine);
+        window->open();
         if (args.size() > 0 && args[0] == "--robot")   /* a test: somebody who clicks everything (Robot.h, tools/robot.sh) */
             if (auto* mv = dynamic_cast<MainView*> (window->getContentComponent()))
                 theRobot = std::make_unique<Robot> (*window, *mv, Robot::parse (args), [this] (int fails) { setApplicationReturnValue (fails > 0 ? 1 : 0); quit(); });
     }
 
+    /* ---------------------------------------------------------------- loading, in steps: one after the other, or under the start screen */
+    void makeEngine()
+    {
+        /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
+           the engine's default limit of four silently refused the rest */
+        /* the audio guard: did the last run die while an audio interface was being opened? Then the saved device is
+           not opened again (it would crash again, at every start) - D4WN starts with the default one and says so */
+        const auto audioMark = audioOpeningFile();
+        const auto cmd = getCommandLineParameters();
+        const bool audioRecover = audioMark.existsAsFile() && ! cmd.contains ("--shot") && ! cmd.contains ("--export");
+        const String lastAudio = audioRecover ? audioMark.loadFileAsString().trim() : String();
+        struct Behaviour : te::EngineBehaviour
+        {
+            explicit Behaviour (bool r) : recover (r) {}
+            bool recover;
+            te::EditLimits getEditLimits() override { te::EditLimits l; l.maxNumMasterPlugins = 32; l.maxPluginsOnTrack = 32; return l; }
+            /* the interface is opened below by D4WN itself, without its inputs until a song needs them (no mic
+               question on a Mac) */
+            bool autoInitialiseDeviceManager() override { return false; }
+            bool shouldOpenAudioInputByDefault() override { return false; }
+        };
+        engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
+        if (audioRecover)
+        {
+            Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");
+            engine->getPropertyStorage().removeProperty (te::SettingID::audio_device_setup);
+            afterOpening (2500, [] {
+                tellUser (MessageBoxIconType::WarningIcon, "AUDIO",
+                    "Last time D4WN closed while opening the audio interface (its driver crashed).\n\n"
+                    "So it starts with the standard audio device now. Your songs are fine.\n\n"
+                    "Try the interface again in SETUP > AUDIO - or use Windows Audio, that works with every interface.");
+            });
+        }
+    }
+
+    void openAudio()
+    {
+        const auto audioMark = audioOpeningFile();
+        audioMark.getParentDirectory().createDirectory();
+        audioMark.replaceWithText ("start");
+        d4wn::inputs::start (*engine);   /* the stored (or, after a crash, the standard) device - inputs only if wanted */
+        audioMark.deleteFile();
+    }
+
+    void teachEngine()
+    {
+        /* plugins are looked at in a helper process: one that crashes there doesn't take D4WN down */
+        engine->getPluginManager().knownPluginList.setCustomScanner (std::make_unique<pluginscan::Scanner>());
+        engine->getPluginManager().createBuiltInType<SafetyPlugin>();
+        engine->getPluginManager().createBuiltInType<MasterPlugin>();
+        engine->getPluginManager().createBuiltInType<StripEqPlugin>();
+        engine->getPluginManager().createBuiltInType<ConsolePlugin>();
+        engine->getPluginManager().createBuiltInType<FourAmPlugin>();
+        engine->getPluginManager().createBuiltInType<ConsoleCompPlugin>();
+        engine->getPluginManager().createBuiltInType<VcaGainPlugin>();
+        engine->getPluginManager().createBuiltInType<ChordModePlugin>();
+        engine->getPluginManager().createBuiltInType<PerformPlugin>();
+        engine->getPluginManager().createBuiltInType<GatePlugin>();
+        engine->getPluginManager().createBuiltInType<PrePlugin>();
+        engine->getPluginManager().createBuiltInType<PumpPlugin>();
+        engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
+        te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
+        te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
+        engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
+        engine->getPluginManager().createBuiltInType<KitPlugin>();
+        engine->getPluginManager().createBuiltInType<ReferencePlugin>();
+        engine->getPluginManager().createBuiltInType<MonitorPlugin>();
+    }
+
+    /* the start as everybody sees it: the sign over the city, the loading under it, then the window (StartScreen.h) */
+    void startWithScreen()
+    {
+        opening().held = true;
+        Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);
+        const auto dot = String (CharPointer_UTF8 (" \xc2\xb7 "));
+        std::vector<StartScreen::Step> steps;
+        steps.push_back ([this] (StartScreen& s) { makeEngine(); s.say (0.10f, "AUDIO ENGINE"); s.upTo (0.26f); });
+        steps.push_back ([this, dot] (StartScreen& s) {
+            openAudio();
+            auto* dev = engine->getDeviceManager().deviceManager.getCurrentAudioDevice();
+            s.say (0.26f, dev != nullptr ? "SOUND CARD" + dot + String (roundToInt (dev->getCurrentSampleRate())) + " HZ" : "NO SOUND CARD" + dot + "SEE SETUP"); s.upTo (0.46f); });
+        steps.push_back ([this] (StartScreen&) { teachEngine(); });
+        steps.push_back ([this, dot] (StartScreen& s) {
+            window = std::make_unique<Window> (*engine);
+            int keys = 0; for (auto& d : engine->getDeviceManager().getMidiInDevices()) if (dynamic_cast<te::PhysicalMidiInputDevice*> (d.get()) != nullptr) ++keys;
+            s.say (0.46f, "MIDI" + dot + (keys == 0 ? String ("NOTHING CONNECTED") : String (keys) + (keys == 1 ? " INPUT" : " INPUTS")));
+            auto* mv = dynamic_cast<MainView*> (window->getContentComponent());
+            const int synths = mv != nullptr ? mv->session.swtdInstruments().size() : 0;
+            s.say (0.60f, "INSTRUMENTS" + dot + (synths == 0 ? String ("4AM IS WARM") : String (synths) + " FOUND"));
+            s.say (0.78f, "MIXER AND STAGE"); s.say (0.92f, "STRIKING THE NEON"); s.say (0.998f, "GOOD MORNING"); });
+        startScreen = std::make_unique<StartScreen> (Window::screenOfLastTime(), String (DAW_VERSION), theme::calm(), std::move (steps),
+            [this] { if (window != nullptr) window->open(); openingDone(); },
+            [this] { if (startScreen == nullptr) return; startPictures = startScreen->picturesShown(); startReport = startScreen->report(); Logger::writeToLog (startReport); startScreen.reset(); });
+    }
+
     void shutdown() override
     {
+        startScreen.reset(); opening().later.clear();   /* (closed while it was still loading) */
         if (scanWorker != nullptr) { scanWorker.reset(); return; }
         if (auto* l = Logger::getCurrentLogger()) l->writeToLog ("D4WN closed normally");   /* no such line: it did not end on its own */
         theRobot.reset();
@@ -318,13 +368,11 @@ public:
 private:
     struct Window : public DocumentWindow
     {
-        explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons)
+        explicit Window (te::Engine& e) : DocumentWindow (String (DAW_APP_NAME) + " " + DAW_VERSION, theme::BG, allButtons, false)   /* (not on the desktop before open(): the start screen stands there) */
         {
             Desktop::getInstance().setGlobalScaleFactor ((float) uiSizeFor (uiSize(), screenAt100 (nullptr)) / 100.0f);   /* SETUP > LOOK */
             setUsingNativeTitleBar (true);
-            MainView::bootOnOpen() = true;   /* the start sequence only in the real window, never in shots or tests */
             setContentOwned (new MainView (e), false);
-            MainView::bootOnOpen() = false;
             /* draw on the graphics card: smooth meters, playheads and scrolling (falls back to software by itself) */
             /* off with D4WN_NO_GL=1 or "gl"=0 in the settings, for graphics drivers that draw black */
             glCrashCheck();
@@ -345,6 +393,13 @@ private:
             /* a pleasant first size: at most 1600 x 960 and 85 % of the screen */
             auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
             centreWithSize (jmin (1600, (int) (area.getWidth() * 0.85)), jmin (960, (int) (area.getHeight() * 0.85)));
+        }
+        /* everything is loaded: here it is */
+        void open()
+        {
+            opened = true;
+            addToDesktop();
+            const auto area = Desktop::getInstance().getDisplays().getPrimaryDisplay()->userArea;
             /* the last size and place, maximised included - on whichever screen it was, never off-screen
                (JUCE's window state knows about several displays and their scaling) */
             if (auto saved = settings().getValue ("windowState"); saved.isNotEmpty())
@@ -370,11 +425,20 @@ private:
             getContentComponent()->grabKeyboardFocus();
             if (auto* mv = dynamic_cast<MainView*> (getContentComponent()))
                 {
+                    mv->strike();
                     if (mv->session.mode() == Session::Mode::unset) mv->askMode();
                     mv->offerRestore();
                 }
         }
-        ~Window() override { settings().setValue ("windowState", getWindowStateAsString()); glAsk.reset(); if (useGl) gl.detach(); clearContentComponent(); }
+        /* the screen the window was on last time (nullptr: the main one) */
+        static const Displays::Display* screenOfLastTime()
+        {
+            auto& all = Desktop::getInstance().getDisplays();
+            const auto r = Rectangle<int>::fromString (settings().getValue ("windowState").replace ("fs", "").trim());
+            return r.isEmpty() ? all.getPrimaryDisplay() : all.getDisplayForPoint (r.getCentre());
+        }
+        bool opened = false;   /* (closed while it was still loading: the window has no place yet, the old one stays) */
+        ~Window() override { if (opened) settings().setValue ("windowState", getWindowStateAsString()); glAsk.reset(); if (useGl) gl.detach(); clearContentComponent(); }
         OpenGLContext gl;
         bool useGl = true;
         /* the last crash happened inside a graphics driver's OpenGL (old Intel HD: ig4icd64 etc.)? Then D4WN draws without
@@ -393,7 +457,7 @@ private:
             if (! gpu) return;
             setGpuDrawing (false);
             Logger::writeToLog ("The last crash was inside the graphics driver (OpenGL): drawing without the graphics card now");
-            Timer::callAfterDelay (3000, [] {
+            afterOpening (3000, [] {
                 tellUser (MessageBoxIconType::InfoIcon, "GRAPHICS",
                     "Last time D4WN crashed inside the graphics card's driver.\n\n"
                     "So it draws without the graphics card now - a little less smooth, but safe. Your songs are fine.\n\n"
@@ -464,11 +528,9 @@ private:
         const File out (File::getCurrentWorkingDirectory().getChildFile (args[1]));
         const int w = args[3].getIntValue() > 0 ? args[3].getIntValue() : 1600, h = args[4].getIntValue() > 0 ? args[4].getIntValue() : 960;
         {
-            MainView::bootOnOpen() = args.contains ("boot");
             MainView::noTour() = true;
             Session::starterContent = true;
             MainView v (*engine);
-            MainView::bootOnOpen() = false;
             v.setBounds (0, 0, w, h);
             v.setView (args[2].getIntValue());
             if (args[5] == "start") v.askMode();
@@ -4043,6 +4105,7 @@ private:
                 dev.removeListener (&ears);
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
+            if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
             if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {
@@ -4353,6 +4416,7 @@ private:
     std::unique_ptr<te::Engine> engine;
     std::unique_ptr<pluginscan::Worker> scanWorker;
     std::unique_ptr<Window> window;
+    std::unique_ptr<StartScreen> startScreen; String startReport { "no start screen" }; int startPictures = 0;
     std::unique_ptr<Robot> theRobot;
     std::unique_ptr<FileLogger> logger;
 };

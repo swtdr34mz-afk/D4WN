@@ -6,6 +6,7 @@
 #include "Hologram.h"
 #include "Light.h"
 #include "SetupWindow.h"
+#include "StartScreen.h"
 
 using namespace setupui;
 
@@ -898,6 +899,8 @@ Page SetupWindow::build (int id)
         c.rows.push_back ({ "GRAPHITE", "lighter, neutral grey - " + restart, "graphite grey night dark theme colour", ctl<Switch> (theme::graphiteNext(), std::function<void (bool)> ([] (bool o) { theme::setGraphite (o); })) });
         c.rows.push_back ({ "City in the mixer", "a window onto the city at night where the mixer is empty", "city window rain background mixer blade night", ctl<Switch> (CityWindow::wanted(), std::function<void (bool)> ([this] (bool o) { CityWindow::setWanted (o); s.changed(); })) });
         c.rows.push_back ({ "CALM LIGHTS", "softer, less blue, no flicker - " + restart, "calm lights blue flicker eyes neon", ctl<Switch> (theme::calmNext(), std::function<void (bool)> ([] (bool o) { theme::setCalm (o); })) });
+        auto& b = card ("START");
+        b.rows.push_back ({ "Start screen", "the sign over the city while D4WN loads, a click skips it", "start screen splash loading intro logo skip", ctl<Switch> (StartScreen::wanted(), std::function<void (bool)> ([] (bool o) { StartScreen::setWanted (o); })) });
         auto& g = card ("GRAPHICS");
         g.rows.push_back ({ "Light graphics", light::now() ? "on right now: she stands still" : "AUTO: when the sound needs the power", "light graphics cpu slow old laptop battery", ctl<Seg> (std::vector<Seg::Item> { { "AUTO" }, { "ALWAYS" }, { "NEVER" } }, light::mode(), std::function<void (int)> ([] (int i) { light::setMode (i); })) });
        #if ! JUCE_WINDOWS   /* (Windows: Direct2D, always the card) */
