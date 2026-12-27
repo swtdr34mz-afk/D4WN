@@ -2935,7 +2935,7 @@ private:
             {
                 auto& list = v.session.engine.getPluginManager().knownPluginList;
                 struct P { const char* name; const char* maker; const char* cat; bool inst; int want; };
-                const P ps[] = { { "NACHTEULE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEULSUSE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "GRAIN PIANO", "swtdr34mz", "Instrument|Synth", true, 1 },
+                const P ps[] = { { "NACHTEULE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEULSUSE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "GRAIN PIANO", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "PUSTEKUCHEN", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEILIGS BLECHLE", "swtdr34mz", "Instrument|Synth", true, 1 }, { "FL\xc3\x9cGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "FLUEGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KLAPPERSCHLANGE", "swtdr34mz", "Instrument|Drum", true, 1 }, { "SAITENSPRUNG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEILANDZACK", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEISSE LUFT", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KAVIAR", "swtdr34mz", "Instrument|Synth", true, 1 }, { "PEQUOD", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "WUESTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 }, { "W\xc3\x9cSTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 },
