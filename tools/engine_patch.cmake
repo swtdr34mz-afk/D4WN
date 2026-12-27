@@ -357,15 +357,16 @@ d4wn_patch(audio_files/tracktion_AudioFile.cpp
 # What a MIDI input is used for (SETUP > CONTROLLERS, src/ClockIn.h): D4WN is asked before a message goes on to the tracks.
 d4wn_patch(playback/devices/tracktion_PhysicalMidiInputDevice.h
 [=[    juce::String openDevice() override;]=]
-[=[    static inline bool (*d4wnFilter) (PhysicalMidiInputDevice&, const juce::MidiMessage&) = nullptr;   /* D4WN: true = not for the tracks */
+[=[    static inline bool (*d4wnFilter) (PhysicalMidiInputDevice&, juce::MidiMessage&) = nullptr;   /* D4WN: true = not for the tracks; it may put it on another channel */
     std::atomic<int> d4wnUse { 3 };
 
     juce::String openDevice() override;]=])
 d4wn_patch(playback/devices/tracktion_PhysicalMidiInputDevice.cpp
 [=[void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
 {]=]
-[=[void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& m, MPESourceID sourceID)
+[=[void PhysicalMidiInputDevice::handleIncomingMidiMessage (const juce::MidiMessage& asSent, MPESourceID sourceID)
 {
+    juce::MidiMessage m (asSent);
     if (d4wnFilter != nullptr && d4wnFilter (*this, m))   /* D4WN */
         return;
 ]=])
