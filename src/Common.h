@@ -30,6 +30,13 @@ inline void tellUser (MessageBoxIconType icon, const String& title, const String
 }
 namespace te = tracktion;
 
+/* a while after D4WN's window has opened: while the start screen still stands in front of it (Main.cpp holds it), questions, messages and
+   offers wait */
+struct Opening { bool held = false; std::vector<std::pair<int, std::function<void()>>> later; };
+inline Opening& opening() { static Opening o; return o; }
+inline void afterOpening (int ms, std::function<void()> f) { if (opening().held) opening().later.emplace_back (ms, std::move (f)); else Timer::callAfterDelay (ms, std::move (f)); }
+inline void openingDone() { opening().held = false; for (auto& [ms, f] : std::exchange (opening().later, {})) Timer::callAfterDelay (ms, std::move (f)); }
+
 /* the transport keys reach D4WN even while a plugin window is in front (set by MainView) */
 inline std::function<void()>& findPluginsHook() { static std::function<void()> f; return f; }   /* opens the plugin search */
 inline std::function<bool (const juce::KeyPress&)>& hostKeys() { static std::function<bool (const juce::KeyPress&)> f; return f; }

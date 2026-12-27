@@ -124,6 +124,7 @@ endif()
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
+    src/WinStart.cpp
     src/Session.cpp
     src/External.cpp
     src/Copycat.cpp
@@ -326,7 +327,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_notefx COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x notefx WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_tools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x tools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_glide COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x glide WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_repeat COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x repeatsteps uisize WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_repeat COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x repeatsteps uisize startpic WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_say COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x sayit WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_listen COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x listen WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_groups COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x groups WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -340,7 +341,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_external COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
-    add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards midiuse startpic WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_external COMMAND SwtdDaw --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_panels COMMAND SwtdDaw --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})   # Direct2D: the pictures beside the menus
 endif()

@@ -92,6 +92,19 @@ jobs:
           "shot exit: $LASTEXITCODE"
           $env:D4WN_SMOKE = "12"
           $p = Start-Process -FilePath $exe -PassThru -NoNewWindow
+          # what is really on the screen meanwhile: the start screen, then the window (in the build's files, shots/)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          foreach ($at in 700, 1500, 2300, 3000, 3700, 4300, 4600, 4900, 5200, 6000, 8000) {
+            $rest = $at - $clock.ElapsedMilliseconds; if ($rest -gt 0) { Start-Sleep -Milliseconds $rest }
+            try {
+              $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+              $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $i.Save("$PWD/shots/start-$($clock.ElapsedMilliseconds).png"); $g.Dispose(); $i.Dispose()
+            } catch { "no picture of the screen: $_"; break }
+          }
           if (-not $p.WaitForExit(90000)) { "still running after 90 s"; $p.Kill() }
           "start exit: $($p.ExitCode)"
           $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
@@ -108,6 +121,8 @@ jobs:
           # (macOS has no timeout command: a watchdog kills it after 120 s)
           D4WN_SMOKE=12 $RUN "$B" > start.log 2>&1 & pid=$!
           ( sleep 120; kill $pid 2>/dev/null ) & dog=$!
+          # (Mac: what is really on the screen meanwhile, in the build's files, shots/)
+          if [ "$RUNNER_OS" = macOS ]; then mkdir -p shots; for i in 1 2 3 4 5 6 7 8 9; do sleep 0.8; screencapture -x "shots/start-$i.png" 2>/dev/null || true; done; fi
           wait $pid; code=$?
           kill $dog 2>/dev/null || true
           set -e
