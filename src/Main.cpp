@@ -36,6 +36,9 @@ int d4wnColourOnScreen (void* window);
 #include "SwitchTest.h"
 #include "Robot.h"
 
+#if D4WN_FILM
+int d4wnFilm (te::Engine&, const juce::StringArray&);   /* Film.cpp */
+#endif
 namespace tracktion { inline namespace engine { extern std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge; } }   /* tools/engine_patch.cmake */
 
 #if JUCE_WINDOWS
@@ -58,7 +61,7 @@ public:
     bool moreThanOneInstanceAllowed() override
     {
         const auto cmd = JUCEApplicationBase::getCommandLineParameters();
-        return cmd.contains ("--shot") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest") || cmd.contains ("--robot")
+        return cmd.contains ("--shot") || cmd.contains ("--film") || cmd.contains ("--export") || cmd.contains ("--render") || cmd.contains ("--appicon") || cmd.contains ("--switchtest") || cmd.contains ("--tunetest") || cmd.contains ("--robot")
             || cmd.contains (pluginscan::uid);   /* the plugin-scan helper is a second copy of D4WN */
     }
 
@@ -217,6 +220,9 @@ public:
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
         if (args[0].startsWith ("--")) PanelPics::source().clear();   /* tests and pictures: nothing from the web */
         if (args[0] == "--shot") { shot (args); return; }
+       #if D4WN_FILM
+        if (args[0] == "--film") { setApplicationReturnValue (d4wnFilm (*engine, args)); quit(); return; }
+       #endif
         if (args[0] == "--render") { render (args); return; }
         if (args[0] == "--tunetest") { tuneTest (args); return; }
         if (args[0] == "--switchtest") { setApplicationReturnValue (switchtest::run (*engine, args.size() > 1 ? args[1].unquoted() : String())); quit(); return; }

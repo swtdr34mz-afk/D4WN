@@ -1,0 +1,166 @@
+# THE FILM, 30 seconds, 128 BPM: one bar = 1.875 s, one beat = 0.46875 s.   <second> <what> <words>   (see src/Film.cpp)
+# before the first beat
+-9 view 1
+-9 lower -1
+-9 rows 52
+-9 start beat
+-8 follow off
+-8 fit
+-7 select ARP
+-7 jump 1100 420
+-1 dawn 9 3
+# 1 TRACK, bars 1-3: the whole song, then close with FOLLOW, then the knob the automation turns
+0.05 to 0.9 button FOLLOW
+1.05 down
+1.15 up
+1.40 to 0.8 row LEAD 3
+1.45 glide 480 8.4 0.45
+3.75 open ARP
+3.75 scroll 262
+3.76 jump 1500 700
+3.80 to 1.6 row ARP 11.4
+# 2 BEAT, bars 4-6: three drum machines, one grid that glides
+5.625 view 0
+5.625 lower -1
+5.625 beat 90 0.62 0
+5.625 dawn 8 2
+5.65 jump 1420 640
+7.50 beat 150 1.15 0
+8.4375 beatdown 500
+8.90625 beatdown 880
+9.375 beatdown 0
+9.38 to 0.25 step KICK "MID TOM" 21.5
+9.70 down
+9.74 up
+9.76 to 0.16 step KICK "MID TOM" 22
+9.94 down
+9.98 up
+10.00 to 0.16 step KICK "HI TOM" 22.5
+10.18 down
+10.22 up
+10.24 to 0.16 step KICK "MID TOM" 22.75
+10.42 down
+10.46 up
+10.48 to 0.16 step KICK "HI TOM" 23.25
+10.66 down
+10.70 up
+10.72 to 0.10 step KICK "LOW TOM" 23.5
+10.84 down
+10.87 up
+10.90 at tile BRUTKASTEN
+# 3 SYNTHS, bars 7-8: see it before you load it
+11.25 view 1
+11.25 follow off
+11.25 lower -1
+11.25 fit
+11.25 dawn 12 1
+11.70 to 0.16 tile CRUISE
+12.18 to 0.16 tile DIGGATONI
+12.64 to 0.16 tile DR34MLESS
+13.125 down
+13.14 to 0.42 row LEAD 26
+13.60 up
+13.63 program DR34MLESS 2
+13.63 vol DR34MLESS -13
+13.63 open DR34MLESS
+14.0625 jump 830 640
+14.08 go 762 566 0.22
+14.33 down
+14.33 go 762 533 0.5
+14.9 up
+# 4 MIX and MASTERING, bars 9-11
+13.0 watch on
+15.0 view 2
+15.0 jump 1100 720
+15.70 go 950 865 0.45
+16.17 down
+16.20 go 950 832 0.45
+16.72 up
+16.875 mastering
+16.9 to 0.5 button "MASTER OFF"
+19.21 down
+19.25 up
+20.15 down
+20.19 up
+20.58 launch 2 44
+# 5 LIVE, bars 12-14
+20.625 view 4
+20.625 watch off
+20.625 dawn 13 2.5
+20.65 to 0.3 cell COWBELL 0
+21.0 down
+21.04 up
+21.1 to 0.25 cell STABS 1
+21.4 down
+21.44 up
+21.5 to 0.25 cell ARP 3
+21.85 down
+21.9 up
+22.0 to 0.4 field 0 0.2 0.7
+22.5 down
+22.5 to 0.45 field 0 0.8 0.3
+22.96 up
+22.97 at field 6 0.2 0.6
+23.0 down
+23.0 to 0.42 field 6 0.8 0.35
+23.43 up
+23.44 at field 7 0.2 0.4
+23.47 down
+23.47 to 0.42 field 7 0.8 0.6
+23.90 up
+23.91 at field 3 0.25 0.7
+23.94 down
+23.94 to 0.42 field 3 0.75 0.3
+24.37 up
+24.375 grid on
+24.375 gridlength 4
+24.375 block 1 0.5 0.5 0.5 0.4 0.5 0.4
+24.375 block 1 3.5 0.5 0.7 0.4 0.7 0.4
+24.375 block 4 1 1 0.5 0.4 0.6 0.6
+24.375 block 6 2 1 0.3 0.4 0.7 0.6
+24.375 block 8 0 1.5 0.3 0.5 0.6 0.6
+24.375 block 11 1.5 0.5 0.4 0.4 0.5 0.4
+24.375 block 11 3 0.5 0.6 0.4 0.6 0.4
+24.375 block 9 2.5 1.5 0.4 0.4 0.6 0.7
+24.375 gridrun on
+24.4 to 0.1 fx 0 0.1
+24.55 down
+24.55 to 0.3 fx 0 0.9
+24.86 up
+24.88 to 0.1 fx 3 1.1
+25.0 down
+25.0 to 0.25 fx 3 1.9
+25.26 up
+25.28 to 0.1 fx 10 2.1
+25.4 down
+25.4 to 0.25 fx 10 2.9
+25.66 up
+25.68 to 0.1 fx 5 3.1
+25.8 down
+25.8 to 0.3 fx 5 3.9
+26.12 up
+# 6 FINALE, bars 15-16: a view a beat
+26.25 grid off
+26.25 gridrun off
+26.25 back
+26.25 select ARP
+26.25 view 1
+26.25 lower -1
+26.25 fit
+26.25 dawn 8 3
+26.71875 view 0
+26.71875 beat 90 0.62 0
+26.71875 follow on
+27.1875 view 4
+27.19 at field 0 0.3 0.6
+27.21 down
+27.22 go 480 700 0.35
+27.60 up
+27.65625 view 2
+28.125 mixer
+28.59375 view 1
+28.59375 open ARP
+29.0625 open KICK
+29.53125 lower -1
+29.53125 follow off
+29.53125 fit

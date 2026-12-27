@@ -113,6 +113,14 @@ add_custom_command(TARGET SwtdDaw POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${DANCE_DIR}/${DANCE_PACK}" "${DANCE_TO}/${DANCE_PACK}"
     VERBATIM)
 
+# the demo film: D4WN films itself (src/Film.cpp). Never on in a release
+option(D4WN_FILM "Linux: --film, D4WN plays a song and is filmed" OFF)
+if(D4WN_FILM)
+    target_sources(SwtdDaw PRIVATE src/Film.cpp src/FilmX.cpp)
+    set_source_files_properties(src/Film.cpp src/FilmX.cpp src/Main.cpp PROPERTIES COMPILE_DEFINITIONS D4WN_FILM=1)
+    target_link_libraries(SwtdDaw PRIVATE X11 Xtst)
+endif()
+
 target_sources(SwtdDaw PRIVATE
     src/Main.cpp
     src/WinGpu.cpp
