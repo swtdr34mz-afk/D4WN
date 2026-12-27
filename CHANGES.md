@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- STIMMBRUCH, the voice tuner that is built in, has a completely new engine. More notes land where they belong, voices stay clearer up high and sound less like a machine when you do not want them to
+- STIMMBRUCH hears the key of your song by itself, from your synths, your chords, and now also from loops and recordings. When the song changes its key, the tuning changes with it, on that beat. Nothing to load, nothing to connect
+- STIMMBRUCH: new knob VIBRATO. 0 % holds the note still, 100 % is as sung, 200 % twice as wide
+- STIMMBRUCH: STUDIO looks ahead and tunes best, LIVE is under a millisecond late. A track you arm is LIVE by itself. They replace LOW, MID and HIGH
+- STIMMBRUCH: twelve more scales, among them HIJAZ, RAST and BAYATI with their quarter tones
 
 ## 12.4
 - A keyboard that sends on another MIDI channel than 1 plays every synth now, live and in a recording. Before, a synth with parts, one per channel, stayed silent under the keys, but played the clips you drew
