@@ -9,4 +9,5 @@ D4WN films itself: a song written by hand, played by the real program, with a re
 
 `script.txt`: what happens and when. `cuts.txt`: where the camera looks. `song.py`, `lanes.py`: the music.
 A synth's WELCOME window comes once: write anything but `new` into `~/.config/<NAME>/welcome.txt`.
+   T000R, HERZRASEN, DICHT and DR34MLESS for Linux: `github.com/swtdr34mz-afk/NAME/releases/download/vX/NAME-X-Linux.tar.gz`; `hub.json`: `python3 tools/hub_catalog.py index.html releases.json hub.json` in the homepage. Needs libxtst-dev, espeak-ng, scipy.
 5. Homepage, YouTube and Discord get the picture only, no sound (`-an`). The homepage has it 1280 wide (`cut.py ... --w 1280 --textpx 50`, then two passes at 570k): `img/d4wn/film/song.mp4`; the names and seconds in its title bar are `CAPS` in index.html. `end.sh` makes the 1080p one with the card at the end.

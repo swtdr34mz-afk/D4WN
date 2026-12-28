@@ -71,11 +71,14 @@
 # 4 MIX and MASTERING, bars 9-11
 13.0 watch on
 15.0 view 2
-15.0 jump 1100 720
-15.70 go 950 865 0.45
-16.17 down
-16.20 go 950 832 0.45
-16.72 up
+15.0 jump 1010 780
+15.15 go 950 865 0.3
+15.47 down
+15.49 go 950 832 0.36
+15.90 up
+15.94 go 1512 140 0.5
+16.78 down
+16.86 up
 16.875 mastering
 16.9 to 0.5 button "MASTER OFF"
 19.21 down
