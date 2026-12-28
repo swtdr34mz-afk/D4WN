@@ -2427,13 +2427,17 @@ void PianoRoll::paint (Graphics& g)
     }
     print (g, "KEY EDITOR  -  " + c->getTrack()->getName() + "  /  " + c->getName(), getLocalBounds().withHeight (headH).toFloat().reduced (12, 0), Justification::centredLeft, 13.0f);
     {
-        /* STEP  [1/4]  [x] VEL  at the right of the header; the hints to their left */
+        /* GHOSTS  STEP  [1/4]  [x] VEL  at the right of the header; the hints to their left */
         auto h = getLocalBounds().withHeight (headH).reduced (8, 4);
         velBtn = h.removeFromRight (62);
         h.removeFromRight (6);
         lenBtn = h.removeFromRight (46);
         h.removeFromRight (6);
         stepBtn = h.removeFromRight (58);
+        h.removeFromRight (10);
+        ghostBtn = h.removeFromRight (66);
+        cap (g, ghostBtn.toFloat(), ghosts() ? 0.85f : 0.0f, 0x5e8, GLOW);
+        print (g, "GHOSTS", ghostBtn.toFloat(), Justification::centred, 11.0f, ghosts() ? Colours::black.withAlpha (0.85f) : TEXT);
         cap (g, stepBtn.toFloat(), stepInput ? 1.0f : 0.0f, 0x5e7, WARN);
         print (g, "STEP", stepBtn.toFloat(), Justification::centred, 11.0f, stepInput ? Colours::black.withAlpha (0.85f) : TEXT);
         well (g, lenBtn.toFloat());
@@ -2447,8 +2451,13 @@ void PianoRoll::paint (Graphics& g)
         if (stepVel) { g.setColour (WARN); g.fillRoundedRectangle (box.reduced (3.5f), 1.5f); }
         print (g, "VEL", velBtn.toFloat().withTrimmedLeft (20), Justification::centredLeft, 11.0f, stepVel ? TEXT : DIM);
         const auto hints = stepInput ? String ("STEP: play a chord, let go - next step   space: rest   backspace: take the last one out")
-                                     : String ("click: note   ctrl+drag: select   ctrl+A: all   drag: move   edge: length   right-click: menu   ctrl+wheel: zoom");
-        print (g, hints, h.toFloat().withTrimmedRight (10), Justification::centredRight, 11.0f, stepInput ? WARN : DIM);
+                                     : String ("click: note   ctrl+drag: select   ctrl+A: all   drag: move   edge: length   right-click: delete   ctrl+right-click: menu   ctrl+wheel: zoom");
+        /* never over the clip's name: the long hint, the short one, or none */
+        auto wide = [] (const String& t, float size) { GlyphArrangement ga; ga.addLineOfText (theme::font (size), t, 0, 0); return ga.getBoundingBox (0, -1, true).getWidth() + 4.0f; };
+        const float room = (float) h.getRight() - 10.0f - (12.0f + wide ("KEY EDITOR  -  " + c->getTrack()->getName() + "  /  " + c->getName(), 13.0f) + 16.0f);
+        const String brief = stepInput ? "STEP: play a chord, let go" : "right-click: delete   ctrl+right-click: menu";
+        const String say = room >= wide (hints, 11.0f) ? hints : room >= wide (brief, 11.0f) ? brief : String();
+        print (g, say, h.toFloat().withTrimmedRight (10), Justification::centredRight, 11.0f, stepInput ? WARN : DIM);
     }
 
     {
@@ -2486,29 +2495,16 @@ void PianoRoll::paint (Graphics& g)
         g.fillRect (Rectangle<float> (beatToX (len), (float) a.getY(), (float) getWidth(), (float) a.getHeight()));
 
         /* ghost notes: what the other MIDI clips play at the same time, faint, so parts fit together */
-        if ((bool) s.edit->state.getProperty ("d4wnGhosts", false))
-        {
-            const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = cs + c->getLengthInBeats().inBeats();
-            for (auto* t : s.tracks())
-                for (auto* oc0 : t->getClips())
-                {
-                    auto* oc = dynamic_cast<te::MidiClip*> (oc0);
-                    if (oc == nullptr || oc == c) continue;
-                    const double os = beatOf (*s.edit, oc->getEditTimeRange().getStart()), oe = os + oc->getLengthInBeats().inBeats();
-                    if (oe <= cs || os >= ce) continue;
-                    const double off = oc->getOffsetInBeats().inBeats();
-                    for (auto* n : oc->getSequence().getNotes())
-                    {
-                        const double b = os + n->getStartBeat().inBeats() - off;
-                        if (b < os || b >= oe) continue;
-                        Rectangle<float> r (beatToX (b - cs), noteToY (n->getNoteNumber()), jmax (3.0f, (float) n->getLengthBeats().inBeats() * pxPerBeat - 1), noteH - 1);
-                        g.setColour (Colour (0x22ffffff));
-                        g.fillRoundedRectangle (r, 2.0f);
-                        g.setColour (Colour (0x30ffffff));
-                        g.drawRoundedRectangle (r, 2.0f, 0.8f);
-                    }
-                }
-        }
+        if (ghosts())
+            eachGhost ([&] (double b, te::MidiNote& n, Colour tint)
+            {
+                if (! shown (n.getNoteNumber())) return;      /* (folded: only the rows that are there) */
+                Rectangle<float> r (beatToX (b), noteToY (n.getNoteNumber()), jmax (3.0f, (float) n.getLengthBeats().inBeats() * pxPerBeat - 1), noteH - 1);
+                g.setColour (tint.withAlpha (0.24f));
+                g.fillRoundedRectangle (r, 2.0f);
+                g.setColour (tint.withAlpha (0.55f));
+                g.drawRoundedRectangle (r, 2.0f, 0.8f);
+            });
         /* the notes: lit, brighter with velocity */
         for (auto* n : c->getSequence().getNotes())
         {
@@ -2614,6 +2610,7 @@ void PianoRoll::mouseDown (const MouseEvent& e)
             if (! stepInput) { stepPos = jmax (0.0, std::floor (playheadInClip() / stepLen + 1.0e-6) * stepLen); stepDone.clear(); }
             toggleStepInput();
         }
+        else if (ghostBtn.contains (e.getPosition())) toggleGhosts();
         else if (lenBtn.contains (e.getPosition())) stepLengthMenu();
         else if (velBtn.contains (e.getPosition())) { stepVel = ! stepVel; saveStepPrefs(); s.say (stepVel ? "STEP: velocity as you play it" : "STEP: every note at velocity 100"); repaint(); }
         return;
@@ -2898,6 +2895,37 @@ void PianoRoll::setVelocity (int v)
     repaint();
 }
 
+/* what the other MIDI clips play while this one sounds: the beat in this clip, the note, the track's colour */
+void PianoRoll::eachGhost (const std::function<void (double, te::MidiNote&, Colour)>& f) const
+{
+    auto* c = s.selectedClip();
+    if (c == nullptr) return;
+    const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = cs + c->getLengthInBeats().inBeats();
+    for (auto* t : s.tracks())
+        for (auto* oc0 : t->getClips())
+        {
+            auto* oc = dynamic_cast<te::MidiClip*> (oc0);
+            if (oc == nullptr || oc == c) continue;
+            const double os = beatOf (*s.edit, oc->getEditTimeRange().getStart()), oe = os + oc->getLengthInBeats().inBeats();
+            if (oe <= cs || os >= ce) continue;
+            const double off = oc->getOffsetInBeats().inBeats();
+            const Colour tint = theme::lamp (t->getColour()).interpolatedWith (Colours::white, 0.35f);
+            for (auto* n : oc->getSequence().getNotes())
+                if (const double b = os + n->getStartBeat().inBeats() - off; b >= os && b < oe) f (b - cs, *n, tint);
+        }
+}
+
+void PianoRoll::toggleGhosts()
+{
+    s.edit->state.setProperty ("d4wnGhosts", ! ghosts(), nullptr);
+    /* they may well play above or below what you see */
+    int all = 0, seen = 0, above = 0;
+    if (ghosts()) eachGhost ([&] (double, te::MidiNote& n, Colour) { ++all; const float y = noteToY (n.getNoteNumber()); if (y + noteH > (float) headH && y < (float) (getHeight() - velH)) ++seen; else if (y < (float) headH) ++above; });
+    s.say (! ghosts() ? "GHOSTS off" : all == 0 ? "GHOSTS on: no other track plays notes at this place" : seen > 0 ? "GHOSTS: what the other tracks play here, faint, in their colours"
+           : above * 2 > all ? "GHOSTS on: the other tracks play higher, scroll up to see them" : "GHOSTS on: the other tracks play lower, scroll down to see them");
+    repaint();
+}
+
 void PianoRoll::noteMenu()
 {
     prune();
@@ -2946,8 +2974,7 @@ void PianoRoll::noteMenu()
                              { "Half speed", 10 }, { "Legato (each note to the next)", 11 }, { "Random velocity", 12 }, { "Octave up on every 2nd note", 13 } })
         tools.addItem (name, [this, id = id] { tool (id); });
     m.addSubMenu ("Tools", tools);
-    m.addItem ("Ghost notes of the other tracks", true, (bool) s.edit->state.getProperty ("d4wnGhosts", false),
-               [this] { s.edit->state.setProperty ("d4wnGhosts", ! (bool) s.edit->state.getProperty ("d4wnGhosts", false), nullptr); repaint(); });
+    m.addItem ("Ghost notes of the other tracks", true, ghosts(), [this] { toggleGhosts(); });
     m.showMenuAsync ({});
 }
 

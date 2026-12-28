@@ -563,7 +563,13 @@ private:
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    String getTooltip() override { return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
+    bool ghosts() const { return (bool) s.edit->state.getProperty ("d4wnGhosts", false); }      /* in the song */
+    void toggleGhosts();
+    void eachGhost (const std::function<void (double, te::MidiNote&, Colour)>&) const;
+    void fitNow() { fitToClip(); }      /* (tests: nothing is showing there) */
+    Rectangle<int> ghostButton() const { return ghostBtn; }
+    String getTooltip() override { if (ghostBtn.contains (getMouseXYRelative())) return "GHOSTS: the notes of the other tracks, faint, each in its track's colour. Only to look at, your clicks go to this clip";
+                                   return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -633,7 +639,7 @@ private:
     void stepNext();
     std::vector<int> stepHeld, stepChord;           /* keys down now / pitches of the chord being played */
     std::vector<std::pair<double, std::vector<int>>> stepDone;   /* written chords, for BACKSPACE */
-    Rectangle<int> stepBtn, lenBtn, velBtn;         /* in the header */
+    Rectangle<int> stepBtn, lenBtn, velBtn, ghostBtn;         /* in the header */
     void stepTick();
     void stepUndo();
     void stepRest();

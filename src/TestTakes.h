@@ -279,6 +279,19 @@ struct TakesTest
             tv.notesTab.onClick(); wait (60); ok (tv.lowerTab() == TrackView::drumsT && tv.notesTab.lit(), "tabs: NOTES on the drums are their steps");
             se.selectTrack (syn); wait (80); ok (tv.lowerTab() == TrackView::editT, "tabs: another track, its notes");
             tv.setLower (-1); se.selectOnly (nullptr); se.selectTrack (syn); wait (450); tv.notesTab.onClick(); wait (60); ok (tv.lowerTab() == TrackView::editT && se.selectedClip() != nullptr, "tabs: NOTES picks the track's clip");
+            {   /* GHOSTS: a button in the header, saved in the song, and another track's notes show where they sound */
+                auto& kr = tv.keys; const bool had = kr.ghosts(); if (had) kr.toggleGhosts();
+                auto shot = [&] { return kr.createComponentSnapshot (kr.getLocalBounds(), true, 1.0f); };
+                auto* gc = dynamic_cast<te::MidiClip*> (se.selectedClip()); auto* other = se.addAudioTrack(); auto oc = other->insertMIDIClip ("g", gc->getEditTimeRange(), nullptr);
+                int pitch = 60; if (gc->getSequence().getNumNotes() > 0) pitch = gc->getSequence().getNotes()[0]->getNoteNumber() + 1;
+                for (int i = 0; i < 16; ++i) { static const int up[4] = { 0, 2, 6, 4 }; oc->getSequence().addNote (pitch + up[i / 4], te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (i % 2 == 0 ? 0.75 : 0.5), 100, 0, nullptr); }
+                se.selectTrack (syn); se.selectOnly (gc); tv.setLower (TrackView::editT); wait (80); kr.fitNow(); const auto off = shot(); const auto b = kr.ghostButton().getCentre().toFloat();
+                kr.mouseDown (ev (kr, b, b)); const auto on = shot(); int diff = 0;
+                for (int y = 40; y < on.getHeight(); ++y) for (int x = 0; x < on.getWidth(); ++x) if (on.getPixelAt (x, y) != off.getPixelAt (x, y)) ++diff;
+                ok (kr.ghosts() && diff > 100 && kr.ghostButton().getX() > 0, "GHOSTS: one click and the other track's notes are there (" + String (diff) + ")"); { const auto size = v.getBounds(); v.setSize (1580, 900); kr.fitNow(); picture (v, "hands-ghosts.png"); v.setBounds (size); kr.fitNow(); wait (30); }
+                shot(); const auto b2 = kr.ghostButton().getCentre().toFloat(); kr.mouseDown (ev (kr, b2, b2)); ok (! kr.ghosts(), "GHOSTS: and gone"); if (had) kr.toggleGhosts();
+                se.edit->deleteTrack (other); se.selectTrack (syn); wait (80);
+            }
             se.selectOnly (nullptr); se.selectTrack (se.beatTrack()); wait (80); ok (tv.lowerTab() == TrackView::drumsT, "tabs: and back to the steps");
             wait (450); tv.soundTab.onClick(); wait (80); ok (dynamic_cast<KitPlugin*> (tv.openPlugin()) != nullptr, "tabs: SOUND of the drums is the K1T");
             wait (450); tv.soundTab.onClick(); wait (60); ok (tv.lowerTab() < 0, "tabs: once more closes it");
