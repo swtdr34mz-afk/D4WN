@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Key editor: hold a key on the piano at the left and you hear it, slide from one to the next. A note is heard wherever you touch it, at its ends too, and also while the song plays (before: only in its middle, and only with the song stopped)
+- A crash on Windows leaves a note one can work with now (which plugin was being loaded or opened, what went wrong where), and a crash.dmp in Documents/D4WN that stays on your computer <!-- no-announce -->
 
 ## 14.1
 - No more crackle when you pick another track, open an instrument from its track or put in or take out an effect while the song plays: with an instrument in the song that comes a few milliseconds late (many do), the other tracks lost a moment of sound every time

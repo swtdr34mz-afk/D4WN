@@ -111,6 +111,90 @@ void removePluginSpaceHook() {}
 /* where it crashed, as offsets into the modules - readable later with the PDB the build keeps */
 #include <string>
 #include <cstdio>
+
+/* A plugin with a copy protection runs code that lies in no file: "at 0x1b84787ff6e" and a stack that ends there say nothing. So also:
+   what it wanted to do and where, what kind of memory it ran in, on which thread, and every address on its stack that lies in a module. */
+static const DWORD mainThread = GetCurrentThreadId();      /* (set before main) */
+
+template <typename Where>
+static std::string crashDetails (EXCEPTION_POINTERS* ep, Where& where)
+{
+    std::string r; char b[300];
+    auto kind = [] (DWORD64 a) -> std::string
+    {
+        MEMORY_BASIC_INFORMATION m {}; if (VirtualQuery ((LPCVOID) a, &m, sizeof (m)) == 0) return "no memory";
+        char t[120]; std::snprintf (t, sizeof (t), "%s %s protect 0x%lx", m.State == MEM_COMMIT ? "in use," : m.State == MEM_FREE ? "free," : "reserved,",
+                                    m.Type == MEM_IMAGE ? "a module," : m.Type == MEM_MAPPED ? "mapped," : m.Type == MEM_PRIVATE ? "private," : "", (unsigned long) m.Protect);
+        return t;
+    };
+    if (auto* e = ep->ExceptionRecord; e != nullptr && e->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && e->NumberParameters > 1)
+    {
+        const auto what = e->ExceptionInformation[0];
+        std::snprintf (b, sizeof (b), "it wanted to %s 0x%llx (%s)\n", what == 0 ? "read" : what == 1 ? "write" : "run", (unsigned long long) e->ExceptionInformation[1], kind (e->ExceptionInformation[1]).c_str());
+        r += b;
+    }
+    r += std::string ("thread: ") + (GetCurrentThreadId() == mainThread ? "the window's" : "another");
+    using Describe = HRESULT (WINAPI*) (HANDLE, PWSTR*);
+    if (auto* k = GetModuleHandleW (L"kernel32.dll"))
+        if (auto describe = (Describe) (void*) GetProcAddress (k, "GetThreadDescription"))
+        {
+            PWSTR name = nullptr;
+            if (SUCCEEDED (describe (GetCurrentThread(), &name)) && name != nullptr) { r += " \""; for (auto* c = name; *c != 0 && c - name < 60; ++c) r += *c < 127 ? (char) *c : '?'; r += "\""; LocalFree (name); }
+        }
+    r += "\n";
+   #if defined (_M_X64) || defined (__x86_64__)
+    if (auto* c = ep->ContextRecord)
+    {
+        r += "code: " + kind (c->Rip) + "\n";
+        std::snprintf (b, sizeof (b), "rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx r8 %llx r9 %llx r10 %llx r11 %llx rsp %llx\n", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R8, c->R9, c->R10, c->R11, c->Rsp);
+        r += b;
+        MEMORY_BASIC_INFORMATION m {};
+        if (VirtualQuery ((LPCVOID) c->Rsp, &m, sizeof (m)) != 0 && m.State == MEM_COMMIT)
+        {
+            r += "on its stack:\n";
+            const auto end = (DWORD64) m.BaseAddress + m.RegionSize; int found = 0;
+            for (DWORD64 a = c->Rsp & ~7ull; a + 8 <= end && a < c->Rsp + 65536 && found < 48; a += 8)
+            {
+                const auto v = *(const DWORD64*) a; MEMORY_BASIC_INFORMATION at {};
+                if (v < 0x10000 || VirtualQuery ((LPCVOID) v, &at, sizeof (at)) == 0 || at.State != MEM_COMMIT || (at.Protect & 0xf0) == 0) continue;     /* (only what can be run) */
+                std::snprintf (b, sizeof (b), "  +0x%llx: ", (unsigned long long) (a - c->Rsp)); r += b; r += where ((void*) v) + "\n"; ++found;
+            }
+        }
+    }
+   #endif
+    return r;
+}
+
+/* Documents/D4WN/crash.dmp: what a debugger needs to see the moment itself. It stays on this computer, no report takes it along.
+   Written on a thread of its own: the one that crashed may hold a lock, then D4WN goes without it after ten seconds. */
+void windowsCrashDump (void* info, const wchar_t* file)
+{
+    struct Job { EXCEPTION_POINTERS* ep; DWORD thread; std::wstring file; };
+    static Job job; job = { (EXCEPTION_POINTERS*) info, GetCurrentThreadId(), file };
+    if (job.ep == nullptr) return;
+    HANDLE t = CreateThread (nullptr, 0, [] (LPVOID) -> DWORD
+    {
+        using Write = BOOL (WINAPI*) (HANDLE, DWORD, HANDLE, int, void*, void*, void*);
+        #pragma pack (push, 4)
+        struct Packed { DWORD ThreadId; PEXCEPTION_POINTERS ExceptionPointers; BOOL ClientPointers; };      /* (as in minidumpapiset.h) */
+        #pragma pack (pop)
+        auto* lib = LoadLibraryW (L"dbghelp.dll"); if (lib == nullptr) return 1;
+        auto write = (Write) (void*) GetProcAddress (lib, "MiniDumpWriteDump"); if (write == nullptr) return 1;
+        HANDLE f = CreateFileW (job.file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (f == INVALID_HANDLE_VALUE) return 1;
+        Packed p { job.thread, job.ep, FALSE };
+        write (GetCurrentProcess(), GetCurrentProcessId(), f, 0x40 | 0x20 | 0x1000, &p, nullptr, nullptr);      /* memory the stacks point to, unloaded modules, threads */
+        CloseHandle (f); return 0;
+    }, nullptr, 0, nullptr);
+    if (t != nullptr) { WaitForSingleObject (t, 10000); CloseHandle (t); }
+}
+
+/* D4WN --crashtest (the Windows build): dies as a protected plugin does, in code that lies in no file */
+void windowsCrashTest()
+{
+    static const unsigned char code[] = { 0xc6, 0x04, 0x25, 0x10, 0, 0, 0, 0x01, 0xc3 };      /* mov byte ptr [0x10], 1; ret */
+    if (auto* m = VirtualAlloc (nullptr, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE)) { std::memcpy (m, code, sizeof (code)); ((void (*)()) m)(); }
+}
+
 std::string windowsCrashReport (void* info)
 {
     std::string r;
@@ -132,6 +216,7 @@ std::string windowsCrashReport (void* info)
     if (ep != nullptr && ep->ExceptionRecord != nullptr)
         r += "EXCEPTION 0x" + [&] { char b[32]; std::snprintf (b, sizeof (b), "%lx", (unsigned long) ep->ExceptionRecord->ExceptionCode); return std::string (b); }()
            + " at " + where (ep->ExceptionRecord->ExceptionAddress) + "\n";
+    if (ep != nullptr) r += crashDetails (ep, where);
     void* frames[64] = {};
     const int n = (int) CaptureStackBackTrace (0, 64, frames, nullptr);
     for (int i = 0; i < n; ++i) r += "  " + std::to_string (i) + ": " + where (frames[i]) + "\n";

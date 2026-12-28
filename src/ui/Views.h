@@ -572,7 +572,9 @@ public:
     void eachGhost (const std::function<void (double, te::MidiNote&, Colour)>&) const;
     void fitNow() { fitToClip(); }      /* (tests: nothing is showing there) */
     Rectangle<int> ghostButton() const { return ghostBtn; }
+    int heldKey() const { return keyDown; }
     String getTooltip() override { if (ghostBtn.contains (getMouseXYRelative())) return "GHOSTS: the notes of the other tracks, faint, each in its track's colour. Only to look at, your clicks go to this clip";
+                                   if (keyAt (getMouseXYRelative().toFloat()) >= 0) return "Hold a key to hear it, slide to the next one";
                                    return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
@@ -666,7 +668,10 @@ private:
     te::MidiNote* drag = nullptr;
     enum { none, move, resize, resizeL, erase } mode = none;
     int lastHeard = -1;
-    void audition (int note);   /* stopped: you hear the note you set or move */
+    void audition (int note);   /* you hear the note you touch, set or move */
+    int keyDown = -1; te::EditItemID keyTrack;      /* the key on the left that is held with the mouse */
+    int keyAt (Point<float>) const;
+    void holdKey (int note);    /* -1: let go */
     /* the selection: the notes the next edit acts on */
     Array<te::MidiNote*> sel, bandBase;
     struct Start { double start, len; int note; };

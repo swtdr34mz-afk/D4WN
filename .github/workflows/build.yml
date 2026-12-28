@@ -110,6 +110,17 @@ jobs:
           $crash = Join-Path ([Environment]::GetFolderPath('MyDocuments')) "D4WN/crash.txt"
           if (Test-Path $crash) { Get-Content $crash; exit 1 }
           if ($p.ExitCode -ne 0) { exit 1 }
+          # a crash in code that lies in no file (as a protected plugin's) has to leave a note one can work with, and a dump
+          $env:D4WN_SMOKE = ""
+          $p = Start-Process -FilePath $exe -ArgumentList "--crashtest" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(60000)) { "crash test: still running"; $p.Kill() }
+          if (-not (Test-Path $crash)) { "crash test: no crash.txt"; exit 1 }
+          $note = Get-Content $crash -Raw; $note
+          $dump = Join-Path (Split-Path $crash) "crash.dmp"
+          if ($note -notmatch "wanted to write 0x10" -or $note -notmatch "on its stack:" -or $note -notmatch "D4WN.exe\+0x") { "crash test: the note lacks something"; exit 1 }
+          if (-not (Test-Path $dump) -or (Get-Item $dump).Length -lt 20000) { "crash test: no dump"; exit 1 }
+          "crash test: ok, dump $((Get-Item $dump).Length) bytes"
+          Remove-Item $crash, $dump
       - name: Start test (Mac, Linux)
         if: runner.os != 'Windows'
         shell: bash

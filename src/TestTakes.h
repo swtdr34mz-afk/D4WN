@@ -290,6 +290,11 @@ struct TakesTest
                 for (int y = 40; y < on.getHeight(); ++y) for (int x = 0; x < on.getWidth(); ++x) if (on.getPixelAt (x, y) != off.getPixelAt (x, y)) ++diff;
                 ok (kr.ghosts() && diff > 100 && kr.ghostButton().getX() > 0, "GHOSTS: one click and the other track's notes are there (" + String (diff) + ")"); { const auto size = v.getBounds(); v.setSize (1580, 900); kr.fitNow(); picture (v, "hands-ghosts.png"); v.setBounds (size); kr.fitNow(); wait (30); }
                 shot(); const auto b2 = kr.ghostButton().getCentre().toFloat(); kr.mouseDown (ev (kr, b2, b2)); ok (! kr.ghosts(), "GHOSTS: and gone"); if (had) kr.toggleGhosts();
+                {   /* the keys on the left play, a note is heard wherever it is touched */
+                    kr.fitNow(); const float y = (float) kr.getHeight() * 0.35f; const Point<float> k1 (10.0f, y), k2 (10.0f, y + 40.0f);
+                    kr.mouseDown (ev (kr, k1, k1)); const int first = kr.heldKey(); kr.mouseDrag (ev (kr, k2, k1)); const int second = kr.heldKey(); kr.mouseUp (ev (kr, k2, k1));
+                    ok (first >= 0 && second >= 0 && second < first && kr.heldKey() < 0, "key editor: the keys on the left play, slide and let go (" + String (first) + ", " + String (second) + ")");
+                }
                 se.edit->deleteTrack (other); se.selectTrack (syn); wait (80);
             }
             se.selectOnly (nullptr); se.selectTrack (se.beatTrack()); wait (80); ok (tv.lowerTab() == TrackView::drumsT, "tabs: and back to the steps");
