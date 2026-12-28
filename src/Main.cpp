@@ -437,7 +437,7 @@ private:
                 {
                     mv->strike();
                     if (mv->session.mode() == Session::Mode::unset) mv->askMode();
-                    mv->offerRestore();
+                    if (! mv->welcomeBack()) mv->offerRestore();
                 }
         }
         /* the screen the window was on last time (nullptr: the main one) */
@@ -1779,7 +1779,19 @@ private:
                     expect (src == 1 && same (p->songKeyAt (0), 0) && same (p->songKeyAt (40), 3) && where() == 32 && p->changes() == 1, "voicetune: the loop's keys, and the change on its beat");
                     if (auto to = SystemStats::getEnvironmentVariable ("D4WN_VOICESHOT", {}); to.isNotEmpty())   /* a picture of the panel with the song's key */
                     {
-                        openPluginWindow (*p); wait (300); voiceClick (v, "DUET"); wait (900);
+                        openPluginWindow (*p); wait (300); voiceClick (v, "POP"); voiceClick (v, "TRIO"); wait (100);
+                        {   /* somebody sings a line */
+                            auto& en = p->engine; en.prepare (sr, false); auto& q = en.set; q.retune = 0.45f; q.key = 0; q.scale = voice::MAJOR; q.steps[0] = 2; q.steps[1] = -3; q.steps[2] = q.steps[3] = voice::OFF;
+                            const float line[] = { 64, 64, 67, 69, 72, 69, 67, 64 }; double ph = 0; float note = 63.6f; AudioBuffer<float> x (2, 441);
+                            for (int bl = 0; bl < 700; ++bl)
+                            {
+                                const double at = bl * 0.01; const float want = line[jlimit (0, 7, (int) (at / 0.88))] + 0.35f * (float) std::sin (at * 1.9);
+                                for (int i = 0; i < 441; ++i) { note += (want - note) * 0.0006f; const double hz = 440.0 * std::pow (2.0, (note + 0.35 * std::sin (MathConstants<double>::twoPi * 5.4 * (at + i / sr)) - 69) / 12.0); ph += MathConstants<double>::twoPi * hz / sr;
+                                    float y = 0; for (int h = 1; h < 14; ++h) y += 0.12f / (float) h * (float) std::sin (ph * h); x.setSample (0, i, y); x.setSample (1, i, y); }
+                                en.process (x.getWritePointer (0), x.getWritePointer (1), 441);
+                            }
+                        }
+                        wait (900);
                         const auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os { File (to) }; if (os.openedOk()) { os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
                     }
                     auto* clip = dynamic_cast<te::AudioClipBase*> (beat->getClips().getFirst());

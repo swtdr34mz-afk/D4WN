@@ -22,6 +22,7 @@
 #include "SearchField.h"
 #include "PanelPics.h"
 #include "LiveStage.h"
+#include "Goodbye.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -354,7 +355,7 @@ private:
     bool dropNew = false;                             /* clips held under the last track: letting go makes a new one */
     bool lowerWasOpen = false;                        /* before the first of two clicks on a track's name */
 public:
-    std::function<bool()> lowerOpen; std::function<void (bool)> openLower;      /* TrackView: the panel below */
+    std::function<bool()> lowerOpen, synthShown; std::function<void (bool, te::AudioTrack*)> openLower;      /* TrackView: the panel below */
 private:
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
     Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * headStep (i) - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
@@ -506,6 +507,8 @@ private:
         void midiKeyStateChanged (te::AudioTrack* t, const Array<int>& on, const Array<int>&, const Array<int>& off) override { a.liveKeys (t, on, off); }
     } keyWatch { *this };
     void paintLive (Graphics&);
+    bool paintLiveWave (Graphics&, int row);
+    livewave::Fresh fresh;
     /* ArrangeGlow.cpp */
     void eachMark (te::Clip&, Rectangle<float> r, Rectangle<float> body, const std::function<void (double start, double len, Rectangle<float>)>&) const;
     void paintGlow (Graphics&);
@@ -1269,6 +1272,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget
 {
+    friend struct TakesTest;
 public:
     static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the DRUMS tab opens DRUMS, so it can go onto the docked machine */
@@ -1456,6 +1460,35 @@ private:
     /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
     bool inspectorShown = true;
+    void showInspector (bool on);
+    void askInspector();                  /* the arrow and F7: Dawn lives there. Without her (SETUP) it just closes */
+    std::unique_ptr<Goodbye> bye;
+    std::function<void()> leave = [] { if (auto* a = JUCEApplication::getInstance()) a->quit(); };      /* (tests stay) */
+    static File goodbyeFile() { return d4wnHome().getChildFile ("goodbye.txt"); }
+    bool keepForReturn();                 /* the song as it is now, for the next start */
+    /* its arrow: beside the title while it is open, on a narrow edge at the left once it is closed */
+    struct Fold : Component, SettableTooltipClient
+    {
+        static constexpr int edge = 16;
+        MainView& v;
+        explicit Fold (MainView& m) : v (m) { setRepaintsOnMouseActivity (true); }
+        void mouseDown (const MouseEvent&) override { v.askInspector(); }
+        void paint (Graphics& g) override
+        {
+            using namespace theme;
+            const bool open = v.inspectorShown, hot = isMouseOver();
+            auto r = getLocalBounds().toFloat();
+            if (! open)
+            {
+                g.fillAll (theme::dark (0xff0d0f12)); g.setColour (LINE); g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
+                if (hot) { g.setColour (GLOW.withAlpha (0.10f)); g.fillRect (r); }
+                r = r.withHeight (34.0f);
+            }
+            const auto c = r.getCentre(); const float d = open ? 3.5f : -3.5f;
+            Path p; p.startNewSubPath (c.x + d * 0.6f, c.y - 5.0f); p.lineTo (c.x - d * 0.6f, c.y); p.lineTo (c.x + d * 0.6f, c.y + 5.0f);
+            g.setColour (hot ? GLOW : DIM); g.strokePath (p, PathStrokeType (1.6f));
+        }
+    } fold { *this };
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; int zoomHere = 0; /* 1 the key editor, 2 TRACK / BEAT */ };
     HelpLine help;
@@ -1511,6 +1544,8 @@ public:
     void saveSong (bool askName, std::function<void()> then = {});
     void whenSaved (std::function<void()> then);
     void offerRestore();
+    bool welcomeBack();                   /* closed by Dawn: straight into the same song */
+    void intoSong();
     void packDialog (bool presets);
     void exportDialog (bool stems);
     void exportFiles (bool stems);                     /* the file chooser and the export itself */

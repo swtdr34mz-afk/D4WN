@@ -1,4 +1,5 @@
 #pragma once
+#include "LiveWave.h"
 
 inline bool isDPIAware (te::Plugin&)
 {
@@ -336,6 +337,13 @@ public:
             return PluginWindow::create (ws->plugin);
 
         return {};
+    }
+
+    /* 1024 is what the engine asks for when it records, files get 256: the wave you see while you record (LiveWave.h) */
+    std::unique_ptr<AudioThumbnailBase> createAudioThumbnail (int samples, AudioFormatManager& f, AudioThumbnailCache& c) override
+    {
+        if (samples == 1024) return std::make_unique<livewave::Wave> (samples, f, c);
+        return UIBehaviour::createAudioThumbnail (samples, f, c);
     }
 
     void recreatePluginWindowContentAsync (te::Plugin& p) override

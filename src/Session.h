@@ -272,6 +272,7 @@ public:
     /* a new song is written to disk the moment it starts. Never saved by you after that (left untouched, or closed
        with DON'T SAVE)? Then it goes again - file, its folder if nothing else is in it, its line on the start screen */
     File fresh;
+    bool savedSince = false;                /* a song brought back from its copy was saved by hand meanwhile */
     void markFresh() { fresh = file; }
     void dropFresh();
     /* crash safety: a copy every two minutes in Songs/Autosave, gone again after a clean quit */
@@ -557,8 +558,12 @@ public:
     void surfaceRelearn();
     int onStopMode() const;            /* 0: back to the start (default), 1: back to where PLAY began, 2: stay */
     void setOnStopMode (int);
+    int onPlayMode() const;            /* PLAY (or space) while it plays: the same three, -1: as STOP does (default) */
+    void setOnPlayMode (int);
+    bool paused = false;               /* PLAY stopped it: STOP still has its own place to go to */
+    void playheadAfter (int mode);
     void startPlay();
-    void stopPlay();
+    void stopPlay (int mode = -1);     /* -1: what STOP does */
     te::TimePosition playStartedAt;
     void launchkeyHandshake();
     void teachTransport (int which);   /* 1 play, 2 stop, 3 rec, 4 loop: the next button pressed */

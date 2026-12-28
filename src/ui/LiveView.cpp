@@ -386,6 +386,14 @@ void LiveView::paint (Graphics& g)
                     g.setColour (REC.withAlpha (0.55f));
                     g.fillPath (chamfer (r, 5));
                 }
+                if (const auto take = rec.began && rec.audio ? livewave::of (*s.edit, rec.slotID) : livewave::Take())   /* what you sing or play, across the slot */
+                {
+                    Graphics::ScopedSaveState part (g);
+                    const auto body = r.reduced (4, 3);
+                    g.reduceClipRegion (body.getSmallestIntegerContainer());
+                    const double len = take.wave->seconds(), all = rec.len > 0 ? rec.len * 60.0 / s.bpm() : len;
+                    if (all > 0) livewave::draw (g, *take.wave, body, body.getX(), 0, jmin (len, all), body.getWidth() / all, Colours::white.withAlpha (0.45f), Colours::white.withAlpha (0.8f), false);
+                }
                 if (rec.began || (now / 250) % 2 == 0) { g.setColour (REC); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
                 const int bar = (int) (done / 4.0) + 1;
                 print (g, ! rec.began ? String ("GET READY") : "REC  " + String (bar) + (rec.len > 0 ? " / " + String (roundToInt (rec.len / 4.0)) : String()), r.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);

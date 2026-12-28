@@ -25,7 +25,7 @@ void BeatGrid::forget()
 {
     watched.removeListener (this);
     watched = {};
-    rows.clear(); minis.clear(); thumbs.clear(); lamps.clear();
+    rows.clear(); minis.clear(); thumbs.clear(); fresh.clear(); lamps.clear();
     hand = Hand::none;
     scroll = 0; scrollY = 0; px = 0;
     dirty = layerDirty = true;
@@ -129,6 +129,7 @@ void BeatGrid::buildRows()
             for (int n : used) if (k++ < 24) add (Row::drumNotes, t, n, nullptr, stepH, drumNoteName (n));
             anyMidi = false;
         }
+        else if (! anyMidi && ! anyAudio && ! Session::isInstrumentTrack (*t)) anyAudio = s.isArmed (*t);      /* room for the take that is coming */
         else if (! anyMidi && ! anyAudio) anyMidi = Session::isInstrumentTrack (*t);   /* an empty synth: a row to look at, not a hole */
         if (anyMidi) add (Row::notes, t, -1, nullptr, tall, {});
         if (anyAudio) add (Row::audio, t, -1, nullptr, roundToInt (64.0f * mine), {});
@@ -581,10 +582,12 @@ void BeatGrid::renderSong (Graphics& g, double left, int width)
                 {
                     auto& th = thumbs[c->itemID];
                     if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, ac->getPlaybackFile(), *this, s.edit.get());
-                    thumbsLoading = thumbsLoading || ! th->isFullyLoaded();
+                    thumbsLoading = thumbsLoading || ! th->isFullyLoaded() || (th->getNumSamplesFinished() <= 0 && ac->getPlaybackFile().getFile().existsAsFile());      /* (nothing read yet counts as loaded, for the engine) */
                     const auto pos = c->getPosition();
                     g.setColour (sodium::ASH.withAlpha (c->isMuted() ? 0.2f : 0.7f));
-                    th->drawChannels (g, box.reduced (0, 3).toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), Decibels::decibelsToGain (ac->getGainDB()));
+                    if (const auto* w = th->getNumSamplesFinished() <= 0 ? fresh.of (ac->getPlaybackFile().getFile()) : nullptr)
+                        livewave::draw (g, *w, box.reduced (0, 3), box.getX(), pos.getOffset().inSeconds(), pos.getLength().inSeconds(), box.getWidth() / jmax (0.001, pos.getLength().inSeconds()), sodium::ASH.withAlpha (0.7f), sodium::ASH, false);
+                    else th->drawChannels (g, box.reduced (0, 3).toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), Decibels::decibelsToGain (ac->getGainDB()));
                 }
             }
         }
@@ -720,6 +723,25 @@ void BeatGrid::paint (Graphics& g)
                     });
                 }
     }
+    /* what is being recorded: its wave, as in TRACK */
+    if (auto& tr = s.edit->getTransport(); tr.isRecording())
+        for (auto& r : rows)
+            if (r.kind == Row::audio)
+                if (const auto take = livewave::of (*s.edit, r.t->itemID))
+                {
+                    fresh.keep (take);
+                    const auto lr = tr.getLoopRange(); auto& ts = s.edit->tempoSequence;
+                    for (auto& p : livewave::parts (take.from, take.wave->seconds(), tr.looping.get(), lr.getStart().inSeconds(), lr.getEnd().inSeconds(), take.wave->lead(), ts.toTime (te::BeatPosition::fromBeats (jmax (0.0, ph))).inSeconds()))
+                    {
+                        const float x0 = xOf (ts.toBeats (te::TimePosition::fromSeconds (p.song)).inBeats()), x1 = xOf (ts.toBeats (te::TimePosition::fromSeconds (p.song + p.len)).inBeats());
+                        const Rectangle<float> box (x0, (float) yOf (r) + 2, x1 - x0, (float) r.h - 4);
+                        if (box.getWidth() < 0.5f) continue;
+                        g.setColour (sodium::ROOM.withAlpha (p.old ? 0.6f : 0.9f)); g.fillRect (box);
+                        g.setColour (sodium::LIT.withAlpha (p.old ? 0.05f : 0.12f)); g.fillRect (box);
+                        g.setColour (sodium::LIT.withAlpha (p.old ? 0.3f : 0.9f)); g.fillRect (box.withHeight (1.0f));
+                        livewave::draw (g, *take.wave, box.reduced (0, 3), x0, p.at, p.len, (x1 - x0) / p.len, sodium::LIT.withAlpha (p.old ? 0.35f : 0.85f), sodium::HOT, ! p.old);
+                    }
+                }
     g.setColour (sodium::HOT); g.fillRect (phx - 0.75f, (float) rulerH, 1.5f, (float) (getHeight() - rulerH));
     if (rows.empty())
         print (g, "Nobody home yet.\nClick here for a drum rack, or pick an instrument on the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);

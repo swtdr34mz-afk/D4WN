@@ -64,13 +64,19 @@ TopBar::TopBar (Session& se) : s (se)
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (click));
     };
     click.setTooltip ("CLICK: the metronome (C). Right-click: its sound, count-in, only while recording, volume");
-    stop.onRightClick = [this] {
+    /* the same menu on both, each with its own answer: PLAY can pause while STOP goes back */
+    auto stopMenu = [this] (CapButton& at) {
         PopupMenu m;
-        m.addSectionHeader ("WHEN YOU STOP");
-        const char* what[] = { "Back to the start (or the loop's)", "Back to where PLAY began", "Stay where it stopped" };
+        const char* what[] = { "Back to the start (or the loop's)", "Back to where PLAY began", "Stay where it stopped (pause)" };
+        m.addSectionHeader ("STOP");
         for (int i = 0; i < 3; ++i) m.addItem (what[i], true, s.onStopMode() == i, [this, i] { s.setOnStopMode (i); });
-        m.showMenuAsync (PopupMenu::Options().withTargetComponent (stop));
+        m.addSectionHeader ("PLAY OR SPACE WHILE IT PLAYS");
+        m.addItem ("The same as STOP", true, s.onPlayMode() < 0, [this] { s.setOnPlayMode (-1); });
+        for (int i = 0; i < 3; ++i) m.addItem (what[i], true, s.onPlayMode() == i, [this, i] { s.setOnPlayMode (i); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (at));
     };
+    stop.onRightClick = [this, stopMenu] { stopMenu (stop); };
+    play.onRightClick = [this, stopMenu] { stopMenu (play); };
     /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
     for (auto* b : { &undoBtn, &redoBtn, &fullBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
     fullBtn.onClick = [] { Arrange::fitShown(); BeatGrid::fitShown(); };

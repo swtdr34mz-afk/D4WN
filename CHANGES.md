@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- A song brought back after a crash counted as saved a moment later: closing D4WN did not ask, and the song was gone. Now it asks <!-- no-announce -->
+- Del on a track selects the next one, so Del again deletes that one too <!-- no-announce -->
+- BEAT: the waves of audio clips could stay empty until something changed <!-- no-announce -->
+- Recording audio: you see the wave while it is recorded, in TRACK, in BEAT and in the slots of LIVE. Too loud is bright red <!-- no-announce -->
+- One click on a track only selects it. A double-click on its name opens its synth below, another one closes the panel <!-- no-announce -->
+- The INSPECTOR has an arrow to close it. Dawn lives there, so think twice <!-- no-announce -->
+- Right-click PLAY or STOP: each has its own answer to where the playhead goes. PLAY can pause while STOP goes back <!-- no-announce -->
 
 ## 12.7
 - STIMMBRUCH, the voice tuner that is built in, has a completely new engine. More notes land where they belong, voices stay clearer up high and sound less like a machine when you do not want them to <!-- no-announce -->

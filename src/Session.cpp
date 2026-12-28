@@ -325,6 +325,7 @@ void Session::save()
         for (int i = 0; i < old.size() - 10; ++i) old.getReference (i).deleteFile();
     }
     if (! tmp.moveFileTo (file)) { tmp.copyFileTo (file); tmp.deleteFile(); }
+    savedSince = true;
     edit->resetChangedStatus();
     clearAutosave();
     noteRecent (file);
@@ -398,6 +399,9 @@ bool Session::restoreAutosave (const File& a)
         edit->editFileRetriever = [target] { return target; };
     }
     edit->markAsChanged();
+    /* a moment after loading the engine says "nothing changed" once more: then closing D4WN would not have asked, and the song was gone */
+    for (int ms : { 60, 600, 2500 }) Timer::callAfterDelay (ms, [this, alive = std::weak_ptr<bool> (aliveFlag), ed = edit.get()] { if (! alive.expired() && edit.get() == ed && ! savedSince) edit->markAsChanged(); });
+    savedSince = false;
     a.deleteFile();
     return true;
 }
@@ -1538,6 +1542,9 @@ void Session::deleteTrack (te::AudioTrack* t)
     const OneUndoStep one (*edit, "Delete track");
     if (t == nullptr) return;   /* the last drum rack can go too: + CHANNEL in BEAT makes a new one */
     const bool wasSelected = t->itemID == selTrack;
+    const bool byHead = t->itemID == headPicked;
+    const int place = tracks().indexOf (t);
+    if (byHead) headPicked = {};
     if (wasSelected) selTrack = {};
     if (t->itemID == rackSel) rackSel = {};
     for (auto* p : t->pluginList) p->hideWindowForShutdown();   /* no window stays behind of a plugin that is gone */
@@ -1545,7 +1552,12 @@ void Session::deleteTrack (te::AudioTrack* t)
     dropEmptyGroups();
     rackPicked();
     if (wasSelected)   /* the keyboard and the inspector move to the next track instead of pointing at nothing */
-        for (auto* o : tracks()) if (isInstrumentTrack (*o) || isRack (*o)) { selectTrack (o); break; }
+        if (const auto now = tracks(); ! now.isEmpty() && place >= 0)
+        {
+            auto* next = now[jmin (place, now.size() - 1)];
+            selectTrack (next);
+            if (byHead && place < now.size()) headPicked = next->itemID;      /* Del again takes the next one, down to the last; never on upwards */
+        }
     routeKeyboards();   /* its keyboard is free again */
     changed();
 }
@@ -1555,7 +1567,10 @@ bool Session::deletePickedTrack()
     for (auto* t : tracks())
         if (t->itemID == headPicked && headPicked == selTrack)
         {
-            headPicked = {};
+            static uint32 last = 0;      /* the key held down repeats by itself: that must not eat the whole song */
+            const uint32 now = Time::getMillisecondCounter(), since = now - last;
+            last = now;
+            if (since < 120) return true;
             const auto name = t->getName();
             deleteTrack (t);
             say (name + " is deleted - Ctrl+Z brings it back");
@@ -1884,20 +1899,27 @@ static PropertiesFile& playSettings()
 }
 int Session::onStopMode() const { return playSettings().getIntValue ("onStop", 0); }
 void Session::setOnStopMode (int m) { playSettings().setValue ("onStop", jlimit (0, 2, m)); }
+int Session::onPlayMode() const { return playSettings().getIntValue ("onPlay", -1); }
+void Session::setOnPlayMode (int m) { playSettings().setValue ("onPlay", jlimit (-1, 2, m)); }
 
 void Session::startPlay()
 {
     auto& tr = edit->getTransport();
     playStartedAt = tr.getPosition();
+    paused = false;
     tendExternals();
     tr.play (false);
 }
 
-void Session::stopPlay()
+void Session::stopPlay (int mode)
+{
+    edit->getTransport().stop (false, false);
+    paused = false;
+    playheadAfter (mode < 0 ? onStopMode() : mode);
+}
+void Session::playheadAfter (int m)
 {
     auto& tr = edit->getTransport();
-    tr.stop (false, false);
-    const int m = onStopMode();
     if (m == 0) tr.setPosition (tr.looping.get() ? tr.getLoopRange().getStart() : te::TimePosition());
     else if (m == 1) tr.setPosition (playStartedAt);
 }
@@ -1918,7 +1940,7 @@ void Session::togglePlay()
 {
     feedVoices();   /* (a track that is muted now says nothing about the key) */
     auto& tr = edit->getTransport();
-    if (tr.isPlaying() || tr.isRecording()) stopPlay();   /* playing, recording or counting in: PLAY stops */
+    if (tr.isPlaying() || tr.isRecording()) { stopPlay (onPlayMode()); paused = onPlayMode() >= 0; }   /* playing, recording or counting in: PLAY stops */
     else startPlay();
     changed();
 }
@@ -1927,7 +1949,9 @@ void Session::stop()
 {
     auto& tr = edit->getTransport();
     if (tr.isPlaying()) stopPlay();
+    else if (paused && onStopMode() != 2) playheadAfter (onStopMode());      /* PLAY stopped it, now STOP takes it where STOP goes */
     else tr.setPosition (0s);   /* stop again: back to the start */
+    paused = false;
     changed();
 }
 
@@ -5326,8 +5350,8 @@ void Session::surfaceTick()
     if (const int tcmd = surface::Shared::get().transport.exchange (0); tcmd != 0)
     {
         auto& tr = edit->getTransport();
-        if (tcmd == 1) { if (tr.isPlaying()) stopPlay(); else startPlay(); }   /* PLAY is also STOP (Launchkey Mini has no STOP) */
-        else if (tcmd == 2) { if (tr.isPlaying()) stopPlay(); else tr.setPosition (te::TimePosition()); }
+        if (tcmd == 1) { if (tr.isPlaying()) { stopPlay (onPlayMode()); paused = onPlayMode() >= 0; } else startPlay(); }   /* PLAY is also STOP (Launchkey Mini has no STOP) */
+        else if (tcmd == 2) stop();
         else if (tcmd == 3) toggleRecord();
         else if (tcmd == 4) tr.looping = ! tr.looping.get();
         else if (tcmd == 5) say (captureMidi());                                   /* Launchkey CAPTURE MIDI */

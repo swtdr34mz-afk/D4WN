@@ -12,6 +12,7 @@
 #include "Glow.h"
 #include "SongBar.h"
 #include "Glide.h"
+#include "LiveWave.h"
 
 class Arrange;
 struct Host;
@@ -53,6 +54,7 @@ public:
     void forget();                       /* the song goes: nothing of it may be kept */
 
 private:
+    friend struct TakesTest;
     Session& s;
     struct Row
     {
@@ -179,7 +181,7 @@ private:
     Rectangle<float> flickerChip() const { return { 10, 20, 60, 19 }; }   /* FOLLOW is in the bar above */
     static bool& flickerOn();
     float seenKnobs = 0;
-    std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
+    std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs; livewave::Fresh fresh;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
     enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, lent, edge } hand = Hand::none;

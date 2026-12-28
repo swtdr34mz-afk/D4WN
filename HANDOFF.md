@@ -11,6 +11,8 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## State, 27.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
+- After 12.7: the wave while recording (src/ui/LiveWave.h, in TRACK `paintLiveWave`, BEAT, LIVE slots), one click on a track only selects, double-click opens its synth (`openLower`), PLAY and STOP each with its own answer (`onPlayMode`), Del goes on to the next track, songs brought back stay "not saved" (`restoreAutosave`).
+- The INSPECTOR's arrow / F7: Dawn asks, the window falls apart and D4WN really closes (src/ui/Goodbye.h, `askInspector`, `keepForReturn`, `welcomeBack`; test `app_goodbye`). Wanted exactly like this, every time: she is to stay visible. Without the hologram (SETUP) it just closes.
 - After 12.5: comping by dragging (`compRange`, `mendTakes`, cuts of its own marked `d4wnCut`), `setNotesFrom` (engine patch: Send/Return before the plugins), monitor (`d4wnMonitor`, engine patch) and mono inputs (`describeWaveDevices` in Main.cpp), drops at the mouse (JUCE patch), test `hands` (TestTakes.h).
 - Decided against (asked for by a user): time signatures other than 4/4, a second tool while Ctrl is held (Ctrl zooms and selects).
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
@@ -37,7 +39,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/OneChannel.h (test: tests/onechannel_test.cpp), called for every message of a real MIDI port (ClockIn.h `take`): a keyboard with one channel goes to channel 1, live and into recordings, as drawn clips do. MPE, splits, channel 10, DAW ports and a hardware synth on AS IT IS PLAYED keep theirs.
 - Came from #446 (ASYX on a Mac: drawn clips play, keys and REC are silent). Not tried with ASYX itself, the reporter was asked for his channel.
 ## Open
-- Next: nothing agreed.
+- **Next, agreed (28.12.2026): a fresh look at the whole of D4WN**, so much came in piece by piece. 1. count the clicks of the usual ways (start a song, build a beat, a synth on a track, record a voice, an effect, export) and where one has to search; 2. a plan with pictures: what moves together, what goes, what is there twice; nothing is rebuilt before it is agreed; 3. then in steps.
 - Small, found by the robot (undo only, seed 975669, step 2060): REDO after moving the ARRANGER's sections leaves a muted clip 16 beats long that was 12. No crash. Not looked at yet.
 - The guard against a plugin's broken message (BazzISM 2) was not in 11.3 to 11.6: the patch looked in a file JUCE 9 no longer has, and only warned. In 11.7 it is there, and a miss stops the build.
 - H4ND has a crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix.
