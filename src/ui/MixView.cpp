@@ -441,7 +441,8 @@ public:
                                   : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
         /* a low zone (the MIX tab under the arrangement): fader, pan, M/S and ASSIST; the channel's lines need more height */
         low = t != nullptr && ! compact && ! simple && r.getHeight() - faderH - 4 - 24 - 50 < 2 * headH + 2 * slotH + 64 + dyn.pitch;
-        const int above = 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
+        const bool tight = t == nullptr && ! compact && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
+        const int above = tight && simple ? 4 + 34 + 2 + 4 : 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
         faderH = jmin (faderH, jmax (90, r.getHeight() - above));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
@@ -449,7 +450,6 @@ public:
         if (t != nullptr) assistBtn.setVisible (assistHere() || ! (compact || low || simple));
         assistWas = assistHere();
         if (assistHere()) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
-        const bool tight = t == nullptr && ! compact && ! simple && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
         auto ms = r.removeFromBottom (tight ? 0 : 24);
         if (t != nullptr)
         {
@@ -588,7 +588,7 @@ public:
     Rectangle<float> masterButton() const
     {
         if (t != nullptr || compact) return {};
-        if (simple) return { 5.0f, 6.0f, (float) getWidth() - 10.0f, (float) jlimit (16, 60, pan.getY() - 12) };
+        if (simple) return { 5.0f, 6.0f, (float) getWidth() - 10.0f, (float) jlimit (38, 60, pan.getY() - 12) };
         return (segPre.isEmpty() ? segInst : segInst.getUnion (segPre)).toFloat().reduced (1.0f, 0.0f);      /* (the master has no PRE: that line is free) */
     }
     MasterGate gate;
@@ -966,7 +966,7 @@ private:
     int peakHold = 0;
     static constexpr int slotH = 20;
 
-    int topH() const { return t == nullptr && ! compact && simple ? 22 : 8; }
+    int topH() const { return t == nullptr && ! compact && simple ? 48 : 8; }
     int numSlots = 5, slotTop = 120;
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
