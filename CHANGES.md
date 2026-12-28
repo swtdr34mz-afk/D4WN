@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.0
 - The shelf on the right: a plain click changes nothing any more. Drag a plugin into the song, or right-click it: ADD NEW TRACK, or REPLACE with the name of the track it is about. The notes stay <!-- no-announce -->
 - Effects the same way: drag them, or right-click: ADD TO and the track's name. A new effect opens at once <!-- no-announce -->
 - + TRACK asks with four tiles: SYNTH, DRUMS, MIC / GUITAR, EXTERNAL SYNTH. The whole list is one click further <!-- no-announce -->
