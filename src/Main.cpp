@@ -440,7 +440,7 @@ private:
                 {
                     mv->strike();
                     if (mv->session.mode() == Session::Mode::unset) mv->askMode();
-                    if (! mv->welcomeBack()) mv->offerRestore();
+                    mv->offerRestore();
                 }
         }
         /* the screen the window was on last time (nullptr: the main one) */

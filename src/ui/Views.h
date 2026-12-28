@@ -22,7 +22,6 @@
 #include "SearchField.h"
 #include "PanelPics.h"
 #include "LiveStage.h"
-#include "Goodbye.h"
 #include "NewTrack.h"
 
 /* shared: what the views need from the window */
@@ -177,6 +176,9 @@ public:
     std::function<bool()> chordsShown;
     std::function<bool (int)> lit;       /* which view button is lit (BEAT and MIX are tabs of TRACK) */
     int sepX = -1;
+    std::function<bool (int)> zoneShown, zoneHere;      /* 0 LEFT the inspector, 1 BOTTOM, 2 RIGHT the instruments: open? is there one in this room? */
+    std::function<void (int)> onZone;
+    void zonesChanged() { int i = 0; for (auto* b : { &paneL, &paneB, &paneR }) { b->setEnabled (! zoneHere || zoneHere (i)); ++i; b->repaint(); } }
     void applyMode();
     int view = 0;
     void paint (Graphics&) override;
@@ -211,6 +213,7 @@ private:
     bool compactLogo = false;
     CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 }, live { "LIVE", 25 };
     CapButton bug { "", 37 }, chordsBtn { "CHORDS", 38 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
+    CapButton paneL { "", 41 }, paneB { "", 42 }, paneR { "", 43 };
     Rectangle<float> display, bpmArea, posArea;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
@@ -1380,6 +1383,11 @@ private:
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
+public:
+    void showZone (bool on);             /* the instruments on the right; D4WN remembers */
+    bool zoneShown() const { return zoneOpen; }
+    void openLower (bool on) { arrange.openLower (on, nullptr); }      /* the tab that was open last */
+private:
     int lower = 0, laidOutH = 0, lowerShut = 0;
     StretchableLayoutManager layout;
     ZoneBar bar { &layout, 1, false };
@@ -1498,18 +1506,14 @@ private:
     Inspector inspector { session };
     bool inspectorShown = true;
     void showInspector (bool on);
-    void askInspector();                  /* the arrow and F7: Dawn lives there. Without her (SETUP) it just closes */
-    std::unique_ptr<Goodbye> bye;
-    std::function<void()> leave = [] { if (auto* a = JUCEApplication::getInstance()) a->quit(); };      /* (tests stay) */
-    static File goodbyeFile() { return d4wnHome().getChildFile ("goodbye.txt"); }
-    bool keepForReturn();                 /* the song as it is now, for the next start */
+    void toggleZone (int);                /* the three switches left of TRACK */
     /* its arrow: beside the title while it is open, on a narrow edge at the left once it is closed */
     struct Fold : Component, SettableTooltipClient
     {
         static constexpr int edge = 16;
         MainView& v;
         explicit Fold (MainView& m) : v (m) { setRepaintsOnMouseActivity (true); }
-        void mouseDown (const MouseEvent&) override { v.askInspector(); }
+        void mouseDown (const MouseEvent&) override { v.toggleZone (0); }
         void paint (Graphics& g) override
         {
             using namespace theme;
@@ -1583,7 +1587,6 @@ public:
     void saveSong (bool askName, std::function<void()> then = {});
     void whenSaved (std::function<void()> then);
     void offerRestore();
-    bool welcomeBack();                   /* closed by Dawn: straight into the same song */
     void intoSong();
     void packDialog (bool presets);
     void exportDialog (bool stems);
