@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- No more crackle when you pick another track, open an instrument from its track or put in or take out an effect while the song plays: with an instrument in the song that comes a few milliseconds late (many do), the other tracks lost a moment of sound every time
 
 ## 14.0
 - A small synth on every track with an instrument, in TRACK and BEAT: one click opens its panel below, once more closes it and brings back what was there <!-- no-announce -->

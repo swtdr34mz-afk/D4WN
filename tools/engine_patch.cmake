@@ -971,3 +971,18 @@ d4wn_patch(plugins/tracktion_Plugin.cpp
     } d4wnScope (d4wnAround.load (std::memory_order_acquire), pc);
 
     if (isAutomationNeeded()]=])
+
+# A track picked while the song plays: its keyboard comes, the other's goes, and the engine builds the graph anew. A node takes over what it
+# still holds (the few ms that line up the tracks, latency) from the old node with the same id. A plugin's id was made of everything before
+# it, so one thing more at the head of a track gave the whole track new ids, its delay started empty: a gap, a loud click. Now a plugin's id
+# is its own. Self-test `crackle`.
+set(D4WN_MARK "/* D4WN: ids that stay, 1 */")
+d4wn_patch(playback/graph/tracktion_PluginNode.cpp
+[=[    if (props.nodeID != 0)
+        hash_combine (props.nodeID, (size_t) plugin->itemID.getRawID());
+    else
+        props.nodeID = (size_t) plugin->itemID.getRawID();
+]=]
+[=[    constexpr size_t d4wnPluginHash = 0x6434776e706c67;
+    props.nodeID = hash (d4wnPluginHash, plugin->itemID.getRawID());
+]=])

@@ -56,7 +56,7 @@ public:
     void forget();                       /* the song goes: nothing of it may be kept */
 
 private:
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
     Session& s;
     struct Row
     {
