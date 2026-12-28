@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.7
 - Three switches left of TRACK open and close what is around your song: the INSPECTOR on the left, the panel at the bottom (it comes back with the tab you had), the INSTRUMENTS on the right. D4WN remembers left and right <!-- no-announce -->
 - Closing the INSPECTOR just closes it. Dawn no longer takes D4WN with her <!-- no-announce -->
 
