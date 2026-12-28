@@ -785,6 +785,7 @@ Page SetupWindow::build (int id)
         c.rows.push_back ({ "Channels and MIDI inputs", "which ins and outs D4WN uses", "channels inputs outputs midi test", ctl<Push> (String ("ALL CHANNELS"), std::function<void()> ([this] { leaveFor (hooks.allAudio); })) });
         auto& st = card ("WHEN YOU STOP", true);
         st.rows.push_back ({ "When you stop", "", "stop playhead return start stay", ctl<Pick> (StringArray { "Back to the start (or the loop's)", "Back to where PLAY began", "Stay where it stopped" }, s.onStopMode(), std::function<void (int)> ([this] (int k) { s.setOnStopMode (k); })), true });
+        st.rows.push_back ({ "PLAY or space while it plays", "", "play space pause stay start", ctl<Pick> (StringArray { "The same as STOP", "Back to the start (or the loop's)", "Back to where PLAY began", "Stay where it stopped (pause)" }, s.onPlayMode() + 1, std::function<void (int)> ([this] (int k) { s.setOnPlayMode (k - 1); })), true });
         auto& a = card ("FIRST AID", true);
         a.rows.push_back ({ "It crackles", "restart, safe buffer", "crackle safe audio restart interface noise", ctl<Push> (String ("SAFE AUDIO"), std::function<void()> ([this] {
             /* after a driver got confused (crackle that stays, whatever is picked): close, reopen, a safe buffer */

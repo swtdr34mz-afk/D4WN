@@ -94,7 +94,7 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
     setupBars();
     s.addChangeListener (this);
     screen.frame = [this] (double dt) { frame (dt); };
-    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); clock.playing = false; follower.rest(); });
+    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); fresh.clear(); clock.playing = false; follower.rest(); });
     startTimerHz (30);
 }
 
@@ -907,6 +907,37 @@ void Arrange::paint (Graphics& g)
     screen.painted (Time::getMillisecondCounterHiRes() - began);
 }
 
+/* REC on an audio track: the clip that is being made, with its wave, exactly where it will lie. false: no audio is recorded here */
+bool Arrange::paintLiveWave (Graphics& g, int row)
+{
+    using namespace theme;
+    const auto take = livewave::of (*s.edit, s.tracks()[row]->itemID);
+    if (! take) return false;
+    fresh.keep (take);
+    const auto lane = rowOf (row).toFloat().reduced (0, 3);
+    if (lane.getHeight() < 6) return true;
+    auto& ts = s.edit->tempoSequence; auto& tr = s.edit->getTransport();
+    const auto lr = tr.getLoopRange();
+    const Colour red (0xffe0483e), hot = Colour (0xffff8a80).interpolatedWith (Colours::white, 0.6f);
+    for (auto& p : livewave::parts (take.from, take.wave->seconds(), tr.looping.get(), lr.getStart().inSeconds(), lr.getEnd().inSeconds(), take.wave->lead(), ts.toTime (te::BeatPosition::fromBeats (jmax (0.0, playBeat()))).inSeconds()))
+    {
+        const float x0 = beatToX (ts.toBeats (te::TimePosition::fromSeconds (p.song)).inBeats()), x1 = beatToX (ts.toBeats (te::TimePosition::fromSeconds (p.song + p.len)).inBeats());
+        auto box = Rectangle<float> (x0, lane.getY(), x1 - x0, lane.getHeight());
+        if (box.getWidth() < 0.5f || ! box.intersects (lanes().toFloat())) continue;
+        const float a = p.old ? 0.4f : 1.0f;
+        Graphics::ScopedSaveState ss (g);
+        g.reduceClipRegion (box.getSmallestIntegerContainer());
+        g.setColour (theme::dark (0xff0b0507).withAlpha (p.old ? 0.6f : 0.86f)); g.fillRect (box);      /* what lay there before does not shine through the new wave */
+        g.setColour (red.withAlpha (0.16f * a)); g.fillRect (box);
+        const auto strip = box.withHeight (jmin (14.0f, box.getHeight() * 0.3f));
+        g.setColour (red.withAlpha (0.75f * a)); g.fillRect (strip);
+        if (! p.old && strip.getHeight() > 11.0f) print (g, "REC", strip.withWidth (60.0f).reduced (5, 0), Justification::centredLeft, 10.5f, theme::dark (0xff050607));
+        livewave::draw (g, *take.wave, box.withTrimmedTop (strip.getHeight() + 1.0f).reduced (0, 2), x0, p.at, p.len, (x1 - x0) / p.len, Colour (0xffff8a80).withAlpha (0.85f * a), hot, ! p.old);
+        g.setColour (red.withAlpha (0.7f * a)); g.drawRect (box, 1.0f);
+    }
+    return true;
+}
+
 /* REC: the take grows on its track while it is played - a red box from where REC started, the notes inside */
 void Arrange::paintLive (Graphics& g)
 {
@@ -921,6 +952,7 @@ void Arrange::paintLive (Graphics& g)
         int lo = 128, hi = -1;
         for (auto& l : live) if (l.t == t) { lo = jmin (lo, l.note); hi = jmax (hi, l.note); }
         if (hi < 0 && ! s.isArmed (*t)) continue;
+        if (paintLiveWave (g, i)) continue;
         auto row = rowOf (i).toFloat().reduced (0, 3);
         if (row.getHeight() < 6) continue;
         const float x0 = beatToX (recFrom), x1 = beatToX (now);
@@ -990,7 +1022,9 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
         if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, file, *this, s.edit.get());
         const auto pos = c.getPosition();
         g.setColour (TEXT.withAlpha (0.85f));
-        th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), juce::Decibels::decibelsToGain (ac->getGainDB()));
+        if (const auto* w = th->getNumSamplesFinished() <= 0 ? fresh.of (file.getFile()) : nullptr)      /* just recorded: its own wave comes in a moment */
+            livewave::draw (g, *w, body, body.getX(), pos.getOffset().inSeconds(), pos.getLength().inSeconds(), body.getWidth() / jmax (0.001, pos.getLength().inSeconds()), TEXT.withAlpha (0.85f), TEXT, false);
+        else th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), juce::Decibels::decibelsToGain (ac->getGainDB()));
         /* fades: the faded corner shaded under a curve, a handle at its end; gain: a handle in the middle */
         const float fi = fadeW (c, true), fo = fadeW (c, false);
         g.setColour (Colour (0x70000000));
@@ -1260,7 +1294,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
-        else if (! compact && ! geo && rowH (row) >= 44 && e.y > rowOf (row).getCentreY() && e.x < headerW - 110)
+        else if (! compact && ! geo && synthShown && synthShown())      /* a click only selects; a synth that is open below becomes this track's */
         {
             if (auto* p = instrumentOf (*t)) openPluginWindow (*p);
         }
@@ -1837,7 +1871,7 @@ void Arrange::mouseMove (const MouseEvent& e)
     if (e.x < headerW && e.y >= rulerH())
     {
         const int r = rowAt (e.y);
-        String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu  |  Del: delete it  |  double-click: the panel below";
+        String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu  |  Del: delete it  |  double-click: its synth below, open and closed";
         if (r >= 0 && r < s.tracks().size())
         {
             if (! compact && autoChip (r).contains (e.position)) t = "A: automation lane under this track";
@@ -1987,7 +2021,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
         const int r = rowAt (e.y);
         if (! isPositiveAndBelow (r, s.tracks().size()) || ! rowOf (r).contains (e.getPosition()) || groupAt (e.y) != nullptr || autoChip (r).contains (e.position)) return;
         for (int b = 0; b < headerButtons (r); ++b) if (headerButton (r, b).contains (e.position)) return;
-        openLower (! lowerWasOpen);
+        openLower (! lowerWasOpen, s.tracks()[r]);
         return;
     }
     if (e.x < headerW || e.y < rulerH()) return;
@@ -3404,7 +3438,9 @@ static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_un
 TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s)
 {
     arrange.lowerOpen = [this] { return lower >= 0; };
-    arrange.openLower = [this] (bool on) {
+    arrange.synthShown = [this] { return lower == pluginT; };
+    arrange.openLower = [this] (bool on, te::AudioTrack* t) {
+        if (on && lower < 0 && t != nullptr && pluginsDocked()) if (auto* p = instrumentOf (*t)) { openPluginWindow (*p); if (lower >= 0) return; }      /* its synth */
         if (! on) { if (lower >= 0) lowerShut = lower; setLower (-1); }
         else if (lower < 0) setLower (lowerShut == pluginT && docked.shown() == nullptr ? (int) editT : lowerShut); };
     addAndMakeVisible (arrange);

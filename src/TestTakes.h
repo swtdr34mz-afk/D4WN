@@ -240,10 +240,69 @@ struct TakesTest
                 ok (se.tracks().size() == tracks, "Del: once more deletes no track");
             }
         }
+        {   /* Del again and again: the tracks below go one after the other, nothing above them */
+            for (int k = 0; k < 3; ++k) { auto* x = se.addTrack (nullptr); x->setName ("X" + String (k)); }
+            wait (200); const int all = se.tracks().size(), firstX = all - 3;
+            click (arr, { 30.0f, (float) arr.rowOf (firstX).getY() + 14.0f });
+            arr.keyPressed (KeyPress (KeyPress::deleteKey)); wait (160);
+            ok (se.tracks().size() == all - 1 && se.selectedTrack() == se.tracks()[firstX] && se.tracks()[firstX]->getName() == "X1", "Del: the next track is selected");
+            arr.keyPressed (KeyPress (KeyPress::deleteKey)); arr.keyPressed (KeyPress (KeyPress::deleteKey)); wait (160);
+            ok (se.tracks().size() == all - 2, "Del: held down it does not run through the song");
+            arr.keyPressed (KeyPress (KeyPress::deleteKey)); wait (160);
+            ok (se.tracks().size() == all - 3, "Del: again and again, one after the other");
+            arr.keyPressed (KeyPress (KeyPress::deleteKey)); wait (160);
+            ok (se.tracks().size() == all - 3 && se.selectedTrack() == se.tracks().getLast(), "Del: after the last one it stops");
+        }
         v.track.setLower (TrackView::mixT); wait (50);
         auto twice = [&] { click (arr, name); arr.mouseDown (ev (arr, name, name, ModifierKeys::leftButtonModifier, 2)); arr.mouseDoubleClick (ev (arr, name, name, ModifierKeys::leftButtonModifier, 2)); arr.mouseUp (ev (arr, name, name, ModifierKeys::leftButtonModifier, 2)); wait (50); };
         twice(); ok (v.track.lowerTab() < 0, "double-click on a name: the panel below closes");
-        twice(); ok (v.track.lowerTab() == TrackView::mixT, "double-click again: it is back, the same tab");
+        click (arr, name); click (arr, name.translated (0, 26)); ok (v.track.lowerTab() < 0, "one click selects the track and opens nothing");
+        twice(); ok (v.track.lowerTab() == TrackView::pluginT && v.track.openPlugin() == instrumentOf (*se.tracks()[tr]), "double-click again: open, with the track's synth");
+        {   /* open: a click on another synth track shows that one; the mixer below stays what it is */
+            te::AudioTrack* other = nullptr; for (auto* o : se.tracks()) if (o != se.tracks()[tr] && ! se.isRack (*o) && instrumentOf (*o) != nullptr) other = o;
+            if (other != nullptr)
+            {
+                const Point<float> there (30.0f, (float) arr.rowOf (se.tracks().indexOf (other)).getY() + 14.0f);
+                click (arr, there); wait (50); ok (v.track.openPlugin() == instrumentOf (*other), "one click with a synth open: it becomes the clicked track's");
+                v.track.setLower (TrackView::mixT); click (arr, there); ok (v.track.lowerTab() == TrackView::mixT, "one click with the mixer open: it stays the mixer");
+            }
+        }
+        twice(); ok (v.track.lowerTab() < 0, "double-click: closed");
+        v.track.setLower (TrackView::mixT); wait (50);
+        {   /* the inspector: its arrow closes it, the narrow edge that stays opens it, and D4WN remembers */
+            const int kept = se.uiSetting ("inspector", 1), wide = v.track.getWidth();
+            auto press = [&] { const auto p = v.fold.getLocalBounds().toFloat().withHeight (30.0f).getCentre(); String over; for (int i = v.getIndexOfChildComponent (&v.fold) + 1; i < v.getNumChildComponents(); ++i) if (auto* c = v.getChildComponent (i); c->isVisible() && c->getBounds().contains (v.fold.getPosition() + p.toInt())) over << typeid (*c).name() << " "; ok (over.isEmpty(), "inspector: nothing lies over its arrow (" + over + ")"); v.fold.mouseDown (ev (v.fold, p, p)); wait (100); };
+            if (! v.inspectorShown) v.showInspector (true);
+            /* her arrow: she asks, then everything falls apart and D4WN closes - with the song kept for the next start */
+            const auto left = v.leave; bool gone = false; v.leave = [&gone] { gone = true; };
+            press(); ok (v.bye != nullptr && v.inspector.isVisible(), "goodbye: she asks first"); picture (v, "hands-bye-ask.png");
+            v.bye->keyPressed (KeyPress (KeyPress::escapeKey)); wait (100); ok (v.bye == nullptr && v.inspector.isVisible() && ! gone && ! MainView::goodbyeFile().existsAsFile(), "goodbye: YOU STAY, nothing happens");
+            se.selectedTrack()->setName ("REMEMBER ME"); wait (50);
+            const File own = se.file; const auto before = own.existsAsFile() ? own.loadFileAsString() : String();
+            const int count = se.tracks().size(); const auto song = se.file.getFileNameWithoutExtension();
+            se.togglePlay(); press(); v.bye->go(); wait (50); ok (v.bye != nullptr && v.bye->falling() && MainView::goodbyeFile().existsAsFile(), "goodbye: CLOSE IT, and the song is kept before anything happens");
+            if (args.contains ("handpics")) { wait (1300); picture (v, "hands-bye-1.png"); wait (3700); picture (v, "hands-bye-2.png"); }
+            const auto until = Time::getMillisecondCounter() + 12000; while (! gone && Time::getMillisecondCounter() < until) wait (50);
+            ok (gone, "goodbye: D4WN closes by itself"); v.bye.reset();
+            ok (! se.edit->getTransport().isPlaying(), "goodbye: the music stops before that");
+            ok ((own.existsAsFile() ? own.loadFileAsString() : String()) == before, "goodbye: the song's own file is not touched");
+            if (args.contains ("byereturn"))
+            {
+                se.newSong(); wait (300);
+                ok (v.welcomeBack(), "goodbye: the next start brings it back"); wait (1200);
+                bool there = false; for (auto* x : se.tracks()) there = there || x->getName() == "REMEMBER ME";
+                ok (there && se.tracks().size() == count && se.file == own && se.unsaved() && v.inspector.isVisible() && song.isNotEmpty(), "goodbye: the same song, still marked as not saved, and she is there (" + String ((int) there) + " " + String (se.tracks().size()) + "/" + String (count) + " " + se.file.getFileName() + "/" + own.getFileName() + " " + String ((int) se.unsaved()) + String ((int) v.inspector.isVisible()) + ")");
+                ok (! MainView::goodbyeFile().existsAsFile() && ! v.welcomeBack(), "goodbye: only once");
+                std::printf (fails == 0 ? "hands: all good\n" : "hands: %d FAILED\n", fails); v.leave = left; return fails;
+            }
+            MainView::goodbyeFile().deleteFile(); se.clearAutosave(); v.leave = left;
+            /* the closing itself, as it is without her */
+            v.showInspector (false); wait (100);
+            ok (! v.inspector.isVisible() && v.track.getWidth() == wide + 250 - MainView::Fold::edge, "inspector: closed, the song gets the room");
+            v.setView (2); wait (50); ok (! v.fold.isVisible(), "inspector: no arrow in MIX"); v.setView (1); wait (50);
+            press(); ok (v.inspector.isVisible() && v.track.getWidth() == wide, "inspector: open again");
+            se.setUiSetting ("inspector", kept);
+        }
         picture (v, "hands-end.png");
         /* ---- a microphone: mono, and heard with the speaker */
         ok (TestCard::plugIn (se.engine), "a sound card is there"); wait (400);
@@ -297,6 +356,94 @@ struct TakesTest
         ok (mic->getClips().size() == had + 1 && pair->getClips().isEmpty(), "record: one take on the armed track (" + String (mic->getClips().size() - had) + ")");
         if (mic->getClips().size() > had)
             if (auto* w = dynamic_cast<te::WaveAudioClip*> (mic->getClips().getLast())) ok (te::AudioFile (se.engine, w->getCurrentSourceFile()).getNumChannels() == 1, "record: a mono file");
+        /* ---- the wave is there while it is recorded, where the clip will lie, and once round the LOOP */
+        {
+            using livewave::parts;
+            auto one = parts (1.0, 2.0, false, 0, 4), before = parts (1.0, 2.0, true, 0, 4), round = parts (1.0, 4.0, true, 0, 4), third = parts (1.0, 9.5, true, 0, 4);
+            ok (one.size() == 1 && before.size() == 1 && std::abs (before[0].song - 1.0) < 1e-9, "live wave: inside the LOOP it is one piece");
+            ok (round.size() == 2 && std::abs (round[1].song) < 1e-9 && std::abs (round[1].at - 3.0) < 1e-9 && std::abs (round[1].len - 1.0) < 1e-9 && round[0].old && std::abs (round[0].song - 1.0) < 1e-9 && std::abs (round[0].at) < 1e-9, "live wave: second round from the left, the first still there to its right");
+            ok (third.size() == 2 && std::abs (third[1].at - 7.0) < 1e-9 && std::abs (third[1].len - 2.5) < 1e-9 && std::abs (third[0].at - 5.5) < 1e-9 && std::abs (third[0].len - 1.5) < 1e-9, "live wave: third round over the second");
+            auto lead = parts (0.0, 5.0, true, 0, 4, 4.0), head = parts (0.0, 5.0, true, 0, 4, 0.0, 0.6);
+            ok (lead.size() == 1 && ! lead[0].old && std::abs (lead[0].len - 1.0) < 1e-9, "live wave: the silence before REC is no round");
+            ok (head.size() == 2 && std::abs (head[1].len - 0.6) < 1e-9 && std::abs (head[0].song - 0.6) < 1e-9, "live wave: never ahead of the playhead");
+            auto& tr = se.edit->getTransport(); auto& ts = se.edit->tempoSequence;
+            for (auto* c : mic->getClips()) c->removeFromParent();
+            v.setView (1); arr.scrollBeats = 0; arr.pxPerBeat = 60.0f; TestCard::mic() = 0.0f;
+            tr.looping = false; tr.setPosition ({}); se.selectTrack (mic); se.toggleRecord(); wait (900);
+            TestCard::mic() = 0.5f; wait (500);
+            for (int k = 0; k < 24; ++k) { TestCard::mic() = 0.12f + 0.75f * std::abs (std::sin ((float) k * 0.9f)); wait (45); }
+            double onset = -1, from = -1, peak = 0;
+            {
+                const auto take = livewave::of (*se.edit, mic->itemID);
+                ok ((bool) take && ! livewave::of (*se.edit, pair->itemID), "live wave: on the track that records, on no other");
+                if (take)
+                {
+                    from = take.from;
+                    std::vector<livewave::Wave::MinMax> c; take.wave->columns (0, 0, 1300, 0.002, c);
+                    for (size_t k = 0; k < c.size(); ++k) { if (onset < 0 && c[k].hi > 0.1f) onset = (double) k * 0.002; if (onset >= 0 && k * 0.002 < onset + 0.3) peak = jmax (peak, (double) c[k].hi); }
+                    std::vector<livewave::Wave::MinMax> d; take.wave->columns (0, 0, 3, 1.0, d);
+                    ok (d[1].hi > 0.4f, "live wave: seen from far away too");
+                    const double now = tr.getPosition().inSeconds(), end = take.from + take.wave->seconds();
+                    ok (end > now - 0.25 && end < now + 0.05, "live wave: it ends at the playhead (" + String ((now - end) * 1000.0, 0) + " ms behind)");
+                    ok (take.wave->channels() == 1, "live wave: mono is one wave");
+                }
+                ok (onset > 0.5 && std::abs (peak - 0.5) < 0.02, "live wave: silence, then the voice, at its real height (" + String (onset, 3) + " s, " + String (peak, 3) + ")");
+                picture (v, "hands-livewave.png");
+                v.setView (0); wait (250); { auto& bg = v.track.grid; bg.ensure(); bg.scrollY = jmax (0, bg.contentH - bg.viewH()); bg.layerDirty = true; bg.repaint(); wait (300); } picture (v, "hands-livewave-beat.png"); if (args.contains ("handpics")) { for (int k = 0; k < 6; ++k) { wait (200); v.track.grid.layerDirty = true; } picture (v, "hands-beat-waves.png"); } v.setView (1);
+            }
+            se.toggleRecord(); wait (1200); if (tr.isPlaying()) se.togglePlay(); wait (300);
+            ok (! livewave::of (*se.edit, mic->itemID), "live wave: gone when the recording ends");
+            if (auto* w = dynamic_cast<te::WaveAudioClip*> (mic->getClips().getLast()))
+            {
+                AudioFormatManager fm; fm.registerBasicFormats();
+                std::unique_ptr<AudioFormatReader> r2 (fm.createReaderFor (w->getCurrentSourceFile()));
+                double real = -1;
+                if (r2 != nullptr) { AudioBuffer<float> b (1, (int) jmin ((int64) 200000, r2->lengthInSamples)); r2->read (&b, 0, b.getNumSamples(), 0, true, false); for (int k = 0; k < b.getNumSamples() && real < 0; ++k) if (b.getSample (0, k) > 0.1f) real = k / r2->sampleRate; }
+                ok (real > 0 && std::abs (real - onset) < 0.004, "live wave: the file says the same (" + String (real, 3) + " s)");
+                const double lies = w->getPosition().getStart().inSeconds() - w->getPosition().getOffset().inSeconds();
+                ok (std::abs (lies - from) < 0.004, "live wave: and the clip lies where the wave was (" + String (lies, 3) + " / " + String (from, 3) + ")");
+                picture (v, "hands-livewave-after.png");
+            }
+            else ok (false, "live wave: a clip came out of it");
+            for (auto* c : mic->getClips()) c->removeFromParent();
+            tr.setLoopRange (ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (4)))); tr.looping = true; tr.setPosition ({});
+            const double loop = tr.getLoopRange().getLength().inSeconds();
+            se.toggleRecord();
+            for (int k = 0; k < roundToInt (loop * 1.4 * 1000.0 / 45.0); ++k) { TestCard::mic() = 0.12f + 0.75f * std::abs (std::sin ((float) k * 0.23f)); wait (45); }
+            {
+                const auto take = livewave::of (*se.edit, mic->itemID); const auto lr = tr.getLoopRange();
+                ok (take && take.from + take.wave->seconds() > lr.getEnd().inSeconds() + 0.1 && take.wave->lead() > lr.getLength().inSeconds() * 0.9, "live wave: the LOOP came round, a new take in MERGE (" + String (take ? take.wave->lead() : 0.0, 2) + " s)");
+                picture (v, "hands-livewave-loop.png");
+            }
+            se.toggleRecord(); wait (1200); if (tr.isPlaying()) se.togglePlay(); wait (300);
+            const int mode = se.recMode(); se.setRecMode (Session::recStacked);
+            while (! mic->getClips().isEmpty()) mic->getClips().getLast()->removeFromParent();
+            tr.setPosition ({}); se.toggleRecord();
+            for (int k = 0; k < roundToInt (loop * 1.4 * 1000.0 / 45.0); ++k) { TestCard::mic() = 0.12f + 0.75f * std::abs (std::sin ((float) k * 0.23f)); wait (45); }
+            {
+                const auto take = livewave::of (*se.edit, mic->itemID); const auto lr = tr.getLoopRange();
+                ok (take && parts (take.from, take.wave->seconds(), true, lr.getStart().inSeconds(), lr.getEnd().inSeconds(), take.wave->lead()).size() == 2, "live wave: STACKED, the round before is still there");
+                picture (v, "hands-livewave-stacked.png");
+            }
+            se.toggleRecord(); wait (1200); if (tr.isPlaying()) se.togglePlay(); se.setRecMode (mode); tr.looping = false; wait (300);
+        }
+        {   /* PLAY pauses, STOP goes back: each its own answer */
+            auto& tr = se.edit->getTransport(); se.setArmed (*mic, false);
+            const int sm = se.onStopMode(), pm = se.onPlayMode(); tr.looping = false;
+            auto at = [&] { return tr.getPosition().inSeconds(); }; auto from = [&] (double x) { tr.setPosition (te::TimePosition::fromSeconds (x)); wait (30); };
+            se.setOnStopMode (0); se.setOnPlayMode (2);
+            from (1.0); se.togglePlay(); wait (500); se.togglePlay(); wait (60);
+            const double paused = at();
+            ok (! tr.isPlaying() && paused > 1.3 && paused < 1.8, "play: pauses where it is (" + String (paused, 2) + ")");
+            se.togglePlay(); wait (300); se.togglePlay(); wait (60); ok (at() > paused + 0.2, "play: and goes on from there");
+            se.stop(); wait (30); ok (at() < 0.01, "play: STOP after it goes to the start");
+            from (1.0); se.togglePlay(); wait (300); se.stop(); wait (30); ok (at() < 0.01, "play: STOP while it plays too");
+            se.setOnStopMode (1); from (1.0); se.togglePlay(); wait (300); se.togglePlay(); se.stop(); wait (30);
+            ok (std::abs (at() - 1.0) < 0.05, "play: or back to where PLAY began"); se.stop(); wait (30); ok (at() < 0.01, "play: STOP once more, the start");
+            se.setOnStopMode (0); se.setOnPlayMode (-1); from (1.0); se.togglePlay(); wait (300); se.togglePlay(); wait (30);
+            ok (at() < 0.01, "play: as it always was, PLAY does what STOP does");
+            se.setOnStopMode (sm); se.setOnPlayMode (pm);
+        }
         se.setArmed (*mic, false); TestCard::mic() = 0.0f;
         std::printf (fails == 0 ? "hands: all good\n" : "hands: %d FAILED\n", fails);
         return fails;

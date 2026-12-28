@@ -9,6 +9,8 @@ the tracks and shows only what you need. Everything else can be added later.
 
 Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything or say what to do (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
 
+Right-click **PLAY** or **STOP**: where the playhead goes. Each has its own answer: PLAY can pause, for example, while STOP goes back to the start.
+
 **Say it**: Ctrl+K takes sentences too, in English and German, without internet. *group kick, snare and hats* - *duck the bass to the kick* - *mute alles ausser drums* - *reverb on the vocals* - *tempo 124*. The first line says what will happen, **Enter** does it. Two tracks could be meant? Then you pick one, it never guesses. One **Ctrl+Z** takes the whole sentence back.
 
 Autosave: every two minutes a copy; after a crash D4WN offers the song back.
@@ -19,7 +21,7 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 ## THE FRAME
 One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
-- **INSPECTOR** (left, F7): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
+- **INSPECTOR** (left; the small arrow in its corner, or F7, closes it. Dawn lives there and she will not go quietly: she takes D4WN with her. Your song is kept and comes back at the next start. Without the hologram, SETUP > LOOK, it just closes): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
   (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
   HUMANIZE, OCT + / OCT -) or a track. When there is a tip for it, **NEXT STEP** pops up at the bottom
   with a button that does it.
@@ -124,9 +126,14 @@ TAKE 2 ...), the newest plays. Drag over a part of a take: that part plays, the 
 piece to use it, click TAKE 1 for the whole take. The x, or Del, deletes a take; right-click for more, also
 **Delete the takes that do not play**. The track row shows what plays.
 
+**The wave while you record:** an audio track that records shows its wave as it comes in, where the clip will be. What is too loud
+and gets cut off is bright red. With LOOP the round before stays to the right of the playhead.
+
 **Hear yourself (MONITOR):** the speaker on an audio track. On: you hear its input through the track, with its effects and
 sends. Off: only while R is on. Right-click it for Never. The track's IN menu has every input of your interface on its own
 (mono) and in pairs (stereo).
+
+**A track's name:** one click selects the track, a double-click opens its synth below, or closes the panel.
 
 **Notes of another track:** right-click an instrument track > Keyboard, notes from. It plays the notes of the track you
 pick, a drum rack too. Mute that one to hear only the new sound.
