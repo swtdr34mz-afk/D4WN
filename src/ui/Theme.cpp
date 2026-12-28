@@ -163,6 +163,23 @@ void glowText (Graphics& g, const String& s, Rectangle<float> r, Justification j
     g.drawText (s, r, j, false);
 }
 
+void synth (Graphics& g, Rectangle<float> r, bool open, Colour light)
+{
+    const auto b = Rectangle<float> (17.0f, 13.0f).withPosition (std::floor (r.getCentreX() - 8.5f) + 0.5f, std::floor (r.getCentreY() - 6.5f) + 0.5f);
+    if (open)
+    {
+        for (int k = 3; k >= 1; --k) { g.setColour (light.withAlpha (0.10f)); g.fillRoundedRectangle (b.expanded ((float) k * 1.5f), 2.0f + (float) k); }
+        g.setColour (light); g.fillRoundedRectangle (b, 2.0f);
+    }
+    const Colour ink = open ? dark (0xff050607) : light.interpolatedWith (TEXT, 0.25f);
+    g.setColour (ink);
+    if (! open) g.drawRoundedRectangle (b, 2.0f, 1.0f);
+    for (float x : { 4.0f, 8.5f }) g.fillEllipse (Rectangle<float> (2.6f, 2.6f).withCentre ({ b.getX() + x, b.getY() + 3.4f }));
+    g.fillRect (b.getX() + 11.5f, b.getY() + 2.9f, 3.0f, 1.0f);
+    g.fillRect (b.getX() + 1.0f, b.getY() + 6.0f, b.getWidth() - 2.0f, 1.0f);
+    for (float x : { 4.0f, 8.0f, 12.0f }) g.fillRect (b.getX() + x, b.getY() + 7.0f, 1.0f, b.getHeight() - 7.5f);
+}
+
 void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
 {
     /* the SWTD button: digital and minimal, two colours - a dark field with a hairline in the light colour,

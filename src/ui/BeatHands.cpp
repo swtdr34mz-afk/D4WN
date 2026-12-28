@@ -12,7 +12,7 @@ BeatGrid::BeatGrid (Session& se, Host& h) : s (se), hands (std::make_unique<Arra
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);   /* or a click here hands the keyboard to the plugin search, and Space is a letter there */
-    headW = jlimit (minHead, maxHead, s.uiSetting ("beatHead", 230));
+    headW = jlimit (minHead, maxHead, s.uiSetting ("beatHead", 254));
     rowZoom = jlimit (0.6f, 4.0f, (float) s.uiSetting ("beatRow", 100) / 100.0f);
     s.addChangeListener (this);
     s.beforeSongChange.push_back ([this] { forget(); });
@@ -258,7 +258,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (r.t != s.selectedTrack()) s.selectTrack (r.t);   /* the inspector shows what the hand is on */
     if (r.kind == Row::head && p.x < (float) headW) headDown = r.t->itemID;   /* Del: this track */
 
-    for (int k = 0; k < 5; ++k)
+    for (int k = 0; k < 6; ++k)
         if (button (r, k).contains (p)) { buttonDown (r, k); return; }
     if (p.x < (float) headW)
     {
@@ -295,6 +295,7 @@ void BeatGrid::buttonDown (const Row& r, int k)
     else if (k == 1) r.t->setSolo (! r.t->isSolo (false));
     else if (k == 3) s.setArmed (*r.t, ! s.isArmed (*r.t));
     else if (k == 4) s.setRepeat (*r.t, ! s.repeats (*r.t));
+    else if (k == 5) { if (pressSound) pressSound (*r.t); }
     else
     {
         bool any = false;

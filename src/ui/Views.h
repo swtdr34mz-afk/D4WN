@@ -43,6 +43,7 @@ inline bool hasOwnPanel (te::Plugin& p)
         || dynamic_cast<te::InsertPlugin*> (&p) != nullptr;      /* an external synth */
 }
 te::Plugin* instrumentOf (te::AudioTrack&);
+te::Plugin* soundOf (te::AudioTrack&);      /* what makes its sound and has a panel: the K1T, its instrument, the synth on your desk */
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
 /* a new instrument or effect opens at once (like Cubase); off when open-new.txt says 0 */
@@ -368,6 +369,8 @@ private:
     bool lowerWasOpen = false;                        /* before the first of two clicks on a track's name */
 public:
     std::function<bool()> lowerOpen, synthShown; std::function<void (bool, te::AudioTrack*)> openLower;      /* TrackView: the panel below */
+    std::function<bool (te::AudioTrack&)> soundOpen; std::function<void (te::AudioTrack&)> pressSound;
+    Rectangle<float> soundChip (int row) const;      /* the small synth in the header, in front of the instrument's name: opens and closes its panel */
 private:
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
     Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * headStep (i) - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
@@ -1372,13 +1375,16 @@ private:
     std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
     /* four tabs that go with the selected track, and MORE for what one needs now and then */
-    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, moreTab { "MORE", 88 }, zoneTab { "INSTRUMENTS", 84 };
+    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, zoneTab { "INSTRUMENTS", 84 };
     int notesNow() const;                /* the notes of a clip, or the steps of a drum track */
     void openNotes();
     void takeClip();
     void openSound();                    /* the selected track's instrument (or its first effect) */
     void moreMenu();
     static const char* moreName (int which);
+    bool soundOpen (te::AudioTrack&) const;
+    void pressSound (te::AudioTrack&);
+    int beforeSound = -1;      /* the tab the small synth in a header took the place of: it comes back */
     te::EditItemID trackSeen;
     void changeListenerCallback (ChangeBroadcaster*) override;      /* another track: NOTES goes along */
     Component* lowerComp (int which) const;

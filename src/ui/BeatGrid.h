@@ -23,6 +23,8 @@ public:
     BeatGrid (Session&, Host&);
     ~BeatGrid() override;
     std::function<void (double beat)> onRulerMenu;    /* a right-click in the ruler: TRACK's menu */
+    std::function<bool (te::AudioTrack&)> soundOpen; std::function<void (te::AudioTrack&)> pressSound;   /* TRACK's small synth in the header */
+    void headsChanged() { layerDirty = true; repaint(); }
     std::function<void()> onEditNotes, onOpenDrums;   /* a double-click on notes: the key editor; the menu's DRUMS */
     /* TRACK's tools work here too (the bar above is the same): which one is on, and picking one */
     std::function<int()> toolNow;
@@ -175,7 +177,7 @@ private:
     std::map<int64, Image> sprites;
     const Image& sprite (int w, int h, int vel, int look, bool hot);
 
-    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo; a track: 2 automation, 3 record, 4 repeat */
+    Rectangle<float> button (const Row&, int which) const;   /* 0 mute, 1 solo; a track: 2 automation, 3 record, 4 repeat, 5 its instrument */
     static bool curvesShown (te::AudioTrack& t) { return (bool) t.state.getProperty ("d4wnBeatAuto", true); }
     void automationMenu (PopupMenu&, te::AudioTrack&);
     Rectangle<float> flickerChip() const { return { 10, 20, 60, 19 }; }   /* FOLLOW is in the bar above */

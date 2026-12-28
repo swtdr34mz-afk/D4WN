@@ -9,6 +9,7 @@ void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
 
 using namespace theme;
 te::Plugin* instrumentOf (te::AudioTrack&);
+te::Plugin* soundOf (te::AudioTrack&);
 
 static Array<BeatGrid*>& allGrids() { static Array<BeatGrid*> a; return a; }
 static File flickerFile() { return d4wnHome().getChildFile ("beat-flicker.txt"); }
@@ -406,6 +407,7 @@ Rectangle<float> BeatGrid::button (const Row& r, int which) const
     if (r.kind != Row::head && r.kind != Row::lane) return {};
     const bool wide = headW >= 190;   /* A M S R, as in TRACK; M and S alone when the names' side is narrow */
     if (which > 1 && (! wide || r.kind != Row::head)) return {};
+    if (which == 5) return headW < 212 || soundOf (*r.t) == nullptr ? Rectangle<float>() : Rectangle<float> ((float) headW - 138.0f, (float) yOf (r) + (float) r.h * 0.5f - 9.0f, 22.0f, 18.0f);
     if (which == 4) return headW < 212 || ! s.canRepeat (*r.t) ? Rectangle<float>() : Rectangle<float> ((float) headW - 113.0f, (float) yOf (r) + (float) r.h * 0.5f - 9.0f, 19.0f, 18.0f);
     if (which == 3 && ! s.pro() && Session::isInstrumentTrack (*r.t)) return {};
     const int col = ! wide ? 2 + which : which == 2 ? 0 : which == 3 ? 3 : 1 + which;
@@ -438,7 +440,7 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
         if (folded (*r.t)) tri.addTriangle (cx - 3.0f, cy - 5.0f, cx - 3.0f, cy + 5.0f, cx + 4.0f, cy);
         else tri.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
         g.setColour (sel ? sodium::LIT : sodium::ash (0.75f)); g.fillPath (tri);
-        print (g, r.name, { 27, y, (float) headW - (! button (r, 4).isEmpty() ? 146.0f : headW >= 190 ? 125.0f : 81.0f), (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
+        print (g, r.name, { 27, y, (float) headW - (! button (r, 5).isEmpty() ? 169.0f : ! button (r, 4).isEmpty() ? 146.0f : headW >= 190 ? 125.0f : 81.0f), (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
     }
     else if (r.isSteps())
     {
@@ -448,6 +450,7 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
     else if (r.kind == Row::curve) print (g, r.name, { 27, y, (float) headW - 33, (float) r.h }, Justification::centredLeft, 10.0f, sodium::ash (0.6f));
     else if (auto* p = r.kind == Row::notes ? instrumentOf (*r.t) : nullptr) print (g, p->getName().toUpperCase(), { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
     else if (r.kind == Row::audio) print (g, "AUDIO", { 27, y, (float) headW - 33, 22 }, Justification::centredLeft, 10.0f, sodium::ash (0.55f));
+    if (auto b = button (r, 5); ! b.isEmpty()) synth (g, b, soundOpen && soundOpen (*r.t), sodium::LIT);
     if (auto b = button (r, 4); ! b.isEmpty())   /* REPEAT: two arrows that chase each other */
     {
         const bool on = s.repeats (*r.t);
@@ -909,6 +912,7 @@ String BeatGrid::getTooltip()
     for (auto& r : rows)
     {
         if (p.y < (float) yOf (r) || p.y >= (float) (yOf (r) + r.h)) continue;
+        if (button (r, 5).contains (p)) return "Its instrument: click opens the panel below, once more closes it";
         if (button (r, 0).contains (p)) return "MUTE: the lights go out";
         if (button (r, 1).contains (p)) return r.kind == Row::head ? "SOLO: everyone else sits in the dark" : "SOLO this drum in its rack";
         if (button (r, 2).contains (p)) return "A: this track's automation, shown or hidden. While it is on, turn any knob: its lane shows up  |  right-click the name: pick a knob";
