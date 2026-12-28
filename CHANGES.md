@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- STIMMBRUCH: HEARS, below AUTO, picks whose key it takes: the whole song as before, or one track, like your synth or a guide track (that one may be muted) <!-- no-announce -->
 
 ## 13.5
 - PRO is a button in the top bar again, between MIX and FILE, in pink: lit = everything is there, dark = BEGINNER <!-- no-announce -->
