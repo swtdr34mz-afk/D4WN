@@ -5,6 +5,7 @@
 #include "Common.h"
 #include "../third_party/stimmbruch/Tuner.h"
 #include "../third_party/stimmbruch/KeyEar.h"
+#include "KitPlugin.h"
 
 class VoiceTunePlugin : public te::Plugin
 {
@@ -90,6 +91,25 @@ public:
     int getStep (int i) const { return stepValue[jlimit (0, voice::numHarm - 1, i)].get(); }
     void setStep (int i, int v) { stepValue[jlimit (0, voice::numHarm - 1, i)] = v; }
     bool getChords() const { return chordValue.get(); }
+    /* HEARS: whose key AUTO takes, the whole song's (nullptr) or one track's. A track that is gone: the whole song again */
+    te::AudioTrack* hearsTrack() const
+    {
+        const auto id = te::EditItemID::fromVar (state.getProperty ("hears"));
+        if (id.isValid()) for (auto* t : te::getAudioTracks (edit)) if (t->itemID == id) return t;
+        return nullptr;
+    }
+    void setHears (te::AudioTrack* t) { if (t == nullptr) state.removeProperty ("hears", getUndoManager()); else state.setProperty ("hears", t->itemID.toVar(), getUndoManager()); if (askSong) askSong(); }
+    std::function<void()> askSong;      /* Session::feedVoices */
+    static bool playsDrums (te::AudioTrack& t)
+    {
+        for (auto* q : t.pluginList.getPlugins())
+        {
+            if (dynamic_cast<KitPlugin*> (q) != nullptr) return true;
+            if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && x->desc.category.containsIgnoreCase ("drum")) return true;
+        }
+        return false;
+    }
+    juce::Array<te::AudioTrack*> canHear() const { juce::Array<te::AudioTrack*> a; for (auto* t : te::getAudioTracks (edit)) if (t != getOwnerTrack() && ! playsDrums (*t)) a.add (t); return a; }
     void setChords (bool on) { chordValue = on; }
     /* STUDIO looks ahead (the engine makes its delay good), LIVE is under a millisecond late. An armed track is always
        LIVE: whoever sings hears it at once, and played back it is STUDIO again */

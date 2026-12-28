@@ -78,7 +78,7 @@ public:
     bool testClick (const String& label) { for (auto& c : ctls) if (c.kind != Knob && c.label == label) { click (c, false); return true; } return false; }
 
 private:
-    enum Kind { Knob, Key, Scale, More, Mode, Voice, Chords, Choir, Style };
+    enum Kind { Knob, Key, Hears, Scale, More, Mode, Voice, Chords, Choir, Style };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; };
     struct Choice { int steps; const char* name; const char* small; };
     static constexpr int numChoices = 13;
@@ -137,6 +137,7 @@ private:
         add (Key, { 44, 518, 92, 36 }, -1, "AUTO", "The key of your song: from the chord lane and the notes. If the song has none, from the voice itself");
         static const char* kn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
         for (int i = 0; i < 12; ++i) add (Key, { 148.0f + (float) i * 71.4f, 518, 63, 36 }, i, kn[i], "The key's first note");
+        add (Hears, { 44, 564, 92, 36 }, 0, "HEARS", "Whose key AUTO takes: the whole song, or one track of it - a synth, or a guide track (it may be muted)");
         static const char* sn[3] = { "MAJOR", "MINOR", "EVERY NOTE" };
         static const char* st[3] = { "Seven notes, the bright one", "Seven notes, the dark one", "All twelve: the nearest one wins" };
         for (int i = 0; i < 3; ++i) add (Scale, { 148.0f + (float) i * 142.8f, 564, 134.4f, 36 }, i, sn[i], st[i]);
@@ -169,6 +170,22 @@ private:
         switch (c.kind)
         {
             case Key: p->setKey (c.which); if (c.which >= 0 && p->getScale() == voice::CHROMATIC) p->setScale (voice::MAJOR); break;
+            case Hears:
+            {
+                const auto list = p->canHear(); auto* now = p->hearsTrack();
+                PopupMenu m; m.addSectionHeader ("STIMMBRUCH HEARS"); m.addItem (1, "The whole song", true, now == nullptr); m.addSeparator();
+                Array<te::EditItemID> ids;
+                for (auto* t : list) { ids.add (t->itemID); m.addItem (1 + ids.size(), t->getName(), true, t == now); }
+                SafePointer<VoiceView> safe (this); const float sc = scale();
+                m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal ((c.hit * sc + offset (sc)).toNearestInt())), [safe, ids] (int r) {
+                    if (safe == nullptr || r <= 0) return;
+                    te::AudioTrack* pick = nullptr; if (r > 1) for (auto* t : safe->p->canHear()) if (t->itemID == ids[r - 2]) pick = t;
+                    safe->p->edit.getUndoManager().beginNewTransaction ("STIMMBRUCH hears");
+                    if (safe->p->getKey() >= 0) safe->p->setKey (-1);      /* whoever picks a track wants AUTO */
+                    if (safe->p->getScale() == voice::CHROMATIC) safe->p->setScale (voice::MAJOR);
+                    safe->p->setHears (pick); safe->redraw(); });
+                break;
+            }
             case Scale: if (p->getKey() < 0 && c.which != voice::CHROMATIC) { const int k = p->usedKey(); p->setKey (k >= 0 && k < 24 ? k % 12 : 0); } p->setScale (c.which); break;
             case Mode: p->setLive (c.which == 1); if (c.which == 0 && forcedLive()) whyUntil = Time::getMillisecondCounter() + 2500; break;
             case More:
@@ -212,6 +229,7 @@ private:
     {
         int from = 0;
         String now; now << p->usedKey (&from) << "/" << from << "/" << p->getKey() << "/" << p->getScale() << "/" << (int) p->getLive() << "/" << (int) p->isLiveNow() << "/" << (int) p->getChords() << "/" << (int) p->hasLane() << "/" << (int) p->isEnabled() << "/" << (int) (Time::getMillisecondCounter() < whyUntil);
+        if (auto* t = p->hearsTrack()) now << "/" << t->getName();
         for (int i = 0; i < 4; ++i) now << "," << p->getStep (i);
         for (int i = 0; i < VoiceTunePlugin::numPar; ++i) now << "," << roundToInt (norm (i) * 500);
         if (now != sig) { sig = now; redraw(); }
@@ -280,6 +298,16 @@ private:
                     if (c.which >= 0 && ! on && used != 24 && used >= 0 && mask[(size_t) c.which]) { g.setColour (c.which == used % 12 ? ACC() : ON().withAlpha (0.8f)); g.fillRect (c.hit.getCentreX() - 9, c.hit.getBottom() - 6, 18.0f, 2.5f); }
                     break;
                 }
+                case Hears:
+                {
+                    auto* t = p->hearsTrack(); const bool rests = p->getKey() >= 0 || p->getScale() == voice::CHROMATIC;
+                    if (t != nullptr) { g.setColour (ACC().withAlpha (rests ? 0.08f : 0.18f)); g.fillPath (KitView::chamferPath (c.hit, 6)); }
+                    KitView::worn (g, KitView::chamferPts (c.hit, 6), (t != nullptr ? ACC() : ON()).withAlpha ((hov ? 0.9f : t != nullptr ? 0.8f : 0.36f) * (rests ? 0.6f : 1.0f)), 1.1f, seed);
+                    txt (g, "HEARS", c.hit.getCentreX(), c.hit.getY() + 14.0f, 10.0f, LEG().withMultipliedAlpha (rests ? 0.4f : 0.65f), 0, Justification::horizontallyCentred, 0.6f);
+                    String n = t != nullptr ? t->getName().toUpperCase() : String ("THE SONG"); if (n.length() > 11) n = n.substring (0, 10).trimEnd() + ".";
+                    txt (g, n, c.hit.getCentreX(), c.hit.getY() + 28.5f, 11.0f, (t != nullptr ? Colours::white : LEG()).withMultipliedAlpha (rests ? 0.5f : 1.0f), 0, Justification::horizontallyCentred);
+                    break;
+                }
                 case Scale: chip (g, c, p->getScale() == c.which && (p->getKey() >= 0 || c.which == voice::CHROMATIC), hov, seed, c.label); break;
                 case Mode: chip (g, c, p->isLiveNow() == (c.which == 1), hov, seed, c.label); break;
                 case More: { const int s = p->getScale(); chip (g, c, s >= 3, hov, seed, s >= 3 ? String (voice::kScales[s].name) : c.label, s >= 3 && String (voice::kScales[s].name).length() > 12 ? 10.0f : 12.0f); break; }
@@ -326,7 +354,7 @@ private:
             }
         }
         /* what it hears, in words */
-        const String who = p->getScale() == voice::CHROMATIC ? "EVERY NOTE" : from == 0 ? VoiceTunePlugin::keyName (used) : used < 0 ? String ("AUTO: LISTENING, EVERY NOTE UNTIL THEN") : VoiceTunePlugin::keyName (used) + (from == 1 ? "  FROM YOUR SONG" : "  HEARD FROM THE VOICE");
+        const String who = p->getScale() == voice::CHROMATIC ? "EVERY NOTE" : from == 0 ? VoiceTunePlugin::keyName (used) : used < 0 ? String ("AUTO: LISTENING, EVERY NOTE UNTIL THEN") : VoiceTunePlugin::keyName (used) + (from == 1 ? (p->hearsTrack() != nullptr ? "  FROM " + p->hearsTrack()->getName().toUpperCase().substring (0, 16) : String ("  FROM YOUR SONG")) : String ("  HEARD FROM THE VOICE"));
         txt (g, who, 1008, 502, 12.0f, used < 0 ? LEG().withMultipliedAlpha (0.7f) : ON(), 1, Justification::right, 0.6f);
         if (forcedLive()) { const bool asked = Time::getMillisecondCounter() < whyUntil; txt (g, "LIVE BECAUSE YOU HEAR YOURSELF.  FOR STUDIO SWITCH SPEAKER AND R OFF", 148.0f, 502.0f, 12.0f, asked ? ACC() : LEG(), 0, Justification::left, 0.4f); }
         if (! p->isEnabled()) txt (g, "SWITCHED OFF", 1008, 114, 12.0f, ACC(), 1, Justification::right, 0.6f);

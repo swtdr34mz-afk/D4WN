@@ -1698,8 +1698,11 @@ void Session::feedVoices()
     Array<NoteFxPlugin*> devices;
     for (auto* t : te::getAudioTracks (*edit)) devices.addArray (noteFx (*t));
     if (all.isEmpty() && devices.isEmpty()) return;
-    std::array<float, 12> h {};
     std::vector<VoiceTunePlugin::ChordAt> lane;
+    struct Song { int key = -1; std::vector<int8_t> keys; };
+    auto hear = [&] (te::AudioTrack* only) -> Song      /* the whole song, or one track of it (HEARS in the panel) */
+    {
+    std::array<float, 12> h {};
     std::vector<voice::Notes> beats;
     auto lay = [&beats, wanted = ! all.isEmpty()] (double from, double to, int note, float weight)   /* a note rings from one beat to another */
     {
@@ -1712,7 +1715,7 @@ void Session::feedVoices()
             beats[b][(size_t) ((note % 12 + 12) % 12)] += weight * (float) part;
         }
     };
-    for (auto& c : chords())
+    if (only == nullptr) for (auto& c : chords())
     {
         VoiceTunePlugin::ChordAt a; a.start = c.start; a.end = c.start + c.len;
         for (int i : chordmode::intervals (c.quality)) { const auto n = (size_t) (((c.root + i) % 12 + 12) % 12); a.notes[n] = true; h[n] += (float) c.len * 2.0f; lay (a.start, a.end, (int) n, 2.0f); }
@@ -1722,13 +1725,9 @@ void Session::feedVoices()
     const double perBeat = voice::NoteEar::perSecond * 60.0 / jmax (20.0, bpm());   /* ear frames in a beat */
     for (auto* t : te::getAudioTracks (*edit))
     {
-        const bool voices = sung.contains (t) || std::any_of (sung.begin(), sung.end(), [t] (te::Track* s) { return t->isAChildOf (*s); });
-        bool drums = t == beatTrack();
-        for (auto* q : t->pluginList.getPlugins())
-        {
-            if (dynamic_cast<KitPlugin*> (q) != nullptr) drums = true;
-            if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && x->desc.category.containsIgnoreCase ("drum")) drums = true;
-        }
+        if (only != nullptr && t != only) continue;
+        const bool voices = only == nullptr && (sung.contains (t) || std::any_of (sung.begin(), sung.end(), [t] (te::Track* s) { return t->isAChildOf (*s); }));
+        const bool drums = t == beatTrack() || VoiceTunePlugin::playsDrums (*t), silent = only == nullptr && t->isMuted (true);      /* (a guide track you picked may be muted) */
         for (auto* c : t->getClips())
         {
             if (auto* m = dynamic_cast<te::MidiClip*> (c))
@@ -1737,7 +1736,7 @@ void Session::feedVoices()
                 const bool loops = m->isLooping() && m->getLoopLengthBeats().inBeats() > 0.001;
                 const double start = m->getStartBeat().inBeats(), end = start + m->getLengthInBeats().inBeats(), off = m->getOffsetInBeats().inBeats();
                 const double first = loops ? m->getLoopStartBeats().inBeats() : 0.0, len = loops ? m->getLoopLengthBeats().inBeats() : 0.0;
-                const bool off1 = m->isMuted() || t->isMuted (true);
+                const bool off1 = m->isMuted() || silent;
                 for (auto* n : m->getSequence().getNotes())
                 {
                     h[(size_t) (n->getNoteNumber() % 12)] += (float) jmin (4.0, n->getLengthBeats().inBeats());
@@ -1747,7 +1746,7 @@ void Session::feedVoices()
                     for (double at = start - off + a; at < end; at += len) { if (at + l > start) lay (jmax (at, start), jmin (at + l, end), n->getNoteNumber(), 1.0f); if (! loops) break; }
                 }
             }
-            else if (auto* w = dynamic_cast<te::AudioClipBase*> (c); w != nullptr && ! all.isEmpty() && songEar != nullptr && ! voices && ! sungClips.contains (c) && ! w->isMuted() && ! t->isMuted (true))
+            else if (auto* w = dynamic_cast<te::AudioClipBase*> (c); w != nullptr && ! all.isEmpty() && songEar != nullptr && ! voices && ! sungClips.contains (c) && ! w->isMuted() && ! silent)
             {
                 const auto heard = songEar->of (w->getCurrentSourceFile());
                 if (heard == nullptr) continue;
@@ -1778,10 +1777,19 @@ void Session::feedVoices()
         for (auto& v : beats[b]) v /= sum;
         weight[b] = (float) perBeat * jmin (1.0f, sum);
     }
-    const auto keys = voice::keysOf (beats, weight);
-    const int key = voice::keyOf (h);
-    for (auto* v : all) v->setSong (key, lane, keys);
-    for (auto* n : devices) n->setSongKey (key);
+    return { voice::keyOf (h), voice::keysOf (beats, weight) };
+    };
+    const auto song = hear (nullptr);
+    std::map<te::AudioTrack*, Song> alone;
+    for (auto* v : all)
+    {
+        v->askSong = [this] { feedVoices(); };
+        auto* one = v->hearsTrack();
+        if (one != nullptr && alone.count (one) == 0) alone[one] = hear (one);
+        const auto& k = one != nullptr ? alone[one] : song;
+        v->setSong (k.key, lane, k.keys);
+    }
+    for (auto* n : devices) n->setSongKey (song.key);
 }
 
 /* the voice tuner sits first: after an instrument and the gate, before EQ, compressor and rooms */
