@@ -42,7 +42,10 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/GainMeter.h (the ear, plain C++, tests/gain_test.cpp), src/GainStager (plan and set), src/ui/GainWindow.h. Self-tests `autogain`, `autogainlive` (needs a sound card, ALSA's null will do).
 - It listens in the channel's EQ (`lendEar`: an EQ that is off is on for the time being and lets everything through, `d4wnLent` in its state; a copy or a saved song turns it off again) and sets PRE's GAIN. Measured behind PRE, so doing it twice changes nothing.
 - Loud parts to -14 / -18 / -23 dB, no peak over target + 12. KEEP MY MIX: the faders go the other way; if one would pass +6 dB, all go down together.
-- Not built (idea): matched loudness per effect, so that a drive does not win by being louder.
+## MATCH
+- src/EffectMatch.h (the sums, tests/match_test.cpp), src/Match.cpp (switch and gain are in the plugin's state: `d4wnMatch`, `d4wnMatchDb`; `Tender` runs with tendExternals). Engine patch "match": `d4wnAround` in Plugin::applyToBufferWithAutomation, `d4wnPrepare` makes it, also in the copy an export plays. Self-test `matching`.
+- It measures 3 s and stops on purpose: a gain that follows would undo compressors. Knobs with automation or that the plugin moves itself do not start it again. AUTO GAIN does.
+- Not tried with bought plugins (Waves, iZotope ...) yet.
 ## Open
 - **The fresh look at D4WN** (docs/plan/OVERHAUL.md, with pictures) is built, all four steps. 13.0: src/ui/NewTrack.h (+ TRACK, `askInput`), the shelf's right-click (`menuOf`; a plain click must never change the song), `followTrack`, `DockedPlugin::covered`. 13.1: TopBar (`recMore`, `chipMask`: what is on is seen), tabs NOTES / SOUND / MORE (`notesNow`, `openSound`, `takeClip`), `Inspector::heardSomething` (KEEP IT), BEGINNER (`toolShown`, `Tools::item`). The test counts the buttons: 34 and 25. A new feature gets a place in a menu, not another button.
 - MasterPlugin::reset only sets a flag (`wipe`), the audio side empties: the limiter's queue ran in circles otherwise (robot, seed 778003).

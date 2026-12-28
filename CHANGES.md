@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- MATCH, with a right-click on any effect: it comes out as loud as the sound went in, so you hear if it is better and not just louder. It listens for 3 seconds, then the level stays. Turn a knob and it listens again <!-- no-announce -->
+- MATCH for all effects of a track at once: Ctrl+K, type MATCH <!-- no-announce -->
 
 ## 13.3
 - STIMMBRUCH says why STUDIO does not light up: while you hear yourself (the track's speaker or R is on) it is LIVE by itself. Switch them off and it is STUDIO again. Exports are STUDIO, unless you picked LIVE yourself <!-- no-announce -->
