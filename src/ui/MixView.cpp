@@ -11,6 +11,7 @@
 #include "ChannelRows.h"
 #include "CityWindow.h"
 #include "LightWave.h"
+#include "MasterGate.h"
 
 using namespace theme;
 
@@ -270,6 +271,7 @@ public:
         addAndMakeVisible (fader);
         if (t != nullptr) { addAndMakeVisible (mute); addAndMakeVisible (solo); }
         if (! compact) { addAndMakeVisible (eq); addAndMakeVisible (dyn); addAndMakeVisible (sendRows); addChildComponent (tube); }
+        addChildComponent (gate);
         if (! compact && hasSends() && ! s.pro())      /* (BEGINNER: two knobs under the pan, PRO: lines) */
             for (int b = 0; b < 2; ++b)
             {
@@ -408,6 +410,7 @@ public:
             glowLevel[c] = level[c] > glowLevel[c] ? level[c] : jmax (-100.0f, glowLevel[c] - 0.35f);
             if (level[c] > peak) { peak = level[c]; peakHold = 60; }
         }
+        if (gate.isVisible()) gate.feed (jmax (waveLevel[0], waveLevel[1]));
         if (t != nullptr && waveOpen && ! segWave.isEmpty()) waveTick();
         if (--peakHold < 0) peak = jmax (-100.0f, peak - 0.6f);
         if (level[0] == shown[0] && level[1] == shown[1] && peak == shown[2] && glowLevel[0] <= -99.0f && glowLevel[1] <= -99.0f) return;   /* idle: no repaint */
@@ -420,6 +423,7 @@ public:
        height), mute/solo, pan; the channel section and the inserts take what is left above */
     void resized() override
     {
+        const ScopeGuard place { [this] { const auto b = masterButton().toNearestInt(); gate.setVisible (b.getHeight() >= 24); if (gate.isVisible()) gate.setBounds (b); } };
         dress();
         segPre = segWave = {}; tube.setVisible (false);
         if (folded())
@@ -437,7 +441,8 @@ public:
                                   : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
         /* a low zone (the MIX tab under the arrangement): fader, pan, M/S and ASSIST; the channel's lines need more height */
         low = t != nullptr && ! compact && ! simple && r.getHeight() - faderH - 4 - 24 - 50 < 2 * headH + 2 * slotH + 64 + dyn.pitch;
-        const int above = 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
+        const bool tight = t == nullptr && ! compact && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
+        const int above = tight && simple ? 4 + 34 + 2 + 4 : 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
         faderH = jmin (faderH, jmax (90, r.getHeight() - above));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
@@ -445,7 +450,6 @@ public:
         if (t != nullptr) assistBtn.setVisible (assistHere() || ! (compact || low || simple));
         assistWas = assistHere();
         if (assistHere()) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
-        const bool tight = t == nullptr && ! compact && ! simple && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
         auto ms = r.removeFromBottom (tight ? 0 : 24);
         if (t != nullptr)
         {
@@ -580,6 +584,14 @@ public:
         return nullptr;
     }
     Array<te::Plugin*> effectsOnly() const { auto a = inserts(); if (useInst) a.removeFirstMatchingValue (instrument()); return a; }
+    /* OPEN MASTERING (MasterGate.h): the way to the best room of the house. It fills the master's whole top segment */
+    Rectangle<float> masterButton() const
+    {
+        if (t != nullptr || compact) return {};
+        if (simple) return { 5.0f, 6.0f, (float) getWidth() - 10.0f, (float) jlimit (38, 60, pan.getY() - 12) };
+        return (segPre.isEmpty() ? segInst : segInst.getUnion (segPre)).toFloat().reduced (1.0f, 0.0f);      /* (the master has no PRE: that line is free) */
+    }
+    MasterGate gate;
     Rectangle<float> instSlot() const { return segInst.withTrimmedTop (headH + 1).reduced (3, 1).toFloat(); }
     void drawSegment (Graphics& g, Rectangle<int> r, const String& name) const
     {
@@ -606,14 +618,6 @@ public:
         g.setColour (theme::dark (0xff000000));
         g.drawVerticalLine (getWidth() - 1, 0, (float) getHeight());
 
-        if (t == nullptr && ! compact && simple)
-        {
-            auto mr = Rectangle<float> (6, 5, (float) getWidth() - 12, 15);
-            g.setColour (GLOW.withAlpha (0.15f));
-            g.fillRoundedRectangle (mr, 4);
-            print (g, "OPEN MASTERING", mr, Justification::centred, 10.5f, GLOW);
-        }
-
         if (folded())
         {
             /* a thin line: the colour, the name from bottom to top, the level */
@@ -631,20 +635,15 @@ public:
             {
                 auto* inst = instrument();
                 const bool audioIn = t != nullptr && inst == nullptr;
-                drawSegment (g, segInst, t == nullptr ? "MASTERING" : audioIn ? "INPUT" : "INSTRUMENT");
+                if (t != nullptr) drawSegment (g, segInst, audioIn ? "INPUT" : "INSTRUMENT");
                 drawFold (g, segPre, "PRE", preOpen, preLit());
                 drawSegment (g, segIns, "INSERTS");
                 drawFold (g, segWave, "WAVE", waveOpen, waveOpen);
                 drawSegment (g, segChan, "CHANNEL");
                 if (hasSends()) drawSegment (g, segSends, "SENDS");
                 auto ir = instSlot();
-                if (useInst) { g.setColour (theme::dark (0xff08090b)); g.fillRect (ir); }
-                if (! useInst) {}
-                else if (t == nullptr)
-                {
-                    g.setColour (GLOW.withAlpha (0.15f)); g.fillRect (ir);
-                    print (g, "OPEN MASTERING", ir, Justification::centred, 10.0f, GLOW);
-                }
+                if (useInst && t != nullptr) { g.setColour (theme::dark (0xff08090b)); g.fillRect (ir); }
+                if (! useInst || t == nullptr) {}
                 else if (inst != nullptr)
                 {
                     g.setColour (col); g.fillRect (ir.withWidth (3.0f));
@@ -777,11 +776,12 @@ public:
     /* drag a track's name onto another track's compressor: the second one ducks under the first (sidechain) */
     void mouseMove (const MouseEvent& e) override
     {
+        const bool onGate = masterButton().contains (e.position); gate.hover (onGate, e.position.x - (float) gate.getX());
         const int f = folded() ? 1 : footAt (e.getPosition());
         if (f != foot) { foot = f; repaint (getLocalBounds().removeFromBottom (footH())); }
-        setMouseCursor (atEdge (e.getPosition()) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
+        setMouseCursor (onGate ? MouseCursor::PointingHandCursor : atEdge (e.getPosition()) ? MouseCursor::LeftRightResizeCursor : MouseCursor::NormalCursor);
     }
-    void mouseExit (const MouseEvent&) override { if (foot >= 0) { foot = -1; repaint (getLocalBounds().removeFromBottom (footH())); } }
+    void mouseExit (const MouseEvent&) override { gate.hover (false, 0); if (foot >= 0) { foot = -1; repaint (getLocalBounds().removeFromBottom (footH())); } }
     void mouseDoubleClick (const MouseEvent& e) override
     {
         if (atEdge (e.getPosition())) { t->state.removeProperty (wideID, nullptr); if (onLayout) onLayout(); }
@@ -888,11 +888,10 @@ public:
             }
             return;
         }
-        if (t == nullptr && ! compact && simple && e.y < 22) { if (onOpenMastering) onOpenMastering(); return; }
+        if (masterButton().contains (e.position)) { if (onOpenMastering) onOpenMastering(); return; }
         if (compact) return;
-        if (! simple && useInst && instSlot().contains (e.position))
+        if (t != nullptr && ! simple && useInst && instSlot().contains (e.position))
         {
-            if (t == nullptr) { if (onOpenMastering) onOpenMastering(); return; }
             if (auto* inst = instrument())
             {
                 te::Plugin::Ptr p (inst);
@@ -967,7 +966,7 @@ private:
     int peakHold = 0;
     static constexpr int slotH = 20;
 
-    int topH() const { return t == nullptr && ! compact && simple ? 22 : 8; }
+    int topH() const { return t == nullptr && ! compact && simple ? 48 : 8; }
     int numSlots = 5, slotTop = 120;
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
@@ -1513,6 +1512,15 @@ void MixView::timerCallback()
     if (master) master->tick();
 }
 
+MasterGate* MixView::masterGate() { return master != nullptr ? &master->gate : nullptr; }
+Rectangle<float> MixView::pressMaster()
+{
+    if (master == nullptr || ! master->isVisible() || ! isVisible()) return {};
+    const auto b = master->masterButton();
+    const auto now = Time::getCurrentTime();
+    master->mouseDown (MouseEvent (Desktop::getInstance().getMainMouseSource(), b.getCentre(), ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, master.get(), master.get(), now, b.getCentre(), now, 1, false));
+    return b;
+}
 void MixView::openMastering (bool open)
 {
     if (open && masterPage == nullptr)

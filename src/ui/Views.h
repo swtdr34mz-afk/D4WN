@@ -907,6 +907,9 @@ private:
     std::unique_ptr<MasterPage> masterPage;
 public:
     void openMastering (bool);
+    Rectangle<float> pressMaster();       /* (tests: a click in the middle of OPEN MASTERING; its place) */
+    class MasterGate* masterGate();         /* (pictures and tests) */
+    bool masterPageShown() const { return masterPage != nullptr; }
     void demoMeters();
     void demoScan() { openMastering (true); if (masterPage) masterPage->demoScan(); }
     MasterPage* masterPageNow() { openMastering (true); return masterPage.get(); }

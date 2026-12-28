@@ -12,6 +12,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/CommandPalette.h"
 #include "TestExternal.h"
 #include "TestGain.h"
+#include "ui/MasterGate.h"
 #include "TestTakes.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
@@ -3351,6 +3352,22 @@ private:
                         std::printf ("CITY: %d x %d, brightness %.1f of 255, %.1f %% bright, %.1f ms a picture\n", im.getWidth(), im.getHeight(), sum / n, 100.0 * bright / n, ms);
                         expect (sum / n < 30.0 && bright / n < 0.05, "CITY: it is night out there"); expect (sum / n > 8.0, "CITY: somebody is awake");
                     }
+                }
+                if (auto* gate = v.mixer().masterGate(); gate != nullptr && args.contains ("gatefilm"))      /* the window into the mastering room: resting, a song, the mouse on it */
+                {
+                    gate->warm(); double took = 0; int beatAt = 0;
+                    for (int i = 0; i < 300; ++i)
+                    {
+                        if (i >= 110 && i < 260 && (beatAt = (i - 110) % 15) < 15) gate->feed (jmax (0.85f * std::pow (1.0f - (float) beatAt / 15.0f, 2.0f), beatAt == 7 ? 0.55f : 0.25f));
+                        gate->hover (i >= 190 && i < 280, 20.0f + 100.0f * (0.5f + 0.5f * (float) std::sin ((i - 190) * 0.07)));
+                        gate->step (1.0f / 30.0f);
+                        auto im = gate->createComponentSnapshot (gate->getLocalBounds(), true, 2.0f);
+                        const double t0 = Time::getMillisecondCounterHiRes(); gate->draw(); took += Time::getMillisecondCounterHiRes() - t0;
+                        im = gate->createComponentSnapshot (gate->getLocalBounds(), true, 2.0f);
+                        File f ("/tmp/gate/" + String (i).paddedLeft ('0', 4) + ".png"); f.getParentDirectory().createDirectory(); f.deleteFile();
+                        if (auto os = f.createOutputStream()) PNGImageFormat().writeImageToStream (im, *os);
+                    }
+                    std::printf ("gate: %.2f ms a picture\n", took / 300.0);
                 }
                 if (args.contains ("cityfilm"))      /* a film of the mixer, frame by frame */
                     for (int i = 0; i < 168; ++i)
