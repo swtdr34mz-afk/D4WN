@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- PRO is a button in the top bar again, between MIX and FILE, in pink: lit = everything is there, dark = BEGINNER <!-- no-announce -->
+- OPEN MASTERING is a window now, on the MASTER in BEGINNER and in PRO: behind the glass your song runs in light, before in orange, mastered in blue. It moves with the music, and the blade follows your mouse <!-- no-announce -->
 
 ## 13.3
 - STIMMBRUCH says why STUDIO does not light up: while you hear yourself (the track's speaker or R is on) it is LIVE by itself. Switch them off and it is STUDIO again. Exports are STUDIO, unless you picked LIVE yourself <!-- no-announce -->

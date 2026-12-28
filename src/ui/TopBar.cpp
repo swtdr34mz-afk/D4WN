@@ -204,7 +204,8 @@ TopBar::TopBar (Session& se) : s (se)
     bug.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     mode.isOn = [this] { return s.pro(); };
     mode.onClick = [this] { if (onMode) onMode(); };
-    mode.setTooltip ("PRO shows everything; off: BEGINNER, as simple as it gets");
+    mode.setTooltip ("PRO: lit = everything is there. Off = BEGINNER, only what a first song needs");
+    mode.light = Colour (theme::calm() ? 0xffb58ab0 : 0xffff4fc3);      /* the 4 of the logo: no room and no menu, so not their colour */
     fileMenu.onClick = [this] {
         PopupMenu m;
         m.addItem ("New song", [this] { if (onNew) onNew(); });
@@ -255,7 +256,7 @@ int TopBar::chipMask() const
     return m;
 }
 
-/* left to right: the transport, UNDO, where we are (display) and what is switched on; the rooms; FILE and SETUP. Nothing here moves
+/* left to right: the transport, UNDO, where we are (display) and what is switched on; the rooms; PRO, FILE and SETUP. Nothing here moves
    when something is switched on: its button comes up in a place that is kept free */
 void TopBar::resized()
 {
@@ -265,7 +266,7 @@ void TopBar::resized()
     r.removeFromLeft (8);
     const int w = getWidth(), tw = w < 1250 ? 36 : w < 1700 ? 40 : 48;
     const bool pro = s.pro();
-    for (auto* b : { &rewind, &capBtn, &fullBtn, &mode, &chordsBtn, &bug, &rig }) b->setVisible (false);      /* (their work is in the menus, on keys, in the help line) */
+    for (auto* b : { &rewind, &capBtn, &fullBtn, &chordsBtn, &bug, &rig }) b->setVisible (false);      /* (their work is in the menus, on keys, in the help line) */
     for (auto* b : { &play, &stop, &rec }) { b->setBounds (r.removeFromLeft (tw)); if (b != &rec) r.removeFromLeft (2); }
     recMore.setVisible (pro);
     if (! pro) r.removeFromLeft (2);
@@ -283,6 +284,8 @@ void TopBar::resized()
     r.removeFromLeft (10);
 
     for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : 84)); r.removeFromRight (4); }
+    mode.setVisible (true);
+    mode.setBounds (r.removeFromRight (w < 1250 ? 46 : 60));
     r.removeFromRight (w < 1250 ? 6 : 18);
 
     /* TRACK, BEAT, LIVE - then a line - MIX */

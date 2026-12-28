@@ -7,7 +7,7 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
-**BEGINNER** shows only what a first song needs, **PRO** everything. Switch any time: FILE, or SETUP > LOOK. Your song stays the same.
+**BEGINNER** shows only what a first song needs, **PRO** everything. Switch any time: the pink **PRO** button between MIX and FILE (lit = PRO). Your song stays the same.
 
 Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything or say what to do (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
 
@@ -253,7 +253,7 @@ The **+** right of the last channel adds one: INSTRUMENT, AUDIO or DRUMS.
 **AUTO GAIN** (MORE below the arrangement, or right-click a channel's name) brings every channel to the right level before you mix. Press PLAY and let the loudest part run: each channel is measured in front of its EQ and effects. **NORMAL -18** suits most effects, **HOT -14** drives them harder, **SOFT -23** leaves more room. Click a line to leave that channel out, then **SET LEVELS**. It turns the GAIN in PRE, the faders stay free. Mixed already? **KEEP MY MIX** moves the faders the other way and keeps the balance (it is on by itself once you have moved a fader). A channel with its COMP on is marked: the compressor hears the new level. Ctrl+Z takes all of it back.
 **The window.** Where the mixer is empty you look out onto the city. SETUP > LOOK > *City in the mixer* switches it off.
 **FOLLOW**, in the corner of the EQ: a middle band goes along with the note that is played. A bass gets the same weight on every note, a voice keeps its body. Click it, then pull the ring up or down. Right-click the EQ to choose which of the two middle bands follows, and what: the note or its 2nd to 6th harmonic (the 2nd or 3rd brings a bass out on small speakers). It listens to the track, one note at a time. On chords and drums it waits: the ring is empty and the band is out.
-Right-click a track name: **VCA** faders. **OPEN MASTERING** on the master.
+Right-click a track name: **VCA** faders. The big **OPEN MASTERING** button on the master opens the mastering page.
 
 **The MIX room.** The **MIX** tab under the arrangement is the quick mixer. **MIX** at the top opens a room of its own for
 when the song is arranged and only mixing and mastering are left. The song's parts (INTRO, VERSE, DROP ...) sit above

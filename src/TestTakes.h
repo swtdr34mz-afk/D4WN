@@ -290,8 +290,24 @@ struct TakesTest
                                 for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
             const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
             se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
-            ok (pro == 34 && few == 25, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (pro == 35 && few == 26, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() > top.mix.getRight() && top.mode.getRight() < top.fileMenu.getX(), "PRO: between MIX and FILE, dark in BEGINNER");
+            top.mode.onClick(); wait (80); ok (se.pro() && top.mode.lit() && tv.moreTab.isVisible(), "PRO: one click, and everything is there");
             se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);
+            /* OPEN MASTERING: big, in both modes and in a low window, and it opens the page */
+            for (const bool full : { false, true }) for (int h : { 640, 960 })
+            {
+                se.setMode (full ? Session::Mode::pro : Session::Mode::beginner); v.applyMode(); v.setSize (1366, h); v.setView (2); wait (120);
+                const auto b = v.mixer().pressMaster(); wait (150);
+                ok (b.getHeight() >= 34.0f && b.getWidth() > 100.0f && v.mixer().masterPageShown(), "OPEN MASTERING is big and opens the page: " + b.toString() + (full ? " PRO " : " BEGINNER ") + String (h));
+                v.mixer().openMastering (false); wait (60);
+                auto* gate = v.mixer().masterGate(); gate->warm(); gate->draw(); const float lit = gate->brightness();
+                gate->hover (true, 20.0f); for (int i = 0; i < 40; ++i) gate->step (1.0f / 30.0f); const float left = gate->bladeAt();
+                gate->hover (true, (float) gate->getWidth() - 20.0f); for (int i = 0; i < 40; ++i) gate->step (1.0f / 30.0f);
+                ok (lit > 0.05f && left < 0.3f && gate->bladeAt() > 0.7f && gate->isVisible() && gate->getBounds().toFloat().getHeight() >= 34.0f, "OPEN MASTERING lives: light behind the glass, the blade follows the mouse (" + String (lit, 3) + ")");
+                gate->hover (false, 0);
+            }
+            se.setMode (mode); v.applyMode(); v.setView (1); v.setBounds (was); wait (100);
             /* played without REC */
             auto& cap = midicap::Shared::get(); auto& in = v.inspector; se.selectTrack (syn); in.refused = 0; wait (200);
             auto play = [&] (int n) { const double t0 = Time::getMillisecondCounterHiRes() - n * 200.0; for (int i = 0; i < n; ++i) { cap.add (t0 + i * 200.0, -1, 0x90, (uint8) (60 + i % 5), 100); cap.add (t0 + i * 200.0 + 150.0, -1, 0x80, (uint8) (60 + i % 5), 0); } };
