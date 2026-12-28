@@ -10,6 +10,7 @@
 /* an effect dragged from the shelf on the right ("fx:..."), or nothing (TrackView.cpp) */
 const PluginDescription* draggedEffect (Session&, const String& dragId);
 void openPluginWindow (te::Plugin&);
+void openNew (te::Plugin*);
 
 /* one line: a name, a thin bar, its value */
 class SlimBar : public Component, public SettableTooltipClient
@@ -95,7 +96,7 @@ public:
         const int to = gapAt (at.y);
         dragGone();
         auto* t = target();
-        if (auto* d = draggedEffect (s, id); t != nullptr && d != nullptr) s.addEffect (*t, PluginDescription (*d), before (to));
+        if (auto* d = draggedEffect (s, id); t != nullptr && d != nullptr) openNew (s.addEffect (*t, PluginDescription (*d), before (to)));
         update();
     }
     int gapY (int fx) const { return fx < numFx() ? rows[firstFx() + (size_t) fx].r.getY() : addRow.getY(); }   /* where effect number fx begins */

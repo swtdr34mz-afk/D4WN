@@ -816,7 +816,7 @@ public:
         if (isFx (d))
         {
             fxHover = false; repaint();
-            if (auto* desc = draggedEffect (s, d.description.toString())) { const PluginDescription keep (*desc); s.selectTrack (t); s.addEffect (*t, keep); }
+            if (auto* desc = draggedEffect (s, d.description.toString())) { const PluginDescription keep (*desc); s.selectTrack (t); auto* p = s.addEffect (*t, keep); if (! compact) openNew (p); }
             return;
         }
         const auto id = te::EditItemID::fromVar (d.description.toString().fromFirstOccurrenceOf ("track:", false, false));
@@ -918,7 +918,7 @@ public:
             else if (s.pro())
             {
                 host.showEffectMenu ([this] (const PluginDescription& d) {
-                    if (t != nullptr) s.addEffect (*t, d);
+                    if (t != nullptr) { auto* p = s.addEffect (*t, d); if (! compact) openNew (p); }
                     else if (auto p = s.edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
                     { s.edit->getMasterPluginList().insertPlugin (p, -1, nullptr); s.changed(); }
                 });
@@ -1427,7 +1427,7 @@ MixView::MixView (Session& se, Host& h, bool compactView) : s (se), host (h), co
     };
     adder->onPick = [this] (int what) {
         if (what == 0) host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); });
-        else if (what == 1) s.addAudioTrack();
+        else if (what == 1) { if (auto* t = s.addAudioTrack()) host.askInput (*t); }
         else s.newDrumRack();
     };
     content.addAndMakeVisible (*adder);
@@ -1577,7 +1577,7 @@ struct ChannelDetail : Component, private ChangeListener
     {
         addAndMakeVisible (addFx); addFx.textHeight = 10.5f;
         for (auto* k : { &dyn, &sendRows }) { addAndMakeVisible (k); k->pitch = 27; }
-        addFx.onClick = [this] { if (auto* tr = track()) host.showEffectMenu ([this, tr] (const PluginDescription& d) { s.addEffect (*tr, d); }); };
+        addFx.onClick = [this] { if (auto* tr = track()) host.showEffectMenu ([this, tr] (const PluginDescription& d) { openNew (s.addEffect (*tr, d)); }); };
         addFx.setTooltip ("Add an effect to this channel");
         s.addChangeListener (this);
         refresh();

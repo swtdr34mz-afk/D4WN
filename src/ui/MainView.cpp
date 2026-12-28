@@ -48,7 +48,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     auto addFx = [this] {
         auto* t = inspector.deviceTrack();
         if (t == nullptr) return;
-        showEffectMenu ([this, t] (const PluginDescription& d) { session.addEffect (*t, d); });
+        showEffectMenu ([this, t] (const PluginDescription& d) { openNew (session.addEffect (*t, d)); });
     };
     inspector.onAddEffect = addFx;
     inspector.onEditKit = [this] {
@@ -60,6 +60,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
     session.beforeSongGoes = [this] { floats.clear(); };
+    DockedPlugin::covered() = [this] { return newTrack != nullptr || bye != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
@@ -739,6 +740,9 @@ private:
         place();
         main.applyMode();
         main.setView ((chosen & Session::beats) ? 0 : (chosen & Session::hardware) ? 3 : 1);
+        if (chosen & (Session::voice | Session::guitar))      /* a voice needs its microphone first */
+            for (auto* t : main.session.tracks())
+                if (! main.session.isInstrumentTrack (*t) && ! main.session.isRack (*t) && ! (main.tour && main.tour->running())) { main.session.selectTrack (t); main.askInput (*t); break; }
         close();
     }
 
@@ -927,6 +931,7 @@ MainView::~MainView()
     PanelPics::get().own ("4AM", nullptr);
     setupWin.reset();
     floatPluginHook() = nullptr;
+    DockedPlugin::covered() = nullptr;
     session.beforeSongGoes = nullptr;
     floats.clear();   /* the floating plugin windows go before the song they show */
     pluginDock() = nullptr;
@@ -973,6 +978,7 @@ void MainView::resized()
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (bye) bye->setBounds (getLocalBounds());
+    if (newTrack) newTrack->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
     if (setupShade) setupShade->setBounds (getLocalBounds());
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
@@ -983,7 +989,7 @@ void MainView::closePalette() { palette.reset(); }
 /* THE ROBOT (Robot.h): whatever covers the window goes away; a sentence typed into Ctrl+K and sent */
 void MainView::closeCardsForRobot()
 {
-    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset();
+    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset();
     closePalette(); closeSetup();
 }
 void MainView::sayForRobot (int n)
@@ -1066,8 +1072,8 @@ void MainView::openPalette()
     for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
     add ("INSTRUMENT", "New track: 4AM", "", [this] { openNew (session.addTrack (nullptr)); });
     for (int k = 0; k < notefx::numKinds; ++k) add ("NOTE FX", String ("In front of the synth: ") + notefx::kindName (k), "", [this, k] { if (auto* t = session.selectedTrack()) if (auto* n = session.addNoteFx (*t, k)) openPluginWindow (*n); });
-    for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
-    for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) session.addEffect (*t, d); });
+    for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
+    for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
     {
         const char* what[] = { "AUDIO: sound card, buffer, panic", "RECORDING: MIDI timing, learned knobs", "PLUGINS: find them, their windows", "CONTROLLERS: keyboards, MIDI in and out",
                                "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, graphics", "HOLOGRAM: dance, talk, the tour" };
@@ -1358,6 +1364,30 @@ static void picturesFor (const Array<PluginDescription>& ours)
     for (auto& d : ours) if (hasPanelPic (d)) n.add (d.name);
     PanelPics::get().ahead (n);
 }
+
+/* + TRACK (NewTrack.h) */
+void MainView::askNewTrack()
+{
+    newTrack = std::make_unique<NewTrackCard> (session);
+    newTrack->onClose = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) { sp->newTrack.reset(); sp->grabKeyboardFocus(); } };
+    newTrack->onSetup = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->openSetup (0); };
+    newTrack->onList = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->showInstrumentMenu ([sp] (const PluginDescription* d) { if (sp != nullptr) openNew (sp->session.addTrack (d)); }); };
+    newTrack->onKind = [sp = Component::SafePointer<MainView> (this)] (int k) {
+        if (sp == nullptr) return;
+        auto& se = sp->session;
+        if (k == NewTrackCard::synth) openNew (se.addTrack (nullptr));
+        else if (k == NewTrackCard::external) { const auto d = Session::externalDesc (Session::anyExternal); openNew (se.addTrack (&d)); }
+        else if (k == NewTrackCard::mic) { if (auto* t = se.addAudioTrack (true)) sp->askInput (*t); }
+        else { se.newDrumRack(); if (sp->top.view == 1 && ! sp->track.beatShown()) sp->track.setLower (TrackView::drumsT); }
+        se.changed();
+    };
+    addAndMakeVisible (*newTrack);
+    newTrack->setBounds (getLocalBounds());
+    newTrack->toFront (true);
+    if (isShowing()) newTrack->grabKeyboardFocus();
+}
+
+void MainView::askInput (te::AudioTrack& t) { askNewTrack(); newTrack->askInput (t); }
 
 void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)> picked)
 {
@@ -1849,8 +1879,8 @@ void MainView::buildTour()
                     [this] { setView (1); } });
     st.push_back ({ "Up here you switch rooms: BEAT for patterns, TRACK for your song, MIX for the mixer, RIG for your hardware, LIVE for jamming.", {},
                     [this] { Rectangle<int> r; for (auto* t : { "BEAT", "TRACK", "MIX", "RIG", "LIVE" }) { auto a = areaOf (*this, capIn (top, t)); if (! a.isEmpty()) r = r.isEmpty() ? a : r.getUnion (a); } return r; } });
-    st.push_back ({ "Every instrument is waiting over here. Click one and it becomes a new track.", "There's your new track - already selected.",
-                    [this] { return areaOf (*this, findShowing<InstrumentZone> (track)); },
+    st.push_back ({ "Every instrument is waiting over here. Drag one into your song and it becomes a new track. Or right-click it.", "There's your new track - already selected.",
+                    [this] { return areaOf (*this, findShowing<InstrumentZone> (track)).getUnion (areaOf (*this, findShowing<Arrange> (track))); },
                     [this, tracks0] { return session.tracks().size() > *tracks0; }, false,
                     [this, tracks0] { setView (1); *tracks0 = session.tracks().size(); } });
     st.push_back ({ "This is your song. Every track is a row, the clips sit on it. Drag a clip anywhere you like - even onto another track.", {},

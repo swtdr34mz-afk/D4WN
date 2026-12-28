@@ -23,6 +23,7 @@
 #include "PanelPics.h"
 #include "LiveStage.h"
 #include "Goodbye.h"
+#include "NewTrack.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -30,6 +31,8 @@ struct Host
     virtual ~Host() = default;
     virtual void showInstrumentMenu (std::function<void (const PluginDescription*)> picked) = 0;
     virtual void showEffectMenu (std::function<void (const PluginDescription&)> picked) = 0;
+    virtual void askNewTrack() {}                    /* + TRACK: four tiles (NewTrack.h) */
+    virtual void askInput (te::AudioTrack&) {}       /* a new audio track: which input is it */
     virtual void openAssist (te::AudioTrack&) {}      /* ASSIST in the inspector, for this channel */
 };
 
@@ -43,11 +46,12 @@ inline bool hasOwnPanel (te::Plugin& p)
 te::Plugin* instrumentOf (te::AudioTrack&);
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
-/* a new instrument from the list opens at once (like Cubase); off when open-new.txt says 0 */
+/* a new instrument or effect opens at once (like Cubase); off when open-new.txt says 0 */
 inline File openNewFile() { return d4wnHome().getChildFile ("open-new.txt"); }
 inline bool& openNewInstrument() { static bool on = openNewFile().loadFileAsString().trim() != "0"; return on; }
 inline void setOpenNewInstrument (bool on) { openNewInstrument() = on; openNewFile().getParentDirectory().createDirectory(); openNewFile().replaceWithText (on ? "1" : "0"); }
 void openNew (te::AudioTrack*);   /* TrackView.cpp: a new instrument's panel opens at once */
+void openNew (te::Plugin*);       /* and a new effect's */
 inline bool& pluginsDocked() { static bool on = ! uiSettingsFile().loadFileAsString().contains ("docked=0"); return on; }
 inline void setPluginsDocked (bool on) { pluginsDocked() = on; uiSettingsFile().getParentDirectory().createDirectory(); uiSettingsFile().replaceWithText (on ? "docked=1\n" : "docked=0\n"); }
 /* drawing on the graphics card (OpenGL): off when the file no-gpu.txt exists - set by hand in SETUP or by itself
@@ -1134,6 +1138,7 @@ public:
         };
     }
     ~DockedPlugin() override { clear(); }
+    static std::function<bool()>& covered() { static std::function<bool()> f; return f; }      /* is a card in front of everything? */
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
     std::function<void (te::Plugin&)> onSwapped;   /* the track got another instrument: this one */
     Session* session = nullptr;          /* for the K1T's own panel */
@@ -1173,6 +1178,8 @@ private:
     void timerCallback() override
     {
         if (plugin != nullptr && ! stillInSong (*plugin)) { leave(); return; }
+        /* a plugin's editor is a window of the system and lies above everything D4WN draws: while a card is open it steps aside */
+        if (editor != nullptr && covered() && covered()()) { editor->setVisible (false); return; }
         checkFit();   /* some plugins change their size later */
     }
 };
@@ -1204,7 +1211,8 @@ private:
 };
 
 /* the arrangement on top; the lower zone shows the key editor or a compact mixer (Cubase's lower zone) */
-/* the right zone (Cubase 14+): every instrument as a big icon; click = new track, drag onto a track = swap */
+/* the right zone (Cubase 14+): every instrument as a big icon. Drag it into the song = new track, onto a track = swap; right-click
+   = both by name. A plain click changes nothing: too easy to hit by accident in the middle of a song */
 class InstrumentZone : public Component, private ChangeListener
 {
 public:
@@ -1220,7 +1228,7 @@ public:
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     static const PluginDescription* fromDragId (te::Engine&, const String& id, bool& builtin);
     StringArray tabs { "SYNTH", "INSTR", "DRUM", "FX" };   /* icons::shelvesOf: a plugin's card can bring a new one */
-    void showTab (int t) { tab = tabs[jlimit (0, tabs.size() - 1, t)]; scrollY = 0; layoutTiles(); repaint(); }
+    void showTab (int t) { tabBefore = {}; tab = tabs[jlimit (0, tabs.size() - 1, t)]; scrollY = 0; layoutTiles(); repaint(); }
 private:
     Session& s;
     SearchField search;
@@ -1233,7 +1241,9 @@ private:
     Array<Chip> chips;
     Array<Rectangle<float>> tabRects;
     int tabAt (Point<float> p) const { for (int i = 0; i < tabRects.size(); ++i) if (tabRects[i].contains (p)) return i; return -1; }
-    String tab { "SYNTH" };
+    String tab { "SYNTH" }, tabBefore;      /* an audio track shows FX by itself, the next instrument track brings the old one back */
+    te::EditItemID trackSeen;
+    void followTrack();
     int shelf = -2, dropChip = -99, topH = 120;
     int hover = -1, scrollY = 0, contentH = 0;
     bool dragging = false;
@@ -1244,9 +1254,11 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
+    friend struct TakesTest;
+    PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
-    void changeListenerCallback (ChangeBroadcaster*) override { rebuild(); }
+    void changeListenerCallback (ChangeBroadcaster*) override { followTrack(); rebuild(); }
 };
 
 /* ---------------------------------------------------------------------- MOD (modulators) --- */
@@ -1432,6 +1444,9 @@ public:
     void showInstrumentMenu (std::function<void (const PluginDescription*)>) override;
     void draw4am();
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
+    void askNewTrack() override;
+    void askInput (te::AudioTrack&) override;
+    std::unique_ptr<NewTrackCard> newTrack;
     void openAssist (te::AudioTrack&) override;
     AssistCard& assistCard() { return inspector.assistCard(); }
 

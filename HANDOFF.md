@@ -9,7 +9,7 @@
 Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD A SYNTH with C0PYC4T, lent MIDI ports), HANDOFF-to-11.6.md (panel pictures, BEAT link, MIDI ports and SYNC, the STAGE of LIVE, the robot), HANDOFF-to-10.5.md
 (city, mixer, mastering, SAY IT, FOLLOW, BodyFx, D1GG3R, BL1ND, F1N1SH, cards, two keyboards, plugin search), HANDOFF-to-9.2.md (older).
 
-## State, 27.12.2026
+## State, 28.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
 - After 12.7: the wave while recording (src/ui/LiveWave.h, in TRACK `paintLiveWave`, BEAT, LIVE slots), one click on a track only selects, double-click opens its synth (`openLower`), PLAY and STOP each with its own answer (`onPlayMode`), Del goes on to the next track, songs brought back stay "not saved" (`restoreAutosave`).
 - The INSPECTOR's arrow / F7: Dawn asks, the window falls apart and D4WN really closes (src/ui/Goodbye.h, `askInspector`, `keepForReturn`, `welcomeBack`; test `app_goodbye`). Wanted exactly like this, every time: she is to stay visible. Without the hologram (SETUP) it just closes.
@@ -39,7 +39,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/OneChannel.h (test: tests/onechannel_test.cpp), called for every message of a real MIDI port (ClockIn.h `take`): a keyboard with one channel goes to channel 1, live and into recordings, as drawn clips do. MPE, splits, channel 10, DAW ports and a hardware synth on AS IT IS PLAYED keep theirs.
 - Came from #446 (ASYX on a Mac: drawn clips play, keys and REC are silent). Not tried with ASYX itself, the reporter was asked for his channel.
 ## Open
-- **Next, agreed (28.12.2026): a fresh look at the whole of D4WN**, so much came in piece by piece. 1. count the clicks of the usual ways (start a song, build a beat, a synth on a track, record a voice, an effect, export) and where one has to search; 2. a plan with pictures: what moves together, what goes, what is there twice; nothing is rebuilt before it is agreed; 3. then in steps.
+- **The fresh look at D4WN** (docs/plan/OVERHAUL.md, with pictures). Step 1 is built: src/ui/NewTrack.h (+ TRACK, `askInput`), the shelf's right-click (`InstrumentZone::menuOf`, a plain click must never change the song), `followTrack`, `openNew (te::Plugin*)`, `DockedPlugin::covered`. **Next: steps 2 to 4, shown but not agreed yet: ask first.**
 - Small, found by the robot (undo only, seed 975669, step 2060): REDO after moving the ARRANGER's sections leaves a muted clip 16 beats long that was 12. No crash. Not looked at yet.
 - The guard against a plugin's broken message (BazzISM 2) was not in 11.3 to 11.6: the patch looked in a file JUCE 9 no longer has, and only warned. In 11.7 it is there, and a miss stops the build.
 - H4ND has a crash when it is closed (LinkServer): fixed on branch `fix-close` there, no pull request yet. third_party/h4nd here has the fix.

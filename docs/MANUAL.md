@@ -81,7 +81,7 @@ link up by themselves (SWTD Link): the rack's lanes get their voices' names and 
 voice's own knobs. **PLAYS** on the top right decides who plays the beat: the machine's own sequencer (it opens in
 its SEQ view) or D4WN's rack.
 
-**Several drum machines at once**: click the next one under DRUM on the right (or + TRACK) - it gets a BEAT track of its own with its own pattern, the first one stays. An empty BEAT track is used first. To swap a machine, drag the new one onto its track. DRUMS shows the BEAT track that is selected; RACKS switches there.
+**Several drum machines at once**: drag the next one from DRUM on the right under the tracks (or right-click it: ADD NEW TRACK) - it gets a BEAT track of its own with its own pattern, the first one stays. An empty BEAT track is used first. To swap a machine, drag the new one onto its track. DRUMS shows the BEAT track that is selected; RACKS switches there.
 
 ## TRACK
 The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:
@@ -133,6 +133,8 @@ and gets cut off is bright red. With LOOP the round before stays to the right of
 sends. Off: only while R is on. Right-click it for Never. The track's IN menu has every input of your interface on its own
 (mono) and in pairs (stereo).
 
+**+ TRACK** asks what it will be: **SYNTH** (the 4AM), **DRUMS** (the K1T), **MIC / GUITAR** or **EXTERNAL SYNTH**. THE WHOLE LIST has every instrument you own. A microphone or a guitar is asked for its input: make a sound and take the one that moves. REC there records at once.
+
 **A track's name:** one click selects the track, a double-click opens its synth below, or closes the panel.
 
 **Notes of another track:** right-click an instrument track > Keyboard, notes from. It plays the notes of the track you
@@ -161,7 +163,7 @@ Drum Machine ...): **MIX** (the faders, F3), **EDIT** (the notes of a clip), **D
 big. LIVE stays apart, for the stage.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
-right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all of them. A new kind of plugin can bring a shelf of its own. Click: a new track / onto the selected track; drag onto a track. **Rest the mouse on an SWTD plugin**, here or in a plugin menu, and a small picture of its panel shows beside it (it comes from the homepage the first time, then it stays on your computer). Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first. **One missing? FIND PLUGINS** under the last tile opens the plugin search: SCAN FOR NEW looks for plugins of every maker (D4WN only looks for the SWTD ones by itself, also for those you install while it is open). A plugin that was skipped is named there, with a button to try it again.
+right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all of them. A new kind of plugin can bring a shelf of its own. **Drag** one into the song: a new track. Onto a track: it takes that synth's place, the notes stay. **Right-click** does the same by name: ADD NEW TRACK, REPLACE and the selected track's name, for an effect ADD TO. A plain click changes nothing. Pick an audio track and the shelf shows FX by itself. **Rest the mouse on an SWTD plugin**, here or in a plugin menu, and a small picture of its panel shows beside it (it comes from the homepage the first time, then it stays on your computer). Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first. **One missing? FIND PLUGINS** under the last tile opens the plugin search: SCAN FOR NEW looks for plugins of every maker (D4WN only looks for the SWTD ones by itself, also for those you install while it is open). A plugin that was skipped is named there, with a button to try it again.
 
 Key editor: **F** folds it to the pitches the clip uses, **I** is step input (play notes in one grid step at a time, right arrow = rest). Key editor extras: the scale lights up, ghost notes of the other tracks, move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 
@@ -178,7 +180,7 @@ Modulators per track, like Bitwig: **LFO**, **STEPS** (draw them), **RANDOM**, *
 with its own amount (left of the middle: the other way). In the song and in the export.
 
 ## NOTE FX
-Devices that sit **in front of** the instrument and change the notes before it plays them (other programs call them MIDI effects). In the INSPECTOR above INSTRUMENT: **+ ADD**, or click one on the shelf under **FX**. They run from top to bottom: ARP into NOTE ECHO is something else than NOTE ECHO into ARP. Drag them to change that, the dot switches one off. They work on every track with an instrument and on hardware tracks, not on BEAT.
+Devices that sit **in front of** the instrument and change the notes before it plays them (other programs call them MIDI effects). In the INSPECTOR above INSTRUMENT: **+ ADD**, or drag one from the shelf under **FX**. They run from top to bottom: ARP into NOTE ECHO is something else than NOTE ECHO into ARP. Drag them to change that, the dot switches one off. They work on every track with an instrument and on hardware tracks, not on BEAT.
 
 | | |
 |---|---|

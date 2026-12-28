@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- The shelf on the right: a plain click changes nothing any more. Drag a plugin into the song, or right-click it: ADD NEW TRACK, or REPLACE with the name of the track it is about. The notes stay <!-- no-announce -->
+- Effects the same way: drag them, or right-click: ADD TO and the track's name. A new effect opens at once <!-- no-announce -->
+- + TRACK asks with four tiles: SYNTH, DRUMS, MIC / GUITAR, EXTERNAL SYNTH. The whole list is one click further <!-- no-announce -->
+- A new audio track asks which input it is, with a level for each one: the one that moves <!-- no-announce -->
+- Pick an audio track and the shelf shows FX by itself <!-- no-announce -->
+- Swapping a synth keeps the name you gave the track, and UNDO brings the old synth back as it sounded <!-- no-announce -->
+- A plugin that is open below no longer covers D4WN's own cards <!-- no-announce -->
 
 ## 12.8
 - A song brought back after a crash counted as saved a moment later: closing D4WN did not ask, and the song was gone. Now it asks <!-- no-announce -->

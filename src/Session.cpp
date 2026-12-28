@@ -1245,10 +1245,14 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
         return;
     }
     bool hadWindow = false;   /* the old one was open in its own window: the new one opens there too */
+    /* a name somebody typed stays, one that came from the synth goes with it */
+    const String was = instrumentName (t), label = t.getName();
+    const bool named = label.isNotEmpty() && ! label.equalsIgnoreCase (was) && ! label.startsWith ("SYNTH");
     for (auto* p : t.pluginList.getPlugins())
         if (p->isSynth() || dynamic_cast<te::FourOscPlugin*> (p) != nullptr || dynamic_cast<FourAmPlugin*> (p) != nullptr)
         {
             hadWindow = p->windowState != nullptr && p->windowState->isWindowShowing();
+            p->flushPluginStateToValueTree();      /* UNDO brings it back as it sounded, not as it was when the song was saved */
             p->deleteFromParent();
             break;
         }
@@ -1257,7 +1261,7 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
     if (p != nullptr) { t.pluginList.insertPlugin (p, noteFxEnd (t.pluginList), nullptr); placeChordMode(); hushLater (*edit, t.itemID); }   /* the input helper back in front */
     if (p != nullptr) for (auto* n : noteFx (t)) if (n->kind == notefx::TUNING) n->instrumentIs (instrumentName (t));
     if (hadWindow && d != nullptr && p != nullptr) p->showWindowExplicitly();
-    t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
+    if (! named) t.setName (d != nullptr ? d->name.toUpperCase() : String ("SYNTH"));
     changed();
 }
 
@@ -1782,7 +1786,7 @@ static int voicePlace (te::PluginList& l)
     return at;
 }
 
-void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* before)
+te::Plugin* Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* before)
 {
     /* the place that was asked for - never in front of the instrument */
     int wanted = before != nullptr ? t.pluginList.indexOf (before) : -1;
@@ -1790,19 +1794,21 @@ void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* b
         for (int i = t.pluginList.size(); --i >= wanted;) if (t.pluginList[i]->isSynth()) { wanted = i + 1; break; }
     if (const int k = noteFxKind (d); k >= 0)
     {
-        if (auto* at = dynamic_cast<te::AudioTrack*> (&t)) addNoteFx (*at, k); else say ("NOTE FX need a track with an instrument");
-        return;
+        if (auto* at = dynamic_cast<te::AudioTrack*> (&t)) return addNoteFx (*at, k);
+        say ("NOTE FX need a track with an instrument");
+        return nullptr;
     }
     if (isVoiceTune (d))
     {
-        if (auto p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}))
+        te::Plugin::Ptr p = edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {});
+        if (p != nullptr)
         {
             t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : voicePlace (t.pluginList), nullptr);
             feedVoices();
             say ("STIMMBRUCH: sing - it takes the key from your song");
         }
         changed();
-        return;
+        return p.get();
     }
     /* an instrument (a drum machine) is no effect: never a second one behind the first. On BEAT it takes the
        drum machine's place, anywhere else it is refused with a word */
@@ -1810,9 +1816,10 @@ void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* b
     {
         if (&t == beatTrack()) { setBeatInstrument (&d); say (d.name + " is the BEAT's drum machine now"); }
         else say (d.name + " is an instrument - pick it as the track's instrument, not as an effect");
-        return;
+        return nullptr;
     }
-    if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+    te::Plugin::Ptr p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+    if (p != nullptr)
     {
         /* before the track's own volume/pan and meter */
         int at = t.pluginList.size();
@@ -1821,6 +1828,7 @@ void Session::addEffect (te::Track& t, const PluginDescription& d, te::Plugin* b
         t.pluginList.insertPlugin (p, wanted >= 0 ? wanted : at, nullptr);
     }
     changed();
+    return p.get();
 }
 
 te::Plugin* Session::addClipEffect (te::Clip& c, const PluginDescription& d)
@@ -2650,7 +2658,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
     auto* t = beatTrack();
     if (t == nullptr) return;
     bool hadWindow = false;
-    if (auto* old = beatInstrument()) { hadWindow = old->windowState != nullptr && old->windowState->isWindowShowing(); old->deleteFromParent(); }
+    if (auto* old = beatInstrument()) { hadWindow = old->windowState != nullptr && old->windowState->isWindowShowing(); old->flushPluginStateToValueTree(); old->deleteFromParent(); }
     te::Plugin::Ptr p;
     if (d != nullptr) p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, *d);
     link.clear();

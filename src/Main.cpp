@@ -1814,6 +1814,7 @@ private:
             }
             if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the list in the inspector and on a mixer channel; the list itself */
             {
+                const ScopeGuard opens { [was = openNewInstrument()] { openNewInstrument() = was; } }; openNewInstrument() = false;      /* (that a new one opens is tested in hands; here the mixer stays) */
                 auto& se = v.session;
                 auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
                 v.setView (1); wait (300);

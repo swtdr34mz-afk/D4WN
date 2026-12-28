@@ -829,7 +829,7 @@ Page SetupWindow::build (int id)
         c.rows.push_back ({ "Find, hide or remove plugins", "scan folders, by maker", "scan search vst vst3 au lv2 folder blacklist find plugins", ctl<Push> (String ("FIND PLUGINS"), std::function<void()> ([this] { leaveFor (hooks.plugins); })) });
         auto& w = card ("THEIR WINDOWS");
         w.rows.push_back ({ "Open inside D4WN", "off: every plugin gets a window of its own", "docked window float", ctl<Switch> (pluginsDocked(), std::function<void (bool)> ([] (bool on) { setPluginsDocked (on); })) });
-        w.rows.push_back ({ "Open a new instrument at once", "when you add it to the song", "instrument open window", ctl<Switch> (openNewInstrument(), std::function<void (bool)> ([] (bool on) { setOpenNewInstrument (on); })) });
+        w.rows.push_back ({ "Open a new instrument or effect at once", "when you add it to the song", "instrument open window", ctl<Switch> (openNewInstrument(), std::function<void (bool)> ([] (bool on) { setOpenNewInstrument (on); })) });
     }
     else if (id == controllers)
     {
