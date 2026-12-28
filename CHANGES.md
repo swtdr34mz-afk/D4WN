@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- GHOSTS, a button in the key editor next to STEP: what the other tracks play at the same time, faint behind your notes, now in each track's colour. It was hidden in the Ctrl + right-click menu before <!-- no-announce -->
 
 ## 13.8
 - Fixed: a new instrument found with SCAN FOR NEW stood under SYNTH until D4WN was started again. It goes to INSTR at once now <!-- no-announce -->
