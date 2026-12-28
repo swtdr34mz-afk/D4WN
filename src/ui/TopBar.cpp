@@ -296,7 +296,7 @@ void TopBar::resized()
     solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
     r.removeFromLeft (10);
 
-    for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : w < 1700 ? 72 : 84)); r.removeFromRight (4); }
+    for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : w < 1700 ? 70 : 84)); r.removeFromRight (4); }
     mode.setVisible (true);
     mode.setBounds (r.removeFromRight (w < 1250 ? 46 : 60));
     r.removeFromRight (w < 1250 ? 6 : 18);
@@ -304,14 +304,14 @@ void TopBar::resized()
     /* TRACK, BEAT, LIVE - then a line - MIX */
     Array<CapButton*> tabs;
     for (auto* b : { &track, &beat, &live }) if (b->isVisible()) tabs.add (b);
-    const int gap = 22, n = tabs.size() + 1, vw = w < 1250 ? 68 : w < 1700 ? 84 : 110;
+    const int gap = 22, n = tabs.size() + 1, vw = w < 1250 ? 68 : w < 1700 ? 80 : 110;
     auto group = r.removeFromRight (n * vw + (n - 1) * 2 + gap);
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
     sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw));
 
     /* what is open around the song: left, bottom, right - on the way to the rooms, as three parts of one window */
     r.removeFromRight (w < 1250 ? 6 : w < 1700 ? 10 : 18);
-    const int pw = w < 1250 ? 26 : w < 1700 ? 28 : 36;
+    const int pw = w < 1250 ? 26 : w < 1700 ? 34 : 38;
     for (auto* b : { &paneR, &paneB, &paneL }) { b->setBounds (r.removeFromRight (pw)); if (b != &paneL) r.removeFromRight (1); }
 
     /* what is on: lit, in the room that is left. Too narrow for its name: REC's arrow is lit instead */

@@ -474,7 +474,7 @@ void CapButton::paint (Graphics& g)
         /* LEFT | BOTTOM | RIGHT: a small D4WN window, the part it opens glows. The cap itself stays dark: only the room you are in is a lit cap */
         const bool can = isEnabled(), hot = can && isMouseOver();
         theme::cap (g, r, 0.0f, var, light);
-        const float w = jmin (22.0f, r.getWidth() - 5.0f), h = std::floor (w * 0.74f);
+        const float w = jmin (20.0f, r.getWidth() - 6.0f), h = std::floor (w * 0.74f);
         const auto win = Rectangle<float> (w, h).withCentre (r.getCentre()).withPosition (std::floor (r.getCentreX() - w * 0.5f) + 0.5f, std::floor (r.getCentreY() - h * 0.5f) + 0.5f);
         const auto in = win.reduced (2.5f);
         const auto part = icon == paneLeft ? in.withWidth (in.getWidth() * 0.36f) : icon == paneRight ? in.withTrimmedLeft (in.getWidth() * 0.64f) : in.withTrimmedTop (in.getHeight() * 0.54f);
