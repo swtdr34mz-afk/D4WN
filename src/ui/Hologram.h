@@ -62,6 +62,7 @@ public:
     static inline bool alwaysInFront = false;
     static inline bool idleSoonOnce = false;   /* shots: the next idle scene comes in two seconds */
 private:
+    Image stand;                         /* how she stands: the first picture of a quiet clip */
     Image clipImg;                       /* the current frame in hologram colours */
     int clipImgClip = -1; double clipImgPos = -1;
     struct Gray { int clip = -1, frame = -1; std::vector<uint8> rgb; };

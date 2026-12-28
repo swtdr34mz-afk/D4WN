@@ -511,6 +511,7 @@ private:
             const auto keys = s.keysOf (*t);
             inBtn.setTooltip (! Session::isInstrumentTrack (*t) ? String ("The input this track records") : keys.isEmpty() ? String ("Which keyboard plays this track. ALL KEYS: every one, while the track is selected") : "Only " + keys + " plays this track, selected or not");
             inBtn.text = "IN: " + (Session::isInstrumentTrack (*t) ? (keys.isEmpty() ? String ("ALL KEYS") : Session::shortPort (keys)) : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NONE")));
+            if (auto* giver = s.notesFrom (*t)) inBtn.text = "IN: NOTES OF " + giver->getName().toUpperCase();
             auto* grp = s.groupOf (*t);
             outBtn.text = "OUT: " + (grp != nullptr ? grp->getName().toUpperCase() : String ("MASTER"));
             outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
@@ -698,6 +699,45 @@ inline void keysMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function
     }
     if (! there) m.addItem (now + "   (not plugged in)", false, true, [] {});
     if (! any) m.addItem ("No keyboard found - SETUP > CONTROLLERS > LOOK AGAIN", false, false, [] {});
+    if (s.isRack (t)) return;
+    m.addSectionHeader ("AND THE NOTES OF ANOTHER TRACK");
+    auto* giver = s.notesFrom (t);
+    auto from = [&s, id = t.itemID, after] (te::EditItemID g) { return [&s, id, after, g] {
+        te::AudioTrack *me = nullptr, *it = nullptr;
+        for (auto* x : s.tracks()) { if (x->itemID == id) me = x; if (g.isValid() && x->itemID == g) it = x; }
+        if (me != nullptr) s.setNotesFrom (*me, it);
+        if (after) after(); }; };
+    m.addItem ("None", true, giver == nullptr, from ({}));
+    for (auto* x : s.tracks())
+        if (x != &t && (s.isRack (*x) || Session::isInstrumentTrack (*x))) m.addItem (x->getName(), true, x == giver, from (x->itemID));
+}
+
+/* the inputs of the interface: pairs, and every one on its own */
+inline void inputsMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function<void()> after)
+{
+    const auto now = s.inputOf (t);
+    const auto all = s.audioInputs();
+    for (bool mono : { true, false })
+    {
+        bool head = false;
+        for (auto& in : all)
+        {
+            if (s.isMonoInput (in) != mono) continue;
+            if (! head) { m.addSectionHeader (mono ? "MONO  -  a microphone, a guitar" : "STEREO  -  a synth, a mixer"); head = true; }
+            m.addItem (in, true, in == now, [&s, id = t.itemID, in, after] { for (auto* x : s.tracks()) if (x->itemID == id) { s.setInput (*x, in); break; } if (after) after(); });
+        }
+    }
+    if (all.isEmpty()) m.addItem ("No interface inputs - SETUP > AUDIO", false, false, [] {});
+}
+
+/* the speaker: hear what comes in */
+inline void monitorMenu (PopupMenu& m, Session& s, te::AudioTrack& t)
+{
+    const int now = s.monitorOf (t);
+    auto to = [&s, id = t.itemID] (int k) { return [&s, id, k] { for (auto* x : s.tracks()) if (x->itemID == id) { s.setMonitor (*x, k); break; } }; };
+    m.addItem ("On  -  always hear the input", true, now == Session::monitorOn, to (Session::monitorOn));
+    m.addItem ("While R is on", true, now == Session::monitorArmed, to (Session::monitorArmed));
+    m.addItem ("Never  -  I hear myself through the interface", true, now == Session::monitorNever, to (Session::monitorNever));
 }
 
 inline void Inspector::inMenu()
@@ -709,9 +749,9 @@ inline void Inspector::inMenu()
         keysMenu (m, s, *t, [this] { sig = {}; });
     else
     {
-        const auto now = s.inputOf (*t);
-        for (auto& in : s.audioInputs()) m.addItem (in, true, in == now, [this, t, in] { s.setInput (*t, in); sig = {}; });
-        if (s.audioInputs().isEmpty()) m.addItem ("No interface inputs - SETUP > AUDIO", false, false, [] {});
+        inputsMenu (m, s, *t, [this] { sig = {}; });
+        m.addSectionHeader ("MONITOR");
+        monitorMenu (m, s, *t);
     }
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (inBtn));
 }

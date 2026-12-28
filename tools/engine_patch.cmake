@@ -810,3 +810,122 @@ d4wn_patch(model/automation/tracktion_AutomatableParameter.cpp
 
         if (int numPoints = curve.getNumPoints();
 ]=])
+
+# A track plays the notes of another track as well (Session::setNotesFrom): the giver's notes are tapped before its instrument and
+# join the taker's before its own, in the graph itself - on the sample, muted or not, and in an export too. When only the taker is
+# rendered (stems, bounce), it reads the giver's clips itself.
+set(D4WN_MARK "/* D4WN: notes from a track, 1 */")
+d4wn_patch(playback/graph/tracktion_EditNodeBuilder.cpp
+[=[std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+{
+    CRASH_TRACER
+    jassert (at.isProcessing (false));
+]=]
+[=[AudioTrack* d4wnNotesFrom (AudioTrack& t)
+{
+    const auto id = t.state["d4wnNotesFrom"].toString();
+    if (id.isEmpty()) return {};
+    auto* from = dynamic_cast<AudioTrack*> (findTrackForID (t.edit, EditItemID::fromString (id)));
+    return from != &t ? from : nullptr;
+}
+
+bool d4wnGivesNotes (AudioTrack& t)
+{
+    for (auto* o : getAudioTracks (t.edit))
+        if (d4wnNotesFrom (*o) == &t)
+            return true;
+
+    return false;
+}
+
+int d4wnNotesBus (EditItemID id)
+{
+    constexpr size_t magic = 0x6434776e6e7473;
+    return static_cast<int> (hash (magic, id.getRawID()));
+}
+
+std::unique_ptr<Node> d4wnNotesOf (AudioTrack& giver, const CreateNodeParams& params, int depth)
+{
+    auto state = std::make_unique<TrackMuteState> (giver, true, true);
+    state->setKeepProcessingWhileMuted();
+    auto node = createClipsNode (giver, *state, params);
+    if (node)
+        node = makeNode<TrackMutingNode> (std::move (state), std::move (node), true);
+
+    if (auto* next = depth < 8 ? d4wnNotesFrom (giver) : nullptr)
+        if (auto more = d4wnNotesOf (*next, params, depth + 1))
+        {
+            if (! node) return more;
+            node = makeSummingNode ({ node.release(), more.release() });
+        }
+
+    return node;
+}
+
+std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+{
+    CRASH_TRACER
+    jassert (at.isProcessing (false));
+]=]
+[=[    node = createPluginNodeForTrack (at, *trackMuteState, std::move (node), playHeadState, params);
+
+    if (isSidechainSource (at))
+        node = makeNode<SendNode> (std::move (node), getSidechainBusID (at.itemID));
+
+    node = makeNode<TrackMutingNode> (std::move (trackMuteState), std::move (node), false);
+
+    if (! params.forRendering)
+]=]
+[=[    if (auto* giver = d4wnNotesFrom (at))   /* D4WN */
+    {
+        if (params.allowedTracks != nullptr && ! params.allowedTracks->contains (giver))
+        {
+            if (auto notes = d4wnNotesOf (*giver, params, 0))
+                node = node ? makeSummingNode ({ node.release(), notes.release() }) : std::move (notes);
+        }
+        else if (node)
+            node = makeNode<ReturnNode> (std::move (node), d4wnNotesBus (giver->itemID));
+    }
+
+    if (node && d4wnGivesNotes (at))
+        node = makeNode<SendNode> (std::move (node), d4wnNotesBus (at.itemID));
+
+    node = createPluginNodeForTrack (at, *trackMuteState, std::move (node), playHeadState, params);
+
+    if (isSidechainSource (at))
+        node = makeNode<SendNode> (std::move (node), getSidechainBusID (at.itemID));
+
+    node = makeNode<TrackMutingNode> (std::move (trackMuteState), std::move (node), false);
+
+    if (! params.forRendering)
+]=]
+[=[    if (params.tracksToProcessWhileMuted.contains (at.itemID))
+    {
+        clipsMuteState->setKeepProcessingWhileMuted();]=]
+[=[    if (d4wnGivesNotes (at))      /* D4WN: a muted giver still gives */
+        clipsMuteState->setKeepProcessingWhileMuted();
+
+    if (params.tracksToProcessWhileMuted.contains (at.itemID))
+    {
+        clipsMuteState->setKeepProcessingWhileMuted();]=])
+
+# MONITOR (the speaker on an audio track): the engine knows it only per input. 1 = always heard, 2 = never, nothing = while the track is armed.
+set(D4WN_MARK "/* D4WN: monitor, 1 */")
+d4wn_patch(playback/devices/tracktion_InputDevice.cpp
+[=[        switch (owner.getMonitorMode())
+        {
+            case InputDevice::MonitorMode::on:          return true;]=]
+[=[        if (owner.getDeviceType() == InputDevice::waveDevice && ! owner.isTrackDevice())   /* D4WN */
+            if (const int m = t.state["d4wnMonitor"]; m != 0)
+                return m == 1;
+
+        switch (owner.getMonitorMode())
+        {
+            case InputDevice::MonitorMode::on:          return true;]=])
+
+# Linux: a file dropped into the window. JUCE takes the size of everything (SETUP > LOOK) off the mouse position twice, so at 125 %
+# a sample landed a track too high and beats too far left (reported with a video).
+set(D4WN_MARK "/* D4WN: dropped where the mouse is, 1 */")
+d4wn_patch(../juce/modules/juce_gui_basics/native/juce_DragAndDrop_linux.cpp
+[=[        const auto dropPos = detail::ScalingHelpers::screenPosToLocalPos (peer->getComponent(), logicalPos).roundToInt();]=]
+[=[        const auto dropPos = detail::ScalingHelpers::screenPosToLocalPos (peer->getComponent(), detail::ScalingHelpers::scaledScreenPosToUnscaled (peer->getComponent(), logicalPos)).roundToInt();]=])
