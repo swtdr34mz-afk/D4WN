@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.9
 - GHOSTS, a button in the key editor next to STEP: what the other tracks play at the same time, faint behind your notes, now in each track's colour. It was hidden in the Ctrl + right-click menu before <!-- no-announce -->
 
 ## 13.8
