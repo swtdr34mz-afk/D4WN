@@ -60,6 +60,7 @@ namespace theme
     void glowText (Graphics&, const String&, Rectangle<float>, Justification, float height, Colour = GLOW);
     /* a blade button: dark and cut when off; on, it fills with light from inside */
     void cap (Graphics&, Rectangle<float>, float on, uint32 seed, Colour light = GLOW);
+    void synth (Graphics&, Rectangle<float>, bool open, Colour light);      /* a small synth, two knobs and its keys: opens a track's instrument */
     /* worn, lived-in light: no two lamps alike - a little brightness and tint per lamp, now and then a tired one */
     float lampLevel (uint32 seed, int i);
     Colour lampTint (Colour, uint32 seed, int i);

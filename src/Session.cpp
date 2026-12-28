@@ -2085,40 +2085,43 @@ void Session::afterTake()
 }
 
 
+void Session::wantKeysInput()
+{
+    auto& dm = engine.getDeviceManager();
+    for (auto& d : dm.getMidiInDevices()) if (d != nullptr && d->getName() == keysDeviceName) return;
+    /* the engine adds the new input a moment later: then it is routed like every keyboard */
+    dm.createVirtualMidiDevice (keysDeviceName);
+    Timer::callAfterDelay (300, [this, alive = std::weak_ptr<bool> (aliveFlag)] { if (! alive.expired() && edit != nullptr) enableInputs(); });
+}
+
 void Session::setComputerKeys (bool on)
 {
     computerKeys = on;
     if (on)
     {
-        auto& dm = engine.getDeviceManager();
-        bool have = false;
-        for (auto& d : dm.getMidiInDevices()) if (d != nullptr && d->getName() == keysDeviceName) have = true;
-        if (! have)
-        {
-            /* the engine adds the new input a moment later: then it is routed like every keyboard */
-            dm.createVirtualMidiDevice (keysDeviceName);
-            Timer::callAfterDelay (300, [this, alive = std::weak_ptr<bool> (aliveFlag)] { if (! alive.expired() && edit != nullptr) enableInputs(); });
-        }
+        wantKeysInput();
         say ("KEYS on: A W S E D F T G Y H U J K O L P play, Z / X octave down / up, C / V softer / harder (M: off)");
     }
     else say ("KEYS off");
     changed();
 }
 
-void Session::keysNote (int note, bool on)
+void Session::keysNote (int note, bool on, int velocity)
 {
     if (note < 0 || note > 127) return;
+    keysDown[(size_t) note] = on;
+    const auto vel = (uint8) jlimit (1, 127, velocity > 0 ? velocity : keysVelocity);
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
         if (d != nullptr && d->getName() == keysDeviceName)
         {
-            auto m = on ? MidiMessage::noteOn (1, note, (uint8) jlimit (1, 127, keysVelocity)) : MidiMessage::noteOff (1, note);
+            auto m = on ? MidiMessage::noteOn (1, note, vel) : MidiMessage::noteOff (1, note);
             m.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001);
             d->handleIncomingMidiMessage (nullptr, m);
             return;
         }
     /* no MIDI system (or the input is not there yet): at least the selected track plays it */
     if (auto* t = selectedTrack())
-        t->injectLiveMidiMessage (on ? MidiMessage::noteOn (1, note, (uint8) jlimit (1, 127, keysVelocity)) : MidiMessage::noteOff (1, note), {});
+        t->injectLiveMidiMessage (on ? MidiMessage::noteOn (1, note, vel) : MidiMessage::noteOff (1, note), {});
 }
 
 void Session::toggleRecord()

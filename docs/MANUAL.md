@@ -161,9 +161,13 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /
 Drum Machine ...), and they go with the selected track: **MIX** (the faders, F3), **NOTES** (the notes of its clip, on a drum track its steps),
-**SOUND** (its synth or drum machine, or the effect you clicked) and **SAMPLES**. **MORE** has **CHORDS** (CHORD MODE, F6), the **SAMPLER** (the
+**CHORDS** (CHORD MODE, F6), **SOUND** (its synth or drum machine, or the effect you clicked) and **SAMPLES**. **MORE** has the **SAMPLER** (the
 selected drum lane: start, end, fades, tune, filter, slicing), **MODS** and **REMOTE** (your controller, its 8 knobs, LEARN). Click a tab: open, click again: closed, double-click:
 big. LIVE stays apart, for the stage.
+
+**KEYBOARD**, next to INSTRUMENTS: no MIDI keyboard? Play the selected track with the mouse. Further down on a key is louder, slide from key to key, **right-click** holds a key (once more lets it go), so one mouse can play a chord. **<** and **>** or the wheel: octaves. **A S D F**: the letters of your computer keyboard play too and stand on the keys (M). REC records it like any keyboard, and with CHORD MODE on the low keys play its chords.
+
+**The small synth on a track**, in TRACK and in BEAT: click it and the track's instrument opens below, click it again and what was there before is back. It is lit while the panel is open.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
 right-click deletes a note, Ctrl + right-click for the menu), **MIXER**, **MOD**. Right: the plugin shelf - **SYNTH**, **INSTR** (pianos, wind, brass, strings), **DRUM** and **FX** as icons; the search looks through all of them. A new kind of plugin can bring a shelf of its own. **Drag** one into the song: a new track. Onto a track: it takes that synth's place, the notes stay. **Right-click** does the same by name: ADD NEW TRACK, REPLACE and the selected track's name, for an effect ADD TO. A plain click changes nothing. Pick an audio track and the shelf shows FX by itself. **Rest the mouse on an SWTD plugin**, here or in a plugin menu, and a small picture of its panel shows beside it (it comes from the homepage the first time, then it stays on your computer). Right-click a plugin: favourite, add to your own folders (BASS, PADS ...), hide it. Every plugin menu shows your folders first. **One missing? FIND PLUGINS** under the last tile opens the plugin search: SCAN FOR NEW looks for plugins of every maker (D4WN only looks for the SWTD ones by itself, also for those you install while it is open). A plugin that was skipped is named there, with a button to try it again.
@@ -219,6 +223,8 @@ All of its sounds, so that it can become a plugin. The tile on the start screen 
 - **DONE** takes C0PYC4T away, and the synth plays its track again.
 
 ## CHORD MODE (F6)
+The **CHORDS** tab under the arrangement, next to NOTES.
+
 Eight chords that belong together (a SET: EMOTIONAL, DARK, SYNTHWAVE, HOUSE, TRAP, LO-FI, CINEMATIC, TRANCE, SOUL,
 TECHNO) on the white keys under the split (C3). Above the split the melody always fits: **FOLLOW SCALE** or
 **FOLLOW CHORD** (only chord tones). CLOSE / WIDE voicing, BASS on or off. Pads can be clicked; right-click changes
