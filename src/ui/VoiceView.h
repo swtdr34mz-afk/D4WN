@@ -142,7 +142,7 @@ private:
         for (int i = 0; i < 3; ++i) add (Scale, { 148.0f + (float) i * 142.8f, 564, 134.4f, 36 }, i, sn[i], st[i]);
         add (More, { 576.4f, 564, 134.4f, 36 }, 0, "MORE", "Twelve more scales: the modes, pentatonics, BLUES, HIJAZ, and RAST and BAYATI with their quarter tones");
         static const char* rn[2] = { "STUDIO", "LIVE" };
-        static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and a track you hear yourself on is LIVE by itself", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
+        static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and a track you hear yourself on is LIVE by itself: switch its speaker and R off, and it is STUDIO again", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
         for (int i = 0; i < 2; ++i) add (Mode, { 765.2f + (float) i * 119.6f, 564, 112, 36 }, i, rn[i], rt[i]);
         knob (0, 1146, 196, 58, false, "RETUNE", "How fast it goes to the note. Down: slow, slides and vibrato stay. All the way up: HARD, at once");
         knob (7, 1272, 184, 32, true, "VIBRATO", "Your own vibrato: down to none it is a robot, 100 % is as you sang it, even with HARD, 200 % twice as wide");
@@ -159,6 +159,9 @@ private:
     }
 
     void setVoices (int a, int b, int c, int d) { const int v[4] = { a, b, c, d }; for (int i = 0; i < 4; ++i) p->setStep (i, v[i]); }
+    /* the track is heard while you sing (its speaker, or R): then it is LIVE, STUDIO or not, and the panel says why */
+    bool forcedLive() const { return ! p->getLive() && p->isLiveNow(); }
+    uint32 whyUntil = 0;
     void setPar (int w, float v) { p->par[w]->setParameter (v, sendNotification); }
     void click (const Ctl& c, bool)
     {
@@ -167,7 +170,7 @@ private:
         {
             case Key: p->setKey (c.which); if (c.which >= 0 && p->getScale() == voice::CHROMATIC) p->setScale (voice::MAJOR); break;
             case Scale: if (p->getKey() < 0 && c.which != voice::CHROMATIC) { const int k = p->usedKey(); p->setKey (k >= 0 && k < 24 ? k % 12 : 0); } p->setScale (c.which); break;
-            case Mode: p->setLive (c.which == 1); break;
+            case Mode: p->setLive (c.which == 1); if (c.which == 0 && forcedLive()) whyUntil = Time::getMillisecondCounter() + 2500; break;
             case More:
             {
                 PopupMenu m;
@@ -208,7 +211,7 @@ private:
     void timerCallback() override
     {
         int from = 0;
-        String now; now << p->usedKey (&from) << "/" << from << "/" << p->getKey() << "/" << p->getScale() << "/" << (int) p->getLive() << "/" << (int) p->isLiveNow() << "/" << (int) p->getChords() << "/" << (int) p->hasLane() << "/" << (int) p->isEnabled();
+        String now; now << p->usedKey (&from) << "/" << from << "/" << p->getKey() << "/" << p->getScale() << "/" << (int) p->getLive() << "/" << (int) p->isLiveNow() << "/" << (int) p->getChords() << "/" << (int) p->hasLane() << "/" << (int) p->isEnabled() << "/" << (int) (Time::getMillisecondCounter() < whyUntil);
         for (int i = 0; i < 4; ++i) now << "," << p->getStep (i);
         for (int i = 0; i < VoiceTunePlugin::numPar; ++i) now << "," << roundToInt (norm (i) * 500);
         if (now != sig) { sig = now; redraw(); }
@@ -325,6 +328,7 @@ private:
         /* what it hears, in words */
         const String who = p->getScale() == voice::CHROMATIC ? "EVERY NOTE" : from == 0 ? VoiceTunePlugin::keyName (used) : used < 0 ? String ("AUTO: LISTENING, EVERY NOTE UNTIL THEN") : VoiceTunePlugin::keyName (used) + (from == 1 ? "  FROM YOUR SONG" : "  HEARD FROM THE VOICE");
         txt (g, who, 1008, 502, 12.0f, used < 0 ? LEG().withMultipliedAlpha (0.7f) : ON(), 1, Justification::right, 0.6f);
+        if (forcedLive()) { const bool asked = Time::getMillisecondCounter() < whyUntil; txt (g, "LIVE BECAUSE YOU HEAR YOURSELF.  FOR STUDIO SWITCH SPEAKER AND R OFF", 148.0f, 502.0f, 12.0f, asked ? ACC() : LEG(), 0, Justification::left, 0.4f); }
         if (! p->isEnabled()) txt (g, "SWITCHED OFF", 1008, 114, 12.0f, ACC(), 1, Justification::right, 0.6f);
         else { txt (g, "SUNG", 880, 114, 11.0f, ACC(), 0, Justification::right); txt (g, "TUNED", 940, 114, 11.0f, ON(), 0, Justification::right); txt (g, "HARMONY", 1008, 114, 11.0f, voiceColour (0), 0, Justification::right); }
     }

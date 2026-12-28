@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+
+## 13.3
+- STIMMBRUCH says why STUDIO does not light up: while you hear yourself (the track's speaker or R is on) it is LIVE by itself. Switch them off and it is STUDIO again. Exports are STUDIO, unless you picked LIVE yourself <!-- no-announce -->
+
+## 13.2
 - AUTO GAIN: play the loudest part of your song and every channel gets the right level before its EQ and effects. You see what it measures and what it would do, nothing changes before SET LEVELS. In MORE, with a right-click on a channel's name in MIX, or Ctrl+K <!-- no-announce -->
 - AUTO GAIN on a finished mix: KEEP MY MIX moves the faders the other way, so the balance stays <!-- no-announce -->
 - Fixed: PRE on an external synth's track came before its sound and did nothing <!-- no-announce -->
