@@ -190,7 +190,8 @@ public:
     /* STIMMBRUCH, the voice tuner that is built in: listed with our effects */
     static PluginDescription voiceTuneDesc();
     static bool isVoiceTune (const PluginDescription& d) { return d.pluginFormatName == "D4WN" && d.fileOrIdentifier == "voicetune"; }
-    void feedVoices();   /* the song's key and its chords go to every STIMMBRUCH */
+    void feedVoices();   /* the song's keys and its chords go to every STIMMBRUCH */
+    std::unique_ptr<class SongEar> songEar;                                 /* hears the key of loops and recordings ahead (SongEar.h) */
     /* CLIP FX: effects on one clip only. An audio clip / sample carries them itself; a MIDI clip sounds through its
        track's instrument, so it moves onto a copy of its track (same instrument, same inserts) - its own chain */
     te::Plugin* addClipEffect (te::Clip&, const PluginDescription&);

@@ -1722,7 +1722,7 @@ private:
                 expect (voiceClick (v, "FULL") && p->getStep (0) == 2 && p->getStep (3) == -7, "voicetune: four voices");
                 wait (500); se.stepBack(); wait (150);
                 expect (p->getStep (3) == voice::OFF || p->getKey() == 4, "voicetune: undo");
-                for (const char* b : { "HARD", "CHOIR", "NATURAL", "DUET", "POP", "LOW", "HIGH", "MID", "FOLLOW CHORDS", "FOLLOW CHORDS", "EVERY NOTE", "AUTO", "MAJOR", "AUTO" }) { expect (voiceClick (v, b), "voicetune: button"); wait (30); }
+                for (const char* b : { "HARD", "CHOIR", "NATURAL", "DUET", "POP", "LIVE", "STUDIO", "FOLLOW CHORDS", "FOLLOW CHORDS", "EVERY NOTE", "AUTO", "MAJOR", "AUTO" }) { expect (voiceClick (v, b), "voicetune: button"); wait (30); }
                 /* a voice a third of a semitone flat (A3 is not quite there) comes out right and in time */
                 voiceClick (v, "HARD"); p->setKey (9); p->setScale (voice::MAJOR);
                 const double sr = 44100, f0 = 220.0 * std::pow (2.0, -0.33 / 12.0);
@@ -1752,6 +1752,52 @@ private:
                 expect (std::abs (first / sr - 0.5) < 0.02, "voicetune: in time, its delay is made good");
                 expect (power (220.0) > power (f0) * 10.0, "voicetune: A3 is A3");
                 wav.deleteFile(); out.deleteFile(); song.deleteFile();
+                /* a loop that goes from C major to E flat major after eight bars: nobody plays it once first, the change comes on its beat */
+                {
+                    se.newSong(); wait (200); se.setBpm (120);
+                    for (auto* x : se.tracks()) for (auto* c : x->getClips()) c->removeFromParent();   /* only the loop speaks */
+                    const File loop = wav.getSiblingFile ("d4wn-voice-loop.wav"); loop.deleteFile();   /* (another name: the engine remembers a file's length) */
+                    auto same = [] (int a, int b) { return a == b || (a >= 0 && b >= 0 && voice::maskOf (a % 12, a / 12) == voice::maskOf (b % 12, b / 12)); };
+                    AudioBuffer<float> m (1, (int) sr * 32); m.clear();
+                    for (int bar = 0; bar < 16; ++bar)
+                    {
+                        static const int chord[4][3] = { { 0, 4, 7 }, { 7, 11, 14 }, { 9, 12, 16 }, { 5, 9, 12 } };
+                        for (int n : chord[bar % 4]) for (int h = 1; h < 8; ++h)
+                        {
+                            const double w = MathConstants<double>::twoPi * 440.0 * std::pow (2.0, (48 + n + (bar >= 8 ? 3 : 0) - 69) / 12.0) * h / sr;
+                            for (int i = 0; i < (int) (sr * 2); ++i) m.addSample (0, bar * (int) (sr * 2) + i, 0.08f / (float) h * (float) std::sin (w * i) * (float) jmin (1.0, i / 400.0, (sr * 2 - i) / 400.0));
+                        }
+                    }
+                    { auto os = loop.createOutputStream(); if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), sr, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (m, 0, m.getNumSamples()); }
+                    auto* sings = se.addAudioTrack(); auto* beat = se.addAudioTrack();
+                    se.addEffect (*sings, d); p = find();
+                    expect (se.importAudio ({ loop }, beat, 0) > 0, "voicetune: a loop beside the voice");
+                    for (int i = 0; i < 200 && p->songKeyAt (4) < 0; ++i) wait (50);
+                    auto where = [&] { int b = 1; while (b < 200 && same (p->songKeyAt (b), p->songKeyAt (0))) ++b; return b; };
+                    int src = 0; (void) p->usedKey (&src);
+                    std::printf ("voicetune: the loop is in %s, from beat %d in %s\n", VoiceTunePlugin::keyName (p->songKeyAt (0)).toRawUTF8(), where(), VoiceTunePlugin::keyName (p->songKeyAt (40)).toRawUTF8());
+                    expect (src == 1 && same (p->songKeyAt (0), 0) && same (p->songKeyAt (40), 3) && where() == 32 && p->changes() == 1, "voicetune: the loop's keys, and the change on its beat");
+                    if (auto to = SystemStats::getEnvironmentVariable ("D4WN_VOICESHOT", {}); to.isNotEmpty())   /* a picture of the panel with the song's key */
+                    {
+                        openPluginWindow (*p); wait (300); voiceClick (v, "DUET"); wait (900);
+                        const auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os { File (to) }; if (os.openedOk()) { os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                    }
+                    auto* clip = dynamic_cast<te::AudioClipBase*> (beat->getClips().getFirst());
+                    expect (clip != nullptr, "voicetune: the loop's clip");
+                    /* begun in its middle and moved: two bars of C, then the other key */
+                    clip->setStart (te::TimePosition::fromSeconds (4.0), false, true); clip->setOffset (te::TimeDuration::fromSeconds (12.0)); se.feedVoices();
+                    std::printf ("voicetune: cut and moved, it changes at beat %d\n", where());
+                    expect (where() == 16 && same (p->songKeyAt (9), 0) && same (p->songKeyAt (20), 3), "voicetune: a clip that is cut and moved");
+                    /* faster: what the file sounds like then is what D4WN thinks it is */
+                    clip->setOffset ({}); clip->setStart (te::TimePosition(), false, true); clip->setSpeedRatio (1.5); se.feedVoices(); wait (300);
+                    auto rp = se.renderParamsFor (out, false, beat); std::atomic<bool> done { false };
+                    { te::Edit::ScopedRenderStatus rs (*se.edit, true); auto h = te::EditRenderer::render (rp, [&done] (tl::expected<File, std::string>) { done = true; }); for (int i = 0; i < 400 && ! done; ++i) wait (50); }
+                    int heard = -1; { std::unique_ptr<AudioFormatReader> q (fm.createReaderFor (out)); if (q != nullptr) { AudioBuffer<float> z (2, (int) jmin (q->lengthInSamples, (int64) (q->sampleRate * 10))); q->read (&z, 0, z.getNumSamples(), 0, true, true); auto ear = std::make_unique<voice::KeyEar>(); ear->prepare (q->sampleRate); ear->process (z.getReadPointer (0), z.getReadPointer (1), z.getNumSamples()); heard = ear->key; } }
+                    std::printf ("voicetune: at speed 1.5 it sounds like %s, D4WN says %s, change at beat %d\n", VoiceTunePlugin::keyName (heard).toRawUTF8(), VoiceTunePlugin::keyName (p->songKeyAt (4)).toRawUTF8(), where());
+                    expect (heard >= 0 && same (heard, p->songKeyAt (4)) && std::abs (where() - 21) <= 1, "voicetune: a clip at another speed");
+                    beat->setMute (true); se.feedVoices(); expect (p->songKeyAt (4) < 0, "voicetune: a muted track says nothing");
+                    loop.deleteFile(); out.deleteFile();
+                }
                 std::printf ("voicetune: ok\n");
             }
             if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the list in the inspector and on a mixer channel; the list itself */
@@ -2542,7 +2588,7 @@ private:
                         if (r != nullptr)
                         {
                             AudioBuffer<float> b (1, (int) r->lengthInSamples); r->read (&b, 0, b.getNumSamples(), 0, true, false);
-                            p->engine.prepare (r->sampleRate, 82);
+                            p->engine.prepare (r->sampleRate, false);
                             p->engine.set.retune = 0.6f; p->engine.set.key = 4; p->engine.set.scale = 0; p->engine.set.steps[0] = 2; p->engine.set.steps[1] = -3;
                             for (int i = 0; i + 256 <= b.getNumSamples(); i += 256) p->engine.process (b.getWritePointer (0, i), nullptr, 256);
                         }

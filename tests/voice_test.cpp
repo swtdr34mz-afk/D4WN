@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* STIMMBRUCH's engine: untouched voices stay untouched, flat ones land on the note, the harmony is in the key, nothing breaks. */
-#include "../src/VoiceTune.h"
+/* STIMMBRUCH's engine (its own, longer test lives in its repository): untouched voices stay untouched, flat ones land on the note, the harmony is in the key, nothing breaks. */
+#include "../third_party/stimmbruch/Tuner.h"
 #include <cstdio>
 #include <memory>
 static int bad = 0;
@@ -40,30 +40,30 @@ int main()
     auto ep = std::make_unique<voice::Engine>(); auto& e = *ep;
     for (double sr : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {
-        e.prepare (sr, 82); e.set = {}; e.set.amount = 0; e.set.retune = 1;
+        e.prepare (sr, false); e.set = {}; e.set.amount = 0; e.set.retune = 1;
         auto x = sing (sr, 1.0, 57.3, 0.4, 0.01), y = run (e, x, 97);
         double d = 0, p = 0; for (size_t i = 2000; i + 2000 < x.size(); ++i) { d += std::pow (x[i] - y[i], 2); p += x[i] * x[i]; }
         ok (10 * std::log10 (d / p + 1e-30) < -80, "AMOUNT 0: the voice as it was", 10 * std::log10 (d / p + 1e-30));
-        e.prepare (sr, 82); e.set.amount = 1;
+        e.prepare (sr, false); e.set.amount = 1;
         y = run (e, sing (sr, 2.0, 56.6), 512);
         ok (power (y, hz (57), sr) > power (y, hz (56.6), sr) + 25, "40 cents flat, HARD: on the note", power (y, hz (57), sr) - power (y, hz (56.6), sr));
     }
     const double sr = 48000;
     for (double m : { 41.0, 48.0, 60.0, 72.0, 81.0 })
     {
-        e.prepare (sr, m < 45 ? 62 : 82); e.set = {}; e.set.retune = 1; e.set.key = ((int) m) % 12; e.set.scale = voice::MAJOR; e.set.harmony = 1; e.set.human = 0; e.set.lead = 0; e.set.steps[0] = 2;
+        e.prepare (sr, false); e.set = {}; e.set.retune = 1; e.set.key = ((int) m) % 12; e.set.scale = voice::MAJOR; e.set.harmony = 1; e.set.human = 0; e.set.lead = 0; e.set.steps[0] = 2;
         auto y = run (e, sing (sr, 2.0, m + 0.3), 256);
         const double third = power (y, hz (m + 4), sr), root = power (y, hz (m), sr), minor = power (y, hz (m + 3), sr);
         ok (third > root + 20 && third > minor + 20, "a third above the root is a major third", third - std::max (root, minor));
     }
     {   /* on the chord: over A minor the third above C is E, over F it is F */
-        e.prepare (sr, 82); e.set = {}; e.set.retune = 1; e.set.key = 0; e.set.scale = voice::MAJOR; e.set.harmony = 1; e.set.human = 0; e.set.lead = 0; e.set.steps[0] = 3; e.set.useChord = true; e.set.chord[9] = e.set.chord[0] = e.set.chord[4] = true;
+        e.prepare (sr, false); e.set = {}; e.set.retune = 1; e.set.key = 0; e.set.scale = voice::MAJOR; e.set.harmony = 1; e.set.human = 0; e.set.lead = 0; e.set.steps[0] = 3; e.set.useChord = true; e.set.chord[9] = e.set.chord[0] = e.set.chord[4] = true;
         auto y = run (e, sing (sr, 2.0, 60), 256);
         ok (power (y, hz (64), sr) > power (y, hz (65), sr) + 20, "FOLLOW CHORDS: E over A minor, not F", power (y, hz (64), sr) - power (y, hz (65), sr));
     }
     {   /* soft: the vibrato lives, hard: it is gone */
         double w[2];
-        for (int h = 0; h < 2; ++h) { e.prepare (sr, 82); e.set = {}; e.set.retune = h ? 1.0f : 0.1f; float lo = 999, hi = 0; auto x = sing (sr, 2.0, 60, 0.4); std::vector<float> r = x; for (size_t i = 0; i + 64 <= x.size(); i += 64) { e.process (&x[i], &r[i], 64); if (i > x.size() / 2) { lo = std::min (lo, e.look.tuned.load()); hi = std::max (hi, e.look.tuned.load()); } } w[h] = hi - lo; }
+        for (int h = 0; h < 2; ++h) { e.prepare (sr, false); e.set = {}; e.set.retune = h ? 1.0f : 0.1f; e.set.vibrato = h ? 0.0f : 1.0f; float lo = 999, hi = 0; auto x = sing (sr, 2.0, 60, 0.4); std::vector<float> r = x; for (size_t i = 0; i + 64 <= x.size(); i += 64) { e.process (&x[i], &r[i], 64); if (i > x.size() / 2) { lo = std::min (lo, e.look_.tuned.load()); hi = std::max (hi, e.look_.tuned.load()); } } w[h] = hi - lo; }
         ok (w[0] > 0.6 && w[1] < 0.02, "vibrato stays when soft, not when hard", w[0]);
     }
     {
@@ -72,7 +72,7 @@ int main()
         ok (voice::keyOf ({}) == -1, "nothing sung, no key");
     }
     {   /* noise, silence, jumps, broken numbers, everything on: finite, not loud, and quiet again */
-        e.prepare (sr, 62); e.set = {}; e.set.retune = 1; e.set.harmony = 1; for (int i = 0; i < 4; ++i) e.set.steps[i] = i * 3 - 7;
+        e.prepare (sr, false); e.set = {}; e.set.retune = 1; e.set.harmony = 1; for (int i = 0; i < 4; ++i) e.set.steps[i] = i * 3 - 7;
         unsigned rng = 7; float pk = 0; bool fin = true; double q = 0;
         for (int b = 0; b < 3000; ++b)
         {

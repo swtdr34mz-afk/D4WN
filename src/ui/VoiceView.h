@@ -78,7 +78,7 @@ public:
     bool testClick (const String& label) { for (auto& c : ctls) if (c.kind != Knob && c.label == label) { click (c, false); return true; } return false; }
 
 private:
-    enum Kind { Knob, Key, Scale, Range, Voice, Chords, Choir, Style };
+    enum Kind { Knob, Key, Scale, More, Mode, Voice, Chords, Choir, Style };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; };
     struct Choice { int steps; const char* name; const char* small; };
     static constexpr int numChoices = 13;
@@ -140,13 +140,15 @@ private:
         static const char* sn[3] = { "MAJOR", "MINOR", "EVERY NOTE" };
         static const char* st[3] = { "Seven notes, the bright one", "Seven notes, the dark one", "All twelve: the nearest one wins" };
         for (int i = 0; i < 3; ++i) add (Scale, { 148.0f + (float) i * 142.8f, 564, 134.4f, 36 }, i, sn[i], st[i]);
-        static const char* rn[3] = { "LOW", "MID", "HIGH" };
-        static const char* rt[3] = { "A deep voice (down to B1). Needs the most time", "Most voices (down to E2)", "A high voice (down to D3): the shortest delay, best for singing along live" };
-        for (int i = 0; i < 3; ++i) add (Range, { 719.2f + (float) i * 95.2f, 564, 87, 36 }, i, rn[i], rt[i]);
+        add (More, { 576.4f, 564, 134.4f, 36 }, 0, "MORE", "Twelve more scales: the modes, pentatonics, BLUES, HIJAZ, and RAST and BAYATI with their quarter tones");
+        static const char* rn[2] = { "STUDIO", "LIVE" };
+        static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and a track you hear yourself on is LIVE by itself", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
+        for (int i = 0; i < 2; ++i) add (Mode, { 765.2f + (float) i * 119.6f, 564, 112, 36 }, i, rn[i], rt[i]);
         knob (0, 1146, 196, 58, false, "RETUNE", "How fast it goes to the note. Down: slow, slides and vibrato stay. All the way up: HARD, at once");
-        knob (1, 1290, 184, 34, true, "AMOUNT", "How far it goes to the note. Less than 100 % leaves a bit of you in it");
-        knob (2, 1400, 184, 34, false, "THROAT", "The size of the singer: down is a bigger body, up a smaller one. The note stays");
-        knob (3, 1510, 184, 34, true, "LEAD", "The level of your own voice. All the way down: only the harmony");
+        knob (7, 1272, 184, 32, true, "VIBRATO", "Your own vibrato: down to none it is a robot, 100 % is as you sang it, even with HARD, 200 % twice as wide");
+        knob (1, 1356, 184, 32, false, "AMOUNT", "How far it goes to the note. Less than 100 % leaves a bit of you in it");
+        knob (2, 1440, 184, 32, true, "THROAT", "The size of the singer: down is a bigger body, up a smaller one. The note stays (STUDIO)");
+        knob (3, 1524, 184, 32, false, "LEAD", "The level of your own voice. All the way down: only the harmony");
         for (int i = 0; i < voice::numHarm; ++i) add (Voice, { 1064.0f + (float) i * 124.0f, 372, 116, 62 }, i, "VOICE " + String (i + 1), "What this voice sings, counted in the key. Click to choose, or turn the mouse wheel");
         static const char* cn[4] = { "NONE", "DUO", "TRIO", "FULL" };
         for (int i = 0; i < 4; ++i) add (Choir, { 1064.0f + (float) i * 81.0f, 448, 73, 30 }, i, cn[i], i == 0 ? "Only you" : "Sets the voices for you");
@@ -165,14 +167,26 @@ private:
         {
             case Key: p->setKey (c.which); if (c.which >= 0 && p->getScale() == voice::CHROMATIC) p->setScale (voice::MAJOR); break;
             case Scale: if (p->getKey() < 0 && c.which != voice::CHROMATIC) { const int k = p->usedKey(); p->setKey (k >= 0 && k < 24 ? k % 12 : 0); } p->setScale (c.which); break;
-            case Range: p->setRange (c.which); break;
+            case Mode: p->setLive (c.which == 1); break;
+            case More:
+            {
+                PopupMenu m;
+                for (int i = 3; i < voice::numScales; ++i) m.addItem (i + 1, voice::kScales[i].name, true, p->getScale() == i);
+                SafePointer<VoiceView> safe (this);
+                const float sc = scale();
+                m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal ((c.hit * sc + offset (sc)).toNearestInt())), [safe] (int r) {
+                    if (safe == nullptr || r <= 0) return;
+                    if (safe->p->getKey() < 0) { const int k = safe->p->usedKey(); safe->p->setKey (k >= 0 && k != 24 ? k % 12 : 0); }
+                    safe->p->setScale (r - 1); safe->redraw(); });
+                break;
+            }
             case Chords: p->setChords (! p->getChords()); break;
             case Choir: if (c.which == 0) setVoices (o, o, o, o); else if (c.which == 1) setVoices (2, o, o, o); else if (c.which == 2) setVoices (2, -3, o, o); else setVoices (2, 4, -3, -7); break;
             case Style:
                 setPar (1, 1.0f);
-                if (c.which == 0) { setPar (0, 0.15f); setVoices (o, o, o, o); }
-                if (c.which == 1) { setPar (0, 0.6f); setVoices (o, o, o, o); }
-                if (c.which == 2) { setPar (0, 1.0f); setVoices (o, o, o, o); }
+                if (c.which == 0) { setPar (0, 0.15f); setPar (7, 1.0f); setVoices (o, o, o, o); }
+                if (c.which == 1) { setPar (0, 0.6f); setPar (7, 1.0f); setVoices (o, o, o, o); }
+                if (c.which == 2) { setPar (0, 1.0f); setPar (7, 0.0f); setVoices (o, o, o, o); }
                 if (c.which == 3) { setPar (0, 0.5f); setPar (4, 0.55f); setPar (5, 0.5f); setVoices (2, o, o, o); }
                 if (c.which == 4) { setPar (0, 0.6f); setPar (4, 0.5f); setPar (5, 0.6f); setPar (6, 0.9f); setVoices (2, 4, -3, -7); }
                 break;
@@ -194,9 +208,9 @@ private:
     void timerCallback() override
     {
         int from = 0;
-        String now; now << p->usedKey (&from) << "/" << from << "/" << p->getKey() << "/" << p->getScale() << "/" << p->getRange() << "/" << (int) p->getChords() << "/" << (int) p->hasLane() << "/" << (int) p->isEnabled();
+        String now; now << p->usedKey (&from) << "/" << from << "/" << p->getKey() << "/" << p->getScale() << "/" << (int) p->getLive() << "/" << (int) p->isLiveNow() << "/" << (int) p->getChords() << "/" << (int) p->hasLane() << "/" << (int) p->isEnabled();
         for (int i = 0; i < 4; ++i) now << "," << p->getStep (i);
-        for (int i = 0; i < 7; ++i) now << "," << roundToInt (norm (i) * 500);
+        for (int i = 0; i < VoiceTunePlugin::numPar; ++i) now << "," << roundToInt (norm (i) * 500);
         if (now != sig) { sig = now; redraw(); }
         if (isShowing()) scope.tick();
     }
@@ -229,7 +243,6 @@ private:
             txt (g, "D4WN  .  VOICE", x, 44, 14.0f, ACC(), 1, Justification::left, 3.0f);
             txt (g, "TUNE // HARMONY", x, 64, 10.0f, LEG(), 0, Justification::left, 2.0f);
         }
-        txt (g, "VOICE TYPE", 610, 587, 10.0f, LEG().withMultipliedAlpha (0.8f));
     }
 
     void chip (Graphics& g, const Ctl& c, bool on, bool hov, int seed, const String& t, float pt = 12.0f) const
@@ -265,7 +278,8 @@ private:
                     break;
                 }
                 case Scale: chip (g, c, p->getScale() == c.which && (p->getKey() >= 0 || c.which == voice::CHROMATIC), hov, seed, c.label); break;
-                case Range: chip (g, c, p->getRange() == c.which, hov, seed, c.label); break;
+                case Mode: chip (g, c, p->isLiveNow() == (c.which == 1), hov, seed, c.label); break;
+                case More: { const int s = p->getScale(); chip (g, c, s >= 3, hov, seed, s >= 3 ? String (voice::kScales[s].name) : c.label, s >= 3 && String (voice::kScales[s].name).length() > 12 ? 10.0f : 12.0f); break; }
                 case Choir: chip (g, c, choirNow() == c.which, hov, seed, c.label, 11.0f); break;
                 case Style: chip (g, c, false, hov, seed, c.label, 11.5f); break;
                 case Chords:
@@ -322,7 +336,7 @@ private:
         explicit Scope (VoiceView& vv) : v (vv) { setInterceptsMouseClicks (false, false); setOpaque (true); }
         VoiceView& v;
         uint32 seenDots = 0xffffffff; float lo = 55, hi = 73; String keySig;
-        static constexpr int span = 600;    /* dots across: about six seconds */
+        static constexpr int span = 600, each = 10;    /* across: six seconds, one point for ten of the engine's milliseconds */
         void tick()
         {
             auto& e = v.p->engine;
@@ -334,7 +348,7 @@ private:
             float a = 999, b = -999;
             for (int i = 1; i <= span; ++i)
             {
-                auto& d = e.dots[(now - (uint32) i) % (uint32) voice::Engine::numDots];
+                auto& d = e.dots[(now - now % each - (uint32) (i * each)) % (uint32) voice::Engine::numDots];
                 const float s = d.sung.load(); if (s <= 0) continue;
                 a = jmin (a, s); b = jmax (b, s);
                 for (int h = 0; h < 4; ++h) if (const float q = d.harm[h].load(); q > 0) { a = jmin (a, q); b = jmax (b, q); }
@@ -357,7 +371,7 @@ private:
             const auto mask = used < 0 ? voice::maskOf (0, voice::CHROMATIC) : voice::maskOf (used % 12, used / 12);
             static const char* nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
             const float row = h / (hi - lo);
-            const int cur = v.p->engine.look.note.load();
+            const int cur = roundToInt (v.p->engine.look_.note.load());
             for (int m = (int) std::floor (lo) - 1; m <= (int) std::ceil (hi) + 1; ++m)
             {
                 const int pc = ((m % 12) + 12) % 12;
@@ -368,12 +382,12 @@ private:
                 g.setColour (now ? Colours::white : LEG().withMultipliedAlpha (root ? 0.95f : 0.6f));
                 if (row > 7.0f * sc) { g.setFont (theme::fontPt (jmin (12.0f, row / sc * 0.8f) * sc, root || now ? 1 : 0)); g.drawText (String (nn[pc]) + String (m / 12 - 1), Rectangle<float> (0, y ((float) m) - 9 * sc, left - 8 * sc, 18 * sc), Justification::centredRight); }
             }
-            const uint32 end = e.dotAt.load (std::memory_order_acquire);
+            uint32 end = e.dotAt.load (std::memory_order_acquire); end -= end % each;
             auto line = [&] (auto get, Colour c, float thick, bool glow) {
                 Path p; bool pen = false; float last = 0;
                 for (int i = span; i >= 1; --i)
                 {
-                    const float m = get (e.dots[(end - (uint32) i) % (uint32) voice::Engine::numDots]);
+                    const float m = get (e.dots[(end - (uint32) (i * each)) % (uint32) voice::Engine::numDots]);
                     if (m <= 0 || (pen && std::abs (m - last) > 5)) { pen = false; if (m <= 0) continue; }
                     const float x = left + (w - left - 8 * sc) * (1.0f - (float) (i - 1) / (float) span);
                     if (pen) p.lineTo (x, y (m)); else p.startNewSubPath (x, y (m));
@@ -390,7 +404,7 @@ private:
                 line ([] (auto& d) { return d.sung.load(); }, ACC().withAlpha (0.9f), 1.5f * sc, false);
                 line ([] (auto& d) { return d.tuned.load(); }, ON(), 3.0f * sc, true);
             }
-            bool any = false; for (int i = 1; i <= span && ! any; i += 4) any = e.dots[(end - (uint32) i) % (uint32) voice::Engine::numDots].sung.load() > 0;
+            bool any = false; for (int i = 1; i <= span && ! any; i += 4) any = e.dots[(end - (uint32) (i * each)) % (uint32) voice::Engine::numDots].sung.load() > 0;
             if (! any) { g.setColour (LEG().withMultipliedAlpha (0.6f)); g.setFont (theme::fontPt (15.0f * sc, 0)); g.drawText ("SING, OR PRESS PLAY", getLocalBounds().withTrimmedLeft ((int) left), Justification::centred); }
         }
     } scope;

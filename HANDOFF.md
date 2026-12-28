@@ -12,9 +12,15 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## State, 27.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
 - After 12.5: comping by dragging (`compRange`, `mendTakes`, cuts of its own marked `d4wnCut`), `setNotesFrom` (engine patch: Send/Return before the plugins), monitor (`d4wnMonitor`, engine patch) and mono inputs (`describeWaveDevices` in Main.cpp), drops at the mouse (JUCE patch), test `hands` (TestTakes.h).
-- **Next, asked for by a user:** time signatures (other than 4/4, and changing inside a song; many places count 4 beats a bar), a second tool while Ctrl is held (Studio Pro: arrow + scissors; upper half of a clip selects, lower half is the range tool).
+- Decided against (asked for by a user): time signatures other than 4/4, a second tool while Ctrl is held (Ctrl zooms and selects).
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
+
+## STIMMBRUCH (built in, and a plugin of its own: github.com/swtdr34mz-afk/STIMMBRUCH)
+- The engine is third_party/stimmbruch (Tuner.h tunes, KeyEar.h hears keys): the same files as in the plugin's `dsp/`. Fix there, copy here. Tests: tests/voice_test.cpp, self-test `voicetune`.
+- The key: `Session::feedVoices()` lays chords, MIDI notes and what src/SongEar.h heard in the audio files (background thread, once per file) along the beats, `voice::keysOf` finds the way through the keys. Tracks with STIMMBRUCH are left out, drum notes too. An export waits for the ear.
+- Old songs: no `vibrato` in the song: 0 if RETUNE was HARD, else 1. `range` (LOW/MID/HIGH) is gone.
+- The panel still has the night look; the plugin has one of its own.
 
 ## START SCREEN (called "loading screen" in D4WN and in public texts: "start screen" is the one with the projects)
 - src/ui/StartPicture.h: D, W, N, their shadows and cuts are the layers of the SVG on the homepage (index.html, `d4xL`): change both together. Only a picture, `render (image, seconds, how far, line, done)`, same seconds = same picture, about 11 ms on one slow core at 1120 x 560. 

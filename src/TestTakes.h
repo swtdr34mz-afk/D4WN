@@ -269,8 +269,29 @@ struct TakesTest
         se.setMonitor (*mic, Session::monitorArmed); wait (400); listen (l, r); ok (l < 0.003f, "monitor: off again");
         se.setArmed (*mic, true); wait (500); listen (l, r); ok (l > 0.05f, "monitor: R alone still lets you hear it");
         se.setMonitor (*mic, Session::monitorNever); wait (400); listen (l, r); ok (l < 0.003f, "monitor: never, not even with R");
-        se.setMonitor (*mic, Session::monitorArmed); wait (300);
+        se.setArmed (*mic, false); se.setMonitor (*mic, Session::monitorArmed); wait (300);
+        /* STIMMBRUCH on the microphone: whoever hears himself is LIVE, played back and in a file it is STUDIO */
+        {
+            se.addEffect (*mic, Session::voiceTuneDesc()); wait (500);
+            VoiceTunePlugin* tuner = nullptr; for (auto* p : mic->pluginList.getPlugins()) if (auto* x = dynamic_cast<VoiceTunePlugin*> (p)) tuner = x;
+            ok (tuner != nullptr && ! tuner->isLiveNow(), "voice on a microphone: STUDIO while nobody listens");
+            if (tuner != nullptr)
+            {
+                se.setMonitor (*mic, Session::monitorOn); wait (600); listen (l, r);
+                ok (tuner->isLiveNow() && tuner->getLatencySeconds() < 0.002, "voice: the speaker makes it LIVE (" + String (tuner->getLatencySeconds() * 1000.0, 2) + " ms)");
+                ok (l > 0.02f, "voice: and you hear yourself through it (" + String (l, 3) + ")");
+                { te::Edit::ScopedRenderStatus rs (*se.edit, false); ok (! tuner->wantsLive(), "voice: a file gets STUDIO, speaker or not"); }
+                se.togglePlay(); wait (500); se.setMonitor (*mic, Session::monitorArmed); wait (600);
+                ok (! tuner->isLiveNow(), "voice: the speaker off while the song plays, STUDIO again");
+                se.togglePlay(); wait (300);
+                se.setArmed (*mic, true); wait (600); ok (tuner->isLiveNow(), "voice: R makes it LIVE");
+                se.setMonitor (*mic, Session::monitorNever); wait (600); ok (! tuner->isLiveNow(), "voice: never heard, so no LIVE");
+                se.setMonitor (*mic, Session::monitorArmed); wait (300);
+                tuner->deleteFromParent(); wait (300);
+            }
+        }
         /* and what is recorded is one mono file */
+        if (! se.isArmed (*mic)) { se.setArmed (*mic, true); wait (300); }
         const int had = mic->getClips().size();
         se.edit->getTransport().looping = false; se.edit->getTransport().setPosition ({}); se.toggleRecord(); wait (3200); se.toggleRecord(); wait (1500); if (se.edit->getTransport().isPlaying()) se.togglePlay(); wait (300);
         ok (mic->getClips().size() == had + 1 && pair->getClips().isEmpty(), "record: one take on the armed track (" + String (mic->getClips().size() - had) + ")");

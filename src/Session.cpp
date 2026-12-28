@@ -14,6 +14,7 @@ namespace tracktion { inline namespace engine { namespace Click { void setClickW
 #include "Monitor.h"
 #include "KitPlugin.h"
 #include "MidiCapture.h"
+#include "SongEar.h"
 
 /* ------------------------------------------------------------------------------ the drum kit --- */
 /* the BEAT track's eight sounds, made here (no samples from anyone else): GM notes, so a SWTD drum machine on the
@@ -133,6 +134,7 @@ Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
     assist = std::make_unique<Assistant> (*this);
+    songEar = std::make_unique<SongEar> (e, [this] { feedVoices(); });
     card::Deck::get().refresh (engine.getPluginManager().knownPluginList.getTypes());   /* before the first song asks what an instrument is */
     newSong();
     po16 = std::make_unique<Po16> (*this);
@@ -142,6 +144,7 @@ Session::Session (te::Engine& e) : engine (e)
 
 Session::~Session()
 {
+    songEar.reset();
     clockIn.reset();
     po16.reset();
     linkPoll.reset();
@@ -1651,47 +1654,108 @@ PluginDescription Session::voiceTuneDesc()
     return d;
 }
 
-/* the song's key: from the chord lane if there is one, and from every note in it (drums left out) */
+/* The song's keys, beat by beat: from the chord lane, every note in it (drums left out) and what is heard in its loops and
+   recordings (the voices themselves left out). D4WN knows the whole song, so a change comes on the beat it belongs to */
 void Session::feedVoices()
 {
     if (edit == nullptr) return;
     Array<VoiceTunePlugin*> all;
-    auto look = [&all] (te::PluginList& l) { for (auto* p : l.getPlugins()) if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) all.add (v); };
+    Array<te::Track*> sung;
+    Array<te::Clip*> sungClips;
+    auto look = [&all] (te::PluginList& l) { const int had = all.size(); for (auto* p : l.getPlugins()) if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) all.add (v); return all.size() > had; };
     for (auto* t : te::getAudioTracks (*edit))
     {
-        look (t->pluginList);
-        for (auto* c : t->getClips()) if (auto* l = c->getPluginList()) look (*l);
+        if (look (t->pluginList)) sung.add (t);
+        for (auto* c : t->getClips()) if (auto* l = c->getPluginList()) if (look (*l)) sungClips.add (c);
     }
-    for (auto* f : te::getTracksOfType<te::FolderTrack> (*edit, true)) look (f->pluginList);
+    for (auto* f : te::getTracksOfType<te::FolderTrack> (*edit, true)) if (look (f->pluginList)) sung.add (f);
     look (edit->getMasterPluginList());
     Array<NoteFxPlugin*> devices;
     for (auto* t : te::getAudioTracks (*edit)) devices.addArray (noteFx (*t));
     if (all.isEmpty() && devices.isEmpty()) return;
     std::array<float, 12> h {};
     std::vector<VoiceTunePlugin::ChordAt> lane;
+    std::vector<voice::Notes> beats;
+    auto lay = [&beats, wanted = ! all.isEmpty()] (double from, double to, int note, float weight)   /* a note rings from one beat to another */
+    {
+        if (! wanted || to <= 0 || to > 20000) return;
+        for (auto b = (size_t) jmax (0.0, std::floor (from)); (double) b < to; ++b)
+        {
+            const double part = jmin (to, (double) b + 1) - jmax (from, (double) b);
+            if (part <= 0) continue;
+            if (b >= beats.size()) beats.resize (b + 1, voice::Notes {});
+            beats[b][(size_t) ((note % 12 + 12) % 12)] += weight * (float) part;
+        }
+    };
     for (auto& c : chords())
     {
         VoiceTunePlugin::ChordAt a; a.start = c.start; a.end = c.start + c.len;
-        for (int i : chordmode::intervals (c.quality)) { const auto n = (size_t) (((c.root + i) % 12 + 12) % 12); a.notes[n] = true; h[n] += (float) c.len * 2.0f; }
-        h[(size_t) ((c.root % 12 + 12) % 12)] += (float) c.len;
+        for (int i : chordmode::intervals (c.quality)) { const auto n = (size_t) (((c.root + i) % 12 + 12) % 12); a.notes[n] = true; h[n] += (float) c.len * 2.0f; lay (a.start, a.end, (int) n, 2.0f); }
+        h[(size_t) ((c.root % 12 + 12) % 12)] += (float) c.len; lay (a.start, a.end, c.root, 1.0f);
         lane.push_back (a);
     }
+    const double perBeat = voice::NoteEar::perSecond * 60.0 / jmax (20.0, bpm());   /* ear frames in a beat */
     for (auto* t : te::getAudioTracks (*edit))
     {
-        if (t == beatTrack()) continue;
-        bool drums = false;
+        const bool voices = sung.contains (t) || std::any_of (sung.begin(), sung.end(), [t] (te::Track* s) { return t->isAChildOf (*s); });
+        bool drums = t == beatTrack();
         for (auto* q : t->pluginList.getPlugins())
         {
             if (dynamic_cast<KitPlugin*> (q) != nullptr) drums = true;
             if (auto* x = dynamic_cast<te::ExternalPlugin*> (q); x != nullptr && x->isSynth() && x->desc.category.containsIgnoreCase ("drum")) drums = true;
         }
-        if (drums) continue;
         for (auto* c : t->getClips())
+        {
             if (auto* m = dynamic_cast<te::MidiClip*> (c))
-                for (auto* n : m->getSequence().getNotes()) h[(size_t) (n->getNoteNumber() % 12)] += (float) jmin (4.0, n->getLengthBeats().inBeats());
+            {
+                if (drums) continue;
+                const bool loops = m->isLooping() && m->getLoopLengthBeats().inBeats() > 0.001;
+                const double start = m->getStartBeat().inBeats(), end = start + m->getLengthInBeats().inBeats(), off = m->getOffsetInBeats().inBeats();
+                const double first = loops ? m->getLoopStartBeats().inBeats() : 0.0, len = loops ? m->getLoopLengthBeats().inBeats() : 0.0;
+                const bool off1 = m->isMuted() || t->isMuted (true);
+                for (auto* n : m->getSequence().getNotes())
+                {
+                    h[(size_t) (n->getNoteNumber() % 12)] += (float) jmin (4.0, n->getLengthBeats().inBeats());
+                    if (off1 || n->isMute()) continue;
+                    const double a = n->getStartBeat().inBeats() - first, l = n->getLengthBeats().inBeats();
+                    if (loops && (a < 0 || a >= len)) continue;
+                    for (double at = start - off + a; at < end; at += len) { if (at + l > start) lay (jmax (at, start), jmin (at + l, end), n->getNoteNumber(), 1.0f); if (! loops) break; }
+                }
+            }
+            else if (auto* w = dynamic_cast<te::AudioClipBase*> (c); w != nullptr && ! all.isEmpty() && songEar != nullptr && ! voices && ! sungClips.contains (c) && ! w->isMuted() && ! t->isMuted (true))
+            {
+                const auto heard = songEar->of (w->getCurrentSourceFile());
+                if (heard == nullptr) continue;
+                /* as WaveNode plays it: the place in the file = (time in the clip + offset) * speed; a loop goes round */
+                const auto pos = w->getPosition(); const double speed = jmax (0.01, w->getSpeedRatio()), start = pos.getStart().inSeconds(), length = pos.getLength().inSeconds(), off = pos.getOffset().inSeconds();
+                const bool loops = w->isLooping(); const auto loop = w->getLoopRange(); const double ll = loops ? loop.getLength().inSeconds() : 0.0, ls = loops ? loop.getStart().inSeconds() : 0.0;
+                if (loops && ll < 0.01) continue;
+                const int up = roundToInt (w->getPitchChange() + (w->getTimeStretchMode() == te::TimeStretcher::disabled ? 12.0 * std::log2 (speed) : 0.0));
+                const double frame = 1.0 / (voice::NoteEar::perSecond * speed) * bpm() / 60.0;
+                for (size_t i = 0; i < heard->at.size(); ++i)
+                {
+                    const double there = heard->at[i] / speed;      /* the file at the clip's speed */
+                    if (loops && (there < ls || there >= ls + ll)) continue;
+                    for (double at = there - ls - off; at < length; at += ll)
+                    {
+                        if (at >= 0) { const double b = (start + at) * bpm() / 60.0; for (int n = 0; n < 12; ++n) if (const float v = heard->notes[i][(size_t) n]; v > 0.02f) lay (b, b + frame, n + up, 3.0f * v); }
+                        if (! loops) break;
+                    }
+                }
+            }
+        }
     }
+    std::vector<float> weight (beats.size());
+    for (size_t b = 0; b < beats.size(); ++b)
+    {
+        float sum = 0; for (float v : beats[b]) sum += v;
+        if (sum <= 0.05f) continue;
+        for (auto& v : beats[b]) v /= sum;
+        weight[b] = (float) perBeat * jmin (1.0f, sum);
+    }
+    const auto keys = voice::keysOf (beats, weight);
     const int key = voice::keyOf (h);
-    for (auto* v : all) v->setSong (key, lane);
+    for (auto* v : all) v->setSong (key, lane, keys);
     for (auto* n : devices) n->setSongKey (key);
 }
 
@@ -1852,6 +1916,7 @@ void Session::toggleLoop()
 
 void Session::togglePlay()
 {
+    feedVoices();   /* (a track that is muted now says nothing about the key) */
     auto& tr = edit->getTransport();
     if (tr.isPlaying() || tr.isRecording()) stopPlay();   /* playing, recording or counting in: PLAY stops */
     else startPlay();
@@ -2180,7 +2245,8 @@ void Session::setArmed (te::AudioTrack& t, bool arm)
             in->setRecordingEnabled (t.itemID, arm);
         if (wave) dev.setMonitorMode (te::InputDevice::MonitorMode::automatic);     /* (another track may listen to it too) */
     }
-    if (! inst && ! edit->getTransport().isRecording()) edit->restartPlayback();      /* what is heard is fixed when the graph is built */
+    /* what is heard is fixed when the graph is built, and STIMMBRUCH on the track goes over to LIVE or back with it */
+    if (! inst && ! edit->getTransport().isRecording()) edit->restartPlayback();
     changed();
 }
 
@@ -4879,6 +4945,7 @@ void Session::setGroupClosed (te::FolderTrack& g, bool closed) { g.state.setProp
 te::Renderer::Parameters Session::renderParams (const File& f, bool master)
 {
     pushStepExtras();   /* the kit's step extras and PUMP's kick hits are current in the file too */
+    if (songEar != nullptr) { feedVoices(); if (songEar->busy()) { songEar->finish (20000); feedVoices(); } }   /* STIMMBRUCH knows the keys of the whole song */
     te::Renderer::Parameters p (*edit);
     static WavAudioFormat wav;
     p.audioFormat = &wav;
