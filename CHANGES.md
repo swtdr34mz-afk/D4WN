@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.7
 - STIMMBRUCH, the voice tuner that is built in, has a completely new engine. More notes land where they belong, voices stay clearer up high and sound less like a machine when you do not want them to <!-- no-announce -->
 - STIMMBRUCH hears the key of your song by itself, from your synths, your chords, and now also from loops and recordings. When the song changes its key, the tuning changes with it, on that beat. Nothing to load, nothing to connect <!-- no-announce -->
 - STIMMBRUCH: new knob VIBRATO. 0 % holds the note still, 100 % is as sung, 200 % twice as wide <!-- no-announce -->
