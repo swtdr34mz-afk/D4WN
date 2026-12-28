@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.3
 - STIMMBRUCH says why STUDIO does not light up: while you hear yourself (the track's speaker or R is on) it is LIVE by itself. Switch them off and it is STUDIO again. Exports are STUDIO, unless you picked LIVE yourself <!-- no-announce -->
 
 ## 13.2
