@@ -1810,6 +1810,15 @@ private:
                     beat->setMute (true); se.feedVoices(); expect (p->songKeyAt (4) < 0, "voicetune: a muted track says nothing");
                     loop.deleteFile(); out.deleteFile();
                 }
+                /* the VST3 of the same name is installed too: the list shows STIMMBRUCH once, the one that is built in */
+                {
+                    auto& kl = se.engine.getPluginManager().knownPluginList;
+                    PluginDescription x; x.name = "STIMMBRUCH"; x.manufacturerName = "swtdr34mz"; x.pluginFormatName = "VST3"; x.fileOrIdentifier = "/fake/STIMMBRUCH.vst3"; x.uniqueId = x.deprecatedUid = 77; x.isInstrument = false;
+                    kl.addType (x);
+                    int n = 0; bool own = false; for (auto& q : se.swtdEffects()) if (q.name == "STIMMBRUCH") { ++n; own = Session::isVoiceTune (q); }
+                    kl.removeType (x);
+                    expect (n == 1 && own, "voicetune: listed once, the built-in one");
+                }
                 std::printf ("voicetune: ok\n");
             }
             if (args.contains ("dropfx"))   /* an effect from the shelf on the right, dropped on the list in the inspector and on a mixer channel; the list itself */

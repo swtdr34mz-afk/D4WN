@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- STIMMBRUCH is in the effects list once, also when you installed the plugin for other DAWs. It is the built-in one, which knows the key of your song <!-- no-announce -->
 
 ## 12.8
 - A song brought back after a crash counted as saved a moment later: closing D4WN did not ask, and the song was gone. Now it asks <!-- no-announce -->
