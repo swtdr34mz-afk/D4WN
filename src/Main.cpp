@@ -3057,8 +3057,10 @@ private:
                     expect (! there(), "secondlook: not there before");
                     to.getParentDirectory().createDirectory(); fresh.copyDirectoryTo (to);
                     v.backInFront();
-                    for (int i = 0; i < 60 && ! there(); ++i) wait (500);
+                    for (int i = 0; i < 1500 && ! there(); ++i) wait (20);
                     expect (there(), "secondlook: installed while D4WN is open, it appears");
+                    auto shelf = [&] { for (auto& d : v.session.swtdInstruments()) if (d.fileOrIdentifier.startsWith (to.getFullPathName())) return icons::shelfOf (d); return String ("-"); };
+                    std::printf ("secondlook: on %s at first", shelf().toRawUTF8()); wait (6000); std::printf (", on %s after 6 s\n", shelf().toRawUTF8());
                     to.deleteRecursively();
                 }
                 if (const File pic (SystemStats::getEnvironmentVariable ("D4WN_PIC", "/none")); pic.getParentDirectory() != File ("/"))   /* the plugin window with two skipped ones */
@@ -3237,6 +3239,15 @@ private:
                 expect (Session::isLinkMachine ("TESTTROMMEL") && ! Session::isLinkMachine ("TESTFLOETE"), "cards: the BEAT machine");
                 se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300);
                 expect (v.shelfTabs() == StringArray ({ "SYNTH", "INSTR", "DRUM", "PEDALS", "VOICES", "FX" }), ("cards: a shelf for what is new: " + v.shelfTabs().joinIntoString (" ")).toRawUTF8());
+                {   /* found by SCAN FOR NEW, nobody asks for its card: it stands where it belongs anyway. The second one's card comes later than the plugin */
+                    write ("TESTGEIGE", json ("INSTR", "strings", "GEI", "mpe"));
+                    const auto ge = known ("TESTGEIGE", true), sp = known ("TESTSPAET", true);
+                    MessageManager::getInstance()->runDispatchLoopUntil (900);
+                    expect (icons::shelfOf (ge) == "INSTR" && icons::shelfOf (sp) == "SYNTH", "cards: a new plugin's card is read by itself");
+                    write ("TESTSPAET", json ("INSTR", "strings", "SPT", "mpe"));
+                    MessageManager::getInstance()->runDispatchLoopUntil (2600);
+                    expect (icons::shelfOf (sp) == "INSTR", "cards: a card that lands after its plugin");
+                }
                 /* an update of the plugin: the same file, another card */
                 write ("TESTCHOR", json ("INSTR", "voice", "CH2", "mpe"), Time::currentTimeMillis() + 5000);
                 expect (se.readCards() && icons::code ("TESTCHOR") == "CH2", "cards: read again after an update");

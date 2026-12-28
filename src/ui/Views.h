@@ -1566,6 +1566,19 @@ private:
         bool front = true, check = false, primed = false;
     };
     std::unique_ptr<FolderWatch> folderWatch;
+    /* whoever found a new plugin (SCAN FOR NEW never read its card: an instrument stood under SYNTH until D4WN was started again):
+       the list changed, so the cards are read. And three more times: a card can land on the disk after its plugin */
+    struct CardWatch : private ChangeListener, private Timer
+    {
+        explicit CardWatch (MainView& m);
+        ~CardWatch() override;
+    private:
+        void changeListenerCallback (ChangeBroadcaster*) override { round = 0; startTimer (250); }
+        void timerCallback() override;
+        MainView& main;
+        int round = 0;
+    };
+    std::unique_ptr<CardWatch> cardWatch;
     void lookForSwtd();
 public:
     void backInFront() { if (folderWatch != nullptr) { folderWatch->check = true; } }   /* (the self-test) */

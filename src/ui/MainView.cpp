@@ -188,6 +188,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     applyMode();
     lookForSwtd();
     folderWatch = std::make_unique<FolderWatch> (*this);
+    cardWatch = std::make_unique<CardWatch> (*this);
     findPluginsHook() = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) sp->scanPlugins(); };
     session.readCards();
     offerTour();
@@ -286,6 +287,17 @@ void MainView::FolderWatch::timerCallback()
     seen = files;
     if (more) main.lookForSwtd();
     else main.session.readCards();   /* an update from P0RT4L: the same file, maybe another card */
+}
+
+MainView::CardWatch::CardWatch (MainView& m) : main (m) { main.engine.getPluginManager().knownPluginList.addChangeListener (this); }
+MainView::CardWatch::~CardWatch() { main.engine.getPluginManager().knownPluginList.removeChangeListener (this); }
+
+void MainView::CardWatch::timerCallback()
+{
+    const bool news = main.session.readCards();
+    if (round == 0 && ! news) main.session.changed();      /* the shelf shows what is new, card or not */
+    static const int next[] = { 2000, 5000, 15000 };
+    if (round < 3) startTimer (next[round++]); else stopTimer();
 }
 
 static Array<File> looseSwtdPlugins()
