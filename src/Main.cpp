@@ -1814,6 +1814,24 @@ private:
                     std::printf ("voicetune: at speed 1.5 it sounds like %s, D4WN says %s, change at beat %d\n", VoiceTunePlugin::keyName (heard).toRawUTF8(), VoiceTunePlugin::keyName (p->songKeyAt (4)).toRawUTF8(), where());
                     expect (heard >= 0 && same (heard, p->songKeyAt (4)) && std::abs (where() - 21) <= 1, "voicetune: a clip at another speed");
                     beat->setMute (true); se.feedVoices(); expect (p->songKeyAt (4) < 0, "voicetune: a muted track says nothing");
+                    /* HEARS: a guide track of its own, muted or not; undone; gone with the track */
+                    expect (p->canHear().contains (beat) && ! p->canHear().contains (sings), "voicetune: HEARS offers the other tracks");
+                    p->setHears (beat); expect (p->hearsTrack() == beat && same (p->songKeyAt (4), heard), "voicetune: HEARS a muted guide track");
+                    beat->setMute (false);
+                    auto* bass = se.addAudioTrack(); bass->setName ("BASS");
+                    if (auto mc = bass->insertMIDIClip ("b", { te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, nullptr)) for (int i = 0; i < 32; ++i) { static const int n[8] = { 52, 54, 56, 57, 59, 61, 63, 64 }; mc->getSequence().addNote (n[i % 8], te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (1), 100, 0, nullptr); }
+                    p->setHears (bass); int fromB = 0; const int kb = p->usedKey (&fromB);
+                    std::printf ("voicetune: HEARS BASS: %s\n", VoiceTunePlugin::keyName (kb).toRawUTF8());
+                    expect (fromB == 1 && same (p->songKeyAt (6), 4), "voicetune: HEARS one track, E major, whatever the others play");
+                    p->setHears (nullptr); expect (p->hearsTrack() == nullptr && ! same (p->songKeyAt (6), 4), "voicetune: HEARS the whole song again");
+                    p->setHears (bass);
+                    if (auto to = SystemStats::getEnvironmentVariable ("D4WN_HEARSHOT", {}); to.isNotEmpty())
+                    { openPluginWindow (*p); wait (900); const auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); File f (to); f.deleteFile(); FileOutputStream os (f); PNGImageFormat().writeImageToStream (img, os); }
+                    const File kept = wav.getSiblingFile ("d4wn-hears.d4wn"); kept.deleteFile(); se.saveTo (kept); wait (100);
+                    expect (se.load (kept), "voicetune: opened with HEARS"); wait (300); p = find();
+                    expect (p != nullptr && p->hearsTrack() != nullptr && p->hearsTrack()->getName() == "BASS" && same (p->songKeyAt (6), 4), "voicetune: HEARS is in the song");
+                    if (p != nullptr && p->hearsTrack() != nullptr) { se.edit->deleteTrack (p->hearsTrack()); wait (100); se.feedVoices(); expect (p->hearsTrack() == nullptr && p->songKeyAt (4) >= 0, "voicetune: the track is gone, the song speaks again"); }
+                    kept.deleteFile();
                     loop.deleteFile(); out.deleteFile();
                 }
                 /* the VST3 of the same name is installed too: the list shows STIMMBRUCH once, the one that is built in */

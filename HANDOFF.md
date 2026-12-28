@@ -20,7 +20,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## STIMMBRUCH (built in, and a plugin of its own: github.com/swtdr34mz-afk/STIMMBRUCH)
 - The engine is third_party/stimmbruch (Tuner.h tunes, KeyEar.h hears keys): the same files as in the plugin's `dsp/`. Fix there, copy here. Tests: tests/voice_test.cpp, self-test `voicetune`.
-- The key: `Session::feedVoices()` lays chords, MIDI notes and what src/SongEar.h heard in the audio files (background thread, once per file) along the beats, `voice::keysOf` finds the way through the keys. Tracks with STIMMBRUCH are left out, drum notes too. An export waits for the ear.
+- The key: `Session::feedVoices()` lays chords, MIDI notes and what src/SongEar.h heard in the audio files (background thread, once per file) along the beats, `voice::keysOf` finds the way through the keys. Tracks with STIMMBRUCH are left out, drum notes too. HEARS (state `hears`, `hearsTrack()`): one track alone, muted or not; gone track = the whole song. An export waits for the ear.
 - Old songs: no `vibrato` in the song: 0 if RETUNE was HARD, else 1. `range` (LOW/MID/HIGH) is gone.
 - The panel still has the night look; the plugin has one of its own.
 
