@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.6
 - Takes: drag over a part of a take and only that part plays from it, no scissors needed. Click TAKE 1 for the whole take <!-- no-announce -->
 - Deleting a take takes all of its pieces with it, and its lane goes too. New: Delete the takes that do not play <!-- no-announce -->
 - A sample dragged into the song lands exactly where the mouse is, and you see it there before you let go. Without a track under the mouse it gets a new one, mono or stereo <!-- no-announce -->
