@@ -1655,6 +1655,8 @@ Array<PluginDescription> Session::swtdEffects() const
     /* V0LN4 lives in the MIX room (VISUAL button), not in the effect list */
     auto out = pick (engine, true, false);
     out.removeIf ([] (const PluginDescription& d) { return d.name.containsIgnoreCase ("V0LN4") || d.name.containsIgnoreCase ("VOLNA"); });
+    /* the plugin of the same name for other DAWs: here the one that is built in knows the song's keys, twice would only confuse. (Songs that hold the plugin still open it) */
+    out.removeIf ([] (const PluginDescription& d) { return d.name.trim().equalsIgnoreCase ("STIMMBRUCH"); });
     out.add (voiceTuneDesc());
     std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
     return out;
