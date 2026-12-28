@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: a new instrument found with SCAN FOR NEW stood under SYNTH until D4WN was started again. It goes to INSTR at once now <!-- no-announce -->
 
 ## 13.6
 - STIMMBRUCH: HEARS, below AUTO, picks whose key it takes: the whole song as before, or one track, like your synth or a guide track (that one may be muted) <!-- no-announce -->
