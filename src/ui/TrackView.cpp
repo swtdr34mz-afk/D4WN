@@ -3489,7 +3489,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     notesTab.setTooltip ("NOTES: the notes of the selected track, on a drum track its steps  |  double-click: big");
     soundTab.setTooltip ("SOUND: the synth or drum machine of the selected track, or the effect you clicked  |  double-click: big");
     samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, the two waves = what else sounds like this, drag onto a track or lane  |  double-click: big");
-    moreTab.setTooltip ("MORE: CHORDS (F6), the SAMPLER of a drum lane, MODS that move any knob, REMOTE for your controller");
+    moreTab.setTooltip ("MORE: CHORDS (F6), the SAMPLER of a drum lane, MODS that move any knob, REMOTE for your controller, AUTO GAIN");
     s.addChangeListener (this);
     addChildComponent (docked);
     docked.session = &s;
@@ -3579,6 +3579,8 @@ void TrackView::moreMenu()
     add (modsT, "LFO, steps, random: they move any knob");
     add (remoteT, "your controller, what its knobs do, LEARN");
     if (s_.po16 != nullptr && s_.po16->connected()) add (po16T, "the 16 pots of your Intech Studio PO16");
+    m.addSeparator();
+    m.addItem ("AUTO GAIN  -  every channel at the right level, before you mix", [this] { if (s_.openGain) s_.openGain(); });
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (moreTab));
 }
 

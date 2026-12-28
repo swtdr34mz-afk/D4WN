@@ -10,6 +10,7 @@
 #include "Common.h"
 #include "StripEqMath.h"
 #include "ChannelListen.h"
+#include "GainMeter.h"
 #include "NoteFollow.h"
 
 class StripEqPlugin : public te::Plugin
@@ -60,6 +61,8 @@ public:
                                   [] (float v) { return followName (roundToInt (v)); }, [] (const String& t) { return t.getFloatValue(); });
             follow[i]->attachToCurrentValue (followValue[i]);
         }
+        /* a copy, or a song saved while AUTO GAIN was listening: this EQ is off in truth */
+        if (state.hasProperty (lentID)) { state.removeProperty (lentID, nullptr); state.setProperty (te::IDs::enabled, false, nullptr); }
         loFreq = band[0].f; loGain = band[0].g; loQ = band[0].q;
         midFreq1 = band[1].f; midGain1 = band[1].g; midQ1 = band[1].q;
         midFreq2 = band[2].f; midGain2 = band[2].g; midQ2 = band[2].q;
@@ -139,6 +142,9 @@ public:
             listen.push (fc.destBuffer->getReadPointer (0, fc.bufferStartSample),
                          fc.destBuffer->getReadPointer (jmax (0, nch - 1), fc.bufferStartSample), n, sr);
         }
+        if (meter.active.load (std::memory_order_acquire))
+            meter.push (fc.destBuffer->getReadPointer (0, fc.bufferStartSample), fc.destBuffer->getReadPointer (jmax (0, nch - 1), fc.bufferStartSample), n, sr);
+        if (standAside.load (std::memory_order_relaxed)) return;
         if (listen.passThrough.load (std::memory_order_relaxed)) return;   /* the EQ was off: it stays out while listening */
         float target[4][3];
         bool flat = true;
@@ -260,6 +266,26 @@ public:
     bool isConsole() const { return (bool) state.getProperty (consoleID, false); }
 
     ChannelListen listen;
+    /* AUTO GAIN measures the channel here. The engine does not ask an EQ that is off: it is on for the time being and lets everything through untouched */
+    gain::Meter meter;
+    static inline const Identifier lentID { "d4wnLent" };
+    bool isLent() const { return state.hasProperty (lentID); }
+    void lendEar()
+    {
+        meter.start();
+        if (isEnabled()) return;
+        standAside = true;
+        state.setProperty (lentID, true, nullptr);
+        state.setProperty (te::IDs::enabled, true, nullptr);
+    }
+    void takeEarBack()
+    {
+        meter.stop();
+        if (! isLent()) return;
+        state.removeProperty (lentID, nullptr);
+        state.setProperty (te::IDs::enabled, false, nullptr);
+        standAside = false;
+    }
     te::AutomatableParameter::Ptr hpFreq, follow[2];
     te::AutomatableParameter::Ptr loFreq, loGain, loQ, midFreq1, midGain1, midQ1, midFreq2, midGain2, midQ2, hiFreq, hiGain, hiQ;
 
@@ -272,6 +298,7 @@ private:
     NoteFollow ear;
     FollowBand fol[4];
     bool wasListening = false;
+    std::atomic<bool> standAside { false };
     std::atomic<float> liveFreq[4] {}, livePart[4] {};
     struct Hp { float z = 0, ic1 = 0, ic2 = 0; } hp[2];
     float hpCur = 20.0f;

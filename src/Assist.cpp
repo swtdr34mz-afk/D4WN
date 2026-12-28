@@ -60,6 +60,7 @@ int Assistant::guessKind (te::AudioTrack& t) const
 void Assistant::listen (te::AudioTrack& t, int k)
 {
     cancel();
+    if (s.gain != nullptr) s.gain->stop();          /* both borrow the EQ */
     s.ensureChannelStrip (t.pluginList);
     auto* eq = s.eqOf (&t);
     if (eq == nullptr) return;

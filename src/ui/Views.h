@@ -1464,6 +1464,8 @@ public:
     void askNewTrack() override;
     void askInput (te::AudioTrack&) override;
     std::unique_ptr<NewTrackCard> newTrack;
+    std::unique_ptr<class GainWindow> gainWin;
+    void openGainWindow();                     /* AUTO GAIN */
     void openAssist (te::AudioTrack&) override;
     AssistCard& assistCard() { return inspector.assistCard(); }
 

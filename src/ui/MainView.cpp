@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Views.h"
+#include "GainWindow.h"
 #include "InstrumentIcons.h"
 #include "FloatPanel.h"
 #include "FourAmView.h"
@@ -63,7 +64,8 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
-    session.beforeSongGoes = [this] { floats.clear(); };
+    session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
+    session.openGain = [this] { openGainWindow(); };
     DockedPlugin::covered() = [this] { return newTrack != nullptr || bye != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
@@ -937,6 +939,8 @@ MainView::~MainView()
     floatPluginHook() = nullptr;
     DockedPlugin::covered() = nullptr;
     session.beforeSongGoes = nullptr;
+    session.openGain = nullptr;
+    gainWin.reset();
     floats.clear();   /* the floating plugin windows go before the song they show */
     pluginDock() = nullptr;
     removePluginSpaceHook();
@@ -1067,6 +1071,7 @@ void MainView::openPalette()
     add ("TRACK", "Audio track, mono (mic, guitar)", "", [this] { session.addAudioTrack (true); session.changed(); });
     add ("TRACK", "Audio track, stereo (synth, mixer)", "", [this] { session.addAudioTrack (false); session.changed(); });
     add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
+    add ("MIX", "AUTO GAIN: every channel at the right level (gain staging)", "", [this] { openGainWindow(); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
     add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });
@@ -1338,6 +1343,14 @@ void MainView::intoSong()
     if (session.mode() == Session::Mode::unset) session.setMode (Session::Mode::pro);
     applyMode();
     setView (1);
+}
+
+void MainView::openGainWindow()
+{
+    if (gainWin != nullptr) { gainWin->toFront (true); return; }
+    gainWin = std::make_unique<GainWindow> (session);
+    gainWin->onClosed = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr && sp->gainWin != nullptr && ! sp->gainWin->isVisible()) sp->gainWin.reset(); }); };
+    gainWin->open (*this);
 }
 
 void MainView::openAssist (te::AudioTrack& t)

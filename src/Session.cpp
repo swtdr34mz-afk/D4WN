@@ -134,6 +134,7 @@ Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
     assist = std::make_unique<Assistant> (*this);
+    gain = std::make_unique<GainStager> (*this);
     songEar = std::make_unique<SongEar> (e, [this] { feedVoices(); });
     card::Deck::get().refresh (engine.getPluginManager().knownPluginList.getTypes());   /* before the first song asks what an instrument is */
     newSong();
@@ -151,6 +152,7 @@ Session::~Session()
     countTimer.reset();
     recWatch.reset();
     if (assist != nullptr) assist->forget();
+    if (gain != nullptr) gain->stop();
     assist.reset();
     retireSong();
     surfaceOff();
@@ -167,6 +169,7 @@ void Session::retireSong()
     externalJob.reset();                    /* a synth that is being recorded or measured */
     dropRenders();                          /* an export reads this song on a thread of its own */
     if (assist != nullptr) assist->forget();
+    if (gain != nullptr) gain->stop();
     if (beforeSongGoes) beforeSongGoes();   /* windows that show its plugins close first */
     focusedEdit() = nullptr;
     edit->getTransport().stop (false, true);
@@ -5908,6 +5911,7 @@ PrePlugin* Session::ensurePre (te::AudioTrack& t)
     auto& l = t.pluginList;
     for (int i = 0; i < l.size(); ++i)
         if (l[i]->isSynth() || dynamic_cast<te::SamplerPlugin*> (l[i]) != nullptr || dynamic_cast<KitPlugin*> (l[i]) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (l[i]) != nullptr
+            || dynamic_cast<te::InsertPlugin*> (l[i]) != nullptr      /* (an external synth: its sound comes in there) */
             || dynamic_cast<ChordModePlugin*> (l[i]) != nullptr || dynamic_cast<NoteFxPlugin*> (l[i]) != nullptr) at = i + 1;
     if (auto p = edit->getPluginCache().createNewPlugin (PrePlugin::xmlTypeName, {}))
     {
@@ -6506,6 +6510,10 @@ static void applyMixVersion (Session& s, const ValueTree& v)
                 if (std::abs (s.sendLevel (*at, b) - want) > 1.0e-4f) s.setSendLevel (*at, b, want);
             }
         if (list == nullptr) continue;
+        /* PRE came after this version was put away (AUTO GAIN on the other one): here it does nothing */
+        for (auto* p : *list)
+            if (auto* pre = dynamic_cast<PrePlugin*> (p); pre != nullptr && ! tr.getChildWithProperty ("id", p->itemID.toString()).isValid())
+                for (int i = 0; i < PrePlugin::count; ++i) pre->par[i]->setParameter (i == PrePlugin::GATE ? PrePlugin::gateOff : 0.0f, sendNotification);
         for (auto pl : tr)
             for (auto* p : *list)
                 if (p->itemID.toString() == pl["id"].toString())
@@ -6530,6 +6538,8 @@ void Session::selectMixVersion (int v)
     auto ab = edit->state.getOrCreateChildWithName (abID, nullptr);
     const int now = mixVersion();
     if (v == now) return;
+    const bool measuring = gain != nullptr && gain->listening();
+    if (measuring) gain->stop();                     /* its EQs are on only for listening: that is not part of the mix */
     auto keep = captureMixVersion (*this);
     auto slot = [&] (int which) { return which == 0 ? Identifier ("A") : Identifier ("B"); };
     ab.removeChild (ab.getChildWithName (slot (now)), nullptr);
@@ -6538,15 +6548,19 @@ void Session::selectMixVersion (int v)
     if (other.isValid() && other.getNumChildren() > 0) applyMixVersion (*this, other.getChild (0));
     ab.setProperty ("now", v, nullptr);
     changed();
+    if (measuring) gain->start();
 }
 
 void Session::copyMixVersion()
 {
     auto ab = edit->state.getOrCreateChildWithName (abID, nullptr);
     const Identifier other (mixVersion() == 0 ? "B" : "A");
+    const bool measuring = gain != nullptr && gain->listening();
+    if (measuring) gain->stop();
     ab.removeChild (ab.getChildWithName (other), nullptr);
     ValueTree c (other); c.appendChild (captureMixVersion (*this), nullptr); ab.appendChild (c, nullptr);
     changed();
+    if (measuring) gain->start();
 }
 
 /* ------------------------------------------------------------------ plugin files, one by one --- */
