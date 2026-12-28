@@ -1,11 +1,13 @@
 # Changes
 
 ## Unreleased
-- STIMMBRUCH, the voice tuner that is built in, has a completely new engine. More notes land where they belong, voices stay clearer up high and sound less like a machine when you do not want them to
-- STIMMBRUCH hears the key of your song by itself, from your synths, your chords, and now also from loops and recordings. When the song changes its key, the tuning changes with it, on that beat. Nothing to load, nothing to connect
-- STIMMBRUCH: new knob VIBRATO. 0 % holds the note still, 100 % is as sung, 200 % twice as wide
-- STIMMBRUCH: STUDIO looks ahead and tunes best, LIVE is under a millisecond late. A track you hear yourself on (its speaker, or R) is LIVE by itself. They replace LOW, MID and HIGH
-- STIMMBRUCH: twelve more scales, among them HIJAZ, RAST and BAYATI with their quarter tones
+- STIMMBRUCH, the voice tuner that is built in, has a completely new engine. More notes land where they belong, voices stay clearer up high and sound less like a machine when you do not want them to <!-- no-announce -->
+- STIMMBRUCH hears the key of your song by itself, from your synths, your chords, and now also from loops and recordings. When the song changes its key, the tuning changes with it, on that beat. Nothing to load, nothing to connect <!-- no-announce -->
+- STIMMBRUCH: new knob VIBRATO. 0 % holds the note still, 100 % is as sung, 200 % twice as wide <!-- no-announce -->
+- STIMMBRUCH: STUDIO looks ahead and tunes best, LIVE is under a millisecond late. A track you hear yourself on (its speaker, or R) is LIVE by itself. They replace LOW, MID and HIGH <!-- no-announce -->
+- STIMMBRUCH: twelve more scales, among them HIJAZ, RAST and BAYATI with their quarter tones <!-- no-announce -->
+
+## 12.6
 - Takes: drag over a part of a take and only that part plays from it, no scissors needed. Click TAKE 1 for the whole take <!-- no-announce -->
 - Deleting a take takes all of its pieces with it, and its lane goes too. New: Delete the takes that do not play <!-- no-announce -->
 - A sample dragged into the song lands exactly where the mouse is, and you see it there before you let go. Without a track under the mouse it gets a new one, mono or stereo <!-- no-announce -->
