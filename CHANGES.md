@@ -3,6 +3,10 @@
 ## Unreleased
 - Fixed: a new instrument found with SCAN FOR NEW stood under SYNTH until D4WN was started again. It goes to INSTR at once now <!-- no-announce -->
 
+## 13.7
+- Three switches left of TRACK open and close what is around your song: the INSPECTOR on the left, the panel at the bottom (it comes back with the tab you had), the INSTRUMENTS on the right. D4WN remembers left and right <!-- no-announce -->
+- Closing the INSPECTOR just closes it. Dawn no longer takes D4WN with her <!-- no-announce -->
+
 ## 13.6
 - STIMMBRUCH: HEARS, below AUTO, picks whose key it takes: the whole song as before, or one track, like your synth or a guide track (that one may be muted) <!-- no-announce -->
 

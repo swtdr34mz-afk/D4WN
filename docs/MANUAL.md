@@ -23,7 +23,7 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 ## THE FRAME
 One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
-- **INSPECTOR** (left; the small arrow in its corner, or F7, closes it. Dawn lives there and she will not go quietly: she takes D4WN with her. Your song is kept and comes back at the next start. Without the hologram, SETUP > LOOK, it just closes): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
+- **INSPECTOR** (left; the small arrow in its corner, F7 or the first of the three switches left of TRACK closes and opens it; the other two do the same for the panel at the bottom and the INSTRUMENTS on the right): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
   (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
   HUMANIZE, OCT + / OCT -) or a track. When there is a tip for it, **NEXT STEP** pops up at the bottom
   with a button that does it.

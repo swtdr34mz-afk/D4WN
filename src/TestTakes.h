@@ -290,7 +290,7 @@ struct TakesTest
                                 for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
             const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
             se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
-            ok (pro == 35 && few == 26, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (pro == 38 && few == 29, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
             ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() > top.mix.getRight() && top.mode.getRight() < top.fileMenu.getX(), "PRO: between MIX and FILE, dark in BEGINNER");
             top.mode.onClick(); wait (80); ok (se.pro() && top.mode.lit() && tv.moreTab.isVisible(), "PRO: one click, and everything is there");
             se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);
@@ -406,30 +406,24 @@ struct TakesTest
             const int kept = se.uiSetting ("inspector", 1), wide = v.track.getWidth();
             auto press = [&] { const auto p = v.fold.getLocalBounds().toFloat().withHeight (30.0f).getCentre(); String over; for (int i = v.getIndexOfChildComponent (&v.fold) + 1; i < v.getNumChildComponents(); ++i) if (auto* c = v.getChildComponent (i); c->isVisible() && c->getBounds().contains (v.fold.getPosition() + p.toInt())) over << typeid (*c).name() << " "; ok (over.isEmpty(), "inspector: nothing lies over its arrow (" + over + ")"); v.fold.mouseDown (ev (v.fold, p, p)); wait (100); };
             if (! v.inspectorShown) v.showInspector (true);
-            /* her arrow: she asks, then everything falls apart and D4WN closes - with the song kept for the next start */
-            const auto left = v.leave; bool gone = false; v.leave = [&gone] { gone = true; };
-            press(); ok (v.bye != nullptr && v.inspector.isVisible(), "goodbye: she asks first"); picture (v, "hands-bye-ask.png");
-            v.bye->keyPressed (KeyPress (KeyPress::escapeKey)); wait (100); ok (v.bye == nullptr && v.inspector.isVisible() && ! gone && ! MainView::goodbyeFile().existsAsFile(), "goodbye: YOU STAY, nothing happens");
-            se.selectedTrack()->setName ("REMEMBER ME"); wait (50);
-            const File own = se.file; const auto before = own.existsAsFile() ? own.loadFileAsString() : String();
-            const int count = se.tracks().size(); const auto song = se.file.getFileNameWithoutExtension();
-            se.togglePlay(); press(); v.bye->go(); wait (50); ok (v.bye != nullptr && v.bye->falling() && MainView::goodbyeFile().existsAsFile(), "goodbye: CLOSE IT, and the song is kept before anything happens");
-            if (args.contains ("handpics")) { wait (1300); picture (v, "hands-bye-1.png"); wait (3700); picture (v, "hands-bye-2.png"); }
-            const auto until = Time::getMillisecondCounter() + 12000; while (! gone && Time::getMillisecondCounter() < until) wait (50);
-            ok (gone, "goodbye: D4WN closes by itself"); v.bye.reset();
-            ok (! se.edit->getTransport().isPlaying(), "goodbye: the music stops before that");
-            ok ((own.existsAsFile() ? own.loadFileAsString() : String()) == before, "goodbye: the song's own file is not touched");
-            if (args.contains ("byereturn"))
+            /* her arrow and F7 just close it, with Dawn in it too; the switches left of TRACK do the same, and the other two sides */
+            auto& tb = v.top; auto& tk = v.track; const int shelf = se.uiSetting ("shelf", 1), low = tk.lowerTab();
+            ok (tb.paneL.lit() && tb.paneR.getRight() < tb.track.getX() && tb.paneL.getX() > tb.display.getRight(), "zones: the switches stand left of TRACK");
+            press(); ok (! v.inspector.isVisible() && ! tb.paneL.lit(), "zones: the arrow closes the inspector, nothing else"); press(); ok (v.inspector.isVisible(), "zones: and opens it");
+            for (auto view : { 1, 0 })
             {
-                se.newSong(); wait (300);
-                ok (v.welcomeBack(), "goodbye: the next start brings it back"); wait (1200);
-                bool there = false; for (auto* x : se.tracks()) there = there || x->getName() == "REMEMBER ME";
-                ok (there && se.tracks().size() == count && se.file == own && se.unsaved() && v.inspector.isVisible() && song.isNotEmpty(), "goodbye: the same song, still marked as not saved, and she is there (" + String ((int) there) + " " + String (se.tracks().size()) + "/" + String (count) + " " + se.file.getFileName() + "/" + own.getFileName() + " " + String ((int) se.unsaved()) + String ((int) v.inspector.isVisible()) + ")");
-                ok (! MainView::goodbyeFile().existsAsFile() && ! v.welcomeBack(), "goodbye: only once");
-                std::printf (fails == 0 ? "hands: all good\n" : "hands: %d FAILED\n", fails); v.leave = left; return fails;
+                v.setView (view); if (view == 0) tk.setLower (TrackView::mixT); wait (60);
+                const int w0 = tk.getWidth(), aw = view == 0 ? tk.grid.getWidth() : tk.arrange.getWidth(), ah = view == 0 ? tk.grid.getHeight() : tk.arrange.getHeight();
+                auto now = [&] { return view == 0 ? tk.grid.getBounds() : tk.arrange.getBounds(); };
+                const int tab = tk.lowerTab();
+                tb.paneL.onClick(); ok (! v.inspector.isVisible() && tk.getWidth() > w0, "zones: LEFT closes"); tb.paneL.onClick(); ok (v.inspector.isVisible() && tk.getWidth() == w0, "zones: LEFT opens");
+                tb.paneR.onClick(); ok (! tk.zoneShown() && ! tb.paneR.lit() && ! tk.zoneTab.lit() && now().getWidth() > aw && se.uiSetting ("shelf", 1) == 0, "zones: RIGHT closes, and D4WN remembers"); 
+                tb.paneB.onClick(); ok (tk.lowerTab() < 0 && ! tb.paneB.lit() && now().getHeight() > ah, "zones: BOTTOM closes"); if (view == 1) picture (v, "hands-zones-off.png");
+                tb.paneB.onClick(); ok (tk.lowerTab() == tab && tb.paneB.lit() && now().getHeight() == ah, "zones: BOTTOM brings the same tab back"); tb.paneR.onClick(); ok (tk.zoneShown() && now().getWidth() == aw, "zones: RIGHT opens");
             }
-            MainView::goodbyeFile().deleteFile(); se.clearAutosave(); v.leave = left;
-            /* the closing itself, as it is without her */
+            v.setView (2); ok (! tb.paneL.isEnabled() && ! tb.paneB.isEnabled() && ! tb.paneR.isEnabled(), "zones: MIX is one room"); v.setView (4); ok (tb.paneL.isEnabled() && ! tb.paneB.isEnabled(), "zones: LIVE has the inspector");
+            v.setView (1); ok (tb.paneB.isEnabled() && tb.paneR.isEnabled(), "zones: back in TRACK"); tk.setLower (low); se.setUiSetting ("shelf", shelf); wait (60);
+            /* the closing itself */
             v.showInspector (false); wait (100);
             ok (! v.inspector.isVisible() && v.track.getWidth() == wide + 250 - MainView::Fold::edge, "inspector: closed, the song gets the room");
             v.setView (2); wait (50); ok (! v.fold.isVisible(), "inspector: no arrow in MIX"); v.setView (1); wait (50);

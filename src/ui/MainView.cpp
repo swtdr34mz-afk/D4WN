@@ -43,8 +43,11 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     bugBtn.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
-    inspectorShown = session.uiSetting ("inspector", 1) != 0 || Hologram::enabled();
+    inspectorShown = session.uiSetting ("inspector", 1) != 0;
     addAndMakeVisible (fold);
+    top.zoneHere = [this] (int z) { return z == 0 ? top.view != 2 && top.view != 3 : top.view == 1; };      /* (MIX is one big room) */
+    top.zoneShown = [this] (int z) { return z == 0 ? inspectorShown : z == 1 ? track.lowerTab() >= 0 : track.zoneShown(); };
+    top.onZone = [this] (int z) { toggleZone (z); };
     inspector.view = [this] { 
         auto* sel = session.selectedTrack();
         return top.view == 1 && (track.lowerTab() == TrackView::drumsT || (track.beatShown() && sel != nullptr && session.isRack (*sel))) ? 0 : top.view; };   /* a drum in the hand: the inspector edits its lane */
@@ -66,7 +69,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
     session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
     session.openGain = [this] { openGainWindow(); };
-    DockedPlugin::covered() = [this] { return newTrack != nullptr || bye != nullptr || palette != nullptr || startCard != nullptr; };
+    DockedPlugin::covered() = [this] { return newTrack != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
@@ -972,7 +975,7 @@ void MainView::setView (int v)
     mixRoom.setVisible (v == 2);
     rig.setVisible (v == 3);
     live.setVisible (v == 4);
-    top.repaint();
+    top.zonesChanged(); top.repaint();
     resized();
 }
 
@@ -998,7 +1001,6 @@ void MainView::resized()
         c->setBounds (r);
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
-    if (bye) bye->setBounds (getLocalBounds());
     if (newTrack) newTrack->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
     if (setupShade) setupShade->setBounds (getLocalBounds());
@@ -1012,7 +1014,6 @@ void MainView::closeCardsForRobot()
 {
     startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset();
     closePalette(); closeSetup();
-    bye.reset(); goodbyeFile().deleteFile(); leave = [this] { bye.reset(); goodbyeFile().deleteFile(); };      /* (Dawn does not end the robot's day) */
 }
 void MainView::sayForRobot (int n)
 {
@@ -1031,7 +1032,9 @@ void MainView::openPalette()
     add ("VIEW", "MIX: the mixer", "F3", [this] { setView (2); });
     add ("VIEW", "LIVE: clips and scenes", "F5", [this] { setView (4); });
     add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
-    add ("VIEW", "INSPECTOR on / off", "F7", [this] { askInspector(); });
+    add ("VIEW", "INSPECTOR on / off", "F7", [this] { toggleZone (0); });
+    add ("VIEW", "BOTTOM panel on / off", "", [this] { toggleZone (1); });
+    add ("VIEW", "INSTRUMENTS on / off", "", [this] { toggleZone (2); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
@@ -1274,7 +1277,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
     /* the tools 1-8 like Cubase, in TRACK */
     if (top.view == 1 && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { track.setTool (k.getKeyCode() - '0'); return true; }
-    if (k == KeyPress::F7Key) { askInspector(); return true; }
+    if (k == KeyPress::F7Key) { toggleZone (0); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
     if ((k.getTextCharacter() == 'o' && ! k.getModifiers().isAnyModifierKeyDown()) || k.getKeyCode() == KeyPress::numberPadDivide) { session.toggleLoop(); top.repaint(); return true; }
@@ -1306,54 +1309,16 @@ void MainView::showInspector (bool on)
 {
     inspectorShown = on;
     session.setUiSetting ("inspector", on ? 1 : 0);
-    resized();
+    resized(); top.zonesChanged();
 }
 
-/* not into the song's own file: what was not saved stays "not saved", only nothing is lost */
-bool MainView::keepForReturn()
+void MainView::toggleZone (int z)
 {
-    File f;
-    if (session.unsaved())
-    {
-        session.autosave();
-        f = Session::autosaveFolder().getChildFile (session.file.getFileNameWithoutExtension() + ".d4wn");
-        if (XmlDocument::parse (f) == nullptr) return false;
-    }
-    else if (session.file.existsAsFile() && session.file != session.fresh) f = session.file;      /* (a new song nobody touched: nothing to bring back) */
-    goodbyeFile().getParentDirectory().createDirectory();
-    return goodbyeFile().replaceWithText (f == File() ? String() : f.getFullPathName());
-}
-
-void MainView::askInspector()
-{
-    if (bye != nullptr) return;
-    if (! inspectorShown || ! inspector.isVisible() || ! Hologram::enabled()) return showInspector (! inspectorShown);
-    if (session.edit->getTransport().isRecording() || session.countingIn() || session.exporting()) { session.say ("Not now, there is something running. Finish that first"); return; }
-    bye = std::make_unique<Goodbye> (inspector.getWidth());
-    using Me = Component::SafePointer<MainView>;
-    bye->onStay = [safe = Me (this)] { if (safe != nullptr) safe->bye.reset(); };
-    bye->onFall = [this] { if (keepForReturn()) return true; goodbyeFile().deleteFile(); session.say ("Your song could not be kept (is the disk full?), so I stay"); return false; };
-    bye->onGone = [safe = Me (this)] {
-        if (safe == nullptr) return;
-        if (! safe->keepForReturn()) { goodbyeFile().deleteFile(); safe->bye.reset(); return; }      /* once more: a knob may have moved meanwhile */
-        if (safe->session.edit->getTransport().isPlaying()) safe->session.stopPlay();
-        if (! safe->session.unsaved()) safe->session.dropFresh();
-        safe->leave(); };
-    addAndMakeVisible (*bye);
-    bye->setBounds (getLocalBounds());
-    bye->grabKeyboardFocus();
-}
-
-bool MainView::welcomeBack()
-{
-    if (! goodbyeFile().existsAsFile()) return false;
-    const File f (goodbyeFile().loadFileAsString().trim().isEmpty() ? File() : File (goodbyeFile().loadFileAsString().trim()));
-    goodbyeFile().deleteFile();
-    if (! f.existsAsFile()) return false;
-    if (! (f.isAChildOf (Session::autosaveFolder()) ? session.restoreAutosave (f) : session.load (f))) return false;      /* (the copy is still there then: offerRestore asks) */
-    intoSong();
-    session.say ("There you are. Everything is where you left it, me too");
-    return true;
+    if (! top.zoneHere (z)) return;
+    if (z == 0) showInspector (! inspectorShown);
+    else if (z == 1) track.openLower (track.lowerTab() < 0);
+    else track.showZone (! track.zoneShown());
+    top.zonesChanged();
 }
 
 void MainView::intoSong()
