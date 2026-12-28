@@ -438,6 +438,12 @@ private:
         add ("into a group, out of it", 5, [this] { auto g = s.groups(); auto* t = anyTrack(); if (t == nullptr) return; if (! g.isEmpty() && rnd.nextBool()) s.addToGroup (*t, *g[rnd.nextInt (g.size())]); else s.leaveGroup (*t); });
         add ("a group goes or closes", 3, [this] { auto g = s.groups(); if (g.isEmpty()) return; auto* f = g[rnd.nextInt (g.size())]; if (rnd.nextBool()) s.ungroup (*f); else s.setGroupClosed (*f, ! s.groupClosed (*f)); });
         add ("lanes for takes", 2, [this] { if (auto* t = anyTrack()) s.showTakes (*t, rnd.nextBool()); });
+        add ("comping", 8, [this] {
+            Array<te::Clip*> c; for (auto* t : s.tracks()) if ((bool) t->state.getProperty ("d4wnTakes", false)) for (auto* x : t->getClips()) c.add (x);
+            if (c.isEmpty()) return;
+            auto& x = *c[rnd.nextInt (c.size())]; const double at = anyBeat();
+            switch (rnd.nextInt (6)) { case 0: s.compTake (x); break; case 1: s.compWholeTake (x); break; case 2: s.deleteTake (x); break; case 3: if (auto* t = dynamic_cast<te::AudioTrack*> (x.getTrack())) s.deleteSilentTakes (*t); break; default: s.compRange (x, at, at + 0.25 * (1 + rnd.nextInt (16))); } });
+        add ("notes of another track", 3, [this] { auto* a = anyTrack(); auto* b = anyTrack(); if (a != nullptr && ! s.isRack (*a) && Session::isInstrumentTrack (*a)) s.setNotesFrom (*a, rnd.nextInt (3) == 0 ? nullptr : b); });
         add ("a track preset there and back", 2, [this] { if (auto* t = anyTrack()) if (s.saveTrackPreset (*t, "robot") && s.tracks().size() < 24) s.loadTrackPreset (Session::trackPresetFolder().getChildFile ("robot.d4track")); });
         /* effects, the channel */
         add ("an effect", 10, [this] { if (auto* t = anyTrack()) if (t->pluginList.size() < 14) s.addEffect (*t, anyEffect()); });

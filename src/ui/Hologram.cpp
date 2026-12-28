@@ -34,12 +34,12 @@ double Hologram::clockOverride = -1.0;
 static double clockMs() { return Hologram::clockOverride >= 0.0 ? Hologram::clockOverride * 1000.0 : Time::getMillisecondCounterHiRes(); }
 
 /* her whole figure, with the slow life in it: the head bows a hair and rises again, the hair moves in a wind */
-static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t, float headEnd, bool still = true)
+static void drawFigure (Graphics& g, const Image& img, Rectangle<float> dest, float t, float headEnd, bool still = true, float faceL = 0.40f, float faceR = 0.60f)
 {
     if (! still) { g.drawImage (img, dest, RectanglePlacement::stretchToFit); return; }   /* dancing: her own moves, no wind trick (its seams would show) */
     const float iw = (float) img.getWidth(), ih = (float) img.getHeight();
     const float sx = dest.getWidth() / iw, sy = dest.getHeight() / ih;
-    const float faceL = 0.40f, faceR = 0.60f;       /* the face itself stays still in the wind */
+    /* faceL .. faceR: the face itself stays still in the wind */
     const float nod = 1.8f * (0.5f - 0.5f * std::cos (t * MathConstants<float>::twoPi / 9.0f));
     /* body: everything below the neck, as it is */
     g.drawImage (img, (int) dest.getX(), (int) (dest.getY() + headEnd * ih * sy), (int) dest.getWidth(), (int) std::ceil (dest.getHeight() * (1.0f - headEnd)) + 1,
@@ -202,6 +202,14 @@ Hologram::Hologram (Session& session) : s (session)
     all().add (this);
     setMouseCursor (MouseCursor::PointingHandCursor);
     loadFigure();
+    /* she stands as she does in the first picture of a clip: the same light, so nothing flares up when the music stops. The
+       picture of its own (with its halo) is only for a D4WN without the clips */
+    if (const auto& p = clipPack(); ! p.clips.empty())
+    {
+        int c = 0; for (int i = (int) p.clips.size(); --i >= 0;) if ((p.clips[(size_t) i].pool & 1) != 0) c = i;
+        composeClip (c, 0.0);
+        stand = clipImg; clipImg = {}; clipImgClip = -1;
+    }
     glitchAt = t0 + 4000.0;
 }
 
@@ -521,7 +529,9 @@ void Hologram::paint (Graphics& g)
     const float transP = (float) ((now - transStart) / 260.0);
     const bool trans = transP >= 0.0f && transP < 1.0f;
     const bool showPrev = trans && transP < 0.42f && (prevStill || prevFig.isValid());
-    const Image& fig = showPrev ? (prevStill ? img : prevFig) : (still ? img : clipImg);
+    const bool stands = stand.isValid();
+    const Image& own = stands ? stand : img;
+    const Image& fig = showPrev ? (prevStill ? own : prevFig) : (still ? own : clipImg);
     const bool figStill = showPrev ? prevStill : still;
     /* big: the figure is wider than the inspector, her sides and (on small screens) her legs are cut off */
     const float sc = (float) getWidth() * 1.55f / ((float) img.getWidth() * 0.84f);
@@ -540,6 +550,10 @@ void Hologram::paint (Graphics& g)
                                   dance.getWidth() * (564.0f / 720.0f), dance.getHeight() * (1200.0f / 1280.0f));
     dest = dest.withSizeKeepingCentre (dest.getWidth(), dest.getHeight() * breathe).withBottom (dest.getBottom());
     juce::ignoreUnused (x, y);
+    const auto inClip = dance.withHeight (dance.getHeight() * clipPack().y1);
+    const auto standAt = ! stands ? dest : inClip.withSizeKeepingCentre (inClip.getWidth(), inClip.getHeight() * breathe).withBottom (inClip.getBottom());
+    /* her neck and her face in the whole clip frame, or in the middle cut out of it */
+    const float neck = stands ? 250.0f / (1280.0f * clipPack().y1) : headEnd, faceL = stands ? 0.42f : 0.40f, faceR = stands ? 0.58f : 0.60f;
     alpha *= 0.96f + 0.08f * rnd.nextFloat();   /* the projector's own tiny unrest */
     /* without a graphics card every layer of her (ghosts, bands, tears) was scaled from the big picture again, ten times
        a frame: more work than all the rest of D4WN together. Now she is scaled once and the layers are copies. */
@@ -552,9 +566,9 @@ void Hologram::paint (Graphics& g)
     auto drawWith = [&] (const Image& fig, float layerAlpha, bool isStill)
     {
     const float alpha0 = alpha; float alpha = alpha0 * layerAlpha;
-    const auto fd = isStill ? dest : dance.withHeight (dance.getHeight() * clipPack().y1);
+    const auto fd = isStill ? standAt : inClip;
     /* the bloom: a soft halo that breathes with her (the still's; the clips carry their own glow) */
-    if (isStill && glow.isValid())
+    if (isStill && ! stands && glow.isValid())
     {
         g.setOpacity (alpha * (0.55f + 0.2f * std::sin (t * MathConstants<float>::twoPi / 5.5f)));
         const auto gd = dest.expanded (dest.getWidth() * 0.06f, dest.getHeight() * 0.02f);
@@ -582,12 +596,12 @@ void Hologram::paint (Graphics& g)
         Graphics fg (flat);
         fg.addTransform (AffineTransform::scale (ps));
         fg.setImageResamplingQuality (Graphics::highResamplingQuality);
-        drawFigure (fg, fig, fd.translated ((float) -flatAt.getX(), (float) -flatAt.getY()), t, headEnd, isStill);
+        drawFigure (fg, fig, fd.translated ((float) -flatAt.getX(), (float) -flatAt.getY()), t, neck, isStill, faceL, faceR);
     }
     auto figure = [&] (float dx, float dy)
     {
         if (software) copy (flat, flatAt.getX() + roundToInt (dx), flatAt.getY() + roundToInt (dy));
-        else drawFigure (g, fig, fd.translated (dx, dy), t, headEnd, isStill);
+        else drawFigure (g, fig, fd.translated (dx, dy), t, neck, isStill, faceL, faceR);
     };
     /* ghost images that never quite line up, and drift apart now and then */
     {
@@ -649,7 +663,7 @@ void Hologram::paint (Graphics& g)
     }
     };
     drawWith (fig, trans ? 0.35f + 0.65f * rnd.nextFloat() : 1.0f, figStill);
-    const auto fdNow = figStill ? dest : dance.withHeight (dance.getHeight() * clipPack().y1);
+    const auto fdNow = figStill ? standAt : inClip;
     if (glitch)
     {
         /* a band of the projection slips sideways for a moment */
@@ -659,7 +673,7 @@ void Hologram::paint (Graphics& g)
         g.setColour (theme::dark (0xff0d0f12));
         g.fillRect (band);
         g.setOpacity (alpha * 1.3f);
-        drawFigure (g, fig, fdNow.translated (glitchDx, 0), t, headEnd, figStill);
+        drawFigure (g, fig, fdNow.translated (glitchDx, 0), t, neck, figStill, faceL, faceR);
     }
     if (trans)
     {

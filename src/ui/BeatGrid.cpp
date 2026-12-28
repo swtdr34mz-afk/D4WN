@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "BeatGrid.h"
+void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
 #include "InstrumentIcons.h"
 #include "TrigStrip.h"
 #include "Sodium.h"
@@ -1256,6 +1257,7 @@ void BeatGrid::headMenu (Row r)
     PopupMenu m;
     Component::SafePointer<BeatGrid> me (this);
     if (r.isSteps()) populateMenu (m, r);
+    if (r.kind == Row::lane) { if (r.t != s.beatTrack()) s.selectTrack (r.t); laneNoteMenu (m, s, r.ch); }
     if (r.kind == Row::head)
     {
         for (bool shut : { false, true })

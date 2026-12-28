@@ -1011,7 +1011,7 @@ void MainView::openPalette()
             if (f.getResults().isEmpty()) return;
             auto& tr = session.edit->getTransport();
             const double beat = session.edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
-            session.importAudio (f.getResults(), session.selectedTrack(), beat);
+            session.importAudio (f.getResults(), session.selectedTrack(), std::floor (beat));
         });
     });
     add ("FILE", "Save", "Ctrl+S", [this] { saveSong (false); });
@@ -1048,7 +1048,8 @@ void MainView::openPalette()
         add ("TRACK", "Record the sound of " + xt->getName(), "", [this] { if (auto* t = session.selectedTrack()) session.recordExternals ({ t }); });
         add ("TRACK", "MEASURE how late " + xt->getName() + " answers", "", [this] { if (auto* t = session.selectedTrack(); t != nullptr && Session::isHardware (*t)) session.measureExternal (*t); });
     }
-    add ("TRACK", "Audio track (mic, guitar)", "", [this] { session.addAudioTrack(); session.changed(); });
+    add ("TRACK", "Audio track, mono (mic, guitar)", "", [this] { session.addAudioTrack (true); session.changed(); });
+    add ("TRACK", "Audio track, stereo (synth, mixer)", "", [this] { session.addAudioTrack (false); session.changed(); });
     add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
@@ -1313,7 +1314,8 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     addPictureItem (m, "4AM synth", "4AM", [picked] { picked (nullptr); });
     draw4am();
     extmenu::instruments (m, session, picked);
-    m.addItem ("Audio track (mic, guitar)", [this] { session.addAudioTrack(); });
+    m.addItem ("Audio track, mono (mic, guitar)", [this] { session.addAudioTrack (true); });
+    m.addItem ("Audio track, stereo (synth, mixer)", [this] { session.addAudioTrack (false); });
     if (! other.isEmpty())
     {
         PopupMenu sub;

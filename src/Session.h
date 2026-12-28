@@ -99,7 +99,7 @@ public:
     te::AudioTrack* addAudioTrack();
     /* audio files (WAV, AIFF, FLAC, MP3, OGG) as clips: the first onto `onto` at `beat` (an instrument track, the BEAT
        or none: a new audio track below), more files each on a new track below; returns how many landed */
-    int importAudio (const Array<File>&, te::AudioTrack* onto, double beat);
+    int importAudio (const Array<File>&, te::AudioTrack* onto, double beat, int format = 0);   /* format of a new track: 1 mono, 2 stereo */
     static bool isAudioFile (const File& f) { return f.hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
     /* a MIDI file (e.g. a pattern dragged out of a plugin) becomes a MIDI clip where it was let go */
     int importMidi (const Array<File>&, te::AudioTrack* onto, double beat);
@@ -168,6 +168,20 @@ public:
     void openAudioInputs() const;                                       /* mic / interface inputs, only when a song needs them */
     String inputOf (te::AudioTrack&) const;
     void setInput (te::AudioTrack&, const String&);
+    bool isMonoInput (const String& name) const;
+    te::AudioTrack* addAudioTrack (bool mono);                   /* with the first input of that kind */
+    enum Monitor { monitorArmed = 0, monitorOn = 1, monitorNever = 2 };   /* the speaker on an audio track: hear its input, with its effects and sends */
+    static StringArray clickSounds() { return { "CLASSIC", "WOOD", "STICK", "BEEP", "COWBELL", "SOFT" }; }
+    int clickSound() const;
+    void setClickSound (int);
+    int monitorOf (te::AudioTrack& t) const { return (int) t.state.getProperty ("d4wnMonitor", 0); }
+    void setMonitor (te::AudioTrack&, int);
+    bool hearsInput (te::AudioTrack& t) const { const int m = monitorOf (t); return m == monitorOn || (m == monitorArmed && isArmed (t)); }
+    void routeInput (te::AudioTrack&);                           /* its input, and no other, plays into this track */
+    int clipsToNewTrack (const Array<te::Clip*>&);               /* dropped under the last track: a new one with the same sound; how many tracks it made */
+    te::AudioTrack* notesFrom (te::AudioTrack&) const;           /* this track plays the notes of that one as well */
+    bool setNotesFrom (te::AudioTrack&, te::AudioTrack* giver);  /* false: it would go round in a circle */
+    void setLaneNote (int ch, int note);                         /* the note a drum lane plays, in every pattern */
     te::MidiClip* addClip (te::AudioTrack&, te::BeatPosition start, te::BeatDuration length);
 
     /* plugins: our own (swtdr34mz) first */
@@ -639,10 +653,18 @@ public:
     /* TAKES / COMPING: lanes for a track's overlapping clips (loop recordings are unpacked into them) */
     void showTakes (te::AudioTrack&, bool on);
     void compTake (te::Clip&);                                   /* this take plays for its time, the others there are cut and muted */
+    void compRange (te::Clip&, double fromBeat, double toBeat);  /* only this stretch of its take plays from it (dragged over with the mouse) */
+    void compWholeTake (te::Clip&);                              /* every piece of its take */
+    void deleteTake (te::Clip&);                                 /* the take with all its pieces, its lane goes too; where it played, the newest other take does */
+    int deleteSilentTakes (te::AudioTrack&);                     /* tidy up: only what plays stays */
+    static int takeOf (const te::Clip& c) { return (int) c.state.getProperty ("d4wnTake", 0); }
+    te::EditItemID headPicked;                                   /* the track whose name was clicked last: Del takes it away */
+    bool deletePickedTrack();
     /* the tools 1-8 (Cubase): one clip at a time, where the mouse is */
     void splitClipsAt (double beat, te::Clip* clicked);          /* clicked one selected: every selected clip under that beat */
     bool glueToNext (te::Clip&);                                 /* with the next clip on its track: MIDI merges, split audio heals */
     void eraseClip (te::Clip&);
+    static bool healHalves (te::Clip& left, te::Clip& right);    /* two halves of one cut, nothing moved in between: one clip again */
     void colourClips (Colour);                                   /* transparent: back to the track's colour */
     static Colour clipColour (const te::Clip&, Colour fallback);
     void stretchClip (te::Clip&, double newLengthBeats);         /* MIDI: notes scale; audio: tempo changes, pitch stays */

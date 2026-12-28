@@ -232,7 +232,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (isShowing()) grabKeyboardFocus();
     ensure();
     const bool hadClip = clipHand;
-    hand = Hand::none; clipHand = false; foldOnUp = false;
+    hand = Hand::none; clipHand = false; foldOnUp = false; headDown = {}; s.headPicked = {};
     if (s.edit == nullptr) return;
     const auto p = e.position;
     if (hadClip) { layerDirty = true; repaint(); }
@@ -256,6 +256,7 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     const bool strip = isStrip (*hit);
     if (r.kind == Row::lane && s.beatLane != r.ch) s.beatLane = r.ch;
     if (r.t != s.selectedTrack()) s.selectTrack (r.t);   /* the inspector shows what the hand is on */
+    if (r.kind == Row::head && p.x < (float) headW) headDown = r.t->itemID;   /* Del: this track */
 
     for (int k = 0; k < 5; ++k)
         if (button (r, k).contains (p)) { buttonDown (r, k); return; }
@@ -431,6 +432,11 @@ bool BeatGrid::keyPressed (const KeyPress& k)
             zoomAt (ph >= (float) headW && ph < (float) headW + viewW() ? ph : (float) headW + viewW() * 0.5f, c == 'h' ? 1.25f : 0.8f);
         }
         return true;
+    }
+    if (headDown.isValid() && (k == KeyPress::deleteKey || k == KeyPress::backspaceKey))
+    {
+        s.headPicked = headDown; headDown = {};
+        if (s.deletePickedTrack()) { dirty = layerDirty = true; repaint(); return true; }
     }
     lend();
     const bool toolKey = bare && k.getKeyCode() >= '1' && k.getKeyCode() <= '8';

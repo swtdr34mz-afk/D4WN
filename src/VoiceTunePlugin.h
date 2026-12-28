@@ -50,6 +50,8 @@ public:
         engineRate = info.sampleRate;
         liveNow = wantsLive(); engine.prepare (info.sampleRate, liveNow);
     }
+    /* the graph is made anew while the old one still plays: the engine only calls this then, and LIVE / STUDIO may have changed */
+    void initialiseWithoutStopping (const te::PluginInitialisationInfo& info) override { if (wantsLive() != liveNow || info.sampleRate != engineRate) initialise (info); }
     void deinitialise() override {}
     void reset() override { wantReset = true; }
     void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); for (auto& p : par) p->updateFromAttachedValue(); copyDown(); }
@@ -97,7 +99,12 @@ public:
     bool wantsLive() const
     {
         if (getLive()) return true;
-        if (auto* t = dynamic_cast<te::AudioTrack*> (getOwnerTrack())) for (auto* in : edit.getAllInputDevices()) if (in->isRecordingEnabled (t->itemID)) return true;
+        if (edit.isRendering()) return false;      /* a file is never sung live: the best sound */
+        if (auto* t = dynamic_cast<te::AudioTrack*> (getOwnerTrack()))
+        {
+            if (const int speaker = t->state["d4wnMonitor"]; speaker != 0) return speaker == 1;      /* heard all the time, or never (Session::Monitor) */
+            for (auto* in : edit.getAllInputDevices()) if (in->isRecordingEnabled (t->itemID)) return true;
+        }
         return false;
     }
     static String keyName (int k)

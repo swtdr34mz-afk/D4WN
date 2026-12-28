@@ -142,7 +142,7 @@ private:
         for (int i = 0; i < 3; ++i) add (Scale, { 148.0f + (float) i * 142.8f, 564, 134.4f, 36 }, i, sn[i], st[i]);
         add (More, { 576.4f, 564, 134.4f, 36 }, 0, "MORE", "Twelve more scales: the modes, pentatonics, BLUES, HIJAZ, and RAST and BAYATI with their quarter tones");
         static const char* rn[2] = { "STUDIO", "LIVE" };
-        static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and an armed track is LIVE by itself", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
+        static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and a track you hear yourself on is LIVE by itself", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
         for (int i = 0; i < 2; ++i) add (Mode, { 765.2f + (float) i * 119.6f, 564, 112, 36 }, i, rn[i], rt[i]);
         knob (0, 1146, 196, 58, false, "RETUNE", "How fast it goes to the note. Down: slow, slides and vibrato stay. All the way up: HARD, at once");
         knob (7, 1272, 184, 32, true, "VIBRATO", "Your own vibrato: down to none it is a robot, 100 % is as you sang it, even with HARD, 200 % twice as wide");

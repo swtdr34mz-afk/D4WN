@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+namespace tracktion { inline namespace engine { namespace Click { void setClickWaveFile (Engine&, bool big, const juce::String& filename); } } }   /* (the engine keeps this header to itself) */
 #include "Card.h"
 #include "Po16.h"
 #include "ClockIn.h"
@@ -781,6 +782,7 @@ void Session::enableInputs()
         m->setEnabled (portIsOn (m->getName()));
     }
     edit->getTransport().ensureContextAllocated();
+    for (auto* t : tracks()) if (monitorOf (*t) == monitorOn) routeInput (*t);
     if (auto* t = selectedTrack()) selectTrack (t);
 }
 
@@ -1255,11 +1257,38 @@ void Session::setInstrument (te::AudioTrack& t, const PluginDescription* d)
     changed();
 }
 
-int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double beat)
+/* left and right of a file in one channel, beside the samples D4WN keeps. A file that is mono already is used as it is */
+static File monoCopy (te::Engine& engine, const File& f)
+{
+    const te::AudioFile af (engine, f);
+    if (af.getNumChannels() < 2) return f;
+    auto dir = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("D4WN").getChildFile ("Samples");
+    dir.createDirectory();
+    const auto out = dir.getChildFile (f.getFileNameWithoutExtension() + "-mono-" + String::toHexString ((f.getFullPathName() + String (f.getSize())).hashCode64()) + ".wav");
+    if (out.existsAsFile()) return out;
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+    if (r == nullptr) return f;
+    auto os = out.createOutputStream();
+    if (os == nullptr) return f;
+    std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), r->sampleRate, 1, 24, {}, 0));
+    if (w == nullptr) return f;
+    AudioBuffer<float> in (2, 32768), one (1, 32768);
+    for (int64 at = 0; at < r->lengthInSamples; at += 32768)
+    {
+        const int n = (int) jmin ((int64) 32768, r->lengthInSamples - at);
+        in.clear(); r->read (&in, 0, n, at, true, true);
+        for (int i = 0; i < n; ++i) one.setSample (0, i, 0.5f * (in.getSample (0, i) + in.getSample (1, i)));
+        w->writeFromAudioSampleBuffer (one, 0, n);
+    }
+    return out;
+}
+
+int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double beat, int format)
 {
     const OneUndoStep one (*edit, "Import audio");
     if (edit == nullptr) return 0;
-    const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, std::floor (beat))));
+    const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beat)));      /* exactly there: whoever calls has put it on the grid */
     te::AudioTrack* prev = onto;
     int n = 0;
     for (auto& f : files)
@@ -1275,9 +1304,10 @@ int Session::importAudio (const Array<File>& files, te::AudioTrack* onto, double
             nt->setName (f.getFileNameWithoutExtension().substring (0, 24));
             nt->setColour (theme::trackColour (tracks().size()));
             ensureChannelStrip (nt->pluginList);
+            if (format > 0) nt->state.setProperty ("d4wnFormat", format == 1 ? "mono" : "stereo", nullptr);
             t = nt.get();
         }
-        t->insertWaveClip (f.getFileNameWithoutExtension(), f, { { at, te::TimeDuration::fromSeconds (len) }, te::TimeDuration() }, false);
+        t->insertWaveClip (f.getFileNameWithoutExtension(), format == 1 ? monoCopy (engine, f) : f, { { at, te::TimeDuration::fromSeconds (len) }, te::TimeDuration() }, false);
         prev = t;
         ++n;
     }
@@ -1407,7 +1437,99 @@ void Session::setInput (te::AudioTrack& t, const String& name)
     const bool armed = isArmed (t);
     if (armed) setArmed (t, false);
     t.state.setProperty (inputID, name, nullptr);
+    routeInput (t);
     if (armed) setArmed (t, true);
+    changed();
+}
+
+/* THE CLICK: made here and kept as two little files, the 1 and the other beats */
+static float clickAt (int kind, bool one, double t, Random& r)
+{
+    const double tau = MathConstants<double>::twoPi, noise = r.nextDouble() * 2.0 - 1.0;
+    auto tone = [&] (double hz, double decay) { return std::sin (tau * hz * t) * std::exp (-t * decay); };
+    switch (kind)
+    {
+        case 1:  return (float) (0.75 * tone (one ? 1250 : 940, 85) + 0.25 * tone (one ? 2870 : 2160, 140));                                       /* a wood block */
+        case 2:  return (float) (0.55 * noise * std::exp (-t * 420) + 0.45 * tone (one ? 2300 : 1750, 210) + 0.2 * tone (one ? 520 : 430, 120));    /* two sticks */
+        case 3:  return (float) (0.6 * std::sin (tau * (one ? 1760 : 880) * t) * (t < 0.045 ? 1.0 : std::exp (-(t - 0.045) * 500)));                /* a digital watch */
+        case 4:  { auto sq = [&] (double hz) { return std::sin (tau * hz * t) > 0 ? 1.0 : -1.0; }; return (float) (0.28 * (sq (one ? 845 : 562) + sq (one ? 1270 : 845)) * std::exp (-t * (one ? 26 : 40))); }
+        default: return (float) (0.7 * tone (one ? 660 : 440, 55));                                                                                /* soft: late at night */
+    }
+}
+
+int Session::clickSound() const { return jlimit (0, clickSounds().size() - 1, surfaceSettings().getIntValue ("clickSound", 0)); }
+void Session::setClickSound (int kind)
+{
+    kind = jlimit (0, clickSounds().size() - 1, kind);
+    surfaceSettings().setValue ("clickSound", kind); surfaceSettings().saveIfNeeded();
+    const auto dir = d4wnHome().getChildFile ("Clicks"); dir.createDirectory();
+    for (bool one : { true, false })
+    {
+        String path;
+        if (kind > 0)
+        {
+            const auto f = dir.getChildFile (clickSounds()[kind].toLowerCase() + (one ? "-1.wav" : ".wav"));
+            if (! f.existsAsFile())
+            {
+                Random r (kind * 7 + one); AudioBuffer<float> b (1, 7200);
+                for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, jlimit (-0.95f, 0.95f, clickAt (kind, one, i / 48000.0, r) * jmin (1.0f, (float) i / 24.0f) * jmin (1.0f, (float) (7199 - i) / 480.0f)));
+                if (auto os = f.createOutputStream()) if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (os.release(), 48000, 1, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            path = f.getFullPathName();
+        }
+        te::Click::setClickWaveFile (engine, one, path);
+    }
+    edit->restartPlayback();
+}
+
+bool Session::isMonoInput (const String& name) const
+{
+    for (auto* w : engine.getDeviceManager().getWaveInputDevices()) if (w->getName() == name) return w->getChannelSet().size() == 1;
+    return false;
+}
+
+te::AudioTrack* Session::addAudioTrack (bool mono)
+{
+    const OneUndoStep one (*edit, "Add audio track");
+    auto* t = addAudioTrack();
+    if (t == nullptr) return nullptr;
+    for (auto& in : audioInputs()) if (isMonoInput (in) == mono) { setInput (*t, in); break; }
+    return t;
+}
+
+void Session::routeInput (te::AudioTrack& t)
+{
+    if (isInstrumentTrack (t) || isRack (t)) return;
+    const String input = inputOf (t);
+    const bool wanted = monitorOf (t) == monitorOn;
+    bool found = false;
+    for (auto* in : edit->getAllInputDevices())
+    {
+        auto& dev = in->getInputDevice();
+        if (dev.getDeviceType() != te::InputDevice::waveDevice || dev.isTrackDevice()) continue;
+        dev.setMonitorMode (te::InputDevice::MonitorMode::automatic);
+        const bool mine = ! found && (input.isEmpty() || dev.getName() == input);
+        found = found || mine;
+        const bool there = in->getTargets().contains (t.itemID);
+        if (mine && wanted && ! there)
+        {
+            [[maybe_unused]] auto r = in->setTarget (t.itemID, false, nullptr, 0);
+            in->setRecordingEnabled (t.itemID, false);       /* heard, not recorded: that is R */
+        }
+        else if (! mine && there) [[maybe_unused]] auto r = in->removeTarget (t.itemID, nullptr);
+    }
+}
+
+void Session::setMonitor (te::AudioTrack& t, int m)
+{
+    if (isInstrumentTrack (t) || isRack (t)) return;
+    if (m == monitorOn) openAudioInputs();
+    if (m == monitorArmed) t.state.removeProperty ("d4wnMonitor", nullptr); else t.state.setProperty ("d4wnMonitor", m, nullptr);
+    edit->getTransport().ensureContextAllocated();
+    routeInput (t);
+    edit->restartPlayback();
+    say (m == monitorOn ? "MONITOR: you hear " + (inputOf (t).isNotEmpty() ? inputOf (t) : String ("the input")) + " through " + t.getName() + ", with its effects and sends. Headphones on, or it howls"
+       : m == monitorNever ? t.getName() + ": its input is never heard, not even while it records" : t.getName() + ": its input is heard while R is on");
     changed();
 }
 
@@ -1426,6 +1548,43 @@ void Session::deleteTrack (te::AudioTrack* t)
         for (auto* o : tracks()) if (isInstrumentTrack (*o) || isRack (*o)) { selectTrack (o); break; }
     routeKeyboards();   /* its keyboard is free again */
     changed();
+}
+
+bool Session::deletePickedTrack()
+{
+    for (auto* t : tracks())
+        if (t->itemID == headPicked && headPicked == selTrack)
+        {
+            headPicked = {};
+            const auto name = t->getName();
+            deleteTrack (t);
+            say (name + " is deleted - Ctrl+Z brings it back");
+            return true;
+        }
+    return false;
+}
+
+/* NOTES OF ANOTHER TRACK (tools/engine_patch.cmake, "notes from a track") */
+static const Identifier notesFromID ("d4wnNotesFrom");
+te::AudioTrack* Session::notesFrom (te::AudioTrack& t) const
+{
+    const auto id = t.state[notesFromID].toString();
+    if (id.isNotEmpty()) for (auto* o : tracks()) if (o != &t && o->itemID.toString() == id) return o;
+    return nullptr;
+}
+
+bool Session::setNotesFrom (te::AudioTrack& t, te::AudioTrack* giver)
+{
+    int hops = 0;
+    for (auto* x = giver; x != nullptr && hops < 64; x = notesFrom (*x), ++hops)
+        if (x == &t) { say (t.getName() + " already gives its notes to " + giver->getName()); return false; }
+    if (giver == nullptr) t.state.removeProperty (notesFromID, nullptr); else t.state.setProperty (notesFromID, giver->itemID.toString(), nullptr);
+    silence (&t);
+    edit->restartPlayback();
+    say (giver != nullptr ? t.getName() + " plays the notes of " + giver->getName() + ". Mute " + giver->getName() + " to hear only this one"
+                          : t.getName() + " plays only its own notes");
+    changed();
+    return true;
 }
 
 te::MidiClip* Session::addClip (te::AudioTrack& t, te::BeatPosition start, te::BeatDuration length)
@@ -1670,6 +1829,33 @@ te::Plugin* Session::addClipEffect (te::Clip& c, const PluginDescription& d)
         return p.get();
     }
     return nullptr;
+}
+
+int Session::clipsToNewTrack (const Array<te::Clip*>& cs)
+{
+    const OneUndoStep one (*edit, "New track");
+    Array<te::AudioTrack*> from;
+    for (auto* c : cs) if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()); t != nullptr && ! isRack (*t) && c->getClipSlot() == nullptr) from.addIfNotAlreadyThere (t);
+    te::AudioTrack* last = nullptr;
+    for (auto* t : from)
+    {
+        auto copy = edit->copyTrack (t, endOfSong());
+        auto* nt = dynamic_cast<te::AudioTrack*> (copy.get());
+        if (nt == nullptr) continue;
+        Array<te::Clip*> old; for (auto* x : nt->getClips()) old.add (x);
+        for (auto* x : old) x->removeFromParent();
+        for (auto* sl : nt->getClipSlotList().getClipSlots()) if (sl != nullptr) if (auto* x = sl->getClip()) x->removeFromParent();
+        nt->state.removeProperty ("d4wnTakes", nullptr);
+        nt->setName (t->getName() + " 2");
+        for (auto* c : cs) if (c->getTrack() == t) { c->state.removeProperty ("d4wnTake", nullptr); c->state.removeProperty ("d4wnCut", nullptr); c->moveTo (*nt); }
+        silence (t);
+        last = nt;
+    }
+    if (last == nullptr) return 0;
+    selectTrack (last);
+    say (from.size() == 1 ? last->getName() + ": a new track with the same sound" : String (from.size()) + " new tracks with the same sounds");
+    changed();
+    return from.size();
 }
 
 te::AudioTrack* Session::clipOnOwnTrack (te::Clip& c)
@@ -2036,6 +2222,7 @@ void Session::setArmed (te::AudioTrack& t, bool arm)
     const bool inst = isInstrumentTrack (t) || &t == beatTrack();
     if (arm && ! inst) openAudioInputs();
     const String input = inputOf (t);
+    bool waveFound = false;
     for (auto* in : edit->getAllInputDevices())
     {
         auto& dev = in->getInputDevice();
@@ -2043,20 +2230,23 @@ void Session::setArmed (te::AudioTrack& t, bool arm)
         const bool wave = dev.getDeviceType() == te::InputDevice::waveDevice;
         /* a track with a keyboard of its own records that one, the others everything that is not taken */
         const auto* owner = midi ? keyboardOwner (dev.getName()) : nullptr;
-        const bool wanted = inst ? midi && (owner == &t || (owner == nullptr && (keysOf (t).isEmpty() || in->getTargets().contains (t.itemID)))) : (wave && (input.isEmpty() || dev.getName() == input));
+        const bool first = wave && ! dev.isTrackDevice() && ! waveFound && (input.isEmpty() || dev.getName() == input);   /* one input, not the pair and its halves */
+        waveFound = waveFound || first;
+        const bool wanted = inst ? midi && (owner == &t || (owner == nullptr && (keysOf (t).isEmpty() || in->getTargets().contains (t.itemID)))) : first;
         if (! wanted)
         {
             if (in->getTargets().contains (t.itemID)) in->setRecordingEnabled (t.itemID, false);
+            if (wave && ! inst && ! dev.isTrackDevice() && in->getTargets().contains (t.itemID)) [[maybe_unused]] auto r = in->removeTarget (t.itemID, nullptr);
             continue;
         }
         if (arm && ! in->getTargets().contains (t.itemID))
             [[maybe_unused]] auto r = in->setTarget (t.itemID, midi, nullptr, 0);
         if (in->getTargets().contains (t.itemID))
             in->setRecordingEnabled (t.itemID, arm);
-        if (wave) dev.setMonitorMode (arm ? te::InputDevice::MonitorMode::automatic : te::InputDevice::MonitorMode::off);
+        if (wave) dev.setMonitorMode (te::InputDevice::MonitorMode::automatic);     /* (another track may listen to it too) */
     }
-    /* an armed track hears its STIMMBRUCH at once: another delay, so the graph is made anew */
-    for (auto* p : t.pluginList.getPlugins()) if (auto* v = dynamic_cast<VoiceTunePlugin*> (p); v != nullptr && v->wantsLive() != v->isLiveNow()) { edit->restartPlayback(); break; }
+    /* what is heard is fixed when the graph is built, and STIMMBRUCH on the track goes over to LIVE or back with it */
+    if (! inst && ! edit->getTransport().isRecording()) edit->restartPlayback();
     changed();
 }
 
@@ -2941,6 +3131,18 @@ int Session::laneNote (int ch) const
     return chan->state.hasProperty ("d4wnMuteNote") ? (int) chan->state["d4wnMuteNote"] : chan->noteNumber.get();
 }
 
+void Session::setLaneNote (int ch, int note)
+{
+    const OneUndoStep one (*edit, "The note of a drum");
+    for (auto* c : stepClips())   /* the whole song, not only its first clip */
+        if (auto* chan = c->getChannels()[ch])
+        {
+            if (chan->state.hasProperty ("d4wnMuteNote")) chan->state.setProperty ("d4wnMuteNote", jlimit (1, 127, note), nullptr);
+            else chan->noteNumber = jlimit (1, 127, note);
+        }
+    changed();
+}
+
 void Session::setLaneMuted (int ch, bool m)
 {
     if (laneMuted (ch) == m) return;
@@ -3779,7 +3981,7 @@ Array<te::Clip*> Session::selectedClips() const
 }
 
 bool Session::isClipSelected (te::Clip* c) const { return c != nullptr && (clipSel.contains (c->itemID) || (clipSel.isEmpty() && c == selectedClip())); }
-void Session::selectOnly (te::Clip* c) { clipSel.clear(); if (c != nullptr) clipSel.add (c->itemID); changed(); }
+void Session::selectOnly (te::Clip* c) { clipSel.clear(); if (c != nullptr) { clipSel.add (c->itemID); headPicked = {}; } changed(); }
 void Session::toggleClipSelected (te::Clip* c)
 {
     if (c == nullptr) return;
@@ -3873,7 +4075,7 @@ void Session::splitClipsAtPlayhead()
         for (auto* t : tracks()) for (auto* c : t->getClips()) if (c->getPosition().time.contains (at)) cs.add (c);
     for (auto* c : cs)
         if (c->getPosition().time.contains (at) && at > c->getPosition().getStart())
-            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) ct->splitClip (*c, at);
+            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) if (auto* right = ct->splitClip (*c, at)) right->state.removeProperty ("d4wnCut", nullptr);   /* your cut, not one of comping */
     clipSel.clear();
     changed();
 }
@@ -3906,9 +4108,38 @@ void Session::splitClipsAt (double beat, te::Clip* clicked)
     else if (clicked != nullptr) cs.add (clicked);
     for (auto* c : cs)
         if (c->getPosition().time.contains (at) && at > c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0e-4))
-            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) ct->splitClip (*c, at);
+            if (auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack())) if (auto* right = ct->splitClip (*c, at)) right->state.removeProperty ("d4wnCut", nullptr);   /* your cut, not one of comping */
     clipSel.clear();
     changed();
+}
+
+bool Session::healHalves (te::Clip& l, te::Clip& r)
+{
+    if (auto *m1 = dynamic_cast<te::MidiClip*> (&l), *m2 = dynamic_cast<te::MidiClip*> (&r); m1 != nullptr && m2 != nullptr)
+    {
+        auto& ts = l.edit.tempoSequence;
+        const double gapB = ts.toBeats (m2->getPosition().getStart()).inBeats() - ts.toBeats (m1->getPosition().getEnd()).inBeats();
+        const double offB = m2->getOffsetInBeats().inBeats() - (m1->getOffsetInBeats().inBeats() + m1->getLengthInBeats().inBeats());
+        if (std::abs (gapB) >= 1.0e-4 || std::abs (offB) >= 1.0e-4 || m1->isLooping() || m2->isLooping()
+            || ! m1->getSequence().state.isEquivalentTo (m2->getSequence().state)) return false;
+        const auto newEnd = m2->getPosition().getEnd();
+        m2->removeFromParent();
+        m1->setEnd (newEnd, true);
+        return true;
+    }
+    auto* a1 = dynamic_cast<te::AudioClipBase*> (&l);
+    auto* a2 = dynamic_cast<te::AudioClipBase*> (&r);
+    if (a1 == nullptr || a2 == nullptr || a1->getPlaybackFile() != a2->getPlaybackFile()) return false;
+    const auto p1 = a1->getPosition(), p2 = a2->getPosition();
+    const double gap = (p2.getStart() - p1.getEnd()).inSeconds();
+    const double src = (p2.getOffset() - (p1.getOffset() + p1.getLength())).inSeconds();
+    if (std::abs (gap - src) > 2.0e-3 || std::abs (a1->getSpeedRatio() - a2->getSpeedRatio()) > 1.0e-6) return false;
+    const auto newEnd = p2.getEnd();
+    const auto out = a2->getFadeOut();
+    a2->removeFromParent();
+    a1->setEnd (newEnd, true);
+    a1->setFadeOut (out);
+    return true;
 }
 
 bool Session::glueToNext (te::Clip& c)
@@ -3921,40 +4152,35 @@ bool Session::glueToNext (te::Clip& c)
         if (o != &c && o->getPosition().getStart() >= end - te::TimeDuration::fromSeconds (1.0e-3)
             && (next == nullptr || o->getPosition().getStart() < next->getPosition().getStart())) next = o;
     if (next == nullptr) return false;
+    /* two halves of one cut heal, so long notes stay whole; other MIDI clips become one with the notes of both */
+    if (healHalves (c, *next)) { clipSel.clear(); changed(); return true; }
     auto* m1 = dynamic_cast<te::MidiClip*> (&c);
     auto* m2 = dynamic_cast<te::MidiClip*> (next);
-    if (m1 != nullptr && m2 != nullptr)
-    {
-        /* two halves of one cut (same notes inside, nothing moved): heal it, so long notes stay whole */
-        const double gapB = edit->tempoSequence.toBeats (m2->getPosition().getStart()).inBeats() - edit->tempoSequence.toBeats (m1->getPosition().getEnd()).inBeats();
-        const double offB = m2->getOffsetInBeats().inBeats() - (m1->getOffsetInBeats().inBeats() + m1->getLengthInBeats().inBeats());
-        if (std::abs (gapB) < 1.0e-4 && std::abs (offB) < 1.0e-4 && ! m1->isLooping() && ! m2->isLooping()
-            && m1->getSequence().state.isEquivalentTo (m2->getSequence().state))
-        {
-            const auto newEnd = m2->getPosition().getEnd();
-            m2->removeFromParent();
-            m1->setEnd (newEnd, true);
-            clipSel.clear(); changed();
-            return true;
-        }
-        Array<te::MidiClip*> both; both.add (m1); both.add (m2);
-        auto r = te::mergeMidiClips (both);
-        clipSel.clear(); changed();
-        return r.wasOk();
-    }
-    /* audio: two halves of one cut heal back into one clip, if nothing was moved in between */
-    auto* a1 = dynamic_cast<te::AudioClipBase*> (&c);
-    auto* a2 = dynamic_cast<te::AudioClipBase*> (next);
-    if (a1 == nullptr || a2 == nullptr || a1->getPlaybackFile() != a2->getPlaybackFile()) return false;
-    const auto p1 = a1->getPosition(), p2 = a2->getPosition();
-    const double gap = (p2.getStart() - p1.getEnd()).inSeconds();
-    const double src = (p2.getOffset() - (p1.getOffset() + p1.getLength())).inSeconds();
-    if (std::abs (gap - src) > 2.0e-3 || std::abs (a1->getSpeedRatio() - a2->getSpeedRatio()) > 1.0e-6) return false;
-    const auto newEnd = p2.getEnd();
-    a2->removeFromParent();
-    a1->setEnd (newEnd, true);
+    if (m1 == nullptr || m2 == nullptr) return false;
+    Array<te::MidiClip*> both; both.add (m1); both.add (m2);
+    auto r = te::mergeMidiClips (both);
     clipSel.clear(); changed();
-    return true;
+    return r.wasOk();
+}
+
+static Array<te::Clip*> fileTakes (te::ClipTrack& t)
+{
+    Array<te::Clip*> cs;
+    for (auto* c : t.getClips()) cs.add (c);
+    std::stable_sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+    for (auto* c : cs)
+    {
+        if (c->state.hasProperty ("d4wnTake")) continue;
+        int lane = 0;
+        for (bool clash = true; clash; )
+        {
+            clash = false;
+            for (auto* o : cs)
+                if (o != c && o->state.hasProperty ("d4wnTake") && (int) o->state["d4wnTake"] == lane && o->getPosition().time.overlaps (c->getPosition().time)) { clash = true; ++lane; break; }
+        }
+        c->state.setProperty ("d4wnTake", lane, nullptr);
+    }
+    return cs;
 }
 
 void Session::showTakes (te::AudioTrack& t, bool on)
@@ -3986,21 +4212,7 @@ void Session::showTakes (te::AudioTrack& t, bool on)
             for (int i = 0; i < parts.size(); ++i) parts[i]->setMuted (i != parts.size() - 1);
         }
         /* every clip gets its lane (pieces of a cut keep theirs); where takes overlap, the newest lane plays */
-        Array<te::Clip*> cs;
-        for (auto* c : t.getClips()) cs.add (c);
-        std::stable_sort (cs.begin(), cs.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
-        for (auto* c : cs)
-        {
-            if (c->state.hasProperty ("d4wnTake")) continue;
-            int lane = 0;
-            for (bool clash = true; clash; )
-            {
-                clash = false;
-                for (auto* o : cs)
-                    if (o != c && o->state.hasProperty ("d4wnTake") && (int) o->state["d4wnTake"] == lane && o->getPosition().time.overlaps (c->getPosition().time)) { clash = true; ++lane; break; }
-            }
-            c->state.setProperty ("d4wnTake", lane, nullptr);
-        }
+        const auto cs = fileTakes (t);
         for (auto* c : cs)
             for (auto* o : cs)
                 if (o != c && (int) o->state["d4wnTake"] > (int) c->state["d4wnTake"] && o->getPosition().time.overlaps (c->getPosition().time) && ! o->isMuted())
@@ -4009,25 +4221,134 @@ void Session::showTakes (te::AudioTrack& t, bool on)
     changed();
 }
 
+/* COMPING. A cut that comping made is marked on the piece behind it (d4wnCut): it heals by itself as soon as both sides are used
+   the same way, so a take is never in more pieces than you hear. Cuts of the scissors are yours and stay. Closer than this to the
+   end of a take nothing is cut: a loop's rounds are never exactly as long as each other, and that left crumbs in every lane. */
+static const auto takeCrumb = te::TimeDuration::fromSeconds (0.02);
+static const auto takeFade = te::TimeDuration::fromSeconds (0.005);     /* no click where one take hands over to the next */
+
+static void cutTakes (te::ClipTrack& t, te::TimePosition at, const te::Clip* notThis = nullptr)
+{
+    Array<te::Clip*> under;
+    for (auto* c : t.getClips())
+        if (c != notThis && at > c->getPosition().getStart() + takeCrumb && at < c->getPosition().getEnd() - takeCrumb) under.add (c);
+    for (auto* c : under) if (auto* right = t.splitClip (*c, at)) right->state.setProperty ("d4wnCut", true, nullptr);
+}
+
+static void compPiece (te::ClipTrack& t, te::Clip& take)
+{
+    const auto range = take.getPosition().time;
+    cutTakes (t, range.getStart(), &take);
+    cutTakes (t, range.getEnd(), &take);
+    for (auto* c : t.getClips())
+        if (c != &take && c->getPosition().getStart() >= range.getStart() - takeCrumb && c->getPosition().getEnd() <= range.getEnd() + takeCrumb) c->setMuted (true);
+    take.setMuted (false);
+}
+
+static void compPart (te::ClipTrack& t, int lane, te::TimePosition a, te::TimePosition b)
+{
+    cutTakes (t, a); cutTakes (t, b);
+    Array<te::Clip*> mine;
+    for (auto* c : t.getClips())
+        if (Session::takeOf (*c) == lane && c->getPosition().getStart() >= a - takeCrumb && c->getPosition().getEnd() <= b + takeCrumb) mine.add (c);
+    for (auto* c : mine) compPiece (t, *c);
+}
+
+static void mendTakes (te::ClipTrack& t)
+{
+    /* the piece right behind this one in the same take, cut off by comping */
+    auto behind = [&t] (te::Clip& c) -> te::Clip* {
+        for (auto* o : t.getClips())
+            if (o != &c && Session::takeOf (*o) == Session::takeOf (c) && (bool) o->state.getProperty ("d4wnCut", false)
+                && std::abs ((o->getPosition().getStart() - c.getPosition().getEnd()).inSeconds()) < 2.0e-3) return o;
+        return nullptr; };
+    for (bool again = true; again; )
+    {
+        again = false;
+        for (auto* c : t.getClips())
+            if (auto* o = behind (*c); o != nullptr && o->isMuted() == c->isMuted() && Session::healHalves (*c, *o)) { again = true; break; }
+    }
+    for (auto* c : t.getClips())
+        if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && ! a->isMuted())
+        {
+            if ((bool) a->state.getProperty ("d4wnCut", false) && a->getFadeIn() < takeFade) a->setFadeIn (takeFade);
+            if (behind (*a) != nullptr && a->getFadeOut() < takeFade) a->setFadeOut (takeFade);
+        }
+}
+
 void Session::compTake (te::Clip& take)
 {
     auto* ct = dynamic_cast<te::ClipTrack*> (take.getTrack());
     if (ct == nullptr) return;
-    const auto range = take.getPosition().time;
-    const auto eps = te::TimeDuration::fromSeconds (1.0e-4);
-    /* the other takes are cut at this take's edges, the pieces under it are muted */
-    for (auto edge : { range.getStart(), range.getEnd() })
-    {
-        Array<te::Clip*> under;
-        for (auto* c : ct->getClips())
-            if (c != &take && c->getPosition().time.contains (edge) && edge > c->getPosition().getStart() + eps) under.add (c);
-        for (auto* c : under) ct->splitClip (*c, edge);
-    }
-    for (auto* c : ct->getClips())
-        if (c != &take && c->getPosition().getStart() >= range.getStart() - eps && c->getPosition().getEnd() <= range.getEnd() + eps) c->setMuted (true);
-    take.setMuted (false);
+    const OneUndoStep one (*edit, "Use this take");
+    fileTakes (*ct);
+    compPiece (*ct, take);
+    mendTakes (*ct);
     clipSel.clear();
     changed();
+}
+
+void Session::compRange (te::Clip& take, double fromBeat, double toBeat)
+{
+    auto* ct = dynamic_cast<te::ClipTrack*> (take.getTrack());
+    if (ct == nullptr || toBeat <= fromBeat) return;
+    const OneUndoStep one (*edit, "Use a part of this take");
+    fileTakes (*ct);
+    compPart (*ct, takeOf (take), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, fromBeat))), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, toBeat))));
+    mendTakes (*ct);
+    clipSel.clear();
+    changed();
+}
+
+void Session::compWholeTake (te::Clip& take)
+{
+    auto* ct = dynamic_cast<te::ClipTrack*> (take.getTrack());
+    if (ct == nullptr) return;
+    const OneUndoStep one (*edit, "Use the whole take");
+    fileTakes (*ct);
+    Array<te::Clip*> mine;
+    for (auto* c : ct->getClips()) if (takeOf (*c) == takeOf (take)) mine.add (c);
+    for (auto* c : mine) compPiece (*ct, *c);
+    mendTakes (*ct);
+    clipSel.clear();
+    changed();
+}
+
+void Session::deleteTake (te::Clip& take)
+{
+    auto* ct = dynamic_cast<te::ClipTrack*> (take.getTrack());
+    if (ct == nullptr) return;
+    const OneUndoStep one (*edit, "Delete take");
+    fileTakes (*ct);
+    const int lane = takeOf (take);
+    Array<te::Clip*> gone; std::vector<te::TimeRange> played; std::set<int> others;
+    for (auto* c : ct->getClips())
+        if (takeOf (*c) == lane) { gone.add (c); if (! c->isMuted()) played.push_back (c->getPosition().time); }
+        else others.insert (takeOf (*c));
+    if (auto* sel = selectedClip()) for (auto* c : gone) if (sel == c) { selectClip (nullptr); break; }
+    for (auto* c : gone) c->removeFromParent();
+    /* where it played there is no hole: from the oldest to the newest take, so the newest has the last word */
+    for (auto& r : played) for (int l : others) compPart (*ct, l, r.getStart(), r.getEnd());
+    mendTakes (*ct);
+    silence (ct);
+    clipSel.clear();
+    changed();
+}
+
+int Session::deleteSilentTakes (te::AudioTrack& t)
+{
+    const OneUndoStep one (*edit, "Delete the takes that do not play");
+    fileTakes (t);
+    Array<te::Clip*> gone;
+    for (auto* c : t.getClips())
+        if (c->isMuted())
+            for (auto* o : t.getClips())      /* only takes: a muted clip on its own is none */
+                if (o != c && ! o->isMuted() && o->getPosition().time.overlaps (c->getPosition().time.expanded (takeCrumb))) { gone.add (c); break; }
+    if (auto* sel = selectedClip()) for (auto* c : gone) if (sel == c) { selectClip (nullptr); break; }
+    for (auto* c : gone) c->removeFromParent();
+    clipSel.clear();
+    changed();
+    return gone.size();
 }
 
 void Session::eraseClip (te::Clip& c)
