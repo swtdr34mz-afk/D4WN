@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 12.8
 - A song brought back after a crash counted as saved a moment later: closing D4WN did not ask, and the song was gone. Now it asks <!-- no-announce -->
 - Del on a track selects the next one, so Del again deletes that one too <!-- no-announce -->
 - BEAT: the waves of audio clips could stay empty until something changed <!-- no-announce -->
