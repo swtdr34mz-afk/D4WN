@@ -39,6 +39,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/BugReport.h"
 #include "PluginScan.h"
 #include "SwitchTest.h"
+#include "TestCrackle.h"
 #include "Robot.h"
 
 #if D4WN_FILM
@@ -4283,6 +4284,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */
             if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */
             if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */

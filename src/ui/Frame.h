@@ -376,7 +376,7 @@ private:
         return offer;
     }
     double offerNotes = 0;
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
 
     void rebuild()
     {

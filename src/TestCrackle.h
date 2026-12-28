@@ -1,0 +1,170 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 swtdr34mz - D4WN */
+/* Self-test `crackle`: a song plays while somebody clicks around in D4WN - another track, MIX, the synth in a track's header, a panel
+ * opened and closed. Two things are listened for: a jump in the sound itself (the song asks for audio block by block, tones without
+ * any highs run through every track, so a jump is easy to hear), and the sound card being kept waiting (a thread of its own asks for
+ * audio meanwhile, as a driver does). `plugins=/folder` puts the VST3s found there on tracks of their own. */
+#pragma once
+#include "Common.h"
+#include "ui/Views.h"
+#include <thread>
+
+struct CrackleTest
+{
+/* a tone that never jumps by itself: its phase only goes on when it is asked for sound */
+struct Tone : te::Plugin
+{
+    using te::Plugin::Plugin;
+    static inline const char* xmlTypeName = "d4wnToneTest";
+    static inline std::atomic<int> starts { 0 };
+    ~Tone() override { notifyListenersOfDeletion(); }
+    te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
+    int getNumOutputChannelsGivenInputs (int n) override { return jmin (n, 2); }
+    String getName() const override { return "Tone"; }
+    String getPluginType() override { return xmlTypeName; }
+    String getSelectableDescription() override { return "Tone"; }
+    void initialise (const te::PluginInitialisationInfo&) override { ++starts; }
+    void deinitialise() override {}
+    bool isSynth() override { return true; }
+    bool takesMidiInput() override { return true; }
+    bool producesAudioWhenNoAudioInput() override { return true; }
+    double phase = 0, hz = 110;
+    void applyToBuffer (const te::PluginRenderContext& c) override
+    {
+        if (c.destBuffer == nullptr) return;
+        for (int i = 0; i < c.bufferNumSamples; ++i) { const auto v = (float) (0.1 * std::sin (phase)); phase += MathConstants<double>::twoPi * hz / 48000.0; for (int k = 0; k < jmin (2, c.destBuffer->getNumChannels()); ++k) c.destBuffer->addSample (k, c.bufferStartSample + i, v); }
+    }
+};
+/* an instrument that comes 5 ms late, as many do: the engine holds the other tracks back by as much, and those 5 ms must never get lost */
+struct Late : Tone
+{
+    using Tone::Tone;
+    static inline const char* xmlTypeName = "d4wnLateTest";
+    ~Late() override { notifyListenersOfDeletion(); }
+    String getName() const override { return "Late"; }
+    String getPluginType() override { return xmlTypeName; }
+    double getLatencySeconds() override { return 240.0 / 48000.0; }
+};
+
+
+static int run (MainView& v, const StringArray& args)
+{
+    auto& se = v.session; auto& tv = v.track; int fails = 0;
+    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto ok = [&] (bool good, const String& what) { std::printf ("crackle: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! good) ++fails; };
+    const double rate = 48000; const int block = 128;
+    se.engine.getPluginManager().createBuiltInType<Tone>(); se.engine.getPluginManager().createBuiltInType<Late>();
+    se.edit->getTransport().stop (false, true);
+    auto& io = se.engine.getDeviceManager().getHostedAudioDeviceInterface();
+    te::HostedAudioDeviceInterface::Parameters hp; hp.sampleRate = rate; hp.blockSize = block; hp.inputChannels = 0; hp.useMidiDevices = true;
+    io.initialise (hp); io.prepareToPlay (rate, block); wait (300);
+    auto& dm = se.engine.getDeviceManager();
+    std::printf ("crackle: %d outputs, %.0f Hz, %d\n", dm.getNumWaveOutDevices(), dm.getSampleRate(), dm.getBlockSize());
+    if (auto* w = dm.getWaveOutDevice (0)) { w->setEnabled (true); dm.setDefaultWaveOutDevice (w->getDeviceID()); std::printf ("crackle: %s\n", w->getName().toRawUTF8()); }
+    se.edit->getTransport().freePlaybackContext(); wait (100); se.edit->getTransport().ensureContextAllocated(); wait (100);
+
+    /* three tracks with a tone, the third one late, and what lies in the folder */
+    Array<te::AudioTrack*> tones;
+    for (double hz : { 110.0, 82.4, 61.7 })
+    {
+        auto* t = se.addTrack (nullptr); if (t == nullptr) { ok (false, "a track"); return fails; }
+        auto p = se.edit->getPluginCache().createNewPlugin (tones.size() == 2 ? Late::xmlTypeName : Tone::xmlTypeName, {}); dynamic_cast<Tone*> (p.get())->hz = hz;
+        if (auto* own = instrumentOf (*t)) own->deleteFromParent();
+        t->pluginList.insertPlugin (p, 0, nullptr); t->setName ("TONE " + String (tones.size() + 1)); tones.add (t);
+    }
+    for (auto* t : se.tracks()) if (! tones.contains (t)) t->setMute (true);
+    for (auto& a : args) if (a.startsWith ("plugins=")) for (auto& f : File (a.substring (8)).findChildFiles (File::findFilesAndDirectories, false, "*.vst3")) { se.usePluginFiles ({ f }, nullptr); wait (4000); }
+    Array<te::AudioTrack*> guests; for (auto* t : se.tracks()) if (auto* p = instrumentOf (*t)) if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr) { guests.add (t); t->setMute (true); std::printf ("crackle: guest %s\n", p->getName().toRawUTF8()); }
+    v.setView (1); se.selectTrack (tones[0]); tv.setLower (TrackView::mixT); wait (600);
+    auto& tr = se.edit->getTransport(); tr.ensureContextAllocated(); wait (200);
+
+    AudioBuffer<float> b (2, block); MidiBuffer m; IIRFilter h[4];
+    for (auto& q : h) q.setCoefficients (IIRCoefficients::makeHighPass (rate, 5000.0, 0.7));
+    float edge = 0, peak = 0; int silent = 0, longest = 0;
+    auto ask = [&] (int blocks)
+    {
+        for (int k = 0; k < blocks; ++k)
+        {
+            b.clear(); io.processBlock (b, m);
+            for (int i = 0; i < block; ++i)
+            {
+                float x = b.getSample (0, i); peak = jmax (peak, std::abs (x)); silent = x == 0.0f ? silent + 1 : 0; longest = jmax (longest, silent);
+                for (auto& q : h) x = q.processSingleSampleRaw (x);
+                edge = jmax (edge, std::abs (x));
+            }
+        }
+    };
+    tr.play (false); wait (100); for (int k = 0; k < 60; ++k) { ask (12); wait (2); }
+
+    struct Deed { String name; std::function<void()> go; };
+    std::vector<Deed> deeds {
+        { "nothing", [] {} },
+        { "another track", [&] { se.selectTrack (tones[1]); } },
+        { "and back", [&] { se.selectTrack (tones[0]); } },
+        { "the late one", [&] { se.selectTrack (tones[2]); } },
+        { "back again", [&] { se.selectTrack (tones[0]); } },
+        { "an effect put in while it plays", [&] { if (auto p = se.edit->getPluginCache().createNewPlugin (te::LowPassPlugin::xmlTypeName, {})) { p->setEnabled (false); tones[1]->pluginList.insertPlugin (p, 1, nullptr); } } },
+        { "and taken out", [&] { for (auto* p : tones[1]->pluginList) if (dynamic_cast<te::LowPassPlugin*> (p) != nullptr) { p->deleteFromParent(); break; } } },
+        { "NOTES", [&] { tv.setLower (tv.notesNow()); } },
+        { "MIX", [&] { tv.setLower (TrackView::mixT); } },
+        { "4AM / K1T by its small synth", [&] { for (auto* t : se.tracks()) if (! tones.contains (t) && ! guests.contains (t) && soundOf (*t) != nullptr) { tv.pressSound (*t); break; } } },
+        { "MIX again", [&] { tv.setLower (TrackView::mixT); } },
+        { "BEAT", [&] { v.setView (0); } }, { "LIVE", [&] { v.setView (4); } }, { "the MIX room", [&] { v.setView (2); } }, { "TRACK", [&] { v.setView (1); } } };
+    for (int round = 0; round < 2; ++round)
+        for (auto* t : guests)
+        {
+            deeds.push_back ({ instrumentOf (*t)->getName() + " by its small synth", [&, t] { tv.pressSound (*t); } });
+            deeds.push_back ({ "MIX after " + instrumentOf (*t)->getName(), [&] { tv.setLower (TrackView::mixT); } });
+        }
+    if (guests.size() > 1) for (auto* t : guests) deeds.push_back ({ "straight to " + instrumentOf (*t)->getName(), [&, t] { tv.pressSound (*t); } });
+
+    /* 1: the sound itself */
+    for (auto& d : deeds)
+    {
+        edge = peak = 0; longest = 0; const int was = Tone::starts;
+        d.go();
+        for (int k = 0; k < 80; ++k) { ask (6); wait (3); }
+        const float dB = Decibels::gainToDecibels (edge / jmax (1.0e-6f, peak), -200.0f);
+        ok (peak > 0.02f && dB < -62.0f && longest < 32, d.name + ": hardest edge " + String (dB, 0) + " dB, peak " + String (peak, 3) + ", " + String (longest) + " samples of nothing, tones started again " + String (Tone::starts - was));
+    }
+
+    /* the guests themselves: a long note on each while its window opens and closes, beside the same without touching anything */
+    for (auto* t : guests)
+    {
+        for (auto* o : se.tracks()) o->setMute (o != t);
+        auto* other = guests[0] == t ? tones[0] : guests[0];
+        auto hold = [&] (const String& what, std::function<void()> go)
+        {
+            t->injectLiveMidiMessage (MidiMessage::noteOn (1, 40, (uint8) 100), {}); for (int k = 0; k < 120; ++k) { ask (6); wait (1); }
+            edge = peak = 0; longest = 0; silent = 0; go(); for (int k = 0; k < 60; ++k) { ask (6); wait (3); }
+            std::printf ("crackle: %s holds a note, %s: highs %.4f, peak %.3f, %d samples of nothing\n", instrumentOf (*t)->getName().toRawUTF8(), what.toRawUTF8(), edge, peak, longest);
+            t->injectLiveMidiMessage (MidiMessage::noteOff (1, 40), {}); for (int k = 0; k < 200; ++k) ask (6);
+        };
+        se.selectTrack (other); tv.setLower (TrackView::mixT); wait (300);
+        for (int k = 0; k < 3; ++k) hold ("nothing", [] {});
+        for (int k = 0; k < 2; ++k) { hold ("its small synth", [&] { tv.pressSound (*t); }); hold ("MIX", [&] { tv.setLower (TrackView::mixT); }); hold ("another track", [&] { se.selectTrack (other); }); }
+    }
+    for (auto* o : se.tracks()) o->setMute (! tones.contains (o));
+
+    /* 2: how long the sound card waits. This machine is no studio computer, so only a real stop counts */
+    std::atomic<bool> on { true }; std::atomic<double> worst { 0 }; std::atomic<int> late { 0 };
+    std::thread card ([&]
+    {
+        AudioBuffer<float> c (2, block); MidiBuffer mm; double next = Time::getMillisecondCounterHiRes(); const double step = 1000.0 * block / rate;
+        while (on)
+        {
+            c.clear(); const double t0 = Time::getMillisecondCounterHiRes(); io.processBlock (c, mm); const double t1 = Time::getMillisecondCounterHiRes();
+            if (t1 - t0 > worst) worst = t1 - t0;
+            if (t1 - t0 > step) ++late;
+            next = jmax (next + step, t1 - 20.0); while (Time::getMillisecondCounterHiRes() < next) Thread::sleep (1);
+        }
+    });
+    for (auto& d : deeds)
+    {
+        worst = 0; late = 0; const double t0 = Time::getMillisecondCounterHiRes(); d.go(); const double took = Time::getMillisecondCounterHiRes() - t0; wait (500);
+        std::printf ("crackle: card, %s: longest block %.1f ms, late %d, the click itself took %.0f ms\n", d.name.toRawUTF8(), worst.load(), late.load(), took);
+    }
+    on = false; card.join(); tr.stop (false, true);
+    std::printf ("crackle: %s\n", fails == 0 ? "all good" : "FAILED"); return fails;
+}
+};

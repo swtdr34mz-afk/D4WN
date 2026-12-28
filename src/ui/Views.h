@@ -194,7 +194,7 @@ private:
     CapButton recMore { "", 29 };
     int chipsShown = 0;
     int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS: which ones are on */
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
     Array<double> taps;
 public:
     void tap();
@@ -240,7 +240,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     Arrange (Session&, Host&);
@@ -1275,7 +1275,7 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
     PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
@@ -1305,7 +1305,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
 public:
     static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1446,7 +1446,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
-    friend struct TakesTest;
+    friend struct TakesTest; friend struct CrackleTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);
