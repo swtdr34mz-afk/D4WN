@@ -187,6 +187,10 @@ public:
 private:
     Session& s;
     CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
+    CapButton recMore { "", 29 };
+    int chipsShown = 0;
+    int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS: which ones are on */
+    friend struct TakesTest;
     Array<double> taps;
 public:
     void tap();
@@ -217,6 +221,7 @@ private:
         if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
+        if (chipMask() != chipsShown) { resized(); recMore.repaint(); }
         /* BEAT is a tab of TRACK: when the lit one changes (also from the DRUMS tab below), repaint all of them,
            or a button keeps half of its old glow */
         int mask = 0, bit = 0;
@@ -1282,20 +1287,21 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
 
-class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget
+class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
     friend struct TakesTest;
 public:
     static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
-    /* a sample dragged from SAMPLES over the DRUMS tab opens DRUMS, so it can go onto the docked machine */
+    /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
     bool isInterestedInFileDrag (const StringArray& f) override { return f.size() > 0 && File (f[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
-    void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && drumsTab.getBounds().contains (x, y)) setLower (drumsT); }
+    void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && notesTab.getBounds().contains (x, y)) setLower (drumsT); }
     void filesDropped (const StringArray& f, int, int) override   /* dropped anywhere else: new audio tracks at the start */
     {
         Array<File> fs; for (auto& x : f) fs.add (File (x));
         s_.importAudio (fs, nullptr, 0.0);
     }
     TrackView (Session&, Host&);
+    ~TrackView() override { s_.removeChangeListener (this); }
     void paint (Graphics&) override;
     void resized() override;
     /* the lower zone (Cubase's MixConsole / Editor / Drum Machine ... tabs): everything under the arrangement */
@@ -1304,6 +1310,7 @@ public:
     int lowerTab() const { return lower; }
     /* BEAT: the arrangement makes room for the big step view; tabs, instruments and devices stay */
     void setBeat (bool);
+    void modeChanged() { if (lower >= 0) setLower (lower); else resized(); tools.repaint(); repaint(); }      /* BEGINNER / PRO: other tools, other tabs */
     bool beatShown() const { return beatOn; }
     BeatGrid& beatGrid() { return grid; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
@@ -1335,23 +1342,33 @@ private:
         void paint (Graphics&) override;
         void mouseDown (const MouseEvent&) override;
         void mouseMove (const MouseEvent&) override;
-        Rectangle<float> toolRect (int t) const { return { 10.0f + (t - 1) * 38.0f, 4.0f, 34.0f, 26.0f }; }
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour, 4 FOLLOW, 5 IDEA, 6 F1N1SH */
+        /* BEGINNER: arrow, scissors, eraser and pencil (another one only while it is in the hand) */
+        bool toolShown (int t) const { return s.pro() || t == 1 || t == 3 || t == 5 || t == 8 || arr.tool == t; }
+        Rectangle<float> toolRect (int t) const { if (! toolShown (t)) return {}; int at = 0; for (int k = 1; k < t; ++k) at += toolShown (k) ? 1 : 0; return { 10.0f + (float) at * 38.0f, 4.0f, 34.0f, 26.0f }; }
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour (both in the clip's menu now), 4 FOLLOW, 5 IDEA, 6 F1N1SH */
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
         void makeIdea (Session::IdeaChoice, bool again);
         static Image ideaMenuPicture();
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton plugTab { "PLUGIN", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;
     MixView* mixC = nullptr;
     std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
-    CapButton mixTab { "MIX", 82 }, editorTab { "EDIT", 81 }, drumsTab { "DRUMS", 88 }, samplerTab { "SAMPLER", 89 },
-              chordsTab { "CHORDS", 90 }, remoteTab { "REMOTE", 94 }, po16Tab { "PO16", 97 }, modTab { "MODS", 85 }, zoneTab { "INSTRUMENTS", 84 };
+    /* four tabs that go with the selected track, and MORE for what one needs now and then */
+    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, moreTab { "MORE", 88 }, zoneTab { "INSTRUMENTS", 84 };
+    int notesNow() const;                /* the notes of a clip, or the steps of a drum track */
+    void openNotes();
+    void takeClip();
+    void openSound();                    /* the selected track's instrument (or its first effect) */
+    void moreMenu();
+    static const char* moreName (int which);
+    te::EditItemID trackSeen;
+    void changeListenerCallback (ChangeBroadcaster*) override;      /* another track: NOTES goes along */
     Component* lowerComp (int which) const;
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
@@ -1505,6 +1522,8 @@ private:
         }
     } fold { *this };
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
+    static constexpr int bugW = 58;
+    CapButton bugBtn { "BUG ?", 39 };
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; int zoomHere = 0; /* 1 the key editor, 2 TRACK / BEAT */ };
     HelpLine help;
     ChordBar chordBar { session };

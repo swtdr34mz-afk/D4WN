@@ -3475,51 +3475,36 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     remoteC = makeRemoteTab (s);
     po16C = makePo16Tab (s);
     addChildComponent (po16C.get());
-    addChildComponent (po16Tab);
-    po16Tab.textHeight = 11.0f;
-    po16Tab.isOn = [this] { return lower == po16T; };
-    po16Tab.onClick = [this] { tabClick (po16T); };
-    po16Tab.setTooltip ("PO16: the 16 pots of your Intech Studio PO16 - right-click one to put it on something");
-    po16Tab.setVisible (s.po16 != nullptr && s.po16->connected());
     if (s.po16 != nullptr)
-        s.po16->onFound = [safe = Component::SafePointer<TrackView> (this)] { if (auto* tv = safe.getComponent()) { tv->po16Tab.setVisible (true); tv->resized(); tv->setLower (po16T); } };
+        s.po16->onFound = [safe = Component::SafePointer<TrackView> (this)] { if (auto* tv = safe.getComponent()) tv->setLower (po16T); };
     samplesC = std::make_unique<SampleBrowser> (s);
     for (auto* c : { samplerC.get(), chordsC.get(), remoteC.get(), samplesC.get() }) addChildComponent (c);
-    const std::pair<CapButton*, int> tabs[] = { { &mixTab, mixT }, { &editorTab, editT }, { &drumsTab, drumsT }, { &samplerTab, samplerT },
-                                                { &chordsTab, chordsT }, { &remoteTab, remoteT }, { &modTab, modsT }, { &samplesTab, samplesT } };
-    for (auto& [b, w] : tabs)
-    {
-        addAndMakeVisible (b);
-        b->textHeight = 11.0f;
-        b->isOn = [this, w = w] { return lower == w; };
-        b->onClick = [this, w = w] { tabClick (w); };
-    }
+    for (auto* b : { &mixTab, &notesTab, &soundTab, &samplesTab, &moreTab }) { addAndMakeVisible (b); b->textHeight = 12.0f; }
+    mixTab.isOn = [this] { return lower == mixT; };                              mixTab.onClick = [this] { tabClick (mixT); };
+    notesTab.isOn = [this] { return lower == editT || lower == drumsT; };        notesTab.onClick = [this] { openNotes(); };
+    soundTab.isOn = [this] { return lower == pluginT; };                         soundTab.onClick = [this] { openSound(); };
+    samplesTab.isOn = [this] { return lower == samplesT; };                      samplesTab.onClick = [this] { tabClick (samplesT); };
+    moreTab.isOn = [this] { return moreName (lower) != nullptr; };               moreTab.onClick = [this] { moreMenu(); };
     mixTab.setTooltip ("MIX: the faders (F3)  |  double-click: big");
-    editorTab.setTooltip ("EDIT: the notes of the selected clip  |  double-click: big");
-    drumsTab.setTooltip ("DRUMS: the step sequencer of the beat (F2)  |  double-click: big");
-    samplerTab.setTooltip ("SAMPLER: the selected drum lane's sample - start, end, fades, tune, filter, slicing");
-    chordsTab.setTooltip ("CHORDS: one finger plays a chord, the melody always fits (F6)");
-    remoteTab.setTooltip ("REMOTE: your controller - what it is, what its knobs do, LEARN");
+    notesTab.setTooltip ("NOTES: the notes of the selected track, on a drum track its steps  |  double-click: big");
+    soundTab.setTooltip ("SOUND: the synth or drum machine of the selected track, or the effect you clicked  |  double-click: big");
     samplesTab.setTooltip ("SAMPLES: your samples like on Splice - play, DOWN: the next one plays, LEFT: stop, star = FAVOURITES, the two waves = what else sounds like this, drag onto a track or lane  |  double-click: big");
-    modTab.setTooltip ("MODS: LFOs, steps, random, follow and keys that move any knob (like Bitwig)");
+    moreTab.setTooltip ("MORE: CHORDS (F6), the SAMPLER of a drum lane, MODS that move any knob, REMOTE for your controller");
+    s.addChangeListener (this);
     addChildComponent (docked);
     docked.session = &s;
     docked.onGone = [this] { closePlugin(); };
     /* only where the old panel was open: another tab stays in front */
     docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
-    for (auto* b : { &plugTab, &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    for (auto* b : { &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
-    plugTab.isOn = [this] { return lower == pluginT; };
-    plugTab.onClick = [this] { tabClick (pluginT); };
-    plugTab.setTooltip ("The plugin opened last, here in the lower zone (SETUP: plugins in their own window)");
     popOut.text = "FLOAT";
     popOut.setTooltip ("Take this plugin into a window inside D4WN - drag it by its title, size it at its corner, DOCK puts it back. Right-click: a window of its own (e.g. for a second screen)");
     auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
-        plugTab.setVisible (false);
-        setLower (0);
+        setLower (notesNow());
         if (p == nullptr) return;
         if (! ownWindow && floatPluginHook()) floatPluginHook() (p.get());
         else p->showWindowExplicitly();
@@ -3580,6 +3565,82 @@ void TrackView::tabClick (int which)
     setLower (lower == which ? -1 : which);
 }
 
+const char* TrackView::moreName (int which)
+{
+    return which == chordsT ? "CHORDS" : which == samplerT ? "SAMPLER" : which == modsT ? "MODS" : which == remoteT ? "REMOTE" : which == po16T ? "PO16" : nullptr;
+}
+
+void TrackView::moreMenu()
+{
+    PopupMenu m;
+    auto add = [this, &m] (int which, const char* what) { m.addItem (String (moreName (which)) + "  -  " + what, true, lower == which, [this, which] { setLower (lower == which ? -1 : which); }); };
+    add (chordsT, "one finger plays a chord, the melody always fits  (F6)");
+    add (samplerT, "the selected drum lane: start, end, tune, filter, slicing");
+    add (modsT, "LFO, steps, random: they move any knob");
+    add (remoteT, "your controller, what its knobs do, LEARN");
+    if (s_.po16 != nullptr && s_.po16->connected()) add (po16T, "the 16 pots of your Intech Studio PO16");
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (moreTab));
+}
+
+int TrackView::notesNow() const
+{
+    auto* t = s_.selectedTrack();
+    if (auto* c = s_.selectedClip(); c != nullptr && c->getTrack() == t) return editT;      /* (drawn or played notes, on a drum track too; a clip of another track does not count) */
+    return t != nullptr && s_.isRack (*t) ? drumsT : editT;
+}
+
+/* the notes of the selected track, not of the one before */
+void TrackView::takeClip()
+{
+    if (auto* t = s_.selectedTrack())
+        if (auto* had = s_.selectedClip(); had == nullptr || had->getTrack() != t)
+        {
+            /* no clip in the hand: the one under the playhead, else the track's first */
+            te::MidiClip* first = nullptr;
+            const auto now = s_.edit->getTransport().getPosition();
+            for (auto* c : t->getClips())
+                if (auto* mc = dynamic_cast<te::MidiClip*> (c)) if (first == nullptr || mc->getPosition().time.contains (now)) first = mc;
+            if (first != nullptr) s_.selectClip (first);
+        }
+}
+
+void TrackView::openNotes()
+{
+    const int want = notesNow();
+    if (want == editT && lower != editT) takeClip();
+    tabClick (want);
+}
+
+void TrackView::openSound()
+{
+    if (lower == pluginT) { tabClick (pluginT); return; }
+    auto* t = s_.selectedTrack();
+    te::Plugin* p = nullptr;
+    if (t != nullptr)
+    {
+        if (auto* on = docked.shown(); on != nullptr && on->getOwnerTrack() == t) p = on;      /* the effect that was open there */
+        if (p == nullptr) for (auto* q : t->pluginList) if (dynamic_cast<KitPlugin*> (q) != nullptr) { p = q; break; }
+        if (p == nullptr) p = instrumentOf (*t);
+        if (p == nullptr) for (auto* q : t->pluginList) if (dynamic_cast<te::ExternalPlugin*> (q) != nullptr || dynamic_cast<VoiceTunePlugin*> (q) != nullptr) { p = q; break; }
+    }
+    if (p != nullptr) openPluginWindow (*p);
+    else { docked.clear(); setLower (pluginT); }
+    lastTab = pluginT; lastTabAt = Time::getMillisecondCounter();      /* (a double-click: big) */
+}
+
+/* NOTES is open and another track is picked: its notes, or its steps */
+void TrackView::changeListenerCallback (ChangeBroadcaster*)
+{
+    auto* t = s_.selectedTrack();
+    const auto id = t != nullptr ? t->itemID : te::EditItemID();
+    if (id == trackSeen) return;
+    trackSeen = id;
+    if (t == nullptr || (lower != editT && lower != drumsT)) return;
+    const int want = notesNow();
+    if (want == editT) takeClip();
+    if (want != lower) setLower (want);
+}
+
 void TrackView::sizeMenu()
 {
     if (! docked.hasOwnPanel()) return;
@@ -3614,7 +3675,7 @@ void TrackView::setLower (int which)
         if (which == pluginT && tabH.count (pluginT) == 0)
             tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
     }
-    if (which != pluginT && docked.shown() == nullptr) plugTab.setVisible (false);
+    moreTab.text = String (moreName (which) != nullptr ? moreName (which) : "MORE") + "  v";
     bar.setVisible (which >= 0);
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
@@ -3626,7 +3687,7 @@ void TrackView::setLower (int which)
     const double maxH = -1.0;
     const int wants = which == mixT ? 290 : which == drumsT ? 370 : which == po16T ? 380 : 120;
     layout.setItemLayout (2, jmin (wants, jmax (120, (int) avail - 110)), maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab, &plugTab, &po16Tab }) b->repaint();
+    for (auto* b : { &mixTab, &notesTab, &soundTab, &samplesTab, &moreTab }) b->repaint();
     resized();
 }
 
@@ -3656,25 +3717,15 @@ void TrackView::resized()
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (6);
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
-    const int plugW = jmin (200, 30 + (int) plugTab.text.length() * 8);
-    const int need = 4 * 74 + 4 * 88 + 8 * 4 + 8 + (po16Tab.isVisible() ? 68 : 0) + (! plugTab.isVisible() ? 0 : plugW + 6 + 110 + 4 + 110);
-    const float give = jlimit (0.6f, 1.0f, (float) tabs.getWidth() / (float) need);
+    const bool more = s_.pro() || moreName (lower) != nullptr;      /* (BEGINNER: only while one of them is open, by its key) */
+    const int need = 4 * 112 + (more ? 112 : 0) + 12 + (popOut.isVisible() ? 100 : 0) + (sizeBtn.isVisible() ? 110 : 0);
+    const float give = jlimit (0.55f, 1.0f, (float) tabs.getWidth() / (float) need);
     auto wide = [give] (int w) { return roundToInt ((float) w * give); };
-    for (auto* b : { &mixTab, &editorTab, &drumsTab, &samplerTab, &chordsTab, &remoteTab, &modTab, &samplesTab })
-    {
-        b->setBounds (tabs.removeFromLeft (b == &samplerTab || b == &chordsTab || b == &remoteTab || b == &samplesTab ? wide (88) : wide (74)));
-        tabs.removeFromLeft (4);
-    }
-    if (po16Tab.isVisible()) { po16Tab.setBounds (tabs.removeFromLeft (wide (64))); tabs.removeFromLeft (4); }
-    tabs.removeFromLeft (8);
-    plugTab.setBounds (tabs.removeFromLeft (wide (plugW)));
-    tabs.removeFromLeft (6);
-    {
-        auto pb = tabs.removeFromLeft (wide (110));
-        popOut.setBounds (pb);
-        tabs.removeFromLeft (4);
-        sizeBtn.setBounds (tabs.removeFromLeft (wide (110)));
-    }
+    moreTab.setVisible (more);
+    for (auto* b : { &mixTab, &notesTab, &soundTab, &samplesTab, &moreTab })
+        if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (108))); tabs.removeFromLeft (wide (4)); }
+    tabs.removeFromLeft (wide (12));
+    for (auto* b : { &popOut, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : 106))); tabs.removeFromLeft (wide (4)); }
     if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { upper.setBounds (r); return; }
     auto* lc = lowerComp (lower);
@@ -3686,8 +3737,7 @@ void TrackView::resized()
 void TrackView::closePlugin()
 {
     docked.clear();
-    plugTab.setVisible (false);
-    if (lower == 3) setLower (0);
+    if (lower == 3) setLower (notesNow());
 }
 
 bool TrackView::showPlugin (te::Plugin& p)
@@ -3697,8 +3747,6 @@ bool TrackView::showPlugin (te::Plugin& p)
     const bool ours = hasOwnPanel (p);
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
-    plugTab.text = p.getName().toUpperCase();
-    plugTab.setVisible (true);
     setLower (3);
     return true;
 }
@@ -4388,11 +4436,14 @@ void Arrange::sweep (Point<int> p)
 /* the bar above the arrangement: tools, SNAP and grid, Q, colour, FOLLOW */
 Rectangle<float> TrackView::Tools::item (int i) const
 {
-    const float x0 = toolRect (8).getRight() + 22.0f;
-    const float ws[] = { 58, 64, 34, 70, 74, 64, 70 };
+    float x0 = 0; for (int t = 1; t <= 8; ++t) x0 = jmax (x0, toolRect (t).getRight());
+    x0 += 22.0f;
+    const bool pro = s.pro();
+    const float ws[] = { 66, pro ? 72.0f : 0.0f, 0, 0, pro ? 80.0f : 0.0f, 74, 82 };
+    if (ws[i] <= 0) return {};
     float x = x0;
-    for (int k = 0; k < i; ++k) x += ws[k] + (k == 1 ? 14.0f : 6.0f);
-    return { x, 6.0f, ws[i], 22.0f };
+    for (int k = 0; k < i; ++k) if (ws[k] > 0) x += ws[k] + (k == 1 || k == 4 || (! pro && k == 0) ? 18.0f : 6.0f);
+    return { x, 5.0f, ws[i], 24.0f };
 }
 
 void TrackView::Tools::paint (Graphics& g)
@@ -4403,6 +4454,7 @@ void TrackView::Tools::paint (Graphics& g)
     for (int t = 1; t <= 8; ++t)
     {
         auto r = toolRect (t);
+        if (r.isEmpty()) continue;
         const bool on = arr.tool == t;
         cap (g, r, on ? 1.0f : 0.0f, 0, GLOW);
         Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
@@ -4411,7 +4463,7 @@ void TrackView::Tools::paint (Graphics& g)
     auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
     {
         cap (g, r, lit ? 1.0f : 0.0f, 0, GLOW);
-        print (g, t, r, Justification::centred, 10.5f, lit ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
+        print (g, t, r, Justification::centred, 11.5f, lit ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
     };
     const bool on = s.snapOn();
     const double gb = s.gridBeats();
@@ -4420,19 +4472,12 @@ void TrackView::Tools::paint (Graphics& g)
     const String gn = gb >= 4 ? "BAR" : tri ? "1/" + String (per * 2 / 3) + "T"
                     : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
     chip (item (0), "SNAP", on);
-    chip (item (1), gn + "  v", on);
-    chip (item (2), "Q", false);
-    {
-        auto r = item (3);
-        chip (r, "COLOUR", false);
-        g.setColour (s.selectedClips().isEmpty() ? Colour (0x30ffffff) : Session::clipColour (*s.selectedClips()[0], s.selectedTrack() != nullptr ? s.colourOf (*s.selectedTrack()) : GLOW));
-        g.fillRect (r.reduced (6, 0).removeFromBottom (3).translated (0, -2));
-    }
-    chip (item (4), "FOLLOW", s.follow());
+    if (! item (1).isEmpty()) chip (item (1), gn + "  v", on);
+    if (! item (4).isEmpty()) chip (item (4), "FOLLOW", s.follow());
     cap (g, item (5), 0.0f, 0, WARN);
-    print (g, "IDEA", item (5), Justification::centred, 10.5f, WARN);
+    print (g, "IDEA", item (5), Justification::centred, 11.5f, WARN);
     cap (g, item (6), 0.0f, 0, WARN);
-    print (g, "F1N1SH", item (6), Justification::centred, 10.5f, WARN);
+    print (g, "F1N1SH", item (6), Justification::centred, 11.5f, WARN);
     print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (6).getRight() + 16, 0, (float) getWidth() - item (6).getRight() - 24, (float) getHeight()),
            Justification::centredLeft, 11.0f, DIM);
 }
@@ -4452,31 +4497,6 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
             m.addItem (n, true, std::abs (s.gridBeats() - b) < 1.0e-6, [this, b = b] { s.setGrid (b); if (! s.snapOn()) s.setSnap (true); repaint(); arr.repaint(); });
         }
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (1).toNearestInt())));
-        return;
-    }
-    if (item (2).contains (e.position))
-    {
-        if (s.selectedClips().isEmpty()) { arr.say ("Q: select clips first - their notes go onto the grid"); return; }
-        s.quantizeClips (s.gridBeats());
-        arr.say ("QUANTIZED to the grid");
-        return;
-    }
-    if (item (3).contains (e.position))
-    {
-        if (s.selectedClips().isEmpty()) { arr.say ("COLOUR: select clips first"); return; }
-        PopupMenu m;
-        const uint32 cols[] = { 0xffe0524a, 0xffef8a3c, 0xffe8c547, 0xff8fce4f, 0xff3fbf7f, 0xff35c2c9, 0xff3c8de8, 0xff6a6cf0, 0xffa45ee8, 0xffe05fb2, 0xffb0b4bc, 0xff7a6a58 };
-        const char* names[] = { "Red", "Orange", "Yellow", "Lime", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink", "Grey", "Brown" };
-        for (int i = 0; i < 12; ++i)
-        {
-            PopupMenu::Item it (String (CharPointer_UTF8 ("\xe2\x96\xa0  ")) + names[i]);
-            it.colour = Colour (cols[i]);
-            it.action = [this, c = cols[i]] { s.colourClips (Colour (c)); repaint(); arr.repaint(); };
-            m.addItem (std::move (it));
-        }
-        m.addSeparator();
-        m.addItem ("Track colour", [this] { s.colourClips (Colours::transparentBlack); repaint(); arr.repaint(); });
-        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (3).toNearestInt())));
         return;
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
@@ -4706,8 +4726,6 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     for (int k = 1; k <= 8; ++k) if (toolRect (k).contains (e.position)) t = Arrange::toolName (k) + "  (key " + String (k) + ")";
     if (item (0).contains (e.position)) t = "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)";
     if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
-    if (item (2).contains (e.position)) t = "Q: the notes of the selected clips go onto the grid";
-    if (item (3).contains (e.position)) t = "COLOUR: paint the selected clips";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
     if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
     if (item (5).contains (e.position)) t = "IDEA: pick a genre and what you want - get parts to start from, free and offline (right-click: AGAIN)";

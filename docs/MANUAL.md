@@ -7,6 +7,8 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
+**BEGINNER** shows only what a first song needs, **PRO** everything. Switch any time: FILE, or SETUP > LOOK. Your song stays the same.
+
 Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything or say what to do (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
 
 Right-click **PLAY** or **STOP**: where the playhead goes. Each has its own answer: PLAY can pause, for example, while STOP goes back to the start.
@@ -37,7 +39,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
 The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
-a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** off: D4WN puts the plugin's
+a knob in the plugin > MIDI learn, turn a controller knob). REMOTE > **KNOBS TO PLUGIN** (MORE) off: D4WN puts the plugin's
 main knobs on them by itself. SETUP > RECORDING: "Forget the learned knobs".
 
 ## SAFE BY ITSELF
@@ -105,9 +107,8 @@ Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (glue), G / H / 
 | 7 | Mute | click or sweep over clips: muted (grey) |
 | 8 | Pencil | drag on empty space: a new MIDI clip (a click: one bar) |
 
-Next to it: **SNAP** and the grid (bar to 1/64, triplets), **Q** (the selected clips' notes onto the grid),
-**COLOUR** (paint the selected clips), **FOLLOW** (the view turns the page with the playhead - off by default, so
-nothing runs away while you zoom and edit). Bars, beats and the grid are drawn as lines over all tracks.
+Next to it: **SNAP** and the grid (bar to 1/64, triplets), **FOLLOW** (the view turns the page with the playhead - off by default, so
+nothing runs away while you zoom and edit). Bars, beats and the grid are drawn as lines over all tracks. Quantize and colour are in the right-click menu of a clip.
 
 **Groups** (Cubase's folder with a group channel): right-click a track header > Group > New group with this
 track, then put more tracks in (Group > Into ..., or drag a header next to a member). The group row closes and
@@ -154,12 +155,14 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **Swing:** right-click MIDI clips > Swing: the off-beat 16ths or 8ths come later.
 
-**PRE** next to REC: the count-in before recording. Click: on / off, right-click: 1 beat to 2 bars.
+**REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
+
+**Played without REC?** D4WN hears every note anyway. When you stop, NEXT STEP in the INSPECTOR asks: **KEEP IT**, and it is a clip. The same by hand: REC's arrow > **CAPTURE** (Ctrl+Shift+R). **R3W1ND** there does it for sound: the last 2 minutes of every input become clips.
 
 **One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /
-Drum Machine ...): **MIX** (the faders, F3), **EDIT** (the notes of a clip), **DRUMS** (the step sequencer, F2),
-**SAMPLER** (the selected drum lane's sample: start, end, fades, tune, filter, slicing), **CHORDS** (CHORD MODE, F6),
-**REMOTE** (your controller, its 8 knobs, LEARN) and **MODS**. Click a tab: open, click again: closed, double-click:
+Drum Machine ...), and they go with the selected track: **MIX** (the faders, F3), **NOTES** (the notes of its clip, on a drum track its steps),
+**SOUND** (its synth or drum machine, or the effect you clicked) and **SAMPLES**. **MORE** has **CHORDS** (CHORD MODE, F6), the **SAMPLER** (the
+selected drum lane: start, end, fades, tune, filter, slicing), **MODS** and **REMOTE** (your controller, its 8 knobs, LEARN). Click a tab: open, click again: closed, double-click:
 big. LIVE stays apart, for the stage.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
@@ -319,7 +322,7 @@ The SETUP button opens a window with seven places, in BEGINNER and PRO. Every se
 The search on top finds every setting (Ctrl+F). Up / Down changes the place, Esc or a click beside the window closes it, Space still plays.
 
 ## Bugs and ideas
-The bug button on the top right sends a report straight into the Discord forum - no login.
+**BUG ?** at the bottom right sends a report straight into the Discord forum - no login.
 
 ## Old computer, many synths
 

@@ -27,13 +27,17 @@ public:
 
     void initialise (const te::PluginInitialisationInfo& info) override { rate = info.sampleRate; dsp.prepare (info.sampleRate); classic.prepare (info.sampleRate); before.prepare (info.sampleRate); after.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
     void deinitialise() override {}
-    void reset() override { dsp.reset(); classic.reset(); }
+    /* the engine calls this while the sound may still be running through: emptied right then, the limiter's queue ran in circles for ever or
+       wrote beside its memory (found by the robot: PLAY and STOP with the mastering on). So the audio side does it, before its next block */
+    void reset() override { wipe = true; }
+    std::atomic<bool> wipe { false };
     void restorePluginStateFromValueTree (const ValueTree& v) override { te::copyValueTree (state, v, nullptr); load(); }
 
     void applyToBuffer (const te::PluginRenderContext& fc) override
     {
         if (fc.destBuffer == nullptr || fc.destBuffer->getNumChannels() < 2) return;
         float* ch[2] = { fc.destBuffer->getWritePointer (0, fc.bufferStartSample), fc.destBuffer->getWritePointer (1, fc.bufferStartSample) };
+        if (wipe.exchange (false)) { dsp.reset(); classic.reset(); }
         /* an export may go up to -1 dBFS; listening stays under the ear protection at -3 dBFS */
         params.ceilingDb = fc.isRendering ? -1.0f : -3.2f;
         params.ditherBits = fc.isRendering ? 24 : 0;   /* the master export is a 24-bit file */

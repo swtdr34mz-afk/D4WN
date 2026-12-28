@@ -36,6 +36,10 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     draw4am();
     addAndMakeVisible (top);
     addAndMakeVisible (help);
+    addAndMakeVisible (bugBtn);
+    bugBtn.textHeight = 10.5f; bugBtn.light = theme::REC;
+    bugBtn.onClick = [this] { reportBug(); };
+    bugBtn.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
     inspectorShown = session.uiSetting ("inspector", 1) != 0 || Hologram::enabled();
@@ -922,7 +926,7 @@ void MainView::applyMode()
 {
     top.applyMode();
     if ((top.view == 0 && ! session.shows (Session::beats)) || (top.view == 3 && ! session.shows (Session::hardware)) || (top.view == 4 && ! session.pro())) setView (1);
-    beat.repaint(); track.repaint(); mix.repaint();
+    track.modeChanged(); beat.repaint(); mix.repaint();
     session.changed();
 }
 
@@ -963,6 +967,7 @@ void MainView::resized()
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
     help.setBounds (r.removeFromBottom (22));
+    bugBtn.setBounds (help.getBounds().removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1));
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     /* the frame: the inspector on the left, with what is on the track */
@@ -991,6 +996,7 @@ void MainView::closeCardsForRobot()
 {
     startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset();
     closePalette(); closeSetup();
+    bye.reset(); goodbyeFile().deleteFile(); leave = [this] { bye.reset(); goodbyeFile().deleteFile(); };      /* (Dawn does not end the robot's day) */
 }
 void MainView::sayForRobot (int n)
 {
@@ -1079,6 +1085,7 @@ void MainView::openPalette()
                                "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, graphics", "HOLOGRAM: dance, talk, the tour" };
         for (int i = 0; i < setupui::numPages; ++i) add ("SETUP", what[i], "", [this, i] { openSetup (i); });
     }
+    add ("VIEW", session.pro() ? "BEGINNER: only what a first song needs" : "PRO: show everything", "", [this] { top.onMode(); });
     add ("SETUP", "Find plugins", "", [this] { scanPlugins(); });
     if (session.surfaceName.isNotEmpty()) add ("SETUP", "Controller " + session.surfaceName + ": teach the knobs again", "", [this] { session.surfaceRelearn(); });
     add ("SETUP", "Report a bug or an idea", "", [this] { reportBug(); });
@@ -1727,6 +1734,7 @@ void MainView::openSetup (int page)
     h.plugins  = [this] { scanPlugins(); };
     h.allAudio = [this] { audioSettings(); };
     h.tour     = [this] { startTour (1); };
+    h.mode     = [this] { top.onMode(); };
     h.closed   = [this] { MessageManager::callAsync ([sp = Component::SafePointer<MainView> (this), w = Component::SafePointer<SetupWindow> (setupWin.get())] { if (sp != nullptr && w != nullptr && sp->setupWin.get() == w) sp->closeSetup(); }); };
     h.reopen   = [sp = Component::SafePointer<MainView> (this)] (int p) { if (sp != nullptr) sp->openSetup (p); };
     h.key      = [this] (const KeyPress& k) { return keyPressed (k); };
@@ -1800,10 +1808,10 @@ void MainView::HelpLine::paint (Graphics& g)
     const String key ("Ctrl");
    #endif
     String hint = zoomHere == 0 ? String() : key + " + mouse wheel: zoom" + (zoomHere == 2 ? "  |  " + key + " + Shift + wheel: track heights" : String());
-    const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Ctrl+K: find anything  |  the bug button goes straight to the Discord");
+    const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Shift+F: the whole song  |  Ctrl+K: find anything");
     /* the zoom on the right while the mouse is over the song or the notes - as long as the line itself leaves room */
     auto wide = [] (const String& t) { return 7.0f * (float) t.length() * 0.92f; };
-    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (10);
+    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + 14);
     if (zoomHere == 2 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
     if (wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = {};
     if (hint.isNotEmpty()) theme::print (g, hint, area.removeFromRight (wide (hint)), Justification::centredRight, 11.5f, theme::GLOW.withAlpha (0.9f));
@@ -1877,7 +1885,7 @@ void MainView::buildTour()
     auto& st = tour->steps;
     st.push_back ({ "Hey, I'm D4WN - Dark 4ngel. Wired. Neural. Give me two minutes and you'll know your way around in here. I light up one spot at a time - you do the clicking.", {}, {}, {}, false,
                     [this] { setView (1); } });
-    st.push_back ({ "Up here you switch rooms: BEAT for patterns, TRACK for your song, MIX for the mixer, RIG for your hardware, LIVE for jamming.", {},
+    st.push_back ({ "Up here you switch rooms: TRACK for your song, BEAT for patterns, LIVE for jamming, MIX for the mixer.", {},
                     [this] { Rectangle<int> r; for (auto* t : { "BEAT", "TRACK", "MIX", "RIG", "LIVE" }) { auto a = areaOf (*this, capIn (top, t)); if (! a.isEmpty()) r = r.isEmpty() ? a : r.getUnion (a); } return r; } });
     st.push_back ({ "Every instrument is waiting over here. Drag one into your song and it becomes a new track. Or right-click it.", "There's your new track - already selected.",
                     [this] { return areaOf (*this, findShowing<InstrumentZone> (track)).getUnion (areaOf (*this, findShowing<Arrange> (track))); },
@@ -1893,8 +1901,8 @@ void MainView::buildTour()
                     [this] { return session.edit->getTransport().isPlaying(); } });
     st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::stop)); },
                     [this] { return ! session.edit->getTransport().isPlaying(); } });
-    st.push_back ({ "Zoomed in somewhere and lost? FULL shows the whole song again, start to end - Shift+F does the same. Click it.", "Everything in view.",
-                    cap ("FULL"), {}, true });
+    st.push_back ({ "Zoomed in somewhere and lost? Shift+F shows the whole song again, start to end. Ctrl+K finds everything else.", {},
+                    [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
     st.push_back ({ "Right-click any clip: copy, split, quantize, colour - and CLIP FX. That puts effects on this one clip only. Click a spot in the ruler and the playhead jumps there; with SNAP on it lands right on the beat.", {},
                     [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
     st.push_back ({ "Double-click a clip and its notes open down here in the KEY EDITOR. Draw, drag, stretch. Ctrl + mouse wheel zooms right where your mouse is. And STEP up top: with the song stopped, every chord you play on your keyboard lands on the next beat - VEL decides if it keeps how hard you hit.", {},
@@ -1918,7 +1926,7 @@ void MainView::buildTour()
     st.push_back ({ "Faders, pan, EQ, sends. Grab a fader and you'll hear it right away.", "Sounds better already.",
                     [this] { return areaOf (*this, &mix); }, {}, true,
                     [this] { if (! mixRoom.isVisible()) setView (2); } });
-    st.push_back ({ "When you want to record: pick a track and hit REC. Nothing armed? I arm the selected track for you.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
+    st.push_back ({ "When you want to record: pick a track and hit REC. The small arrow beside it has the count-in and the rest. Forgot to hit it? I listen anyway, and I will ask.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
                     [this] { setView (1); } });
     st.push_back ({ "SETUP has your sound card, the folder your songs go to, how D4WN looks, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });

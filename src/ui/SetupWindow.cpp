@@ -885,6 +885,9 @@ Page SetupWindow::build (int id)
     }
     else if (id == look)
     {
+        auto& much = card ("HOW MUCH YOU SEE");
+        much.rows.push_back ({ "The tools and tabs around your song", "BEGINNER: only what a first song needs. Nothing is lost, PRO has it", "beginner pro mode simple easy expert",
+                               ctl<Seg> (std::vector<Seg::Item> { { "BEGINNER", true }, { "PRO", true } }, s.pro() ? 1 : 0, std::function<void (int)> ([this] (int i) { if ((i == 1) != s.pro() && hooks.mode) hooks.mode(); })) });
         auto& z = card ("SIZE");
         const auto screen = screenAt100 (owner != nullptr ? owner.getComponent() : this);
         const int now = roundToInt (Desktop::getInstance().getGlobalScaleFactor() * 100.0f);

@@ -360,8 +360,12 @@ public:
         measurer = nullptr; meterPlug = nullptr; context = nullptr;
     }
 
+    /* in the small mixer ASSIST stands in the inspector, not on every strip as well; one that is on is seen here too */
+    bool assistHere() const { return t != nullptr && ((simple && getHeight() > 420) || ((compact || simple || low) && Assistant::isOn (*t))); }
+    bool assistWas = false;
     void assistLight()      /* in the CHANNEL line ASSIST is quiet until it is on or under the mouse */
     {
+        if (t != nullptr && (compact || low || simple) && assistHere() != assistWas) { resized(); return; }
         if (t == nullptr || compact || simple) return;
         const Colour want = low || Assistant::isOn (*t) || assistBtn.isMouseOver() ? GLOW : DIM;
         if (want != assistBtn.light) { assistBtn.light = want; assistBtn.repaint(); }
@@ -433,12 +437,14 @@ public:
                                   : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
         /* a low zone (the MIX tab under the arrangement): fader, pan, M/S and ASSIST; the channel's lines need more height */
         low = t != nullptr && ! compact && ! simple && r.getHeight() - faderH - 4 - 24 - 50 < 2 * headH + 2 * slotH + 64 + dyn.pitch;
-        const int above = 4 + 24 + (t != nullptr && (compact || simple || low) ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
+        const int above = 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
         faderH = jmin (faderH, jmax (90, r.getHeight() - above));
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
         if (! compact && ! simple) for (Component* c : { (Component*) &eq, (Component*) &dyn }) c->setVisible (! low);
-        if (t != nullptr && (compact || simple || low)) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
+        if (t != nullptr) assistBtn.setVisible (assistHere() || ! (compact || low || simple));
+        assistWas = assistHere();
+        if (assistHere()) { assistBtn.setBounds (r.removeFromBottom (22).reduced (2, 1)); r.removeFromBottom (2); }
         const bool tight = t == nullptr && ! compact && ! simple && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
         auto ms = r.removeFromBottom (tight ? 0 : 24);
         if (t != nullptr)

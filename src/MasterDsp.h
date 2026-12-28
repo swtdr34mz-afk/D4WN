@@ -366,7 +366,7 @@ private:
         const int cap = look + 2, bn = (int) box.size();
         while (qLen > 0 && need[(size_t) ((qHead + qLen - 1) % cap)] <= v) --qLen;
         need[(size_t) ((qHead + qLen) % cap)] = v; needAt[(size_t) ((qHead + qLen) % cap)] = clock; ++qLen;
-        while (clock - needAt[(size_t) qHead] > (unsigned) look) { qHead = (qHead + 1) % cap; --qLen; }
+        while (qLen > 1 && clock - needAt[(size_t) qHead] > (unsigned) look) {      /* (the newest always stays: this ends, whatever stands in there) */ qHead = (qHead + 1) % cap; --qLen; }
         const float top = need[(size_t) qHead];
         boxSum += (double) top - (double) box[(size_t) boxPos]; box[(size_t) boxPos] = top; ++clock;
         if (++boxPos >= bn) { boxPos = 0; boxSum = 0; for (float b : box) boxSum += b; }      /* no rounding error grows */

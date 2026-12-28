@@ -28,7 +28,7 @@ namespace setupui
 class SetupWindow : public Component, private Timer, private ChangeListener
 {
 public:
-    struct Hooks { std::function<void()> plugins, allAudio, tour, closed; std::function<void (int page)> reopen; std::function<bool (const KeyPress&)> key; };
+    struct Hooks { std::function<void()> plugins, allAudio, tour, closed, mode; std::function<void (int page)> reopen; std::function<bool (const KeyPress&)> key; };
     SetupWindow (Session&, Hooks);
     ~SetupWindow() override;
     void open (Component& over, int page);              /* on the desktop, in the middle of D4WN */

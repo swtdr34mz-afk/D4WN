@@ -190,7 +190,7 @@ public:
         if (list)
         {
             auto roomNow = [&] { return nextArea().getY() - 8 - used - channelH - 38; };
-            if (mode == Mode::track && nextText.isNotEmpty() && roomNow() < devices.wantedHeight())   /* a small screen: what is there goes before a tip */
+            if (mode == Mode::track && nextText.isNotEmpty() && ! offer && roomNow() < devices.wantedHeight())   /* a small screen: what is there goes before a tip */
             {
                 nextText = {};
                 for (auto& b : nextBtn) b.setVisible (false);
@@ -325,7 +325,7 @@ private:
     Rectangle<int> nextArea() const
     {
         int shown = 0; for (auto& b : nextBtn) if (b.isVisible()) ++shown;
-        const int h = shown > 2 ? 134 : 102;
+        const int h = shown > 2 ? 134 : shown > 0 ? 102 : 62;
         return nextText.isEmpty() ? Rectangle<int> (14, getHeight() - 10, getWidth() - 28, 0) : Rectangle<int> (14, getHeight() - h - 10, getWidth() - 28, h);
     }
 
@@ -339,19 +339,44 @@ private:
         auto* sc = s.stepClip();
         String now = String (v) + "|" + (t != nullptr ? t->itemID.toString() : String()) + "|" + (c != nullptr ? c->itemID.toString() + String (c->getSequence().getNumNotes()) : String())
                      + "|" + String (s.beatLane) + "|" + String (selectedNotes().size()) + "|" + String ((int64) (pointer_sized_int) (selectedNotes().isEmpty() ? nullptr : selectedNotes().getFirst())) + "|" + String (sc != nullptr ? sc->getChannels().size() : 0) + "|" + (t != nullptr ? String (t->pluginList.size()) : String());
-        now << "|" << (s.stepClip() != nullptr ? 1 : 0);
+        now << "|" << (s.stepClip() != nullptr ? 1 : 0) << "|" << (heardSomething() ? 1 : 0);
         if (t != nullptr && Session::isHardware (*t)) if (auto* hw = s.hardwareOf (*t)) now << "|" << hw->outputDevice.get() << (s.externalIsThere (*t) ? 1 : 0) << hw->inputDevice.get() << (s.externalHears (*t) ? 1 : 0) << s.channelSetting (*t) << (hw->manualAdjustMs.get() == 0.0 ? 0 : 1);
         if (now != sig) { sig = now; rebuild(); }
         else if (++slow % (light::now() ? 4 : 2) == 0 || ModifierKeys::currentModifiers.isAnyMouseButtonDown())
             repaint (0, 0, getWidth(), holo.isVisible() ? holo.getY() : getHeight());   /* (she draws herself: eight times a second her whole picture came on top) */
         devices.update();
         /* a tip for a track stands for a while, then the space is hers again; it does not come back */
-        if (mode == Mode::track && nextText.isNotEmpty() && Time::getMillisecondCounter() - tipSince > 20000 && ! nextArea().contains (getMouseXYRelative()))
+        if (mode == Mode::track && nextText.isNotEmpty() && ! offer && Time::getMillisecondCounter() - tipSince > 20000 && ! nextArea().contains (getMouseXYRelative()))
         {
             tipsDone.addIfNotAlreadyThere (nextText);
             sig = {};
         }
     }
+
+    /* CAPTURE without its button: D4WN hears every note anyway (MidiCapture.h). Six or more, then a pause, and REC was off: she offers
+       to keep it, for a minute. Two times NOT NOW in a row and she stops asking until the next start. The notes are only looked
+       through once per pause, not on every tick */
+    bool offer = false; int refused = 0; uint64_t heardCount = 0; double heardAt = 0, recUntil = -1, offerUntil = 0; bool heardNew = false;
+    static String heardTip() { return "That was good. You were not recording. I was."; }
+    bool heardSomething()
+    {
+        auto& cap = midicap::Shared::get();
+        const double now = Time::getMillisecondCounterHiRes();
+        const auto w = cap.written.load();
+        if (w != heardCount) { heardCount = w; heardAt = now; heardNew = true; }
+        if (s.edit->getTransport().isRecording() || s.countingIn()) { recUntil = now; heardNew = offer = false; }
+        if (offer && (now > offerUntil || cap.usedUntil.load() >= offerNotes)) offer = false;
+        if (heardNew && now - heardAt > 1500.0)
+        {
+            heardNew = false;
+            const auto take = midicap::lastTake (cap.snapshot(), now, jmax (recUntil, cap.usedUntil.load()));
+            offer = refused < 2 && take.notes.size() >= 6;
+            if (offer) { offerUntil = now + 60000.0; offerNotes = take.notes.back().on; }
+        }
+        return offer;
+    }
+    double offerNotes = 0;
+    friend struct TakesTest;
 
     void rebuild()
     {
@@ -420,8 +445,8 @@ private:
             clipBtn[0].onClick = [this] { s.quantizeClips (0.25); sig = {}; };
             clipBtn[1].onClick = [this] { humanize (s.selectedClip()); sig = {}; };
             clipBtn[2].onClick = [this] { s.duplicateClips (1); sig = {}; };
-            if (off > 0) next (String (off) + (off == 1 ? " note sits" : " notes sit") + " off the 16th grid.", { { "QUANTIZE", [this] { s.quantizeClips (0.25); sig = {}; } } });
-            else if (n >= 4) next ("Every note sits exactly on the grid - a little life?", { { "HUMANIZE", [this] { humanize (s.selectedClip()); sig = {}; } }, { "DUPLICATE", [this] { s.duplicateClips (1); } } });
+            if (off > 0) next (String (off) + (off == 1 ? " note sits" : " notes sit") + " off the 16th grid. QUANTIZE puts them on it.", {});
+            else if (n >= 4) next ("Every note sits exactly on the grid. HUMANIZE gives them a little life.", {});      /* (the button is right above) */
             else if (n == 0) next ("The clip is empty: play it in with R, or draw notes below.", {});
         }
         else if (mode == Mode::notes)
@@ -459,7 +484,7 @@ private:
             clipBtn[1].onClick = [shift] { shift (12); };
             clipBtn[2].onClick = [shift] { shift (-12); };
             if (off == 0 && notes.size() >= 3)
-                next ("Every selected note sits exactly on the grid - a little life?", { { "HUMANIZE", [this] { humanizeNotes (selectedNotes()); sig = {}; } } });
+                next ("They all sit exactly on the grid. HUMANIZE gives them a little life.", {});
             else if (off > 0)
                 next (String (off) + " of them sit off the 16th grid.", { { "SNAP TO 16THS", [this] {
                     auto* c = s.selectedClip(); if (c == nullptr) return;
@@ -535,6 +560,12 @@ private:
                                  { "NOT NOW", [this, kickTip] { tipsDone.addIfNotAlreadyThere (kickTip); sig = {}; } } });
         }
         else { title = "NOTHING SELECTED"; sub = "click a track, a clip or a rack lane"; colour = DIM; }
+        /* played, but REC was off: the best tip there is */
+        if (offer)
+        {
+            for (auto& b : nextBtn) { b.setVisible (false); b.onClick = nullptr; }
+            next (heardTip(), { { "KEEP IT", [this] { offer = false; refused = 0; s.say (s.captureMidi()); sig = {}; } }, { "NOT NOW", [this] { offer = false; ++refused; sig = {}; } } });
+        }
         if (nextText.isNotEmpty() && nextText != lastTip) tipSince = Time::getMillisecondCounter();
         lastTip = nextText;
         resized();
