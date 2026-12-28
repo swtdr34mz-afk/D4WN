@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.1
 - Tidied up: 34 buttons that are always there instead of 46, and they are bigger. Nothing is gone. What belongs to recording is behind the small arrow beside REC (count-in, AUTO Q, KEYS, AUTO, how a take lands, CAPTURE, R3W1ND). Whatever is on stands lit beside the display <!-- no-announce -->
 - Played something good without REC? She asks you: KEEP IT <!-- no-announce -->
 - Four tabs below instead of eight, and they go with the selected track: MIX, NOTES (on a drum track the steps), SOUND, SAMPLES. MORE has CHORDS, the SAMPLER, MODS and REMOTE <!-- no-announce -->
