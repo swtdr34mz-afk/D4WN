@@ -744,7 +744,7 @@ void BeatGrid::paint (Graphics& g)
                 }
     g.setColour (sodium::HOT); g.fillRect (phx - 0.75f, (float) rulerH, 1.5f, (float) (getHeight() - rulerH));
     if (rows.empty())
-        print (g, "Nobody home yet.\nClick here for a drum rack, or pick an instrument on the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
+        print (g, "Nobody home yet.\nClick here for a drum rack, or drag an instrument in from the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
     screen.painted (Time::getMillisecondCounterHiRes() - began);
 }
 

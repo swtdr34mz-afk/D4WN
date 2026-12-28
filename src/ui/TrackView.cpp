@@ -61,6 +61,17 @@ void openNew (te::AudioTrack* t)
     });
 }
 
+void openNew (te::Plugin* p)
+{
+    if (p == nullptr || ! openNewInstrument()) return;
+    te::Plugin::Ptr keep (p);
+    MessageManager::callAsync ([keep] {
+        if (keep->getOwnerTrack() == nullptr) return;      /* (undone already) */
+        if (auto* x = dynamic_cast<te::ExternalPlugin*> (keep.get()); x != nullptr && x->getAudioPluginInstance() == nullptr) return;
+        openPluginWindow (*keep);
+    });
+}
+
 static double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
 
 /* =============================================================================== Arrange === */
@@ -244,7 +255,7 @@ void Arrange::groupMenu (te::FolderTrack& g)
     if (auto* sel = s.selectedTrack(); sel != nullptr && s.groupOf (*sel) != &g)
         m.addItem ("Put " + sel->getName() + " into this group", [this, keep, sel] { s.addToGroup (*sel, *keep); repaint(); });
     m.addItem ("Effect on the whole group ...", [this, keep] {
-        host.showEffectMenu ([this, keep] (const PluginDescription& d) { s.addEffect (*keep, d); });
+        host.showEffectMenu ([this, keep] (const PluginDescription& d) { openNew (s.addEffect (*keep, d)); });
     });
     m.addSeparator();
     m.addItem ("Ungroup (the tracks stay)", [this, keep] { s.ungroup (*keep); repaint(); });
@@ -1188,7 +1199,7 @@ void Arrange::mouseDown (const MouseEvent& e)
     }
     if (e.x < headerW)
     {
-        if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); }); return; }
+        if (addButton().contains (e.getPosition())) { host.askNewTrack(); return; }
         auto* t = ts[row];
         if (t == nullptr) return;
         for (int b = 0; b < headerButtons (row); ++b)
@@ -3455,7 +3466,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     zoneTab.textHeight = 11.0f;
     zoneTab.isOn = [this] { return zoneOpen; };
     zoneTab.onClick = [this] { zoneOpen = ! zoneOpen; zone.setVisible (zoneOpen); resized(); repaint(); };
-    zoneTab.setTooltip ("The instruments on the right: click one for a new track, drag it onto a track to swap");
+    zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
     addAndMakeVisible (keys);
     addChildComponent (mods);
     addAndMakeVisible (bar);
@@ -3694,8 +3705,8 @@ bool TrackView::showPlugin (te::Plugin& p)
 
 /* ======================================================================== InstrumentZone === */
 /* The plugin shelf on the right, like Cubase's MediaBay/plugin collections but quicker: SYNTH, INSTR, DRUM or FX,
-   then a shelf (ALL, the stars, your own folders), then the icons. Click = new track (instrument) or onto the
-   selected track (effect); drag onto a track = swap the instrument / add the effect; drag onto a folder chip = file it. */
+   then a shelf (ALL, the stars, your own folders), then the icons. Drag into the song = new track, onto a track = swap the
+   instrument / add the effect, onto a folder chip = file it; right-click = the same by name. A click alone does nothing. */
 InstrumentZone::InstrumentZone (Session& se) : s (se)
 {
     addAndMakeVisible (search);
@@ -3736,14 +3747,18 @@ void InstrumentZone::rebuild()
     if (! tabs.contains (tab)) tab = tabs[0];
     for (auto& t : tabs)
     {
-        if (t == icons::fxShelf)
-            for (int k = 0; k < notefx::numKinds; ++k) { add (Session::noteFxDesc (k), t, true); now.getReference (now.size() - 1).group = "NOTE FX  /  BEFORE THE SYNTH"; }
+        auto* on = s.selectedTrack();
+        const bool audio = on != nullptr && ! s.isInstrumentTrack (*on) && ! s.isRack (*on);
+        auto notes = [&] {
+            for (int k = 0; k < notefx::numKinds; ++k) { add (Session::noteFxDesc (k), t, true); now.getReference (now.size() - 1).group = "NOTE FX  /  BEFORE THE SYNTH"; } };
+        if (t == icons::fxShelf && ! audio) notes();      /* (on an audio track they are no use: at the end) */
         for (auto& d : ours) if (icons::shelfOf (d) == t) add (d, t, true);
         for (auto& d : oursFx) if (icons::shelfOf (d) == t) add (d, t, true);
         if (t == icons::synthShelf) { Item it; it.name = "4AM"; it.tab = t; it.group = "BUILT IN"; it.id = "inst:builtin"; it.key = "builtin"; now.add (it); }
         if (t == icons::synthShelf) { Item it; it.desc = Session::externalDesc (Session::anyExternal); it.name = it.desc->name; it.tab = t; it.group = "BUILT IN"; it.id = "inst:external"; it.key = "external"; now.add (it); }
         for (auto& d : others) if (icons::shelfOf (d) == t) add (d, t, false);
         for (auto& d : othersFx) if (icons::shelfOf (d) == t) add (d, t, false);
+        if (t == icons::fxShelf && audio) notes();
     }
     items = now;
     layoutTiles();
@@ -3751,6 +3766,18 @@ void InstrumentZone::rebuild()
 }
 
 void InstrumentZone::resized() { layoutTiles(); }
+
+/* another track was picked: an audio track wants effects, so FX comes up by itself. Whoever clicks a tab decides */
+void InstrumentZone::followTrack()
+{
+    auto* t = s.selectedTrack();
+    const auto id = t != nullptr ? t->itemID : te::EditItemID();
+    if (id == trackSeen) return;
+    trackSeen = id;
+    if (t == nullptr || ! search.isEmpty()) return;
+    if (! s.isInstrumentTrack (*t) && ! s.isRack (*t)) { if (tab != icons::fxShelf) { tabBefore = tab; tab = icons::fxShelf; scrollY = 0; } }
+    else if (tabBefore.isNotEmpty()) { tab = tabBefore; tabBefore = {}; scrollY = 0; }
+}
 
 /* is item i on the current shelf (and found by the search)? */
 bool InstrumentZone::shows (const Item& it) const
@@ -3943,11 +3970,36 @@ void InstrumentZone::chipMenu (int id)
     m.showMenuAsync (PopupMenu::Options().withMousePosition());
 }
 
-void InstrumentZone::tileMenu (int i)
+void InstrumentZone::tileMenu (int i) { menuOf (i).showMenuAsync (PopupMenu::Options().withMousePosition()); }
+
+PopupMenu InstrumentZone::menuOf (int i)
 {
     auto& lib = PluginLibrary::get();
     const auto it = items[i];
     PopupMenu m, folders;
+    m.addSectionHeader (it.name.toUpperCase());
+    {
+        /* the track's name stands in the line: you see what it is about before you click */
+        auto* t = s.selectedTrack();
+        const auto id = t != nullptr ? t->itemID : te::EditItemID();
+        auto now = [this, id] { return dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, id)); };
+        const String name = t != nullptr ? t->getName().toUpperCase() : String();
+        if (it.fx)
+        {
+            const bool fits = t != nullptr && (Session::noteFxKind (*it.desc) < 0 || s.isInstrumentTrack (*t) || s.isRack (*t));
+            m.addItem (t == nullptr ? String ("ADD TO TRACK  (select one first)") : "ADD TO " + name, fits, false, [this, now, it] { if (auto* x = now()) openNew (s.addEffect (*x, *it.desc)); });
+        }
+        else
+        {
+            m.addItem ("ADD NEW TRACK", [this, it] { openNew (s.addTrack (it.desc.has_value() ? &*it.desc : nullptr)); s.changed(); });
+            /* a drum track takes a drum machine, a synth track the others */
+            const bool machine = it.desc.has_value() && Session::isLinkMachine (it.desc->name);
+            const bool fits = t != nullptr && (s.isRack (*t) ? it.desc.has_value() && it.key != "external" && it.tab != icons::synthShelf : s.isInstrumentTrack (*t) && ! machine);
+            m.addItem (fits ? "REPLACE " + name + (! t->getClips().isEmpty() ? "  (its notes stay)" : "") : String ("REPLACE  (select a ") + (machine ? "drum" : "synth") + " track first)", fits, false,
+                       [this, now, it] { if (auto* x = now()) { s.setInstrument (*x, it.desc.has_value() ? &*it.desc : nullptr); openNew (x); s.changed(); } });
+        }
+    }
+    m.addSeparator();
     m.addItem (lib.isFavourite (it.key) ? "Remove from favourites" : String::fromUTF8 ("\xe2\x98\x85 Favourite"), [k = it.key] { PluginLibrary::get().toggleFavourite (k); });
     for (int f = 0; f < lib.folders.size(); ++f)
         folders.addItem (lib.folders[f].name, true, lib.inFolder (f, it.key), [f, k = it.key] {
@@ -3961,7 +4013,7 @@ void InstrumentZone::tileMenu (int i)
     m.addSeparator();
     if (it.key != "builtin" && it.key != "external")
         m.addItem (lib.isHidden (it.key) ? "Show it again" : "Hide it (never used)", [k = it.key] { PluginLibrary::get().setHidden (k, ! PluginLibrary::get().isHidden (k)); });
-    m.showMenuAsync (PopupMenu::Options().withMousePosition());
+    return m;
 }
 
 void InstrumentZone::mouseDown (const MouseEvent& e)
@@ -4023,13 +4075,7 @@ void InstrumentZone::mouseUp (const MouseEvent& e)
     const int i = tileAt (e.position);
     if (i < 0) return;
     auto& it = items.getReference (i);
-    if (it.fx)
-    {
-        if (auto* t = s.selectedTrack(); t != nullptr && it.desc) s.addEffect (*t, *it.desc);
-        return;
-    }
-    openNew (s.addTrack (it.desc.has_value() ? &*it.desc : nullptr));
-    s.changed();
+    s.say (it.name.toUpperCase() + (it.fx ? ": drag it onto a track, or right-click it" : ": drag it into the song for a new track, or right-click it"));
 }
 
 void InstrumentZone::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
@@ -4126,11 +4172,11 @@ void Arrange::itemDropped (const SourceDetails& d)
     auto* t = s.tracks()[row];
     if (d.description.toString().startsWith ("fx:"))
     {
-        if (t != nullptr && desc != nullptr) s.addEffect (*t, *desc);
+        if (t != nullptr && desc != nullptr) openNew (s.addEffect (*t, *desc));
         repaint();
         return;
     }
-    if (t != nullptr && (s.isInstrumentTrack (*t) || s.isRack (*t))) s.setInstrument (*t, desc);
+    if (t != nullptr && (s.isInstrumentTrack (*t) || s.isRack (*t))) { s.setInstrument (*t, desc); openNew (t); }
     else openNew (s.addTrack (desc));
     repaint();
 }

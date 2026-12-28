@@ -409,7 +409,7 @@ void BeatGrid::mouseMove (const MouseEvent& e)
         else if (p.y < (float) rulerH) { if (hands->grabAt (p) == Arrange::Grab::none) handsTip = "CHORDS: double-click: a new chord  |  right-click: chord tools"; }
         else if (r != nullptr && r->isSteps() && (tool() == Arrange::draw || tool() == Arrange::erase)) handsTip = tool() == Arrange::draw ? "DRAW: steps on, as far as you drag" : "ERASE: steps off, as far as you drag";
     }
-    else if (p.x < (float) headW && r == nullptr && p.y >= (float) rulerH) { lend(); if (hands->addButton().toFloat().contains (p)) handsTip = "+ TRACK: a new instrument or audio track"; }
+    else if (p.x < (float) headW && r == nullptr && p.y >= (float) rulerH) { lend(); if (hands->addButton().toFloat().contains (p)) handsTip = "+ TRACK: a synth, drums, a microphone or a synth beside the computer"; }
     setMouseCursor (cursor);
 }
 

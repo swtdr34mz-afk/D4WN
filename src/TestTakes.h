@@ -240,6 +240,60 @@ struct TakesTest
                 ok (se.tracks().size() == tracks, "Del: once more deletes no track");
             }
         }
+        {   /* the shelf on the right: a click changes nothing, the right-click says what it will do; + TRACK and the input */
+            auto& z = v.track.zone; auto names = [&] { StringArray n; for (auto* t : se.tracks()) n.add (t->getName()); return n; };
+            auto tileOf = [&] (const String& key) { for (int i = 0; i < z.items.size(); ++i) if (z.items[i].key == key) return i; return -1; };
+            auto run = [&] (int tile, const String& start) {
+                PopupMenu m = z.menuOf (tile);
+                for (PopupMenu::MenuItemIterator it (m); it.next();) if (it.getItem().text.startsWith (start)) { const auto t = it.getItem().text; if (it.getItem().isEnabled && it.getItem().action) { it.getItem().action(); return t; } return "(grey) " + t; }
+                return String(); };
+            v.setView (1); z.showTab (0); wait (100);
+            auto before = names();
+            for (auto& pl : z.placed) if (z.items[pl.item].key == "builtin") { const auto c = pl.r.getCentre(); z.mouseDown (ev (z, c, c)); z.mouseUp (ev (z, c, c)); break; }
+            wait (250); ok (names() == before, "shelf: a plain click changes nothing");
+            ok (run (tileOf ("builtin"), "ADD NEW") == "ADD NEW TRACK" && se.tracks().size() == before.size() + 1, "shelf: right-click, ADD NEW TRACK"); wait (250);
+            auto* mine = se.selectedTrack();
+            ok (mine != nullptr && v.track.openPlugin() == instrumentOf (*mine), "shelf: its panel is open");
+            mine->setName ("LEAD"); if (auto* fa = dynamic_cast<FourAmPlugin*> (instrumentOf (*mine))) if (auto* k = fa->getAutomatableParameter (0).get()) k->setParameter (k->valueRange.end, sendNotificationSync);
+            wait (150); const auto id = mine->itemID; const float turned = instrumentOf (*mine)->getAutomatableParameter (0)->getCurrentValue();
+            if (auto* c = se.addClip (*mine, te::BeatPosition(), te::BeatDuration::fromBeats (4))) dynamic_cast<te::MidiClip*> (c)->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1), 100, 0, nullptr);
+            auto lead = [&] { return dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, id)); };
+            const int count = se.tracks().size();
+            const auto said = run (tileOf ("builtin"), "REPLACE"); wait (250);
+            ok (said.startsWith ("REPLACE LEAD") && se.tracks().size() == count && lead()->getClips().size() == 1 && lead()->getName() == "LEAD", "shelf: REPLACE swaps the synth, notes and the name stay (" + said + ")");
+            ok (std::abs (instrumentOf (*lead())->getAutomatableParameter (0)->getCurrentValue() - turned) > 0.01f, "shelf: it is a new one");
+            se.stepBack(); wait (300);
+            ok (lead() != nullptr && instrumentOf (*lead()) != nullptr && std::abs (instrumentOf (*lead())->getAutomatableParameter (0)->getCurrentValue() - turned) < 0.01f, "shelf: UNDO brings the old one back, with its knobs");
+            se.selectTrack (se.beatTrack()); wait (60);
+            ok (run (tileOf ("builtin"), "REPLACE").startsWith ("(grey)"), "shelf: a synth does not replace the drums");
+            /* the effects */
+            se.selectTrack (lead()); wait (60);
+            auto fxAt = [&] { for (int i = 0; i < z.items.size(); ++i) if (z.items[i].fx && z.items[i].desc && Session::isVoiceTune (*z.items[i].desc)) return i; return -1; };
+            if (ok (fxAt() >= 0, "shelf: STIMMBRUCH is there"))
+            {
+                z.showTab (0); auto* au = se.addAudioTrack (true); wait (120);
+                ok (z.tab == "FX", "shelf: an audio track shows FX");
+                ok (run (fxAt(), "ADD TO") == "ADD TO " + au->getName().toUpperCase(), "shelf: ADD TO says which track"); wait (250);
+                ok (v.track.openPlugin() != nullptr && v.track.openPlugin()->getOwnerTrack() == au, "shelf: the new effect is open");
+                se.selectTrack (lead()); wait (120); ok (z.tab == "SYNTH", "shelf: back on a synth track, SYNTH again");
+                /* + TRACK */
+                const int n = se.tracks().size();
+                const auto add = arr.addButton().toFloat().getCentre(); click (arr, add); wait (120);
+                if (ok (v.newTrack != nullptr && v.newTrack->misfit().isEmpty() && se.tracks().size() == n, "+ TRACK: four tiles " + (v.newTrack != nullptr ? v.newTrack->misfit() : String())))
+                {
+                    picture (v, "hands-newtrack.png");
+                    const auto c = v.newTrack->tile (NewTrackCard::mic).toFloat().getCentre(); v.newTrack->mouseDown (ev (*v.newTrack, c, c)); wait (400);
+                    ok (se.tracks().size() == n + 1 && v.newTrack != nullptr && v.newTrack->asksInput() && ! se.isArmed (*se.selectedTrack()), "+ TRACK: MIC makes an audio track, not armed, and asks for its input");
+                    if (v.newTrack != nullptr) v.newTrack->keyPressed (KeyPress (KeyPress::escapeKey));
+                    wait (100); ok (v.newTrack == nullptr && se.tracks().size() == n + 1, "+ TRACK: Esc closes it, the track stays");
+                }
+                v.askNewTrack(); v.newTrack->choose (NewTrackCard::drums); wait (300);
+                ok (se.tracks().size() == n + 2 && se.isRack (*se.selectedTrack()) && v.newTrack == nullptr && v.track.lowerTab() == TrackView::drumsT, "+ TRACK: DRUMS, with its steps open");
+                for (int w : { 1100, 1536 }) { const auto was = v.getBounds(); v.setSize (w, w == 1100 ? 640 : 864); v.askNewTrack(); wait (30); const auto m = v.newTrack->misfit(); ok (m.isEmpty(), "+ TRACK fits " + String (w) + " " + m); v.newTrack.reset(); v.setBounds (was); }
+            }
+            for (int k = se.tracks().size(); --k >= before.size();) se.deleteTrack (se.tracks()[k]);
+            wait (200); v.track.setLower (TrackView::mixT);
+        }
         {   /* Del again and again: the tracks below go one after the other, nothing above them */
             for (int k = 0; k < 3; ++k) { auto* x = se.addTrack (nullptr); x->setName ("X" + String (k)); }
             wait (200); const int all = se.tracks().size(), firstX = all - 3;
@@ -313,6 +367,17 @@ struct TakesTest
         auto listen = [&] (float& l, float& r) { TestCard::peak (0) = 0; TestCard::peak (1) = 0; wait (350); l = TestCard::peak (0); r = TestCard::peak (1); };
         float l = 0, r = 0;
         TestCard::mic() = 0.3f; wait (300);
+        se.selectTrack (mic); v.askInput (*mic); wait (100);      /* + TRACK > MIC: which input is it */
+        if (v.newTrack != nullptr)
+        {
+            float most = 0; for (int k = 0; k < 40; ++k) { wait (30); for (int i = 0; i < v.newTrack->numInputs(); ++i) most = jmax (most, v.newTrack->levelOf (i)); }
+            ok (v.newTrack->misfit().isEmpty() && v.newTrack->numInputs() > 0, "+ TRACK: " + String (v.newTrack->numInputs()) + " inputs, loudest " + String (most, 2) + " " + v.newTrack->misfit());
+            ok (most > 0.05f, "+ TRACK: the level moves");
+            picture (v, "hands-input.png");
+            const int last = v.newTrack->numInputs() - 1; const auto want = v.newTrack->inputName (last); v.newTrack->pick (jmax (0, last)); ok (se.inputOf (*se.selectedTrack()) == want, "+ TRACK: a click takes that input");
+            v.newTrack->keyPressed (KeyPress (KeyPress::escapeKey)); wait (100); ok (v.newTrack == nullptr, "+ TRACK: Esc closes it");
+        }
+        se.setInput (*mic, ins[1]); wait (300);
         listen (l, r); ok (l < 0.003f && r < 0.003f, "monitor: off, nothing is heard (" + String (l, 4) + ")");
         v.setView (1); wait (100);
         const int mr = se.tracks().indexOf (mic);
