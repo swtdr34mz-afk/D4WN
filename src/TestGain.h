@@ -153,3 +153,81 @@ void testAutoGainLive (MainView& v, Expect expect)
     w->shut(); wait (300);
     std::printf ("autogainlive: ok\n");
 }
+
+/* self-test `matching`: MATCH around a plugin that makes it 9 dB louder - heard in an export, found while it plays, UNDO, a copy, a turned knob */
+template <typename Expect>
+void testMatch (MainView& v, Expect expect)
+{
+    auto& se = v.session;
+    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    se.newSong(); wait (300);
+    auto& ts = se.edit->tempoSequence;
+    auto range = [&] (double a, double b) { return te::TimeRange (ts.toTime (te::BeatPosition::fromBeats (a)), ts.toTime (te::BeatPosition::fromBeats (b))); };
+    auto* t = se.addAudioTrack(); t->setName ("LOUD"); t->setSolo (true);      /* (the test song has a beat) */
+    auto wav = File::createTempFile (".wav");
+    {
+        AudioBuffer<float> b (1, 44100 * 8); for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.05f * (float) std::sin (i * 0.05));
+        if (auto* os = wav.createOutputStream().release()) if (std::unique_ptr<AudioFormatWriter> w { WavAudioFormat().createWriterFor (os, 44100, 1, 24, {}, 0) }) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+    t->insertWaveClip ("tone", wav, { range (0, 16), te::TimeDuration() }, false);
+    auto level = [&] {
+        File f = File::createTempFile (".wav");
+        se.renderPiece (f, range (4, 8), [] (const File&) {});
+        for (int i = 0; i < 600 && se.exporting(); ++i) wait (25);
+        AudioFormatManager fm; fm.registerBasicFormats(); std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f)); double sum = 0; int n = 1;
+        if (r != nullptr) { n = (int) r->lengthInSamples; AudioBuffer<float> x (2, n); r->read (&x, 0, n, 0, true, true); for (int i = 0; i < n; ++i) sum += x.getSample (0, i) * x.getSample (0, i); }
+        r.reset(); f.deleteFile();
+        return 10.0 * std::log10 (sum / n + 1.0e-10);
+    };
+    /* the effect: PRE. It is no insert of yours, so the menu does not offer it, but the way through the engine is the same */
+    auto* p = se.ensurePre (*t);
+    expect (! match::can (*p) && ! match::can (*se.eqOf (t)), "match: not for D4WN's own hidden parts");
+    const double dry = level();
+    auto* gain = p->par[PrePlugin::GAIN].get(); gain->setParameter (9.0f, sendNotification);
+    const double loud = level();
+    auto* um = &se.edit->getUndoManager();
+    um->beginNewTransaction(); p->state.setProperty ("d4wnMatch", true, um); se.matches.tend (*se.edit);
+    /* what the audio thread does: 4 seconds through the plugin, as the engine calls it */
+    auto play = [&] {
+        AudioBuffer<float> b (2, 480); double in = 0, out = 0;
+        p->baseClassInitialise ({ te::TimePosition(), 48000.0, 480 });
+        for (int i = 0; i < 400; ++i)
+        {
+            for (int k = 0; k < 480; ++k) for (int c = 0; c < 2; ++c) b.setSample (c, k, 0.05f * (float) std::sin ((i * 480 + k) * 0.05));
+            if (i > 350) for (int k = 0; k < 480; ++k) in += b.getSample (0, k) * b.getSample (0, k);
+            te::PluginRenderContext rc (&b, 0, 480, nullptr, 0.0, { te::TimePosition::fromSeconds (i * 0.01), te::TimeDuration::fromSeconds (0.01) }, true, false, false, true);
+            p->applyToBufferWithAutomation (rc);
+            if (i > 350) for (int k = 0; k < 480; ++k) out += b.getSample (0, k) * b.getSample (0, k);
+        }
+        p->baseClassDeinitialise();
+        se.matches.tend (*se.edit);
+        return 10.0 * std::log10 (out / in);
+    };
+    const double left = play();
+    const double matched = level();
+    std::printf ("match: dry %.2f, louder %.2f, matched %.2f dB in the file, %.2f dB left live, says %s\n", dry, loud, matched, left, match::words (*p).toRawUTF8());
+    expect (std::abs (loud - dry - 9.0) < 0.3 && std::abs (matched - dry) < 0.2 && std::abs (left) < 0.1, "match: as loud as without it, live and in the export");
+    expect (std::abs ((float) p->state["d4wnMatchDb"] + 9.0f) < 0.1f, "match: the song knows the gain");
+    /* a knob */
+    gain->setParameter (4.0f, sendNotification); se.matches.tend (*se.edit);
+    expect (match::words (*p).endsWith ("..."), "match: a knob was turned, it listens again");
+    expect (std::abs (play()) < 0.1 && std::abs ((float) p->state["d4wnMatchDb"] + 4.0f) < 0.1f, "match: and finds the new level");
+    /* off is off, also by UNDO */
+    um->beginNewTransaction(); p->state.setProperty ("d4wnMatch", false, um); se.matches.tend (*se.edit);
+    expect (std::abs (play() - 4.0) < 0.05 && match::words (*p).isEmpty(), "match: off is the effect as it is");
+    se.stepBack(); se.matches.tend (*se.edit);
+    expect (match::isOn (*p) && std::abs (play()) < 0.1, "match: UNDO brings it back with its gain");
+    /* the menu, on a real effect */
+    auto* fx = se.addEffect (*t, Session::voiceTuneDesc());
+    expect (fx != nullptr && match::can (*fx), "match: an effect can have it");
+    if (fx != nullptr)
+    {
+        match::set (*fx, true); expect (match::isOn (*fx) && match::words (*fx) == "...", "match: on, it listens");
+        PopupMenu m; match::addTo (m, fx); expect (m.getNumItems() == 2, "match: the menu has the switch and LISTEN AGAIN");
+        se.selectTrack (t); wait (500);
+        { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("match.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+        se.stepBack(); wait (300); expect (! match::isOn (*fx), "match: one UNDO");
+    }
+    se.newSong(); wait (300); wav.deleteFile();
+    std::printf ("match: ok\n");
+}

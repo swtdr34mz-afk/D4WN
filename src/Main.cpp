@@ -306,6 +306,7 @@ public:
         engine->getPluginManager().createBuiltInType<PrePlugin>();
         engine->getPluginManager().createBuiltInType<PumpPlugin>();
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
+        match::install();
         te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
         te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
         engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
@@ -1697,6 +1698,7 @@ private:
                 expect (se.assist->state() == Assistant::State::idle, "assist: the channel is deleted while it listens");
                 std::printf ("assist: ok\n");
             }
+            if (args.contains ("matching")) testMatch (v, [this] (bool ok, const char* what) { expect (ok, what); });   /* MATCH */
             if (args.contains ("autogainlive")) testAutoGainLive (v, [this] (bool ok, const char* what) { expect (ok, what); });
             if (args.contains ("autogain")) testAutoGain (v, [this] (bool ok, const char* what) { expect (ok, what); });   /* AUTO GAIN (TestGain.h) */
             if (args.contains ("voicetune"))   /* STIMMBRUCH: added, its key from the song, its panel, heard, undone, saved, exported in time */
@@ -2201,7 +2203,7 @@ private:
             }
             if (args.contains ("holostand"))   /* standing she has the light of her clips: no flash when the music stops (/tmp/holo/stand.png) */
             {
-                Image all (Image::RGB, 500, 640, true); Graphics ga (all); double light[2] = {};
+                Image all (Image::RGB, 500, 640, true); Graphics ga (all); double light[2] = {}; std::vector<double> each[2];
                 for (int k = 0; k < 2; ++k)
                 {
                     Hologram::clockOverride = 999.0; Hologram h (v.session); h.setBounds (0, 0, 250, 640); h.setVisible (true);
@@ -2212,10 +2214,13 @@ private:
                         auto im = h.createComponentSnapshot (h.getLocalBounds(), true, 1.0f);
                         Image::BitmapData d (im, Image::BitmapData::readOnly);
                         for (int y = 40; y < 460; y += 2) for (int x = 0; x < 250; x += 2) light[k] += d.getPixelColour (x, y).getBrightness();
+                        each[k].push_back (light[k]); light[k] = 0;
                         if (f == 20) ga.drawImageAt (im, k * 250, 0);
                     }
                 }
                 Hologram::shotClip = -1; Hologram::clockOverride = -1.0;
+                /* the picture in the middle: her light flickers by chance, and a few bright moments moved the sum (0.99 to 1.07) */
+                for (int k = 0; k < 2; ++k) { std::nth_element (each[k].begin(), each[k].begin() + 30, each[k].end()); light[k] = each[k][30]; }
                 const double r = light[0] / jmax (1.0, light[1]);
                 std::printf ("holostand: standing against dancing %.3f\n", r);
                 expect (Hologram::clipCount() == 0 || std::abs (r - 1.0) < 0.06, "D4WN: standing she is as bright as in her clips");

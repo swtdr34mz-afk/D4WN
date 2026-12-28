@@ -915,6 +915,7 @@ public:
                     PopupMenu m;
                     m.addItem ("Open", [p] { openPluginWindow (*p); });
                     m.addItem ("Bypass", true, ! insertIsOn (*p), [this, p] { insertSetOn (*p, ! insertIsOn (*p)); repaint(); });
+                    match::addTo (m, p, [this] { repaint(); });
                     m.addSeparator();
                     m.addItem ("Remove", ! Session::isMasteringPlugin (*p), false, [this, p] { p->deleteFromParent(); s.changed(); });
                     m.showMenuAsync ({});
@@ -1142,6 +1143,7 @@ public:
                 PopupMenu m;
                 m.addItem ("Open", [p] { openPluginWindow (*p); });
                 m.addItem ("Bypass", true, ! insertIsOn (*p), [this, p] { insertSetOn (*p, ! insertIsOn (*p)); repaint(); });
+                match::addTo (m, p, [this] { repaint(); });
                 m.addSeparator();
                 m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); repaint(); });
                 m.showMenuAsync ({});
@@ -1694,6 +1696,7 @@ struct ChannelDetail : Component, private ChangeListener
                 PopupMenu m;
                 m.addItem ("Open", [p] { openPluginWindow (*p); });
                 m.addItem ("Bypass", true, ! p->isEnabled(), [this, p] { p->setEnabled (! p->isEnabled()); repaint(); });
+                match::addTo (m, p, [this] { repaint(); });
                 m.addSeparator();
                 m.addItem ("Remove", [this, p] { p->deleteFromParent(); s.changed(); });
                 m.showMenuAsync ({});

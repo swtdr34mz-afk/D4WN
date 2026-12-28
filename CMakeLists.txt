@@ -114,6 +114,7 @@ target_sources(SwtdDaw PRIVATE
     src/SongPack.cpp
     src/Assist.cpp
     src/GainStager.cpp
+    src/Match.cpp
     src/Print.cpp
     src/SongFinish.cpp
     third_party/h4nd/src/LinkServer.cpp
@@ -293,6 +294,9 @@ add_test(NAME assist COMMAND AssistTest)
 add_executable(GainTest tests/gain_test.cpp)
 target_compile_features(GainTest PRIVATE cxx_std_20)
 add_test(NAME gain COMMAND GainTest)
+add_executable(MatchTest tests/match_test.cpp)
+target_compile_features(MatchTest PRIVATE cxx_std_20)
+add_test(NAME match COMMAND MatchTest)
 add_executable(SayTest tests/say_test.cpp src/Say.cpp)
 target_compile_features(SayTest PRIVATE cxx_std_20)
 target_link_libraries(SayTest PRIVATE juce::juce_core)
@@ -309,7 +313,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_roundtrip COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1200 800 x slice WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_learn COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x learn WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_mixroom COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1400 900 x abmix arranger WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist autogain WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_assist COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x assist autogain matching WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_print COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 1000 x print printrec WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_finish COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 950 x finish WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_blind COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 2 1500 950 x blind WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

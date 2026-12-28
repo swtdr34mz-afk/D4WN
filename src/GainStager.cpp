@@ -100,6 +100,7 @@ int GainStager::apply (const Plan& p)
             if (r.fader != 0.0f) if (auto* v = faderOf (*t); v != nullptr && v->getVolumeDb() > -90.0f) v->setVolumeDb (jmin (gain::topFader, v->getVolumeDb() + r.fader));
             break;
         }
+    match::listenAgain (*s.edit);                    /* the effects get another level now */
     s.changed();
     return n;
 }
