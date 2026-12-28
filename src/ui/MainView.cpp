@@ -1072,6 +1072,14 @@ void MainView::openPalette()
     add ("TRACK", "Audio track, stereo (synth, mixer)", "", [this] { session.addAudioTrack (false); session.changed(); });
     add ("FILE", "F1N1SH: a whole song out of this loop", "", [this] { setView (1); track.finishSong(); });
     add ("MIX", "AUTO GAIN: every channel at the right level (gain staging)", "", [this] { openGainWindow(); });
+    add ("MIX", "MATCH: all effects of the selected track as loud as without them", "", [this] {
+        if (auto* t = session.selectedTrack())
+        {
+            const OneUndoStep one (*session.edit, "MATCH");
+            int n = 0; for (auto* p : t->pluginList.getPlugins()) if (match::can (*p)) { match::set (*p, true); ++n; }
+            session.say (n == 0 ? "MATCH: " + t->getName() + " has no effects" : "MATCH is on for " + String (n) + (n == 1 ? " effect" : " effects") + " on " + t->getName() + ". Play the song, it listens for 3 seconds");
+        }
+    });
     add ("TRACK", "Bounce the selected track to audio", "", [this] { if (auto* t = session.selectedTrack()) session.bounceInPlace (*t); });
     add ("TRACK", "PUMP on all synth tracks", "", [this] { if (auto* t = session.selectedTrack()) session.pumpAllLike (*t); });
     add ("TRACK", "PUMP off everywhere", "", [this] { session.pumpAllOff(); });

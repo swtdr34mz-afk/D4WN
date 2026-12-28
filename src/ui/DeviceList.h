@@ -84,6 +84,8 @@ public:
         if (t != nullptr) for (auto* p : t->pluginList.getPlugins()) if (shown (*p) || dynamic_cast<NoteFxPlugin*> (p) != nullptr) now << "|" << p->itemID.toString() << (p->isEnabled() ? "" : "x");
         if (t != nullptr && s.takesNoteFx (*t)) now << "n";
         if (o != lastOpen) { lastOpen = o; if (o != nullptr && ! o->isSynth()) openId = o->itemID; page = 0; now << "!"; }
+        String m; for (auto& r : rows) m << match::words (*r.p) << "|";
+        if (m != matchSig) { matchSig = m; repaint(); }
         if (now != sig) { sig = now; rebuild(); }
     }
     int wantedHeight() const { return bottom; }
@@ -122,7 +124,7 @@ public:
             const float h = inst ? 40.0f : 30.0f, cy = r.getY() + h * 0.5f;
             if (on) { g.setColour (GLOW.withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (14, 14).withCentre ({ 14, cy })); g.setColour (GLOW); g.fillEllipse (Rectangle<float> (8, 8).withCentre ({ 14, cy })); }
             else { g.setColour (DIM); g.drawEllipse (Rectangle<float> (7, 7).withCentre ({ 14, cy }), 1.3f); }
-            const String more = inst ? preset (*w.p) : on ? String() : String ("off");
+            const String more = inst ? preset (*w.p) : on ? (match::isOn (*w.p) ? "MATCH " + match::words (*w.p) : String()) : String ("off");
             const float moreW = more.isEmpty() ? 0.0f : jmin (90.0f, GlyphArrangement::getStringWidth (font (10.0f), more) + 6.0f), right = r.getRight() - (inst ? 10.0f : 26.0f);
             print (g, name (*w.p), Rectangle<float> (28, r.getY(), right - moreW - 30, h), Justification::centredLeft, inst ? 15.0f : 12.5f, on ? TEXT : DIM);
             if (more.isNotEmpty()) print (g, more, Rectangle<float> (right - moreW, r.getY(), moreW, h), Justification::centredRight, 10.0f, DIM);
@@ -246,7 +248,7 @@ private:
     enum { hotAdd = 1000, hotQuick = 1001, hotNoteAdd = 1002, hotNoteClip = 1003, hotNote = 2000 };
     te::EditItemID openId;           /* the effect whose knobs are out */
     te::Plugin* lastOpen = nullptr;  /* (only compared) */
-    String sig;
+    String sig, matchSig;
     OwnedArray<ArtKnob> knobs;
     StringArray labels;
     CapButton prev { "<", 951 }, nextB { ">", 952 };
@@ -462,6 +464,7 @@ private:
             m.addItem ("Move up", fx > 0, false, [safe, row, fx] { if (safe != nullptr) safe->moveTo (row, fx - 1); });
             m.addItem ("Move down", fx < numFx() - 1, false, [safe, row, fx] { if (safe != nullptr) safe->moveTo (row, fx + 2); });
         }
+        match::addTo (m, p, [safe] { if (safe != nullptr) safe->repaint(); });
         /* instruments too (one added twice by mistake): the last one leaves the track silent, so it says so */
         m.addSeparator();
         m.addItem (p->isSynth() && firstFx() <= 1 ? "Remove (the track is silent then)" : "Remove", [safe, p] { if (safe != nullptr) safe->s.edit->getUndoManager().beginNewTransaction ("Remove effect"); p->deleteFromParent(); if (safe != nullptr) { safe->s.changed(); safe->update(); } });

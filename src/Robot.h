@@ -457,6 +457,7 @@ private:
                 for (int i = 0; i < 4 && ps.size() > 0; ++i) { auto* q = ps[rnd.nextInt (ps.size())]; q->setNormalisedParameter (rnd.nextFloat(), sendNotification); }
             } });
         add ("EQ and COMP", 4, [this] { auto* t = anyTrack(); if (t == nullptr) return; if (auto* c = s.compOf (t)) Session::setComp (*c, rnd.nextInt (5), rnd.nextFloat()); });
+        add ("MATCH", 2, [this] { if (auto* t = anyTrack()) for (auto* p : t->pluginList.getPlugins()) if (match::can (*p) && rnd.nextBool()) { if (match::isOn (*p) && rnd.nextBool()) match::listenAgain (*p); else match::set (*p, ! match::isOn (*p)); } });
         add ("AUTO GAIN", 2, [this] {
             if (s.edit->getTransport().isPlaying() || s.edit->getTransport().isRecording()) return;
             s.gain->start();

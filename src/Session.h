@@ -27,6 +27,7 @@ class KitPlugin;
 struct Po16;
 #include "Assist.h"
 #include "GainStager.h"
+#include "Match.h"
 class Session : public ChangeBroadcaster
 {
 public:
@@ -343,6 +344,7 @@ public:
     void stepBack (bool forward = false);                                  /* UNDO / REDO, heard at once */
     std::unique_ptr<Assistant> assist;                                     /* ASSIST: listens to a channel and sets its strip */
     std::unique_ptr<GainStager> gain;                                      /* AUTO GAIN: measures every channel and sets the GAIN in its PRE */
+    match::Tender matches;                                                 /* MATCH: effects as loud as without them */
     std::function<void()> openGain;                                        /* the window: MainView */
     static bool isStripPlugin (const te::Plugin&);
     static bool isHiddenPlugin (const te::Plugin&);   /* strip + safety: not shown as inserts */

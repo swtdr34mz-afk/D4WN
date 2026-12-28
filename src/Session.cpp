@@ -607,7 +607,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
 
     void timerCallback() override
     {
-        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); }
+        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); if (s.edit != nullptr) s.matches.tend (*s.edit); }
         if (const auto p = s.clockMaster(); p != port) { port = p; pull (0); leads = false; error = 0; if (port.isNotEmpty()) { const auto st = now(); starts = st.starts; stops = st.stops; } }
         if (port.isEmpty() || s.edit == nullptr) return;
         const auto st = now();
