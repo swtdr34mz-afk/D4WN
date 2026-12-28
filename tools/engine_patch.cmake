@@ -929,3 +929,45 @@ set(D4WN_MARK "/* D4WN: dropped where the mouse is, 1 */")
 d4wn_patch(../juce/modules/juce_gui_basics/native/juce_DragAndDrop_linux.cpp
 [=[        const auto dropPos = detail::ScalingHelpers::screenPosToLocalPos (peer->getComponent(), logicalPos).roundToInt();]=]
 [=[        const auto dropPos = detail::ScalingHelpers::screenPosToLocalPos (peer->getComponent(), detail::ScalingHelpers::scaledScreenPosToUnscaled (peer->getComponent(), logicalPos)).roundToInt();]=])
+
+# MATCH (src/EffectMatch.h): the loudness of an effect is measured in front of and behind it, and evened out right there.
+set(D4WN_MARK "/* D4WN: match, 1 */")
+d4wn_patch(plugins/tracktion_Plugin.h
+[=[    void applyToBufferWithAutomation (const PluginRenderContext&);]=]
+[=[    void applyToBufferWithAutomation (const PluginRenderContext&);
+
+    /* D4WN: something that hears the sound in front of the plugin and works on it behind. Made on the message thread, stays as long as the plugin */
+    struct D4wnAround
+    {
+        virtual ~D4wnAround() = default;
+        virtual void before (const PluginRenderContext&) = 0;
+        virtual void after (const PluginRenderContext&) = 0;
+    };
+    std::unique_ptr<D4wnAround> d4wnAroundOwner;
+    std::atomic<D4wnAround*> d4wnAround { nullptr };
+    static inline std::function<void (Plugin&, double)> d4wnPrepare;         /* called before the plugin is made ready, also in the copy an export plays */]=])
+d4wn_patch(plugins/tracktion_Plugin.cpp
+[=[void Plugin::baseClassInitialise (const PluginInitialisationInfo& info)
+{
+    TRACKTION_ASSERT_MESSAGE_THREAD
+]=]
+[=[void Plugin::baseClassInitialise (const PluginInitialisationInfo& info)
+{
+    TRACKTION_ASSERT_MESSAGE_THREAD
+    if (d4wnPrepare)
+        d4wnPrepare (*this, info.sampleRate);
+
+]=]
+[=[    updateLastPlaybackTime();
+
+    if (isAutomationNeeded()]=]
+[=[    updateLastPlaybackTime();
+
+    struct D4wnScope
+    {
+        D4wnAround* a; const PluginRenderContext& c;
+        D4wnScope (D4wnAround* around, const PluginRenderContext& ctx) : a (around), c (ctx) { if (a != nullptr) a->before (c); }
+        ~D4wnScope() { if (a != nullptr) a->after (c); }
+    } d4wnScope (d4wnAround.load (std::memory_order_acquire), pc);
+
+    if (isAutomationNeeded()]=])
