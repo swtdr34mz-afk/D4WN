@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.1
 - No more crackle when you pick another track, open an instrument from its track or put in or take out an effect while the song plays: with an instrument in the song that comes a few milliseconds late (many do), the other tracks lost a moment of sound every time
 
 ## 14.0
