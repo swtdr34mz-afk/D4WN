@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- STIMMBRUCH says why STUDIO does not light up: while you hear yourself (the track's speaker or R is on) it is LIVE by itself. Switch them off and it is STUDIO again. Exports are STUDIO, unless you picked LIVE yourself <!-- no-announce -->
 
 ## 13.1
 - Tidied up: 34 buttons that are always there instead of 46, and they are bigger. Nothing is gone. What belongs to recording is behind the small arrow beside REC (count-in, AUTO Q, KEYS, AUTO, how a take lands, CAPTURE, R3W1ND). Whatever is on stands lit beside the display <!-- no-announce -->
