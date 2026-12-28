@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.8
 - Fixed: a new instrument found with SCAN FOR NEW stood under SYNTH until D4WN was started again. It goes to INSTR at once now <!-- no-announce -->
 
 ## 13.7
