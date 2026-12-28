@@ -507,6 +507,20 @@ void CapButton::paint (Graphics& g)
             g.fillPath (h);
             break;
         }
+        case undo:
+        case redo:
+        {
+            /* an arrow that turns back; REDO is its mirror */
+            const float d = icon == undo ? 1.0f : -1.0f;
+            p.startNewSubPath (c.x - d * s * 0.75f, c.y - s * 0.3f);
+            p.lineTo (c.x + d * s * 0.2f, c.y - s * 0.3f);
+            p.cubicTo (c.x + d * s * 1.15f, c.y - s * 0.3f, c.x + d * s * 1.15f, c.y + s * 0.85f, c.x + d * s * 0.2f, c.y + s * 0.85f);
+            p.lineTo (c.x - d * s * 0.3f, c.y + s * 0.85f);
+            g.strokePath (p, PathStrokeType (1.8f));
+            Path h; h.addTriangle (c.x - d * s * 1.15f, c.y - s * 0.3f, c.x - d * s * 0.5f, c.y - s * 0.85f, c.x - d * s * 0.5f, c.y + s * 0.25f);
+            g.fillPath (h);
+            break;
+        }
         case bug:
         {
             auto b = Rectangle<float> (s * 0.9f, s * 1.2f).withCentre (c.translated (0, 1));

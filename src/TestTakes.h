@@ -4,6 +4,7 @@
  * behind, a track deleted with Del, a clip dropped under the last track, the panel below with a double-click - and the notes of one
  * track played by another, heard in the finished file. With `handpics`: pictures in the working folder. */
 #pragma once
+#include "MasterPlugin.h"
 #include "TestCard.h"
 #include "ui/Views.h"
 
@@ -239,6 +240,67 @@ struct TakesTest
                 arr.keyPressed (KeyPress (KeyPress::deleteKey));
                 ok (se.tracks().size() == tracks, "Del: once more deletes no track");
             }
+        }
+        if (auto* mp = se.masterPlugin())
+        {   /* the mastering is emptied from one side while the other one plays: nothing runs in circles */
+            te::Plugin::Ptr keep (mp); const bool was = mp->params.active; mp->params.active = true;
+            AudioBuffer<float> b (2, 256); MidiBuffer none; std::atomic<bool> stop { false }; Random rnd (5);
+            std::thread other ([&] { while (! stop) { mp->reset(); std::this_thread::sleep_for (std::chrono::microseconds (30)); } });
+            const auto t0 = Time::getMillisecondCounter(); int blocks = 0;
+            mp->baseClassInitialise ({ te::TimePosition(), 48000.0, 256 });
+            while (Time::getMillisecondCounter() - t0 < 700)
+            {
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < 256; ++i) b.setSample (c, i, rnd.nextFloat() * 1.6f - 0.8f);
+                mp->applyToBuffer (te::PluginRenderContext (&b, AudioChannelSet::stereo(), 0, 256, nullptr, 0.0, te::TimeRange(), false, false, false, false)); ++blocks;
+            }
+            stop = true; other.join(); mp->baseClassDeinitialise(); mp->params.active = was;
+            ok (blocks > 100 && b.getMagnitude (0, 256) > 0.01f && b.getMagnitude (0, 256) <= 1.0f, "mastering: emptied while it plays, " + String (blocks) + " blocks");
+        }
+        {   /* the tidy window: what is on is seen, the tabs go with the track, D4WN offers what was played without REC */
+            auto& top = v.top; auto& tv = v.track;
+            const auto was = v.getBounds();
+            auto fits = [&] (bool all) {
+                Array<Component*> on; for (auto* c : top.getChildren()) if (c->isVisible() && c != &top.solo) on.add (c);
+                for (auto* a : on) { if (! top.getLocalBounds().contains (a->getBounds()) || a->getBounds().toFloat().intersects (top.display.reduced (1.0f))) return false; for (auto* b : on) if (a != b && a->getBounds().intersects (b->getBounds())) return false; }
+                return ! all || (top.pre.isVisible() && top.autoQ.isVisible() && top.autoW.isVisible() && top.keysBtn.isVisible()); };
+            se.edit->setCountInMode (te::Edit::CountIn::none); se.setAutoQuantize (false); wait (100);
+            ok (top.chipMask() == 0 && ! top.pre.isVisible() && fits (false), "top bar: nothing extra while nothing is on");
+            const auto place = top.track.getBounds(); const auto disp = top.display;
+            top.pre.onClick(); se.setAutoQuantize (true); top.autoW.onClick(); se.setComputerKeys (true); wait (150);
+            v.setSize (1536, 864); wait (100); ok (top.recMore.lit() && fits (true), "top bar: PRE, AUTO Q, AUTO and KEYS stand there while they are on"); picture (v, "hands-chips.png");
+            for (int w : { 1100, 1180, 1250, 1366, 1700, 1920, 2560 }) { v.setSize (w, w < 1300 ? 640 : 900); wait (30); ok (fits (false), "top bar: nothing overlaps at " + String (w)); }
+            v.setBounds (was); wait (60);
+            top.pre.onClick(); se.setAutoQuantize (false); top.autoW.onClick(); se.setComputerKeys (false); wait (150);
+            ok (top.chipMask() == 0 && ! top.keysBtn.isVisible() && top.track.getBounds() == place && top.display == disp, "top bar: off again, and nothing has moved");
+            /* tabs */
+            te::AudioTrack* syn = nullptr; for (auto* t : se.tracks()) if (syn == nullptr && ! se.isRack (*t) && instrumentOf (*t) != nullptr && ! t->getClips().isEmpty()) syn = t;
+            tv.setLower (TrackView::mixT); se.selectOnly (nullptr); se.selectTrack (se.beatTrack()); wait (80);
+            tv.notesTab.onClick(); wait (60); ok (tv.lowerTab() == TrackView::drumsT && tv.notesTab.lit(), "tabs: NOTES on the drums are their steps");
+            se.selectTrack (syn); wait (80); ok (tv.lowerTab() == TrackView::editT, "tabs: another track, its notes");
+            tv.setLower (-1); se.selectOnly (nullptr); se.selectTrack (syn); wait (450); tv.notesTab.onClick(); wait (60); ok (tv.lowerTab() == TrackView::editT && se.selectedClip() != nullptr, "tabs: NOTES picks the track's clip");
+            se.selectOnly (nullptr); se.selectTrack (se.beatTrack()); wait (80); ok (tv.lowerTab() == TrackView::drumsT, "tabs: and back to the steps");
+            wait (450); tv.soundTab.onClick(); wait (80); ok (dynamic_cast<KitPlugin*> (tv.openPlugin()) != nullptr, "tabs: SOUND of the drums is the K1T");
+            wait (450); tv.soundTab.onClick(); wait (60); ok (tv.lowerTab() < 0, "tabs: once more closes it");
+            se.selectTrack (syn); wait (450); tv.soundTab.onClick(); wait (80); ok (tv.openPlugin() == instrumentOf (*syn), "tabs: SOUND of a synth is its panel");
+            tv.setLower (TrackView::chordsT); ok (tv.moreTab.lit() && tv.moreTab.text.startsWith ("CHORDS"), "tabs: MORE says what is open"); tv.setLower (TrackView::mixT); ok (tv.moreTab.text.startsWith ("MORE"), "tabs: MORE again");
+            /* BEGINNER */
+            const auto mode = se.mode(); int pro = 0, few = 0;
+            auto count = [&] { int n = 0; for (auto* c : top.getChildren()) n += c->isVisible() && c != &top.solo ? 1 : 0; for (int t = 1; t <= 8; ++t) n += tv.tools.toolRect (t).isEmpty() ? 0 : 1; for (int k = 0; k <= 6; ++k) n += tv.tools.item (k).isEmpty() ? 0 : 1;
+                                for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
+            const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
+            se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
+            ok (pro == 34 && few == 25, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);
+            /* played without REC */
+            auto& cap = midicap::Shared::get(); auto& in = v.inspector; se.selectTrack (syn); in.refused = 0; wait (200);
+            auto play = [&] (int n) { const double t0 = Time::getMillisecondCounterHiRes() - n * 200.0; for (int i = 0; i < n; ++i) { cap.add (t0 + i * 200.0, -1, 0x90, (uint8) (60 + i % 5), 100); cap.add (t0 + i * 200.0 + 150.0, -1, 0x80, (uint8) (60 + i % 5), 0); } };
+            play (3); wait (2400); ok (! in.offer, "played without REC: three notes are nothing");
+            wait (2200); play (8); wait (2600); ok (in.offer && in.nextBtn[0].isVisible() && in.nextBtn[0].text == "KEEP IT" && in.nextText == Inspector::heardTip(), "played without REC: she offers it"); picture (v, "hands-heard.png");
+            const int clips = syn->getClips().size(); if (in.nextBtn[0].onClick) in.nextBtn[0].onClick(); wait (300);
+            ok (syn->getClips().size() == clips + 1 && ! in.offer, "played without REC: KEEP IT makes a clip");
+            wait (4300); play (8); wait (2600); const bool asked = in.offer; if (in.nextBtn[1].onClick) in.nextBtn[1].onClick(); wait (300);
+            ok (asked && ! in.offer && syn->getClips().size() == clips + 1, "played without REC: NOT NOW, and it is quiet");
+            in.refused = 0; se.stepBack(); wait (200); tv.setLower (TrackView::mixT); se.selectOnly (nullptr);
         }
         {   /* the shelf on the right: a click changes nothing, the right-click says what it will do; + TRACK and the input */
             auto& z = v.track.zone; auto names = [&] { StringArray n; for (auto* t : se.tracks()) n.add (t->getName()); return n; };

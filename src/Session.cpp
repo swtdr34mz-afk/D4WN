@@ -745,11 +745,12 @@ void Session::setKeys (te::AudioTrack& t, const String& keyboard)
 }
 
 /* R3W1ND keeps the last two minutes of every input. An interface with a hundred of them would fill 5 GB with that (found by
-   the robot), so many inputs share 600 MB and keep less - never under 20 seconds */
+   the robot), so many inputs share 600 MB and keep less - not under 20 seconds, as long as that stays under 1.5 GB (each input and each pair
+   counts: 128 pairs at 192 kHz took 12 GB for 20 seconds) */
 double Session::rewindFor (int inputs, double rate)
 {
     const double perSecond = jmax (1, inputs) * rate * 2.0 * sizeof (float);
-    return jlimit (20.0, rewindSeconds, 600.0e6 / jmax (1.0, perSecond));
+    return jlimit (jmin (20.0, 1500.0e6 / jmax (1.0, perSecond)), rewindSeconds, 600.0e6 / jmax (1.0, perSecond));
 }
 
 void Session::fitRewind() const

@@ -5,7 +5,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu, &recMore })
         addAndMakeVisible (b);
     addChildComponent (solo);
 
@@ -78,9 +78,9 @@ TopBar::TopBar (Session& se) : s (se)
     stop.onRightClick = [this, stopMenu] { stopMenu (stop); };
     play.onRightClick = [this, stopMenu] { stopMenu (play); };
     /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
-    for (auto* b : { &undoBtn, &redoBtn, &fullBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
+    for (auto* b : { &undoBtn, &redoBtn }) { addAndMakeVisible (*b); b->text = {}; }
+    undoBtn.icon = CapButton::undo; redoBtn.icon = CapButton::redo;
     fullBtn.onClick = [] { Arrange::fitShown(); BeatGrid::fitShown(); };
-    fullBtn.setTooltip ("FULL (Shift+F): the whole song from start to end, back to the first track");
     undoBtn.onClick = [this] {
         auto& um = s.edit->getUndoManager();
         if (s.edit->getTransport().isRecording()) s.edit->getTransport().stopRecording (false);
@@ -130,16 +130,38 @@ TopBar::TopBar (Session& se) : s (se)
     rec.light = theme::REC;
     rec.isOn = [this] { return s.edit->getTransport().isRecording(); };
     rec.onClick = [this] { s.toggleRecord(); };
-    rec.onRightClick = [this] {
-        PopupMenu m;
-        m.addSectionHeader ("How a MIDI take lands");
+    /* everything about recording in one place: the arrow beside REC (or a right-click on it). What is switched on there stands as
+       a lit button beside the display for as long as it is on, one click there switches it off */
+    recMore.textHeight = 11.0f;
+    recMore.light = theme::REC;
+    recMore.glyph = [] (Graphics& g, Rectangle<float> b) { const auto c = b.getCentre().translated (2.0f, 0); Path t; t.addTriangle (c.x - 4.0f, c.y - 2.5f, c.x + 4.0f, c.y - 2.5f, c.x, c.y + 3.0f); g.fillPath (t); };
+    recMore.isOn = [this] { return chipMask() != 0; };
+    recMore.setTooltip ("RECORDING: count-in, AUTO Q, automation, how a take lands, and what you played without REC");
+    recMore.onClick = rec.onRightClick = [this] {
+        PopupMenu m, grid, take, len;
+        using C = te::Edit::CountIn;
+        const std::pair<C, const char*> pres[] = { { C::none, "Off" }, { C::oneBeat, "1 beat" }, { C::twoBeat, "2 beats" }, { C::oneBar, "1 bar" }, { C::twoBar, "2 bars" } };
+        for (auto& [c, n] : pres) len.addItem (n, true, s.edit->getCountInMode() == c, [this, c = c] { s.edit->setCountInMode (c); if (c != C::none) s.edit->state.setProperty ("d4wnPreLen", (int) c, nullptr); });
+        m.addSectionHeader ("RECORDING");
+        m.addSubMenu ("PRE: count-in before it starts", len, true, nullptr, pre.isOn());
+        m.addItem ("AUTO Q: recorded notes land on the grid", true, s.autoQuantize(), [this] { autoQ.onClick(); });
+        grid.addItem ("The editor's grid (" + Session::gridName (s.gridBeats()) + ")", true, s.autoQuantizeGridSetting() <= 0, [this] { s.setAutoQuantizeGrid (0); });
+        for (double g : { 1.0, 0.5, 0.25, 0.125 }) grid.addItem (Session::gridName (g), true, std::abs (s.autoQuantizeGridSetting() - g) < 1e-6, [this, g] { s.setAutoQuantizeGrid (g); });
+        m.addSubMenu ("AUTO Q: which grid", grid);
         const int cur = s.recMode();
-        m.addItem ("MERGE - play over what is there (LOOP: every round heard at once)", true, cur == Session::recMerge, [this] { s.setRecMode (Session::recMerge); });
-        m.addItem ("REPLACE - overwrite what is there (LOOP: the last round stays)", true, cur == Session::recReplace, [this] { s.setRecMode (Session::recReplace); });
-        m.addItem ("STACKED - every take in its own lane, the newest plays (LOOP: one take per round)", true, cur == Session::recStacked, [this] { s.setRecMode (Session::recStacked); });
-        m.addItem ("ONE TAKE - with LOOP: record one round, then it stops recording and just plays it", true, cur == Session::recOnce, [this] { s.setRecMode (Session::recOnce); });
-        m.addSeparator();
-        m.addItem ("LOOP on: REC records between the loop markers, round after round", false, false, [] {});
+        take.addItem ("MERGE - play over what is there (LOOP: every round heard at once)", true, cur == Session::recMerge, [this] { s.setRecMode (Session::recMerge); });
+        take.addItem ("REPLACE - overwrite what is there (LOOP: the last round stays)", true, cur == Session::recReplace, [this] { s.setRecMode (Session::recReplace); });
+        take.addItem ("STACKED - every take in its own lane, the newest plays (LOOP: one take per round)", true, cur == Session::recStacked, [this] { s.setRecMode (Session::recStacked); });
+        take.addItem ("ONE TAKE - with LOOP: record one round, then it stops recording and just plays it", true, cur == Session::recOnce, [this] { s.setRecMode (Session::recOnce); });
+        m.addSubMenu ("How a MIDI take lands: " + Session::recModeName (cur), take);
+        m.addItem ("KEYS: play with the computer keyboard  (M)", true, s.computerKeys, [this] { keysBtn.onClick(); });
+        m.addSectionHeader ("KNOBS");
+        m.addItem ("AUTO: write what you turn as automation", true, autoW.isOn(), [this] { autoW.onClick(); });
+        const int n = s.overriddenCount();
+        m.addItem (n > 0 ? "Automation back on (" + String (n) + (n == 1 ? " knob was turned by hand)" : " knobs were turned by hand)") : String ("Automation back on"), n > 0, false, [this] { s.reenableAutomation(); });
+        m.addSectionHeader ("PLAYED WITHOUT REC?");
+        m.addItem ("CAPTURE: the last notes you played become a clip  (Ctrl+Shift+R)", [this] { capture(); });
+        m.addItem ("R3W1ND: the last 2 minutes of every input become clips", [this] { rewind.onClick(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (rec));
     };
     /* PRE: the count-in before recording, one click; right-click: how long (it remembers) */
@@ -208,6 +230,8 @@ TopBar::TopBar (Session& se) : s (se)
         }
         m.addItem ("Export song (WAV, mastered) ...  (Ctrl+E)", [this] { if (onExport) onExport (false); });
         m.addItem ("Export stems (one WAV per track) ...", [this] { if (onExport) onExport (true); });
+        m.addSeparator();
+        m.addItem (s.pro() ? "BEGINNER: only what a first song needs" : "PRO: show everything", [this] { if (onMode) onMode(); });
         if (s.exporting()) m.addItem ("Stop the export", [this] { s.cancelExport(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (fileMenu));
     };
@@ -215,7 +239,7 @@ TopBar::TopBar (Session& se) : s (se)
 
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
-    rec.setTooltip ("Record onto the armed tracks (R). Right-click: MERGE / REPLACE / STACKED - with LOOP on it records round after round between the loop markers");
+    rec.setTooltip ("Record onto the armed tracks (R). The arrow beside it: count-in, AUTO Q, how a take lands - with LOOP on it records round after round between the loop markers");
     beat.setTooltip ("BEAT: channel rack and playlist (F2)");
     track.setTooltip ("TRACK: arrangement and key editor (F1)");
     mix.setTooltip ("MIX: the mixer (F3)");
@@ -223,56 +247,63 @@ TopBar::TopBar (Session& se) : s (se)
     startTimerHz (30);
 }
 
-/* grouped by job, left to right: who we are, the transport (one joined group), where we are (display),
-   the workspaces (one segmented control, centred), and the things you need now and then on the right */
+/* what is switched on although its button is in REC's menu */
+int TopBar::chipMask() const
+{
+    int m = 0, k = 0;
+    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn }) m |= (b->lit() ? 1 : 0) << k++;
+    return m;
+}
+
+/* left to right: the transport, UNDO, where we are (display) and what is switched on; the rooms; FILE and SETUP. Nothing here moves
+   when something is switched on: its button comes up in a place that is kept free */
 void TopBar::resized()
 {
     auto r = getLocalBounds().reduced (10, 9);
-    /* a laptop's width: the logo alone, a smaller display and narrower keys - so BEAT, TRACK, LIVE and MIX always fit */
-    const bool tight = getWidth() < 1800;
     compactLogo = getWidth() < 1700;
     r.removeFromLeft (compactLogo ? 52 : 160);
     r.removeFromLeft (8);
-    const int tw = getWidth() < 1700 ? 36 : tight ? 45 : 50;
-    /* narrower still (a laptop with everything drawn bigger): what has a key and stands in Ctrl+K makes room for the rooms */
-    for (auto* b : { &capBtn, &autoQ, &keysBtn }) b->setVisible (getWidth() >= 1500);
-    for (auto* b : { &rewind, &autoW, &fullBtn }) b->setVisible (getWidth() >= 1200);
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &autoW, &keysBtn })
-    {
-        if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromLeft (b == &capBtn || b == &autoQ ? tw + 18 : tw));
-        r.removeFromLeft (2);
-    }
-    r.removeFromLeft (10);
-    display = r.removeFromLeft (getWidth() < 1700 ? 180 : tight ? 230 : 250).toFloat();
+    const int w = getWidth(), tw = w < 1250 ? 36 : w < 1700 ? 40 : 48;
+    const bool pro = s.pro();
+    for (auto* b : { &rewind, &capBtn, &fullBtn, &mode, &chordsBtn, &bug, &rig }) b->setVisible (false);      /* (their work is in the menus, on keys, in the help line) */
+    for (auto* b : { &play, &stop, &rec }) { b->setBounds (r.removeFromLeft (tw)); if (b != &rec) r.removeFromLeft (2); }
+    recMore.setVisible (pro);
+    if (! pro) r.removeFromLeft (2);
+    if (pro) { recMore.setBounds (r.removeFromLeft (20)); r.removeFromLeft (2); }
+    loop.setBounds (r.removeFromLeft (tw)); r.removeFromLeft (2);
+    click.textHeight = tw < 40 ? 10.0f : 11.5f;
+    click.setBounds (r.removeFromLeft (tw + 14)); r.removeFromLeft (8);
+    const bool undoFits = w >= 1180;      /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
+    for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw)); r.removeFromLeft (2); } }
+    r.removeFromLeft (8);
+    display = r.removeFromLeft (w < 1700 ? 180 : w < 1800 ? 230 : 250).toFloat();
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
-    r.removeFromLeft (2);
-    click.setBounds (r.removeFromLeft (tw));      /* beside the tempo it clicks to */
-    r.removeFromLeft (8);
-    const bool undoFits = getWidth() >= 1340;   /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
-    for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2); } }
-    if (fullBtn.isVisible()) { fullBtn.setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (12); }
+    r.removeFromLeft (10);
 
-    for (auto* b : { &setupMenu, &fileMenu, &mode, &chordsBtn, &bug })
-    {
-        if (! b->isVisible()) continue;
-        b->setBounds (r.removeFromRight (b == &bug ? 44 : (b == &chordsBtn ? 84 : 66)));
-        r.removeFromRight (b == &mode ? 14 : 4);
-    }
-    r.removeFromRight (8);
+    for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : 84)); r.removeFromRight (4); }
+    r.removeFromRight (w < 1250 ? 6 : 18);
 
     /* TRACK, BEAT, LIVE - then a line - MIX */
     Array<CapButton*> tabs;
     for (auto* b : { &track, &beat, &live }) if (b->isVisible()) tabs.add (b);
-    const int gap = mix.isVisible() ? 22 : 0;
-    const int n = tabs.size() + (mix.isVisible() ? 1 : 0);
-    const int vw = jmin (82, (r.getWidth() - (n - 1) * 2 - gap) / jmax (1, n));
-    auto group = r.withSizeKeepingCentre (n * vw + (n - 1) * 2 + gap, r.getHeight());
+    const int gap = 22, n = tabs.size() + 1, vw = w < 1250 ? 78 : w < 1700 ? 96 : 110;
+    auto group = r.removeFromRight (n * vw + (n - 1) * 2 + gap);
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
-    sepX = -1;
-    if (mix.isVisible()) { sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw)); }
+    sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw));
+
+    /* what is on: lit, in the room that is left. Too narrow for its name: REC's arrow is lit instead */
+    r.removeFromRight (8);
+    chipsShown = chipMask();
+    int k = 0;
+    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn })
+    {
+        const bool on = (chipsShown >> k++) & 1, fits = r.getWidth() >= 52;
+        b->setVisible (on && fits);
+        b->textHeight = 10.5f;
+        if (on && fits) { b->setBounds (r.removeFromLeft (52)); r.removeFromLeft (3); }
+    }
 }
 
 void TopBar::itemDragMove (const SourceDetails& d)

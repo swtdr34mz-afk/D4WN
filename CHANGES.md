@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- Tidied up: 34 buttons that are always there instead of 46, and they are bigger. Nothing is gone. What belongs to recording is behind the small arrow beside REC (count-in, AUTO Q, KEYS, AUTO, how a take lands, CAPTURE, R3W1ND). Whatever is on stands lit beside the display <!-- no-announce -->
+- Played something good without REC? She asks you: KEEP IT <!-- no-announce -->
+- Four tabs below instead of eight, and they go with the selected track: MIX, NOTES (on a drum track the steps), SOUND, SAMPLES. MORE has CHORDS, the SAMPLER, MODS and REMOTE <!-- no-announce -->
+- BEGINNER is really small now: 25 buttons. Switch in FILE or SETUP > LOOK <!-- no-announce -->
+- FULL is Shift+F, Q and COLOUR are in the right-click menu of a clip, the bug button is at the bottom right <!-- no-announce -->
+- Fixed: D4WN could hang or crash when the song was started or stopped while the MASTERING was on <!-- no-announce -->
+- Fixed: an interface with very many inputs at a high sample rate could use up the memory <!-- no-announce -->
 
 ## 13.0
 - The shelf on the right: a plain click changes nothing any more. Drag a plugin into the song, or right-click it: ADD NEW TRACK, or REPLACE with the name of the track it is about. The notes stay <!-- no-announce -->

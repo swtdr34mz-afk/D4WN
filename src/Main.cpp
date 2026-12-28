@@ -1067,7 +1067,7 @@ private:
                 const auto fresh = describeSong (se);
                 for (int i = 0; i < 12; ++i) se.stepBack();
                 expect (describeSong (se) == fresh && se.tracks().size() == 2, "UNDO in a new song takes nothing away that D4WN set up");
-                expect (Session::rewindFor (2, 48000.0) == 120.0 && Session::rewindFor (12, 48000.0) == 120.0 && Session::rewindFor (128, 48000.0) == 20.0, "R3W1ND: two minutes, less on an interface with very many inputs");
+                expect (Session::rewindFor (2, 48000.0) == 120.0 && Session::rewindFor (12, 48000.0) == 120.0 && Session::rewindFor (128, 48000.0) == 20.0 && Session::rewindFor (384, 192000.0) < 3.0, "R3W1ND: two minutes, less on an interface with very many inputs");
                 std::printf ("onestep: %d things done, undone, redone\n", (int) does.size());
             }
             if (args.contains ("goneknob"))   /* self-test (found by the robot): a knob held longer than its plugin lives, and the big channel panel while another song opens */

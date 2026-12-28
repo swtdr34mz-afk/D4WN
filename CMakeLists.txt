@@ -329,6 +329,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_clickall COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1400 900 x clickall delcheck recarm steps128 tour synthtip setup routing autorec autooverride snaptake newwhilerec keysdev floatpanel WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_goodbye COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 900 x hands byereturn holostand WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_hands COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 900 x hands holostand WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    set_tests_properties(app_hands app_goodbye PROPERTIES RESOURCE_LOCK goodbye_file)   # both write goodbye.txt
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook onestep goneknob WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_panels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

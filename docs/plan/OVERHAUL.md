@@ -1,4 +1,4 @@
-# The fresh look at D4WN: plan of 28.12.2026 (step 1 agreed and built, 2 to 4 not agreed yet)
+# The fresh look at D4WN: plan of 28.12.2026 (all four steps agreed and built: 13.0 and 13.1)
 
 Counted in 12.8, TRACK at 1536 x 864: 46 buttons that are always there (22 on top, 15 tools, 9 tabs); BEGINNER hides one of them (LIVE).
 ASSIST three times and HUMANIZE, DUPLICATE twice on one screen. Pictures: 1-window.png, 2-tracks.png.
