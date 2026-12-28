@@ -178,6 +178,12 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         if (! swtd.isEmpty()) m.addSectionHeader ("SWTD DRUM MACHINES AND SYNTHS");
         for (auto& d : swtd) addPluginItem (m, d, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); });
         if (swtd.isEmpty()) m.addItem ("No SWTD instruments found yet (P0RT4L installs them)", false, false, [] {});
+        if (const auto other = s.otherInstruments(); ! other.isEmpty())   /* a drum library in a sampler: every lane can play any note of it */
+        {
+            PopupMenu o;
+            for (auto& d : other) o.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); s.say (d.name + " plays the beat. A drum on another key there? Right-click its lane > Note it plays"); });
+            m.addSubMenu ("Other plugins", o);
+        }
         if (s.linked())
         {
             m.addSeparator();
@@ -984,6 +990,26 @@ void ChannelRack::setLaneValue (int ch, int st, int which, float v)
 
 void ChannelRack::preview (int ch) { s.previewLane (ch); }
 
+/* which note a drum lane plays: drum libraries put their sounds on other keys than the K1T */
+void laneNoteMenu (PopupMenu& m, Session& s, int ch)
+{
+    const int now = s.laneNote (ch);
+    if (now < 0 || s.linked() || s.kit() != nullptr) return;    /* the K1T and a linked machine keep their own */
+    PopupMenu notes;
+    for (int o = 0; o < 9; ++o)
+    {
+        PopupMenu oct; bool here = false;
+        for (int n = o * 12 + 12; n < jmin (128, o * 12 + 24); ++n)
+        {
+            const String gm = MidiMessage::getRhythmInstrumentName (n);
+            here = here || n == now;
+            oct.addItem (MidiMessage::getMidiNoteName (n, true, true, 3) + "   " + String (n) + (gm.isNotEmpty() ? "   " + gm : String()), true, n == now, [&s, ch, n] { s.setLaneNote (ch, n); s.previewLane (ch); });
+        }
+        notes.addSubMenu (MidiMessage::getMidiNoteName (o * 12 + 12, true, true, 3) + " ...", oct, true, nullptr, here);
+    }
+    m.addSubMenu ("Note it plays: " + MidiMessage::getMidiNoteName (now, true, true, 3) + " (" + String (now) + ")", notes);
+}
+
 void ChannelRack::channelMenu (int ch)
 {
     PopupMenu m;
@@ -1004,6 +1030,7 @@ void ChannelRack::channelMenu (int ch)
     m.addItem ("Shift right", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, true); repaint(); } });
     m.addItem ("Shift left", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, false); repaint(); } });
     m.addSeparator();
+    laneNoteMenu (m, s, ch);
     m.addItem ("Rename...", [this, ch] {
         auto* c = s.stepClip();
         if (c == nullptr || c->getChannels()[ch] == nullptr) return;

@@ -11,6 +11,8 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## State, 27.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
+- After 12.5: comping by dragging (`compRange`, `mendTakes`, cuts of its own marked `d4wnCut`), `setNotesFrom` (engine patch: Send/Return before the plugins), monitor (`d4wnMonitor`, engine patch) and mono inputs (`describeWaveDevices` in Main.cpp), drops at the mouse (JUCE patch), test `hands` (TestTakes.h).
+- **Next, asked for by a user:** time signatures (other than 4/4, and changing inside a song; many places count 4 beats a bar), a second tool while Ctrl is held (Studio Pro: arrow + scissors; upper half of a clip selects, lower half is the range tool).
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
@@ -28,7 +30,6 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## MIDI channels of a keyboard
 - src/OneChannel.h (test: tests/onechannel_test.cpp), called for every message of a real MIDI port (ClockIn.h `take`): a keyboard with one channel goes to channel 1, live and into recordings, as drawn clips do. MPE, splits, channel 10, DAW ports and a hardware synth on AS IT IS PLAYED keep theirs.
 - Came from #446 (ASYX on a Mac: drawn clips play, keys and REC are silent). Not tried with ASYX itself, the reporter was asked for his channel.
-
 ## Open
 - Next: nothing agreed.
 - Small, found by the robot (undo only, seed 975669, step 2060): REDO after moving the ARRANGER's sections leaves a muted clip 16 beats long that was 12. No crash. Not looked at yet.

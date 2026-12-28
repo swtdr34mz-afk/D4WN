@@ -1,6 +1,18 @@
 # Changes
 
 ## Unreleased
+- Takes: drag over a part of a take and only that part plays from it, no scissors needed. Click TAKE 1 for the whole take <!-- no-announce -->
+- Deleting a take takes all of its pieces with it, and its lane goes too. New: Delete the takes that do not play <!-- no-announce -->
+- A sample dragged into the song lands exactly where the mouse is, and you see it there before you let go. Without a track under the mouse it gets a new one, mono or stereo <!-- no-announce -->
+- Linux: with everything drawn bigger (SETUP > LOOK), dropped files landed on the wrong track and too early <!-- no-announce -->
+- MONITOR: the speaker on an audio track lets you hear its input, with the track's effects and sends <!-- no-announce -->
+- Every input of your interface can be used on its own, mono, not only in pairs <!-- no-announce -->
+- A track can play the notes of another track: right-click it > Keyboard, notes from. Also from the drum rack, also when that one is muted <!-- no-announce -->
+- BEAT: KIT > Other plugins puts any instrument on the drum rack, and right-click on a lane sets the note it plays <!-- no-announce -->
+- Del deletes the track whose name you clicked. A clip dropped under the last track makes a new one <!-- no-announce -->
+- Double-click a track's name: the panel below closes and opens <!-- no-announce -->
+- CLICK sits beside the tempo and has six sounds. Right-click STOP: what happens when you stop <!-- no-announce -->
+- Dawn does not light up any more when the music stops <!-- no-announce -->
 
 ## 12.5
 - D4WN is much smaller: the Windows download went from 94 to about 37 MB. Dawn still has all of her 29 clips, they are packed as real video now <!-- no-announce -->

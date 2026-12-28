@@ -100,6 +100,7 @@ void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the 
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
+void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
 std::unique_ptr<Component> makePluginFolders (te::Engine&, const File& crashFile);
 
 /* a resizer bar that says when the user moved it */
@@ -224,6 +225,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
+    friend struct TakesTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     Arrange (Session&, Host&);
@@ -266,7 +268,7 @@ private:
     struct Borrowed { int timeH = 0, end = 0; struct Row { int y, h, bottom; }; std::vector<Row> rows; };
     std::optional<Borrowed> geo;
     static constexpr int arrH = 22;
-    int headerW = 210;
+    int headerW = 232;
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
     int timeH() const { return geo ? geo->timeH : compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
@@ -343,8 +345,19 @@ private:
     int takeH (int i) const;
     Rectangle<int> takeArea (int i) const { return { headerW, rowTop (i) + rowH (i) + laneH (i), getWidth() - headerW, takeH (i) }; }
     te::Clip* takeAt (Point<int>) const;
+    /* dragged over a take: only that stretch of it plays. A click: the piece under the mouse */
+    te::EditItemID takeHand; double takeA = 0, takeB = 0; bool takeMoved = false;
+    te::EditItemID takePicked;                        /* the take clicked last: Del deletes it */
+    te::Clip* takeOfHead (Point<int>, bool* onX = nullptr) const;   /* the name TAKE n on the left, its x */
+    Rectangle<float> takeX (int i, int lane) const { auto a = takeArea (i); return { (float) headerW - 34.0f, (float) a.getY() + 2.0f + (float) lane * takeRowH + 1.0f, 20.0f, (float) takeRowH - 6.0f }; }
+    void takeMenu (te::Clip&);
+    bool dropNew = false;                             /* clips held under the last track: letting go makes a new one */
+    bool lowerWasOpen = false;                        /* before the first of two clicks on a track's name */
+public:
+    std::function<bool()> lowerOpen; std::function<void (bool)> openLower;      /* TrackView: the panel below */
+private:
     Rectangle<int> laneOf (int i) const { return { 0, rowTop (i) + rowH (i), getWidth(), laneH (i) }; }
-    Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * 32 - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
+    Rectangle<float> autoChip (int i) const { if (geo) return {}; auto r = rowOf (i); return { (float) (headerW - 10 - headerButtons (i) * headStep (i) - 24), (float) r.getCentreY() - 11.0f, 22.0f, 22.0f }; }
     te::AutomatableParameter* autoParam (te::AudioTrack&) const;
     void autoMenu (te::AudioTrack&);
     int autoRow = -1, autoPoint = -1;
@@ -364,21 +377,20 @@ private:
         for (auto& f : files) if (Session::isPluginFile (File (f)) || Session::isAudioFile (File (f)) || Session::isMidiFile (File (f))) return true;
         return false;
     }
-    void filesDropped (const StringArray& files, int x, int y) override
-    {
-        Array<File> plugins, audio, midi;
-        for (auto& f : files) (Session::isMidiFile (File (f)) ? midi : Session::isAudioFile (File (f)) ? audio : plugins).add (File (f));
-        const int row = rowAt (y);
-        auto* t = row >= 0 ? s.tracks()[row] : nullptr;
-        if (! audio.isEmpty()) s.importAudio (audio, t, x > headerW ? xToBeat ((float) x) : 0.0);   /* audio: a clip where it was let go */
-        if (! midi.isEmpty()) s.importMidi (midi, t, x > headerW ? xToBeat ((float) x) : 0.0);   /* MIDI: a clip where it was let go */
-        if (! plugins.isEmpty()) s.usePluginFiles (plugins, t);
-    }
+    /* a file on the mouse lands exactly where the mouse is (on the grid while SNAP is on); before you let go you see it there */
+    void fileDragMove (const StringArray&, int x, int y) override;
+    void fileDragExit (const StringArray&) override { dropRow = -2; dropBeat = -1; dropLen = -1; repaint(); }
+    void filesDropped (const StringArray& files, int x, int y) override;
+    static int& dropAnswer() { static int a = -1; return a; }     /* tests: 1 mono, 2 stereo, instead of the question */
+    double dropBeat = -1, dropLen = -1; String dropName;
+    double fileBeat (int x) const { return x > headerW ? jmax (0.0, snapX ((float) x, false)) : 0.0; }
+    bool needsTrack (int row) const { auto* t = row >= 0 ? s.tracks()[row] : nullptr; return t == nullptr || s.isRack (*t) || Session::isInstrumentTrack (*t); }
     te::Clip* clipAt (Point<int>, te::AudioTrack*) const;
     Rectangle<float> clipRect (te::Clip&, int row) const;
     float fadeW (te::Clip&, bool fadeIn) const;
     Rectangle<float> headerButton (int row, int which) const;   /* 0 mute, 1 solo, 2 record */
     int headerButtons (int row) const;
+    int headStep (int row) const { return headerButtons (row) > 3 ? 27 : 32; }     /* four of them stand a little closer */
 
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs;
     te::Clip::Ptr dragClip;
@@ -438,6 +450,19 @@ public:
         {
             auto rr = (dropRow >= 0 && dropRow < s.tracks().size() ? rowOf (dropRow) : addButton()).toFloat();
             g.setColour (theme::GLOW.withAlpha (0.10f)); g.fillRect (rr);
+            if (dropBeat >= 0)
+            {
+                /* the sample as it will lie there; without a track of its own under the mouse: the new one */
+                const bool fresh = needsTrack (dropRow);
+                if (fresh && dropRow < s.tracks().size()) rr = { 0.0f, (float) (rowTop (dropRow) + rowH (dropRow) + laneH (dropRow) + takeH (dropRow)) - 3.0f, (float) getWidth(), 34.0f };
+                else if (fresh) rr = { 0.0f, (float) rowTop (s.tracks().size()) + 4.0f, (float) getWidth(), 40.0f };
+                const float x0 = jmax ((float) headerW, beatToX (dropBeat));
+                auto c = Rectangle<float> (x0, rr.getY() + 2.0f, jmax (6.0f, (float) jmax (0.25, dropLen) * pxPerBeat), rr.getHeight() - 4.0f);
+                g.setColour (theme::dark (0xff0a1014).withAlpha (0.85f)); g.fillRect (c);
+                g.setColour (theme::GLOW.withAlpha (0.35f)); g.fillRect (c);
+                g.setColour (theme::GLOW); g.drawRect (c, 1.5f);
+                theme::print (g, (fresh ? "NEW TRACK   " : "") + dropName, c.withWidth (jmax (c.getWidth(), 360.0f)).reduced (8.0f, 0.0f), Justification::centredLeft, 12.0f, theme::TEXT);
+            }
             g.setColour (theme::GLOW); g.drawRect (rr, 1.5f);
         }
         if (headerDropAt >= 0)
@@ -1319,7 +1344,7 @@ private:
     ModView mods;
     InstrumentZone zone;
     bool zoneOpen = true;
-    int lower = 0, laidOutH = 0;
+    int lower = 0, laidOutH = 0, lowerShut = 0;
     StretchableLayoutManager layout;
     ZoneBar bar { &layout, 1, false };
 };
@@ -1362,6 +1387,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
+    friend struct TakesTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);

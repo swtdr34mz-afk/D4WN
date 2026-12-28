@@ -126,6 +126,7 @@ private:
     void enrol(); void leave();           /* FULL finds every BEAT on screen */
     void rulerDownAt (const MouseEvent&);
     void switchFlicker();
+    te::EditItemID headDown;             /* the track whose name was clicked last: Del deletes it */
     void trackMenu (const Row&);          /* TRACK's menu of a track */
     void buttonDown (const Row&, int which);
     void stepDown (const MouseEvent&, const Row&, int index);

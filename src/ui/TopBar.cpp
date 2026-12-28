@@ -57,9 +57,20 @@ TopBar::TopBar (Session& se) : s (se)
         PopupMenu vol;
         for (int v : { 25, 50, 75, 100 }) vol.addItem (String (v) + " %", true, std::abs (e.clickTrackGain.get() - v / 100.0f) < 0.05f, [this, v] { s.edit->clickTrackGain = v / 100.0f; });
         m.addSubMenu ("Volume", vol);
+        PopupMenu snd;
+        for (int i = 0; i < Session::clickSounds().size(); ++i)
+            snd.addItem (Session::clickSounds()[i], true, s.clickSound() == i, [this, i] { s.setClickSound (i); if (! s.edit->clickTrackEnabled.get()) { s.edit->clickTrackEnabled = true; repaint(); } });
+        m.addSubMenu ("Sound", snd);
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (click));
     };
-    click.setTooltip ("CLICK: the metronome (C). Right-click: count-in, only while recording, volume");
+    click.setTooltip ("CLICK: the metronome (C). Right-click: its sound, count-in, only while recording, volume");
+    stop.onRightClick = [this] {
+        PopupMenu m;
+        m.addSectionHeader ("WHEN YOU STOP");
+        const char* what[] = { "Back to the start (or the loop's)", "Back to where PLAY began", "Stay where it stopped" };
+        for (int i = 0; i < 3; ++i) m.addItem (what[i], true, s.onStopMode() == i, [this, i] { s.setOnStopMode (i); });
+        m.showMenuAsync (PopupMenu::Options().withTargetComponent (stop));
+    };
     /* UNDO / REDO next to the display: a take that was no good, a clip deleted by mistake */
     for (auto* b : { &undoBtn, &redoBtn, &fullBtn }) { addAndMakeVisible (*b); b->textHeight = 10.0f; }
     fullBtn.onClick = [] { Arrange::fitShown(); BeatGrid::fitShown(); };
@@ -220,7 +231,7 @@ void TopBar::resized()
     /* narrower still (a laptop with everything drawn bigger): what has a key and stands in Ctrl+K makes room for the rooms */
     for (auto* b : { &capBtn, &autoQ, &keysBtn }) b->setVisible (getWidth() >= 1500);
     for (auto* b : { &rewind, &autoW, &fullBtn }) b->setVisible (getWidth() >= 1200);
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &click, &autoW, &keysBtn })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &autoQ, &autoW, &keysBtn })
     {
         if (! b->isVisible()) continue;
         b->setBounds (r.removeFromLeft (b == &capBtn || b == &autoQ ? tw + 18 : tw));
@@ -231,6 +242,8 @@ void TopBar::resized()
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
+    r.removeFromLeft (2);
+    click.setBounds (r.removeFromLeft (tw));      /* beside the tempo it clicks to */
     r.removeFromLeft (8);
     const bool undoFits = getWidth() >= 1340;   /* smaller still: Ctrl+Z / Ctrl+Y do it, the rooms matter more */
     for (auto* b : { &undoBtn, &redoBtn }) { b->setVisible (undoFits); if (undoFits) { b->setBounds (r.removeFromLeft (tw + 8)); r.removeFromLeft (2); } }

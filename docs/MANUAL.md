@@ -120,8 +120,22 @@ D4WN makes a new rack or track with that part, all notes editable. Bass, chords 
 (A minor without one). AGAIN: the next variation. Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.
 
 **Takes (comping):** right-click a track > Takes (comping lanes). Each take gets a lane under the track (TAKE 1,
-TAKE 2 ...), the newest plays. Cut the takes with the scissors where you want to switch, then click a piece: that
-piece plays, the others at that time go quiet. The track row shows what plays.
+TAKE 2 ...), the newest plays. Drag over a part of a take: that part plays, the others at that time go quiet. Click a
+piece to use it, click TAKE 1 for the whole take. The x, or Del, deletes a take; right-click for more, also
+**Delete the takes that do not play**. The track row shows what plays.
+
+**Hear yourself (MONITOR):** the speaker on an audio track. On: you hear its input through the track, with its effects and
+sends. Off: only while R is on. Right-click it for Never. The track's IN menu has every input of your interface on its own
+(mono) and in pairs (stereo).
+
+**Notes of another track:** right-click an instrument track > Keyboard, notes from. It plays the notes of the track you
+pick, a drum rack too. Mute that one to hear only the new sound.
+
+**Another drum library in BEAT:** KIT > Other plugins. If a drum sits on another key there, right-click its lane >
+Note it plays.
+
+**Samples:** drag them where they belong, you see them there before you let go. SNAP puts them on the grid. Where there is no
+audio track they get a new one, mono or stereo.
 
 **Track presets:** right-click a track > Track preset > Save this track as a preset: its instrument, effects and
 mixer settings (no clips). The same menu loads one as a new track.

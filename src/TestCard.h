@@ -42,6 +42,8 @@ public:
     };
     static Synth& synth() { static Synth s; return s; }
     static std::vector<float>& heard() { static std::vector<float> v; return v; }      /* D4WN's output, left and right summed (only while `keep`) */
+    static std::atomic<float>& peak (int side) { static std::atomic<float> p[2]; return p[side]; }      /* the loudest since you set it to 0 */
+    static std::atomic<float>& mic() { static std::atomic<float> v { 0.0f }; return v; }                /* a steady tone on Line 1 only: somebody at the microphone */
     static std::atomic<bool>& keep() { static std::atomic<bool> b { false }; return b; }
 
     TestCard() : AudioIODeviceType ("TEST CARD") {}
@@ -104,7 +106,7 @@ private:
                     /* what the cable carried while the last block played */
                     auto& s = synth();
                     const ScopedLock l (s.lock);
-                    for (int i = 0; i < block; ++i) { const float v = s.at (due + (double) (i - inDelay) * ms); in.setSample (0, i, v); in.setSample (1, i, v); }
+                    for (int i = 0; i < block; ++i) { const float v = s.at (due + (double) (i - inDelay) * ms); in.setSample (0, i, v + mic() * (float) std::sin ((double) (n * block + i) * MathConstants<double>::twoPi * 440.0 / rate)); in.setSample (1, i, v); }
                     s.voices.erase (std::remove_if (s.voices.begin(), s.voices.end(), [due] (const Synth::Voice& v) { return v.to < due - 500.0; }), s.voices.end());
                 }
                 out.clear();
@@ -114,6 +116,7 @@ private:
                     for (int c = 0; c < 2; ++c) { if (ins[c]) i[ni++] = in.getReadPointer (c); if (outs[c]) o[no++] = out.getWritePointer (c); }
                     if (cb != nullptr) cb->audioDeviceIOCallbackWithContext (i, ni, o, no, block, {});
                 }
+                for (int c = 0; c < 2; ++c) peak (c) = jmax (peak (c).load(), out.getMagnitude (c, 0, block));
                 if (keep()) for (int k = 0; k < block; ++k) heard().push_back (0.5f * (out.getSample (0, k) + out.getSample (1, k)));
             }
         }

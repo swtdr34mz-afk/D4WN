@@ -11,6 +11,7 @@ int d4wnColourOnScreen (void* window);
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
 #include "TestExternal.h"
+#include "TestTakes.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
@@ -254,6 +255,14 @@ public:
                question on a Mac) */
             bool autoInitialiseDeviceManager() override { return false; }
             bool shouldOpenAudioInputByDefault() override { return false; }
+            /* the inputs in pairs, and every one on its own as well: a microphone is mono */
+            bool isDescriptionOfWaveDevicesSupported() override { return true; }
+            void describeWaveDevices (std::vector<te::WaveDeviceDescription>& d, AudioIODevice& device, bool isInput) override
+            {
+                const int n = (isInput ? device.getInputChannelNames() : device.getOutputChannelNames()).size();
+                for (int i = 0; i < n; i += 2) d.push_back (te::WaveDeviceDescription::withNumChannels ({}, (uint32_t) i, i + 1 < n ? 2u : 1u, true));
+                if (isInput) for (int i = 0; i < n; ++i) if (i % 2 == 1 || i + 1 < n) d.push_back (te::WaveDeviceDescription::withNumChannels ({}, (uint32_t) i, 1u, true));
+            }
         };
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
         if (audioRecover)
@@ -2117,6 +2126,28 @@ private:
                 Hologram::shotClip = -1;
                 File ("/tmp/holo").createDirectory(); const File pf ("/tmp/holo/poses.png"); pf.deleteFile();
                 FileOutputStream fo (pf); PNGImageFormat().writeImageToStream (all, fo);
+            }
+            if (args.contains ("holostand"))   /* standing she has the light of her clips: no flash when the music stops (/tmp/holo/stand.png) */
+            {
+                Image all (Image::RGB, 500, 640, true); Graphics ga (all); double light[2] = {};
+                for (int k = 0; k < 2; ++k)
+                {
+                    Hologram::clockOverride = 999.0; Hologram h (v.session); h.setBounds (0, 0, 250, 640); h.setVisible (true);
+                    for (int f = 0; f < 60; ++f)
+                    {
+                        Hologram::clockOverride = 1000.0 + f * 0.7;
+                        Hologram::shotClip = k == 0 ? -1 : 0; Hologram::shotPos = 0.0;
+                        auto im = h.createComponentSnapshot (h.getLocalBounds(), true, 1.0f);
+                        Image::BitmapData d (im, Image::BitmapData::readOnly);
+                        for (int y = 40; y < 460; y += 2) for (int x = 0; x < 250; x += 2) light[k] += d.getPixelColour (x, y).getBrightness();
+                        if (f == 20) ga.drawImageAt (im, k * 250, 0);
+                    }
+                }
+                Hologram::shotClip = -1; Hologram::clockOverride = -1.0;
+                const double r = light[0] / jmax (1.0, light[1]);
+                std::printf ("holostand: standing against dancing %.3f\n", r);
+                expect (Hologram::clipCount() == 0 || std::abs (r - 1.0) < 0.06, "D4WN: standing she is as bright as in her clips");
+                File ("/tmp/holo").createDirectory(); const File pf ("/tmp/holo/stand.png"); pf.deleteFile(); FileOutputStream fo (pf); if (fo.openedOk()) PNGImageFormat().writeImageToStream (all, fo);
             }
             if (args.contains ("holoanim"))   /* frames of the hologram for a preview video: /tmp/holo/frames */
             {
@@ -4130,6 +4161,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */
             if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {

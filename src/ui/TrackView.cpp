@@ -166,6 +166,37 @@ te::Clip* Arrange::takeAt (Point<int> p) const
     return nullptr;
 }
 
+te::Clip* Arrange::takeOfHead (Point<int> p, bool* onX) const
+{
+    if (p.x >= headerW) return nullptr;
+    for (int i = 0; i < s.tracks().size(); ++i)
+    {
+        auto a = takeArea (i);
+        if (a.isEmpty() || p.y < a.getY() || p.y >= a.getBottom()) continue;
+        auto lanes = takeLanes (i);
+        const int l = (p.y - a.getY() - 2) / takeRowH;
+        if (! isPositiveAndBelow (l, (int) lanes.size())) return nullptr;
+        if (onX != nullptr) *onX = takeX (i, l).expanded (3.0f).contains (p.toFloat());
+        return lanes[(size_t) l].front();
+    }
+    return nullptr;
+}
+
+void Arrange::takeMenu (te::Clip& c)
+{
+    PopupMenu m;
+    auto with = [this, id = c.itemID] (std::function<void (te::Clip&)> f) { return [this, id, f] { if (auto* x = te::findClipForID (*s.edit, id)) f (*x); repaint(); }; };
+    m.addItem ("Use this part", with ([this] (te::Clip& x) { s.compTake (x); }));
+    m.addItem ("Use the whole take", with ([this] (te::Clip& x) { s.compWholeTake (x); }));
+    m.addSeparator();
+    m.addItem ("Delete this take\tDel", with ([this] (te::Clip& x) { s.deleteTake (x); }));
+    m.addItem ("Delete the takes that do not play", with ([this] (te::Clip& x) {
+        if (auto* t = dynamic_cast<te::AudioTrack*> (x.getTrack())) { const int n = s.deleteSilentTakes (*t); s.say (n == 0 ? String ("Every take plays somewhere") : "Tidied up: only what plays is left - Ctrl+Z brings the rest back"); } }));
+    m.addSeparator();
+    m.addItem ("This piece: copy, colour, more ...", with ([this] (te::Clip& x) { s.selectOnly (&x); clipMenu(); }));
+    m.showMenuAsync ({});
+}
+
 Rectangle<int> Arrange::groupRect (te::FolderTrack& g) const
 {
     auto ts = s.tracks();
@@ -378,14 +409,16 @@ int Arrange::headerButtons (int row) const
     auto* t = s.tracks()[row];
     if (geo) return 0;   /* BEAT has its own */
     if (compact || t == nullptr) return 2;
-    return s.pro() || ! Session::isInstrumentTrack (*t) ? 3 : 2;   /* recording tracks always show R */
+    if (! Session::isInstrumentTrack (*t) && ! s.isRack (*t)) return 4;   /* recording tracks always show R, and the speaker: hear the input */
+    return s.pro() ? 3 : 2;
 }
 
 Rectangle<float> Arrange::headerButton (int row, int which) const
 {
     auto r = rowOf (row);
     const int n = headerButtons (row);
-    return Rectangle<float> ((float) (headerW - 10 - (n - which) * 32), (float) r.getCentreY() - 11.0f, 30.0f, 22.0f);
+    const int w = headStep (row);
+    return Rectangle<float> ((float) (headerW - 10 - (n - which) * w), (float) r.getCentreY() - 11.0f, (float) w - 2.0f, 22.0f);
 }
 
 float Arrange::fadeW (te::Clip& c, bool in) const
@@ -550,6 +583,14 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
         }
     }
 
+    if (dropNew)      /* where the new track will be */
+    {
+        auto r = Rectangle<float> ((float) headerW, (float) rowTop (ts.size()) + 4.0f, (float) (getWidth() - headerW), 40.0f).reduced (6.0f, 0.0f);
+        g.setColour (GLOW.withAlpha (0.12f)); g.fillRect (r);
+        g.setColour (GLOW); g.drawRect (r, 1.5f);
+        print (g, "NEW TRACK", r.reduced (12, 0), Justification::centredLeft, 13.0f, GLOW);
+    }
+
     /* TAKES: each lane of a track's overlapping clips; the one that plays is lit, the others are dim */
     {
         Graphics::ScopedSaveState ss (g);
@@ -571,6 +612,12 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
                     g.setColour (plays ? tc.withAlpha (0.85f) : theme::dark (0xff2a2d33)); g.fillRect (r);
                     g.setColour (plays ? Colours::white : tc.withAlpha (0.35f)); g.drawRect (r, 1.0f);
                     print (g, c->getName(), r.reduced (4, 0), Justification::centredLeft, 10.0f, plays ? theme::dark (0xff050607) : DIM);
+                    if (takeMoved && takeB > takeA && takeHand == c->itemID)      /* the stretch under the mouse */
+                    {
+                        auto h = Rectangle<float> (beatToX (takeA), r.getY(), (float) (takeB - takeA) * pxPerBeat, r.getHeight());
+                        g.setColour (GLOW.withAlpha (0.45f)); g.fillRect (h);
+                        g.setColour (GLOW); g.drawRect (h, 1.5f);
+                    }
                 }
         }
     }
@@ -589,7 +636,10 @@ void Arrange::paintHints (Graphics& g)
             if (auto* a = autoParam (*ts[i]); a != nullptr && a->getCurve().getNumPoints() == 0)
                 print (g, "click: a point  |  drag a point: move  |  right-click a point: delete", laneOf (i).withTrimmedLeft (headerW).toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
         if (auto a = takeArea (i); ! a.isEmpty() && takeLanes (i).size() <= 1)
-            print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, click one to use it", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
+        {
+            for (auto* c : ts[i]->getClips()) a.setLeft (jlimit (a.getX(), a.getRight(), (int) beatToX (beatOf (*s.edit, c->getEditTimeRange().getEnd()))));   /* behind the take, not across it */
+            print (g, "TAKES: record over this part again (or overlap clips) - each take gets a lane here, drag over the parts you want to hear", a.toFloat().reduced (10, 0), Justification::centredLeft, 10.5f, DIM);
+        }
     }
 }
 
@@ -769,18 +819,23 @@ void Arrange::paint (Graphics& g)
             {
                 auto hl = Rectangle<float> (12.0f, (float) ta.getY(), (float) headerW - 24.0f, (float) ta.getHeight());
                 g.setColour (theme::dark (0xff0b0c0f)); g.fillRect (hl.withX (0).withWidth ((float) headerW));
-                for (int l = 0; l < (int) takeLanes (i).size(); ++l)
-                    print (g, "TAKE " + String (l + 1), hl.withY ((float) ta.getY() + 2.0f + (float) l * takeRowH).withHeight ((float) takeRowH - 4.0f), Justification::centredLeft, 10.5f, DIM);
+                const auto tl = takeLanes (i);
+                for (int l = 0; l < (int) tl.size(); ++l)
+                {
+                    bool plays = false; for (auto* c : tl[(size_t) l]) plays = plays || ! c->isMuted();
+                    print (g, "TAKE " + String (l + 1), hl.withY ((float) ta.getY() + 2.0f + (float) l * takeRowH).withHeight ((float) takeRowH - 4.0f), Justification::centredLeft, 10.5f, plays ? TEXT : DIM);
+                    if (tl.size() > 1) print (g, String (CharPointer_UTF8 ("\xc3\x97")), takeX (i, l), Justification::centred, 13.0f, DIM);
+                }
             }
 
-            auto text = r.withTrimmedLeft (12).withTrimmedRight (headerButtons (i) * 32 + 14 + (compact ? 0 : 26));
+            auto text = r.withTrimmedLeft (12).withTrimmedRight (headerButtons (i) * headStep (i) + 12 + (compact ? 0 : 24));
             if (compact) print (g, t->getName(), text, Justification::centredLeft, 13.0f);
             else if (r.getHeight() < 44.0f) print (g, t->getName(), text, Justification::centredLeft, 13.0f);   /* a low track: only its name */
             else
             {
                 print (g, t->getName(), text.removeFromTop (r.getHeight() * 0.55f).withTrimmedTop (6), Justification::bottomLeft, 14.0f);
                 auto* inst = instrumentOf (*t);
-                const String sub = inst != nullptr ? inst->getName() : (s.inputOf (*t).isNotEmpty() ? "IN: " + s.inputOf (*t) : String ("AUDIO"));
+                const String sub = inst != nullptr ? inst->getName() : (s.inputOf (*t).isNotEmpty() ? "IN: " + s.inputOf (*t) : t->state.hasProperty ("d4wnFormat") ? "AUDIO " + t->state["d4wnFormat"].toString().toUpperCase() : String ("AUDIO"));
                 print (g, sub, text.withTrimmedBottom (6), Justification::topLeft, 11.0f, inst != nullptr ? s.colourOf (*t) : DIM);
             }
             if (! compact)
@@ -802,13 +857,25 @@ void Arrange::paint (Graphics& g)
                         print (g, a->getParameterName() + "  " + String::fromUTF8 ("\xe2\x96\xbe"), chip.reduced (6, 0), Justification::centredLeft, 11.0f, TEXT);
                     }
             }
-            const bool states[3] = { t->isMuted (false), t->isSolo (false), s.isArmed (*t) };
-            const char* names[3] = { "M", "S", "R" };
+            const bool states[4] = { t->isMuted (false), t->isSolo (false), s.isArmed (*t), s.hearsInput (*t) };
+            const char* names[4] = { "M", "S", "R", "" };
             for (int b = 0; b < headerButtons (i); ++b)
             {
                 auto br = headerButton (i, b);
-                cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : b == 0 ? WARN : GLOW);
+                cap (g, br, states[b] ? 0.85f : 0.0f, (uint32) (i * 7 + b), b == 2 ? REC : b == 0 ? WARN : b == 3 ? Colour (0xffffd23e) : GLOW);
                 print (g, names[b], br, Justification::centred, 11.0f, states[b] ? theme::dark (0xff0b1215) : TEXT);
+                if (b == 3)      /* a speaker */
+                {
+                    const auto c = br.getCentre();
+                    const bool never = s.monitorOf (*t) == Session::monitorNever;
+                    g.setColour (states[b] ? theme::dark (0xff0b1215) : never ? DIM : TEXT);
+                    Path p; p.startNewSubPath (c.x - 7, c.y - 2.5f); p.lineTo (c.x - 4, c.y - 2.5f); p.lineTo (c.x, c.y - 6); p.lineTo (c.x, c.y + 6); p.lineTo (c.x - 4, c.y + 2.5f); p.lineTo (c.x - 7, c.y + 2.5f); p.closeSubPath();
+                    g.fillPath (p);
+                    Path w;
+                    if (never) { w.startNewSubPath (c.x + 3, c.y - 3); w.lineTo (c.x + 8, c.y + 3); w.startNewSubPath (c.x + 8, c.y - 3); w.lineTo (c.x + 3, c.y + 3); }
+                    else for (float q : { 4.0f, 7.5f }) w.addCentredArc (c.x, c.y, q, q, 0.0f, 0.9f, MathConstants<float>::pi - 0.9f, true);
+                    g.strokePath (w, PathStrokeType (1.4f));
+                }
             }
         }
         auto add = addButton().toFloat();
@@ -957,6 +1024,8 @@ void Arrange::mouseDown (const MouseEvent& e)
     grab = Grab::none;
     grabClips.clear();
     edgeRow = -1;
+    s.headPicked = {}; takePicked = {}; takeHand = {}; takeMoved = false; dropNew = false;
+    if (e.getNumberOfClicks() < 2 && lowerOpen) lowerWasOpen = lowerOpen();
     if (! e.mods.isPopupMenu() || e.mods.isCtrlDown())
         if (const int er = rowEdgeAt (e.position); er >= 0 && ! e.mods.isRightButtonDown()) { edgeRow = er; edgeH = rowH (er); return; }
     if (compact && snapChip().contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); return; }
@@ -1074,6 +1143,15 @@ void Arrange::mouseDown (const MouseEvent& e)
         repaint();
         return;
     }
+    if (bool x = false; auto* take = takeOfHead (e.getPosition(), &x))
+    {
+        takePicked = take->itemID;
+        if (e.mods.isPopupMenu()) takeMenu (*take);
+        else if (x) { takePicked = {}; s.deleteTake (*take); s.say ("The take is deleted - Ctrl+Z brings it back"); }
+        else s.compWholeTake (*take);
+        repaint();
+        return;
+    }
     if (e.x < headerW)
     {
         if (addButton().contains (e.getPosition())) { host.showInstrumentMenu ([this] (const PluginDescription* d) { openNew (s.addTrack (d)); }); return; }
@@ -1085,10 +1163,17 @@ void Arrange::mouseDown (const MouseEvent& e)
                 if (b == 0) t->setMute (! t->isMuted (false));
                 if (b == 1) t->setSolo (! t->isSolo (false));
                 if (b == 2) s.setArmed (*t, ! s.isArmed (*t));
+                if (b == 3)
+                {
+                    if (e.mods.isPopupMenu()) { PopupMenu mo; monitorMenu (mo, s, *t); mo.showMenuAsync ({}); }
+                    else s.setMonitor (*t, s.monitorOf (*t) == Session::monitorOn ? Session::monitorArmed : Session::monitorOn);
+                }
                 repaint();
                 return;
             }
         s.selectTrack (t);
+        if (! s.selectedClips().isEmpty()) s.selectOnly (nullptr);
+        s.headPicked = t->itemID;                       /* Del: this track */
         if (! e.mods.isPopupMenu()) headerDrag = row;   /* drag a header up or down: the track moves (Cubase) */
         if (e.mods.isPopupMenu())
         {
@@ -1097,11 +1182,11 @@ void Arrange::mouseDown (const MouseEvent& e)
             if (! Session::isInstrumentTrack (*t) && t != s.beatTrack())
             {
                 PopupMenu in;
-                for (auto& name : s.audioInputs())
-                    in.addItem (name, true, s.inputOf (*t) == name, [this, t, name] { s.setInput (*t, name); });
+                inputsMenu (in, s, *t, {});
                 m.addSubMenu ("Input", in, in.getNumItems() > 0);
+                PopupMenu mo; monitorMenu (mo, s, *t); m.addSubMenu ("Monitor (hear the input)", mo);
             }
-            else { PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard", in); }
+            else { PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard, notes from", in); }
             if (Session::isHardware (*t))
             {
                 PopupMenu a, b, c;
@@ -1171,7 +1256,7 @@ void Arrange::mouseDown (const MouseEvent& e)
                 });
             m.addItem (Session::isHardware (*t) ? "Record its sound (the song plays once)" : "Bounce to audio (the original is muted)", ! s.exporting(), false, [this, t] { s.bounceInPlace (*t); });
             m.addSeparator();
-            m.addItem ("Delete track", [this, t] { s.deleteTrack (t); });
+            m.addItem ("Delete track\tDel", [this, t] { s.deleteTrack (t); });
             if (s.isRack (*t)) m.addItem ("Every drum to its own channel (in a group)", [this, t] { s.selectTrack (t); s.rackToChannels(); });
             m.showMenuAsync ({});
         }
@@ -1184,9 +1269,12 @@ void Arrange::mouseDown (const MouseEvent& e)
 
     if (auto* take = takeAt (e.getPosition()))
     {
-        if (e.mods.isPopupMenu()) { s.selectOnly (take); clipMenu(); return; }
-        s.compTake (*take);   /* this take plays here, the others are muted for its time */
-        repaint();
+        takePicked = take->itemID;
+        if (e.mods.isPopupMenu()) { takeMenu (*take); return; }
+        const double at = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
+        if (tool == split || (tool == select && e.mods.isAltDown())) { s.splitClipsAt (at, take); repaint(); return; }
+        if (tool == erase) { takePicked = {}; s.deleteTake (*take); repaint(); return; }
+        takeHand = take->itemID; takeA = takeB = at;   /* a click or a stretch: mouseUp knows */
         return;
     }
     auto* t = ts[row];
@@ -1387,6 +1475,15 @@ void Arrange::mouseDrag (const MouseEvent& e)
         repaint();
         return;
     }
+    if (takeHand.isValid())
+    {
+        if (! takeMoved && e.getDistanceFromDragStart() < 4) return;
+        takeMoved = true;
+        const double from = jmax (0.0, snapX ((float) e.getMouseDownX(), e.mods.isShiftDown())), to = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
+        takeA = jmin (from, to); takeB = jmax (from, to);
+        repaint();
+        return;
+    }
     if (drawRow >= 0) { drawB = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown())); repaint(); return; }
     if (sweeping) { sweep (e.getPosition()); return; }
     if ((grab == Grab::fadeIn || grab == Grab::fadeOut || grab == Grab::gain) && dragClip != nullptr)
@@ -1570,6 +1667,10 @@ void Arrange::mouseDrag (const MouseEvent& e)
         c->setStart (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b + d)), false, true);
     /* up and down: the clips go onto the track under the mouse (Cubase); racks keep their step clips */
     const int row = rowAt (e.y);
+    dropNew = false;
+    if (! geo && e.y >= rowTop (s.tracks().size()))
+        for (auto& [c, b] : dragStarts)
+            if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()); t != nullptr && ! s.isRack (*t) && c->getClipSlot() == nullptr) dropNew = true;
     const auto& all = s.tracks();
     if (auto* from = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()); row >= 0 && from != nullptr && all.indexOf (from) >= 0 && row != all.indexOf (from))
     {
@@ -1594,6 +1695,17 @@ void Arrange::mouseUp (const MouseEvent& e)
     struct Fit { Session& s; ~Fit() { s.fitPatterns(); } } fit { s };   /* a clip pulled longer: its steps too */
     if (edgeRow >= 0) { edgeRow = -1; return; }
     if (handedOver) { handedOver = false; repaint(); return; }
+    if (takeHand.isValid())
+    {
+        if (auto* take = te::findClipForID (*s.edit, takeHand))
+        {
+            if (! takeMoved) s.compTake (*take);   /* this piece plays here, the others are quiet for its time */
+            else if (takeB > takeA) s.compRange (*take, takeA, takeB);
+        }
+        takeHand = {}; takeMoved = false;
+        repaint();
+        return;
+    }
     if (ranging) { ranging = false; if (rangeB - rangeA < 1.0e-6) rangeR0 = rangeR1 = -1; repaint(); return; }
     if (drawRow >= 0)
     {
@@ -1646,6 +1758,12 @@ void Arrange::mouseUp (const MouseEvent& e)
     }
     headerDrag = headerDropAt = -1;
     autoRow = autoPoint = penRow = -1;
+    if (dropNew && grab == Grab::clips)
+    {
+        Array<te::Clip*> cs; for (auto& [c, b] : dragStarts) if (c->getTrack() != nullptr) cs.add (c.get());
+        s.clipsToNewTrack (cs);
+    }
+    dropNew = false;
     /* audio clips that now overlap crossfade by themselves (Cubase) */
     if (grab == Grab::clips)
         for (auto& [c, b] : dragStarts)
@@ -1704,16 +1822,28 @@ void Arrange::mouseMove (const MouseEvent& e)
         setMouseCursor (MouseCursor::UpDownResizeCursor);
         return;
     }
+    if (bool x = false; takeOfHead (e.getPosition(), &x) != nullptr)
+    {
+        tip = x ? "Delete this take, all its pieces" : "Click: the whole take plays  |  x: delete it  |  right-click: more";
+        setMouseCursor (MouseCursor::NormalCursor);
+        return;
+    }
+    if (tool == select && e.x >= headerW && takeAt (e.getPosition()) != nullptr)
+    {
+        tip = "TAKE: drag over a part: only that part plays from this take (shift: without the grid)  |  click: this piece  |  Del: delete the take  |  right-click: more";
+        setMouseCursor (MouseCursor::IBeamCursor);
+        return;
+    }
     if (e.x < headerW && e.y >= rulerH())
     {
         const int r = rowAt (e.y);
-        String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu";
+        String t = "Click: select (your keyboard plays it)  |  drag up / down: move the track  |  right-click: track menu  |  Del: delete it  |  double-click: the panel below";
         if (r >= 0 && r < s.tracks().size())
         {
             if (! compact && autoChip (r).contains (e.position)) t = "A: automation lane under this track";
             for (int b2 = 0; b2 < headerButtons (r); ++b2)
                 if (headerButton (r, b2).contains (e.position))
-                    t = b2 == 0 ? "M: mute" : b2 == 1 ? "S: solo" : "R: record - this track records when you press REC (you hear your keyboard without it)";
+                    t = b2 == 0 ? "M: mute" : b2 == 1 ? "S: solo" : b2 == 3 ? "MONITOR: hear the input with this track's effects and sends (without it: while R is on)  |  right-click: more" : "R: record - this track records when you press REC (you hear your keyboard without it)";
         }
         tip = t;
         setMouseCursor (MouseCursor::NormalCursor);
@@ -1851,6 +1981,15 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
         if (len >= 1) s.addSection (start, len);
         return;
     }
+    /* a track's name: the panel below opens and closes */
+    if (e.x < headerW && e.y >= rulerH() && ! geo && ! compact && openLower && ! e.mods.isPopupMenu())
+    {
+        const int r = rowAt (e.y);
+        if (! isPositiveAndBelow (r, s.tracks().size()) || ! rowOf (r).contains (e.getPosition()) || groupAt (e.y) != nullptr || autoChip (r).contains (e.position)) return;
+        for (int b = 0; b < headerButtons (r); ++b) if (headerButton (r, b).contains (e.position)) return;
+        openLower (! lowerWasOpen);
+        return;
+    }
     if (e.x < headerW || e.y < rulerH()) return;
     if (const int r0 = rowAt (e.y); r0 >= 0 && laneH (r0) > 0 && e.y >= laneOf (r0).getY()) return;   /* automation lane: no new clip */
     auto* t = s.tracks()[rowAt (e.y)];
@@ -1882,6 +2021,7 @@ bool Arrange::keyPressed (const KeyPress& k)
     const auto cmd = ModifierKeys::commandModifier;
     if (k.getModifiers().isShiftDown() && ! k.getModifiers().isCommandDown() && (k.getKeyCode() == 'F' || k.getKeyCode() == 'f')) { fitSong(); return true; }
     if (! compact && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { setTool (k.getKeyCode() - '0'); return true; }
+    if (k != KeyPress::deleteKey && k != KeyPress::backspaceKey) { s.headPicked = {}; takePicked = {}; }
     if (hasRange())
     {
         if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.rangeDelete (rangeA, rangeB, rangeTracks(), false); rangeR0 = rangeR1 = -1; return true; }
@@ -1919,7 +2059,18 @@ bool Arrange::keyPressed (const KeyPress& k)
         repaint();
         return true;
     }
-    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey) { s.deleteClips(); return true; }
+    if (k == KeyPress::deleteKey || k == KeyPress::backspaceKey)
+    {
+        if (takePicked.isValid())
+        {
+            auto* take = te::findClipForID (*s.edit, takePicked);
+            takePicked = {};
+            if (take != nullptr) { s.deleteTake (*take); s.say ("The take is deleted - Ctrl+Z brings it back"); return true; }
+        }
+        if (s.deletePickedTrack()) return true;          /* its name was the last thing you clicked */
+        s.deleteClips();
+        return true;
+    }
     if (cmdKey (k, 'c')) { s.copyClips(); return true; }
     if (cmdKey (k, 'x')) { s.cutClips(); return true; }
     if (cmdKey (k, 'v')) { s.pasteClips(); return true; }
@@ -3252,6 +3403,10 @@ static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_un
 
 TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s)
 {
+    arrange.lowerOpen = [this] { return lower >= 0; };
+    arrange.openLower = [this] (bool on) {
+        if (! on) { if (lower >= 0) lowerShut = lower; setLower (-1); }
+        else if (lower < 0) setLower (lowerShut == pluginT && docked.shown() == nullptr ? (int) editT : lowerShut); };
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
@@ -3869,6 +4024,46 @@ const PluginDescription* draggedEffect (Session& s, const String& dragId)
 {
     bool builtin = false;
     return dragId.startsWith ("fx:") ? InstrumentZone::fromDragId (s.engine, dragId, builtin) : nullptr;
+}
+
+void Arrange::fileDragMove (const StringArray& files, int x, int y)
+{
+    dropRow = jmin (rowAt (y), s.tracks().size());
+    dropBeat = fileBeat (x);
+    if (dropLen < 0 || (files.size() > 0 && ! files[0].contains (dropName)))
+    {
+        const File f (files[0]);
+        dropName = f.getFileNameWithoutExtension();
+        const double secs = Session::isAudioFile (f) ? te::AudioFile (s.engine, f).getLength() : 0.0;
+        dropLen = secs > 0 ? s.edit->tempoSequence.toBeats (te::TimePosition::fromSeconds (secs)).inBeats() : 4.0;
+    }
+    repaint();
+}
+
+void Arrange::filesDropped (const StringArray& files, int x, int y)
+{
+    fileDragExit (files);
+    Array<File> plugins, audio, midi;
+    for (auto& f : files) (Session::isMidiFile (File (f)) ? midi : Session::isAudioFile (File (f)) ? audio : plugins).add (File (f));
+    const int row = rowAt (y);
+    const double at = fileBeat (x);
+    auto* t = row >= 0 ? s.tracks()[row] : nullptr;
+    if (! midi.isEmpty()) s.importMidi (midi, t, at);
+    if (! plugins.isEmpty()) s.usePluginFiles (plugins, t);
+    if (audio.isEmpty()) return;
+    if (! needsTrack (row)) { s.importAudio (audio, t, at); return; }
+    auto put = [this, audio, at, id = t != nullptr ? t->itemID : te::EditItemID()] (int format) {
+        te::AudioTrack* after = nullptr;
+        if (id.isValid()) for (auto* o : s.tracks()) if (o->itemID == id) after = o;
+        s.importAudio (audio, after, at, format);
+        repaint(); };
+    if (dropAnswer() > 0) { put (dropAnswer()); return; }
+    PopupMenu m;
+    const bool mono = te::AudioFile (s.engine, audio[0]).getNumChannels() == 1;
+    m.addSectionHeader ("NEW TRACK FOR " + audio[0].getFileNameWithoutExtension().toUpperCase().substring (0, 40));
+    m.addItem (String ("Mono") + (mono ? "  -  as the file is" : "  -  left and right together"), [put] { put (1); });
+    m.addItem (String ("Stereo") + (mono ? "" : "  -  as the file is"), [put] { put (2); });
+    m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (x, y, 1, 1))));
 }
 
 void Arrange::itemDropped (const SourceDetails& d)
