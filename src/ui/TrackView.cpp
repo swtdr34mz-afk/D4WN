@@ -3519,6 +3519,12 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     zoneTab.onClick = [this] { showZone (! zoneOpen); };
     zoneOpen = s.uiSetting ("shelf", 1) != 0; zone.setVisible (zoneOpen);
     zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
+    playKeys = std::make_unique<PlayKeys> (s); addChildComponent (*playKeys);
+    addAndMakeVisible (playTab); playTab.textHeight = 11.0f;
+    playTab.isOn = [this] { return playKeys->isVisible(); };
+    playTab.onClick = [this] { showPlayKeys (! playKeys->isVisible()); };
+    playTab.setTooltip ("KEYBOARD: no MIDI keyboard? Play the selected track with the mouse, REC records it");
+    if (s.uiSetting ("playKeys", 0) != 0) playKeys->open (true);
     addAndMakeVisible (keys);
     addChildComponent (mods);
     addAndMakeVisible (bar);
@@ -3735,6 +3741,12 @@ void TrackView::sizeMenu()
     });
 }
 
+void TrackView::showPlayKeys (bool on)
+{
+    s_.setUiSetting ("playKeys", on ? 1 : 0);
+    playKeys->open (on); resized(); repaint();
+}
+
 void TrackView::showZone (bool on)
 {
     zoneOpen = on; s_.setUiSetting ("shelf", on ? 1 : 0);
@@ -3798,7 +3810,9 @@ void TrackView::resized()
     tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (6);
+    zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (4);
+    playTab.setBounds (tabs.removeFromRight (100)); tabs.removeFromRight (6);
+    if (playKeys->isVisible()) playKeys->setBounds (r.removeFromBottom (PlayKeys::tall));
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
     const bool more = s_.pro() || moreName (lower) != nullptr;      /* (BEGINNER: only while one of them is open, by its key) */
     const int need = 5 * 112 + (more ? 112 : 0) + 12 + (popOut.isVisible() ? 100 : 0) + (sizeBtn.isVisible() ? 110 : 0);

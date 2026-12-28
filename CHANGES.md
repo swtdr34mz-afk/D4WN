@@ -2,6 +2,7 @@
 
 ## Unreleased
 - A small synth on every track with an instrument, in TRACK and BEAT: one click opens its panel below, once more closes it and brings back what was there <!-- no-announce -->
+- KEYBOARD, a button at the bottom next to INSTRUMENTS: a piano you play with the mouse, for everyone without a MIDI keyboard. It plays the selected track, REC records it. Further down on a key is louder, right-click holds a key for chords. A S D F there lets your computer keyboard play too <!-- no-announce -->
 - CHORDS has its own tab below, next to NOTES, no longer under MORE. F6 as before <!-- no-announce -->
 
 ## 13.9

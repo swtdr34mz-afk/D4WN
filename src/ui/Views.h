@@ -6,6 +6,7 @@
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
 #include <thread>
+#include "PlayKeys.h"
 #include "../MasterMind.h"
 #include "Light.h"
 #include "../MasterDsp.h"
@@ -1375,7 +1376,7 @@ private:
     std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
     /* four tabs that go with the selected track, and MORE for what one needs now and then */
-    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, zoneTab { "INSTRUMENTS", 84 };
+    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, playTab { "KEYBOARD", 90 }, zoneTab { "INSTRUMENTS", 84 };
     int notesNow() const;                /* the notes of a clip, or the steps of a drum track */
     void openNotes();
     void takeClip();
@@ -1384,6 +1385,8 @@ private:
     static const char* moreName (int which);
     bool soundOpen (te::AudioTrack&) const;
     void pressSound (te::AudioTrack&);
+    std::unique_ptr<PlayKeys> playKeys;      /* the piano for the mouse, above the tabs */
+    void showPlayKeys (bool on);
     int beforeSound = -1;      /* the tab the small synth in a header took the place of: it comes back */
     te::EditItemID trackSeen;
     void changeListenerCallback (ChangeBroadcaster*) override;      /* another track: NOTES goes along */

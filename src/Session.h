@@ -219,7 +219,9 @@ public:
     int keysOctave = 4;                  /* the A key is C of this octave (C4 = 60) */
     int keysVelocity = 100;
     void setComputerKeys (bool on);
-    void keysNote (int note, bool on);
+    void wantKeysInput();                 /* the virtual input is there (KEYS and KEYBOARD play through it) */
+    void keysNote (int note, bool on, int velocity = -1);      /* no velocity: keysVelocity */
+    std::array<bool, 128> keysDown {};    /* what KEYS and KEYBOARD hold right now, to be seen on the keys */
     static bool isKeyboard (const te::InputDevice&);
     /* two keyboards, two tracks: a track may listen to one keyboard only (empty: every keyboard, while it is selected). That keyboard
        then plays this track always, selected or not, and no other one. Kept in the song */

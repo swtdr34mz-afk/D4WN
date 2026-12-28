@@ -314,13 +314,35 @@ struct TakesTest
                 for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == syn) { const auto c = bg.button (row, 5).getCentre(); bg.mouseDown (ev (bg, c, c)); bg.mouseUp (ev (bg, c, c)); break; }
                 wait (80); ok (tv.lowerTab() < 0, "small synth: and closed in BEAT"); v.setView (1); v.setBounds (shape); wait (100); tv.setLower (TrackView::mixT);
             }
+            {   /* KEYBOARD: the piano for the mouse */
+                const auto shape = v.getBounds(); auto& pk = *tv.playKeys; const bool had = pk.isVisible(); if (had) tv.showPlayKeys (false);
+                se.selectOnly (nullptr); se.selectTrack (syn); tv.setLower (TrackView::pluginT); openPluginWindow (*instrumentOf (*syn));
+                tv.playTab.onClick(); wait (500); ok (pk.isVisible() && tv.playTab.lit() && pk.getBottom() <= tv.mixTab.getY(), "KEYBOARD: one click and it is there, above the tabs");
+                const int c3 = 60, eb = 63; auto at = [&] (int n, float y) { const auto r = pk.keyRect (n); return Point<float> (r.getCentreX(), r.getY() + r.getHeight() * y); };
+                bool places = true; for (int w : { 700, 1000, 1200, 1920 }) { v.setSize (w + 300, 800); wait (20); for (int n = pk.lowest(); n <= pk.highest(); ++n) places = places && pk.keyAt (at (n, 0.9f)) == n && pk.getLocalBounds().toFloat().contains (pk.keyRect (n)); }
+                ok (places, "KEYBOARD: every key answers where it is, at every width"); v.setBounds (shape); wait (40);
+                for (int n = 0; n < 128; ++n) if (se.keysDown[(size_t) n]) se.keysNote (n, false);
+                auto& cap2 = midicap::Shared::get(); ignoreUnused (cap2);
+                pk.mouseDown (ev (pk, at (c3, 0.9f), at (c3, 0.9f))); ok (se.keysDown[c3], "KEYBOARD: pressed, it sounds");
+                pk.mouseDrag (ev (pk, at (62, 0.9f), at (c3, 0.9f))); ok (! se.keysDown[c3] && se.keysDown[62], "KEYBOARD: slides to the next key");
+                pk.mouseUp (ev (pk, at (62, 0.9f), at (c3, 0.9f))); ok (! se.keysDown[62], "KEYBOARD: let go, it is quiet");
+                for (int n : { c3, eb, 67 }) { const auto p = at (n, 0.8f); pk.mouseDown (ev (pk, p, p, ModifierKeys::rightButtonModifier)); pk.mouseUp (ev (pk, p, p, ModifierKeys::rightButtonModifier)); }
+                ok (se.keysDown[c3] && se.keysDown[eb] && se.keysDown[67] && pk.isHeld (eb), "KEYBOARD: right-click holds a chord");
+                v.setSize (1580, 900); wait (80); picture (v, "hands-keyboard.png");
+                se.selectTrack (se.beatTrack()); wait (200); ok (! se.keysDown[c3] && ! se.keysDown[eb] && ! se.keysDown[67], "KEYBOARD: another track, and nothing hangs");
+                se.selectTrack (syn); wait (100); const auto p = at (c3, 0.8f); pk.mouseDown (ev (pk, p, p, ModifierKeys::rightButtonModifier));
+                const bool chordsWere = se.chordModeOn(); se.setChordMode (true); se.setComputerKeys (true); tv.setLower (TrackView::chordsT); wait (120); picture (v, "hands-keyboard-chords.png"); se.setComputerKeys (false); se.setChordMode (chordsWere);
+                v.setView (0); wait (150); picture (v, "hands-keyboard-beat.png"); v.setView (1);
+                tv.playTab.onClick(); wait (60); ok (! pk.isVisible() && ! se.keysDown[c3], "KEYBOARD: closed, and every key is up");
+                if (had) tv.showPlayKeys (true); v.setBounds (shape); tv.setLower (TrackView::mixT); wait (60);
+            }
             /* BEGINNER */
             const auto mode = se.mode(); int pro = 0, few = 0;
             auto count = [&] { int n = 0; for (auto* c : top.getChildren()) n += c->isVisible() && c != &top.solo ? 1 : 0; for (int t = 1; t <= 8; ++t) n += tv.tools.toolRect (t).isEmpty() ? 0 : 1; for (int k = 0; k <= 6; ++k) n += tv.tools.item (k).isEmpty() ? 0 : 1;
-                                for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.chordsTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
+                                for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.chordsTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.playTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
             const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
             se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
-            ok (pro == 39 && few == 30, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (pro == 40 && few == 31, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
             ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() > top.mix.getRight() && top.mode.getRight() < top.fileMenu.getX(), "PRO: between MIX and FILE, dark in BEGINNER");
             top.mode.onClick(); wait (80); ok (se.pro() && top.mode.lit() && tv.moreTab.isVisible(), "PRO: one click, and everything is there");
             se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);

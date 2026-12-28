@@ -165,6 +165,8 @@ Drum Machine ...), and they go with the selected track: **MIX** (the faders, F3)
 selected drum lane: start, end, fades, tune, filter, slicing), **MODS** and **REMOTE** (your controller, its 8 knobs, LEARN). Click a tab: open, click again: closed, double-click:
 big. LIVE stays apart, for the stage.
 
+**KEYBOARD**, next to INSTRUMENTS: no MIDI keyboard? Play the selected track with the mouse. Further down on a key is louder, slide from key to key, **right-click** holds a key (once more lets it go), so one mouse can play a chord. **<** and **>** or the wheel: octaves. **A S D F**: the letters of your computer keyboard play too and stand on the keys (M). REC records it like any keyboard, and with CHORD MODE on the low keys play its chords.
+
 **The small synth on a track**, in TRACK and in BEAT: click it and the track's instrument opens below, click it again and what was there before is back. It is lit while the panel is open.
 
 Lower zone: **EDITOR** (piano roll: Ctrl+drag selects, Ctrl+A all, arrows transpose / nudge, Q quantizes,
