@@ -7,6 +7,7 @@
 #include "MasterPlugin.h"
 #include "TestCard.h"
 #include "ui/Views.h"
+bool voiceClick (juce::Component&, const juce::String&);   /* BeatView.cpp: presses a button of STIMMBRUCH by its name */
 
 struct TakesTest
 {
@@ -465,6 +466,9 @@ struct TakesTest
             {
                 se.setMonitor (*mic, Session::monitorOn); wait (600); listen (l, r);
                 ok (tuner->isLiveNow() && tuner->getLatencySeconds() < 0.002, "voice: the speaker makes it LIVE (" + String (tuner->getLatencySeconds() * 1000.0, 2) + " ms)");
+                { openPluginWindow (*tuner); wait (500); const bool hit = voiceClick (v, "STUDIO"); wait (400);
+                  ok (hit && ! tuner->getLive() && tuner->isLiveNow(), "voice: STUDIO clicked while you hear yourself, LIVE stays and the panel says why");
+                  if (auto to = SystemStats::getEnvironmentVariable ("D4WN_VOICESHOT", {}); to.isNotEmpty()) { const auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os { File (to) }; if (os.openedOk()) { os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); } } }
                 ok (l > 0.02f, "voice: and you hear yourself through it (" + String (l, 3) + ")");
                 { te::Edit::ScopedRenderStatus rs (*se.edit, false); ok (! tuner->wantsLive(), "voice: a file gets STUDIO, speaker or not"); }
                 se.togglePlay(); wait (500); se.setMonitor (*mic, Session::monitorArmed); wait (600);
