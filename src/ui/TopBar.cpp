@@ -5,7 +5,7 @@
 
 TopBar::TopBar (Session& se) : s (se)
 {
-    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu, &recMore })
+    for (auto* b : { &play, &stop, &rec, &pre, &loop, &rewind, &capBtn, &click, &autoW, &keysBtn, &beat, &live, &track, &mix, &rig, &bug, &chordsBtn, &mode, &fileMenu, &setupMenu, &paneL, &paneB, &paneR, &recMore })
         addAndMakeVisible (b);
     addChildComponent (solo);
 
@@ -238,6 +238,19 @@ TopBar::TopBar (Session& se) : s (se)
     };
     setupMenu.onClick = [this] { if (onSetup) onSetup(); };
 
+    {
+        int i = 0;
+        for (auto* b : { &paneL, &paneB, &paneR })
+        {
+            b->icon = (CapButton::Icon) (CapButton::paneLeft + i);
+            b->isOn = [this, i] { return zoneShown && zoneShown (i); };
+            b->onClick = [this, i] { if (onZone) onZone (i); zonesChanged(); };
+            b->setRepaintsOnMouseActivity (true); ++i;
+        }
+        paneL.setTooltip ("LEFT: the INSPECTOR, open or closed (F7)");
+        paneB.setTooltip ("BOTTOM: the panel under the song (MIX, NOTES, SOUND ...), open or closed. It comes back with the tab you had");
+        paneR.setTooltip ("RIGHT: the INSTRUMENTS, open or closed");
+    }
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");
     rec.setTooltip ("Record onto the armed tracks (R). The arrow beside it: count-in, AUTO Q, how a take lands - with LOOP on it records round after round between the loop markers");
@@ -283,7 +296,7 @@ void TopBar::resized()
     solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
     r.removeFromLeft (10);
 
-    for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : 84)); r.removeFromRight (4); }
+    for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : w < 1700 ? 72 : 84)); r.removeFromRight (4); }
     mode.setVisible (true);
     mode.setBounds (r.removeFromRight (w < 1250 ? 46 : 60));
     r.removeFromRight (w < 1250 ? 6 : 18);
@@ -291,10 +304,15 @@ void TopBar::resized()
     /* TRACK, BEAT, LIVE - then a line - MIX */
     Array<CapButton*> tabs;
     for (auto* b : { &track, &beat, &live }) if (b->isVisible()) tabs.add (b);
-    const int gap = 22, n = tabs.size() + 1, vw = w < 1250 ? 78 : w < 1700 ? 96 : 110;
+    const int gap = 22, n = tabs.size() + 1, vw = w < 1250 ? 68 : w < 1700 ? 84 : 110;
     auto group = r.removeFromRight (n * vw + (n - 1) * 2 + gap);
     for (auto* b : tabs) { b->setBounds (group.removeFromLeft (vw)); group.removeFromLeft (2); }
     sepX = group.getX() + gap / 2 - 1; group.removeFromLeft (gap); mix.setBounds (group.removeFromLeft (vw));
+
+    /* what is open around the song: left, bottom, right - on the way to the rooms, as three parts of one window */
+    r.removeFromRight (w < 1250 ? 6 : w < 1700 ? 10 : 18);
+    const int pw = w < 1250 ? 26 : w < 1700 ? 28 : 36;
+    for (auto* b : { &paneR, &paneB, &paneL }) { b->setBounds (r.removeFromRight (pw)); if (b != &paneL) r.removeFromRight (1); }
 
     /* what is on: lit, in the room that is left. Too narrow for its name: REC's arrow is lit instead */
     r.removeFromRight (8);

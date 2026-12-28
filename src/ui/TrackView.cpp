@@ -3452,7 +3452,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     arrange.synthShown = [this] { return lower == pluginT; };
     arrange.openLower = [this] (bool on, te::AudioTrack* t) {
         if (on && lower < 0 && t != nullptr && pluginsDocked()) if (auto* p = instrumentOf (*t)) { openPluginWindow (*p); if (lower >= 0) return; }      /* its synth */
-        if (! on) { if (lower >= 0) lowerShut = lower; setLower (-1); }
+        if (! on) setLower (-1);
         else if (lower < 0) setLower (lowerShut == pluginT && docked.shown() == nullptr ? (int) editT : lowerShut); };
     addAndMakeVisible (arrange);
     addChildComponent (grid);
@@ -3465,7 +3465,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
     zoneTab.isOn = [this] { return zoneOpen; };
-    zoneTab.onClick = [this] { zoneOpen = ! zoneOpen; zone.setVisible (zoneOpen); resized(); repaint(); };
+    zoneTab.onClick = [this] { showZone (! zoneOpen); };
+    zoneOpen = s.uiSetting ("shelf", 1) != 0; zone.setVisible (zoneOpen);
     zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
     addAndMakeVisible (keys);
     addChildComponent (mods);
@@ -3662,8 +3663,15 @@ void TrackView::sizeMenu()
     });
 }
 
+void TrackView::showZone (bool on)
+{
+    zoneOpen = on; s_.setUiSetting ("shelf", on ? 1 : 0);
+    zone.setVisible (on); resized(); repaint();
+}
+
 void TrackView::setLower (int which)
 {
+    if (which < 0 && lower >= 0) lowerShut = lower;
     lower = which;
     for (int w = editT; w <= po16T; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */

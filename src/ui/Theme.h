@@ -158,7 +158,7 @@ public:
     Colour light = theme::GLOW;
     String text;
     float textHeight = 13.0f;
-    enum Icon { none, play, stop, rec, loop, bug, rewind, undo, redo } icon = none;
+    enum Icon { none, play, stop, rec, loop, bug, rewind, undo, redo, paneLeft, paneBottom, paneRight } icon = none;
     std::function<void (Graphics&, Rectangle<float>)> glyph;   /* a small drawn symbol left of the text (colour already set) */
     void paint (Graphics&) override;
     std::function<void()> onRightClick;   /* optional: a menu on right-click */

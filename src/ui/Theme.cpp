@@ -469,6 +469,27 @@ void CapButton::paint (Graphics& g)
 {
     const bool on = isOn && isOn();
     auto r = getLocalBounds().toFloat().reduced (2.0f);
+    if (icon >= paneLeft)
+    {
+        /* LEFT | BOTTOM | RIGHT: a small D4WN window, the part it opens glows. The cap itself stays dark: only the room you are in is a lit cap */
+        const bool can = isEnabled(), hot = can && isMouseOver();
+        theme::cap (g, r, 0.0f, var, light);
+        const float w = jmin (22.0f, r.getWidth() - 5.0f), h = std::floor (w * 0.74f);
+        const auto win = Rectangle<float> (w, h).withCentre (r.getCentre()).withPosition (std::floor (r.getCentreX() - w * 0.5f) + 0.5f, std::floor (r.getCentreY() - h * 0.5f) + 0.5f);
+        const auto in = win.reduced (2.5f);
+        const auto part = icon == paneLeft ? in.withWidth (in.getWidth() * 0.36f) : icon == paneRight ? in.withTrimmedLeft (in.getWidth() * 0.64f) : in.withTrimmedTop (in.getHeight() * 0.54f);
+        const Colour ink = light.interpolatedWith (theme::TEXT, 0.35f).withAlpha (! can ? 0.22f : hot ? 1.0f : on ? 0.9f : 0.6f);
+        if (on && can)
+        {
+            const float lvl = theme::lampLevel (var, 0);
+            for (int k = 3; k >= 1; --k) { g.setColour (light.withAlpha (0.10f * lvl)); g.fillRoundedRectangle (part.expanded ((float) k * 1.5f), 1.0f + (float) k); }
+            g.setGradientFill (ColourGradient (light.interpolatedWith (Colours::white, 0.45f), part.getCentreX(), part.getY(), light.withMultipliedBrightness (lvl), part.getCentreX(), part.getBottom(), false));
+            g.fillRect (part);
+        }
+        else { g.setColour (ink.withMultipliedAlpha (0.35f)); g.drawRect (part, 1.0f); }
+        g.setColour (ink); g.drawRoundedRectangle (win, 2.0f, 1.2f);
+        return;
+    }
     theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
     const Colour off = light.interpolatedWith (theme::TEXT, 0.35f);
     const Colour ink = on ? theme::dark (0xff050607) : (icon == rec ? theme::REC : off);
