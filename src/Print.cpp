@@ -86,6 +86,7 @@ File Session::printedFile (te::AudioTrack& t, const File& source, String& what) 
     {
         const bool gate = dynamic_cast<GatePlugin*> (p) != nullptr, eq = p == eqOf (&t), cmp = p == comp, pre = dynamic_cast<PrePlugin*> (p) != nullptr;
         if (! (gate || eq || cmp || pre) || ! p->isEnabled()) continue;
+        if (eq && eqOf (&t)->isLent()) continue;               /* it is off, AUTO GAIN only listens there */
         if (cmp && sidechainOf (t) != nullptr) continue;       /* it ducks under another track: that is mixing, not the voice */
         auto st = p->state.createCopy();
         st.removeProperty (te::IDs::id, nullptr);

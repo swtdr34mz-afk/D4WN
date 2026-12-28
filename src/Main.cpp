@@ -11,6 +11,7 @@ int d4wnColourOnScreen (void* window);
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
 #include "TestExternal.h"
+#include "TestGain.h"
 #include "TestTakes.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
@@ -1695,6 +1696,8 @@ private:
                 expect (se.assist->state() == Assistant::State::idle, "assist: the channel is deleted while it listens");
                 std::printf ("assist: ok\n");
             }
+            if (args.contains ("autogainlive")) testAutoGainLive (v, [this] (bool ok, const char* what) { expect (ok, what); });
+            if (args.contains ("autogain")) testAutoGain (v, [this] (bool ok, const char* what) { expect (ok, what); });   /* AUTO GAIN (TestGain.h) */
             if (args.contains ("voicetune"))   /* STIMMBRUCH: added, its key from the song, its panel, heard, undone, saved, exported in time */
             {
                 bool voiceClick (Component&, const String&);

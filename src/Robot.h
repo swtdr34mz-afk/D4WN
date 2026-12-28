@@ -457,6 +457,16 @@ private:
                 for (int i = 0; i < 4 && ps.size() > 0; ++i) { auto* q = ps[rnd.nextInt (ps.size())]; q->setNormalisedParameter (rnd.nextFloat(), sendNotification); }
             } });
         add ("EQ and COMP", 4, [this] { auto* t = anyTrack(); if (t == nullptr) return; if (auto* c = s.compOf (t)) Session::setComp (*c, rnd.nextInt (5), rnd.nextFloat()); });
+        add ("AUTO GAIN", 2, [this] {
+            if (s.edit->getTransport().isPlaying() || s.edit->getTransport().isRecording()) return;
+            s.gain->start();
+            std::vector<float> x (24000); const float amp = 0.02f + 0.9f * rnd.nextFloat();
+            for (size_t i = 0; i < x.size(); ++i) x[i] = amp * (float) std::sin ((double) i * 0.05);
+            for (auto* t : s.tracks()) if (auto* e = s.eqOf (t); e != nullptr && rnd.nextBool()) for (int i = 0; i < 4; ++i) e->meter.push (x.data(), x.data(), (int) x.size(), 48000.0);
+            const auto p = s.gain->plan (rnd.nextInt (gain::numTargets), rnd.nextBool(), {});
+            s.gain->stop();
+            s.gain->apply (p);
+        });
         add ("PUMP, GATE, PRE", 4, [this] { auto* t = anyTrack(); if (t == nullptr) return; const int k = rnd.nextInt (4); if (k == 0) s.ensurePump (*t); else if (k == 1) s.pumpAllOff(); else if (k == 2) s.ensurePre (*t); else s.duckTo (*t, rnd.nextInt (3)); });
         add ("sends", 5, [this] { if (auto* t = anyTrack()) s.setSendLevel (*t, rnd.nextInt (2), rnd.nextFloat()); });
         add ("sidechain", 3, [this] { auto* a = anyTrack(); auto* b = anyTrack(); if (a != nullptr && a != b) s.setSidechain (*a, rnd.nextInt (3) == 0 ? nullptr : b); });

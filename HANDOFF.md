@@ -38,6 +38,11 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## MIDI channels of a keyboard
 - src/OneChannel.h (test: tests/onechannel_test.cpp), called for every message of a real MIDI port (ClockIn.h `take`): a keyboard with one channel goes to channel 1, live and into recordings, as drawn clips do. MPE, splits, channel 10, DAW ports and a hardware synth on AS IT IS PLAYED keep theirs.
 - Came from #446 (ASYX on a Mac: drawn clips play, keys and REC are silent). Not tried with ASYX itself, the reporter was asked for his channel.
+## AUTO GAIN
+- src/GainMeter.h (the ear, plain C++, tests/gain_test.cpp), src/GainStager (plan and set), src/ui/GainWindow.h. Self-tests `autogain`, `autogainlive` (needs a sound card, ALSA's null will do).
+- It listens in the channel's EQ (`lendEar`: an EQ that is off is on for the time being and lets everything through, `d4wnLent` in its state; a copy or a saved song turns it off again) and sets PRE's GAIN. Measured behind PRE, so doing it twice changes nothing.
+- Loud parts to -14 / -18 / -23 dB, no peak over target + 12. KEEP MY MIX: the faders go the other way; if one would pass +6 dB, all go down together.
+- Not built (idea): matched loudness per effect, so that a drive does not win by being louder.
 ## Open
 - **The fresh look at D4WN** (docs/plan/OVERHAUL.md, with pictures) is built, all four steps. 13.0: src/ui/NewTrack.h (+ TRACK, `askInput`), the shelf's right-click (`menuOf`; a plain click must never change the song), `followTrack`, `DockedPlugin::covered`. 13.1: TopBar (`recMore`, `chipMask`: what is on is seen), tabs NOTES / SOUND / MORE (`notesNow`, `openSound`, `takeClip`), `Inspector::heardSomething` (KEEP IT), BEGINNER (`toolShown`, `Tools::item`). The test counts the buttons: 34 and 25. A new feature gets a place in a menu, not another button.
 - MasterPlugin::reset only sets a flag (`wipe`), the audio side empties: the limiter's queue ran in circles otherwise (robot, seed 778003).

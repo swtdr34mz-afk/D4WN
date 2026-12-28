@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- AUTO GAIN: play the loudest part of your song and every channel gets the right level before its EQ and effects. You see what it measures and what it would do, nothing changes before SET LEVELS. In MORE, with a right-click on a channel's name in MIX, or Ctrl+K <!-- no-announce -->
+- AUTO GAIN on a finished mix: KEEP MY MIX moves the faders the other way, so the balance stays <!-- no-announce -->
+- Fixed: PRE on an external synth's track came before its sound and did nothing <!-- no-announce -->
+- Fixed: a mix version (A / B) from before PRE was used kept the PRE of the other one <!-- no-announce -->
 
 ## 13.1
 - Tidied up: 34 buttons that are always there instead of 46, and they are bigger. Nothing is gone. What belongs to recording is behind the small arrow beside REC (count-in, AUTO Q, KEYS, AUTO, how a take lands, CAPTURE, R3W1ND). Whatever is on stands lit beside the display <!-- no-announce -->

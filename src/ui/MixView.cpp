@@ -876,6 +876,7 @@ public:
                 v.addSeparator();
                 v.addItem ("New VCA", [this] { s.assignVca (*t, s.addVca()); });
                 m.addSubMenu ("VCA", v);
+                m.addItem ("AUTO GAIN: all channels at the right level ...", [se = &s] { if (se->openGain) se->openGain(); });
                 if (Session::isReturnTrack (*t))
                 {
                     const int bus = (int) t->state[Session::returnProperty()];
