@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 13.6
 - STIMMBRUCH: HEARS, below AUTO, picks whose key it takes: the whole song as before, or one track, like your synth or a guide track (that one may be muted) <!-- no-announce -->
 
 ## 13.5
