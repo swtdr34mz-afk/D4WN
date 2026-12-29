@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.0
 - VOICE DUCK: talk over your song, for a video or a stream, and the music steps back while you do. It is in the menu of the small arrow beside REC: pick your microphone and how far down. Your voice can run through a track of its own in D4WN, with EQ, compressor and gate, and stays up while everything else goes down. D4WN is as quick as your sound card here, so your headphones and OBS get the same thing. Exports are never touched
 
 ## 14.9
