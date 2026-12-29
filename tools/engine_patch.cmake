@@ -986,3 +986,212 @@ d4wn_patch(playback/graph/tracktion_PluginNode.cpp
 [=[    constexpr size_t d4wnPluginHash = 0x6434776e706c67;
     props.nodeID = hash (d4wnPluginHash, plugin->itemID.getRawID());
 ]=])
+
+# An effect put in or taken out while the song plays, a first send to the REVERB, a track deleted: the engine plays the old graph up to one block
+# and the new one from the next, and where the two do not meet (another sound, other delays that line up the tracks) that was a crack. Now the
+# old one is faded out over 4 ms, the graphs are changed in the quiet, the new one fades in. Only when D4WN says that they will not meet
+# (EditPlaybackContext::d4wnSoftSwap, Session.cpp): picking a track changes the graph too, and there nothing may dip. Self-test `crackle`.
+set(D4WN_MARK "/* D4WN: soft swap, 1 */")
+d4wn_patch(../tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+[=[    //==============================================================================
+    /** Creates an empty LockFreeMultiThreadedNodePlayer. */
+    LockFreeMultiThreadedNodePlayer();
+]=]
+[=[    //==============================================================================
+    std::function<void()> d4wnBeforeSwap, d4wnAfterSwap;     /* on the thread that posts a graph, right before and after it becomes the next one */
+
+    /** Creates an empty LockFreeMultiThreadedNodePlayer. */
+    LockFreeMultiThreadedNodePlayer();
+]=])
+d4wn_patch(../tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+[=[    if (auto retiredPreparedNode = preparedNodeObject.pushNonRealTime (std::move (newPreparedNode)))
+    {]=]
+[=[    if (d4wnBeforeSwap) d4wnBeforeSwap();
+    auto retiredPreparedNode = preparedNodeObject.pushNonRealTime (std::move (newPreparedNode));
+    if (d4wnAfterSwap) d4wnAfterSwap();
+
+    if (retiredPreparedNode)
+    {]=])
+d4wn_patch(playback/graph/tracktion_TracktionNodePlayer.h
+[=[    tracktion::graph::Node* getNode()
+    {]=]
+[=[    tracktion::graph::LockFreeMultiThreadedNodePlayer& d4wnPlayer() { return nodePlayer; }
+
+    tracktion::graph::Node* getNode()
+    {]=])
+d4wn_patch(playback/tracktion_EditPlaybackContext.h
+[=[    EditPlaybackContext (TransportControl&);
+    ~EditPlaybackContext();
+]=]
+[=[    EditPlaybackContext (TransportControl&);
+    ~EditPlaybackContext();
+
+    static inline std::function<bool (Edit&)> d4wnSoftSwap;     /* the graph is about to be changed: does the sound before and after it not meet? */
+]=])
+d4wn_patch(playback/tracktion_EditPlaybackContext.cpp
+[=[        setNumThreads (numThreads);
+        player.enablePooledMemoryAllocations (EditPlaybackContextInternal::getPooledMemoryFlag());
+        player.enableNodeMemorySharing (EditPlaybackContextInternal::getNodeMemorySharingFlag());
+    }
+]=]
+[=[        setNumThreads (numThreads);
+        player.enablePooledMemoryAllocations (EditPlaybackContextInternal::getPooledMemoryFlag());
+        player.enableNodeMemorySharing (EditPlaybackContextInternal::getNodeMemorySharingFlag());
+
+        player.d4wnPlayer().d4wnBeforeSwap = [this]
+        {
+            /* (no sound card asking: nobody hears it, and nobody would open the gate) */
+            if (! d4wnSoft || juce::Time::getMillisecondCounter() - d4wnAsked.load() > 150) return;
+            d4wnGate = d4wnClosing;
+            for (const auto t0 = juce::Time::getMillisecondCounter(); d4wnGate.load() != d4wnShut && juce::Time::getMillisecondCounter() - t0 < 150;)
+                juce::Thread::sleep (1);
+        };
+        player.d4wnPlayer().d4wnAfterSwap = [this]
+        {
+            if (d4wnGate.load() == d4wnOpen) return;
+            /* the delays that line up the tracks begin empty: it opens when they are full (a fifth of a second at most) */
+            const auto* root = player.getNode();
+            d4wnHold = root == nullptr ? 0 : juce::jlimit (0, juce::roundToInt (getSampleRate() * 0.2), const_cast<Node*> (root)->getNodeProperties().latencyNumSamples);
+            d4wnGate = d4wnOpening;
+        };
+    }
+
+    enum { d4wnOpen, d4wnClosing, d4wnShut, d4wnOpening };
+    std::atomic<int> d4wnGate { d4wnOpen };
+    std::atomic<juce::uint32> d4wnAsked { 0 };
+    bool d4wnSoft = false;
+    std::atomic<int> d4wnHold { 0 };      /* samples it stays shut for after the change */
+    float d4wnLevel = 1.0f;          /* the audio thread's own */
+
+    void d4wnFade (int gate, float* const* channels, int numChannels, int num)
+    {
+        if (gate == d4wnOpen) { d4wnLevel = 1.0f; return; }
+        const float step = 1.0f / (float) juce::jmax (32.0, 0.004 * getSampleRate()) * (gate == d4wnOpening ? 0.5f : -1.0f);
+        int hold = gate == d4wnOpening ? d4wnHold.load() : 0;
+        for (int i = 0; i < num; ++i)
+        {
+            if (gate == d4wnOpening && hold > 0) { --hold; d4wnLevel = 0.0f; }
+            else d4wnLevel = gate == d4wnShut ? 0.0f : juce::jlimit (0.0f, 1.0f, d4wnLevel + step);
+            const float g = d4wnLevel * d4wnLevel * (3.0f - 2.0f * d4wnLevel);
+            for (int c = 0; c < numChannels; ++c) if (channels[c] != nullptr) channels[c][i] *= g;
+        }
+        if (gate == d4wnOpening) d4wnHold = hold;
+        int was = gate;
+        if (gate == d4wnClosing && d4wnLevel <= 0.0f) d4wnGate.compare_exchange_strong (was, d4wnShut);
+        if (gate == d4wnOpening && d4wnLevel >= 1.0f) d4wnGate.compare_exchange_strong (was, d4wnOpen);
+    }
+]=]
+[=[    auto editNode = createNodeForEdit (*this, audiblePlaybackTime, cnp);
+
+    nodePlaybackContext->setNode (std::move (editNode), cnp.sampleRate, cnp.blockSize);
+]=]
+[=[    /* (asked before the nodes are made: making them starts the new plugins) */
+    const bool d4wnSoft = d4wnSoftSwap && d4wnSoftSwap (edit);
+    Plugin::d4wnSoftStart = tracktion::graph::GainNode::d4wnSoftStart = d4wnSoft;
+    auto editNode = createNodeForEdit (*this, audiblePlaybackTime, cnp);
+
+    nodePlaybackContext->d4wnSoft = d4wnSoft;
+    nodePlaybackContext->setNode (std::move (editNode), cnp.sampleRate, cnp.blockSize);
+    nodePlaybackContext->d4wnSoft = false;
+    Plugin::d4wnSoftStart = tracktion::graph::GainNode::d4wnSoftStart = false;
+]=]
+[=[        const auto referenceSampleRange = getReferenceSampleRange();         // Distpatch pending positions
+]=]
+[=[        const auto referenceSampleRange = getReferenceSampleRange();         // Distpatch pending positions
+        const int d4wnNow = d4wnGate.load();      /* (before the graph is looked up: opening means that the new one is there) */
+        d4wnAsked = juce::Time::getMillisecondCounter();
+]=]
+[=[        tempoState = { tempoSequence.getInternalSequence().hash(),
+                       processState.editBeatRange.getEnd() };]=]
+[=[        d4wnFade (d4wnNow, allChannels, numChannels, destNumSamples);
+
+        tempoState = { tempoSequence.getInternalSequence().hash(),
+                       processState.editBeatRange.getEnd() };]=])
+
+# ... and an effect that is new in the graph hears its first 5 ms rising, not a wave that begins in the middle: a reverb or a delay gave that
+# edge back later, as a tick, when the fade was long over.
+set(D4WN_MARK "/* D4WN: soft swap, 2 */")
+d4wn_patch(plugins/tracktion_Plugin.h
+[=[    std::atomic<D4wnAround*> d4wnAround { nullptr };]=]
+[=[    std::atomic<D4wnAround*> d4wnAround { nullptr };
+    static inline std::atomic<bool> d4wnSoftStart { false };      /* a graph is being made that fades in */
+    std::atomic<int> d4wnFresh { 0 };                             /* samples left of a new plugin's rising input */]=])
+d4wn_patch(plugins/tracktion_Plugin.cpp
+[=[        isInitialisingFlag = true;
+        initialise (info);
+        isInitialisingFlag = false;
+]=]
+[=[        isInitialisingFlag = true;
+        initialise (info);
+        isInitialisingFlag = false;
+        d4wnFresh = d4wnSoftStart.load() ? juce::roundToInt (0.005 * sampleRate) : 0;
+]=]
+[=[    struct D4wnScope
+    {]=]
+[=[    if (int left = d4wnFresh.load (std::memory_order_relaxed); left > 0 && pc.destBuffer != nullptr)
+    {
+        const float all = (float) juce::jmax (1.0, 0.005 * sampleRate);
+        for (int i = 0; i < pc.bufferNumSamples && left > 0; ++i, --left)
+        {
+            const float p = 1.0f - (float) left / all, g = p * p * (3.0f - 2.0f * p);
+            for (int c = 0; c < pc.destBuffer->getNumChannels(); ++c) pc.destBuffer->getWritePointer (c, pc.bufferStartSample)[i] *= g;
+        }
+        d4wnFresh.store (left, std::memory_order_relaxed);
+    }
+
+    struct D4wnScope
+    {]=])
+
+# The level of a send: over 512 samples however short the blocks are, and a send that is new begins at nothing (its edge came back from the DELAY).
+set(D4WN_MARK "/* D4WN: soft sends, 1 */")
+d4wn_patch(../tracktion_graph/tracktion_graph/tracktion_TestNodes.h
+[=[    void process (ProcessContext& pc) override
+    {
+        jassert (pc.buffers.audio.getNumChannels() == input->getProcessedOutput().audio.getNumChannels());
+
+        // Just pass out input on to our output
+        copy (pc.buffers.audio, input->getProcessedOutput().audio);
+        pc.buffers.midi.mergeFrom (input->getProcessedOutput().midi);
+
+        float gain = gainFunction();
+]=]
+[=[    void prepareToPlay (const PlaybackInitialisationInfo& info) override
+    {
+        if (info.nodeGraphToReplace == nullptr) return;
+
+        const auto* old = findNodeWithID<GainNode> (*info.nodeGraphToReplace, getNodeProperties().nodeID);
+        if (old != nullptr) lastGain = old->lastGain;
+        else if (d4wnSoftStart) lastGain = 0.0f;
+    }
+
+    static inline std::atomic<bool> d4wnSoftStart { false };      /* a graph is being made that fades in */
+
+    void process (ProcessContext& pc) override
+    {
+        jassert (pc.buffers.audio.getNumChannels() == input->getProcessedOutput().audio.getNumChannels());
+
+        // Just pass out input on to our output
+        copy (pc.buffers.audio, input->getProcessedOutput().audio);
+        pc.buffers.midi.mergeFrom (input->getProcessedOutput().midi);
+
+        float gain = gainFunction();
+
+        if (gain != d4wnTarget) { d4wnTarget = gain; d4wnLeft = 0; }
+        if (gain != lastGain && d4wnLeft == 0) d4wnLeft = 512;
+        if (d4wnLeft > 0)
+        {
+            const auto num = (int) pc.buffers.audio.getNumFrames();
+            const float from = lastGain, step = (gain - lastGain) / (float) d4wnLeft; int i = 0;
+            applyGainPerFrame (pc.buffers.audio, [&] { ++i; return i >= d4wnLeft ? gain : from + step * (float) i; });
+            lastGain = num >= d4wnLeft ? gain : from + step * (float) num;
+            d4wnLeft = std::max (0, d4wnLeft - num);
+            return;
+        }
+]=]
+[=[    float lastGain = 0.0f;
+    size_t nodeHash = 0;
+};]=]
+[=[    float lastGain = 0.0f, d4wnTarget = -1.0e9f;
+    int d4wnLeft = 0;
+    size_t nodeHash = 0;
+};]=])

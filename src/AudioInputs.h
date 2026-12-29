@@ -16,8 +16,10 @@ namespace d4wn::inputs
     inline bool wanted()            { return settings().getBoolValue ("open", false); }
     inline void remember (bool on)  { settings().setValue ("open", on); settings().saveIfNeeded(); }
 
+    inline bool pretendOpen = false;      /* (tests without an interface) */
     inline bool areOpen (te::Engine& e)
     {
+        if (pretendOpen) return true;
         auto* d = e.getDeviceManager().deviceManager.getCurrentAudioDevice();
         return d != nullptr && d->getActiveInputChannels().countNumberOfSetBits() > 0;
     }

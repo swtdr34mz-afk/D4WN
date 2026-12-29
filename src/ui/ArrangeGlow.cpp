@@ -131,8 +131,10 @@ void Arrange::frame (double dt)
     }
     else follower.rest();
     /* what tells nobody that it looks different (a wave still being read, a knob without a curve): new too, a strip at a time */
-    if (const uint32 now = Time::getMillisecondCounter(); now - freshAt > 200) { freshAt = now; reel.freshen(); }
-    Component::repaint();
+    if (const uint32 now = Time::getMillisecondCounter(); now - freshAt > 200) { freshAt = now; reel.freshen(); headFresh = true; }
+    /* the headers on the left stand still while the song plays: with every change, else five times a second */
+    if (changed || headFresh) { headFresh = false; Component::repaint(); }
+    else Component::repaint (getLocalBounds().withTrimmedLeft (headerW - 2));
 }
 
 String glideMathTest()
