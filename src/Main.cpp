@@ -4303,6 +4303,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);
             if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */
             if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */
             if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */

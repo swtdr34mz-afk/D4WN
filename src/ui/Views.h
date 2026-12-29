@@ -1187,6 +1187,7 @@ private:
 /* hosts a plugin's own editor inside a workspace instead of a floating window (our drum machines dock into BEAT) */
 class DockedPlugin : public Component, public FileDragAndDropTarget, private Timer
 {
+    friend struct CrackleTest;
 public:
     DockedPlugin()
     {
@@ -1217,6 +1218,7 @@ public:
     bool hasOwnPanel() const { return own != nullptr; }
     int ownSize() const;
     void setOwnSize (int percent);
+    int heightWanted() const { return moreH; }      /* somebody else's plugin that has no sensible smaller size: the zone's height that would do (0: it is fine) */
     int ownHeightFor (int percent) const { return percent <= 0 ? 0 : (int) std::ceil (640.0f * (float) percent / 100.0f) + 20; }
     /* a sample from the SAMPLES browser (or the file browser) onto a machine that takes samples (SWTD Link) */
     bool isInterestedInFileDrag (const StringArray&) override;
@@ -1238,6 +1240,9 @@ private:
     void placeOwn();
     Image surface;                       /* the device surface behind (drawn once per size) */
     bool tooBig = false;
+    /* a fixed panel of somebody else: its full size in pixels, the scale it was given, what it measured then */
+    int fullW = 0, fullH = 0, lastW = 0, lastH = 0, moreH = 0; float given = 1.0f;
+    void fitForeign (Rectangle<int>);
     CapButton popBtn { "OWN WINDOW", 88 };
     void timerCallback() override
     {
