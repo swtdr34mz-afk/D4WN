@@ -6,6 +6,7 @@
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
 #include <thread>
+#include "HeadHand.h"
 #include "PlayKeys.h"
 #include "../MasterMind.h"
 #include "Light.h"
@@ -444,6 +445,8 @@ private:
     double rulerDown = 0, loopA = 0, loopB = 0;
     bool loopMoves = false;
     int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
+    HeadHand headHand; bool headHot = false, passHead = false;      /* the playhead in the hand, under the mouse; a click that goes on to what lies behind it */
+    bool onHead (Point<float>) const;
     Rectangle<float> loopBar() const
     {
         auto lr = s.edit->getTransport().getLoopRange();

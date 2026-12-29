@@ -687,6 +687,51 @@ struct TakesTest
             ok (at() < 0.01, "play: as it always was, PLAY does what STOP does");
             se.setOnStopMode (sm); se.setOnPlayMode (pm);
         }
+        {   /* the playhead in the hand: from far to the right all the way to 0, in one go */
+            auto& tr = se.edit->getTransport(); auto& a = v.arrangement(); const int sm = se.onStopMode(); const bool snap = se.snapOn(); se.setSnap (true); se.setGrid (1.0);
+            auto at = [&] { return se.beatsNow(); };
+            auto to = [&] (double b) { tr.setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b))); wait (30); };
+            auto hold = [&] (auto& c, Point<float> from, Point<float> p, auto done) { int ms = 0; while (ms < 9000 && ! done()) { c.mouseDrag (ev (c, p, from)); wait (16); ms += 16; } return ms; };
+            v.setView (1); wait (200); a.pxPerBeat = 30.0f; a.scrollBeats = 200.0; a.scrollY = 0; a.syncBars(); to (210); a.repaint(); wait (60);
+            const float y = (float) a.barW() + 6.0f;
+            Point<float> g (a.headPlace(), y), left ((float) a.headerW - 30.0f, y);
+            ok (a.onHead (g), "playhead: its grip in the ruler can be taken");
+            a.mouseDown (ev (a, g, g)); a.mouseDrag (ev (a, g.translated (-90, 0), g)); ok (std::abs (at() - 207) < 0.01, "playhead: three beats to the left (" + String (at(), 2) + ")");
+            int ms = hold (a, g, left, [&] { return a.viewLeft() <= 0.0 && at() < 0.001; });
+            a.mouseUp (ev (a, left, g)); wait (30);
+            ok (a.viewLeft() == 0.0 && at() < 0.001, "playhead: held at the edge it goes all the way to 0 (" + String (ms) + " ms)");
+            /* and to the right */
+            g = { a.headPlace(), y }; const Point<float> right ((float) a.getWidth() - 4.0f, y);
+            a.mouseDown (ev (a, g, g)); hold (a, g, right, [&] { return a.viewLeft() > 20.0; }); a.mouseUp (ev (a, right, g)); wait (30);
+            ok (a.viewLeft() > 20.0 && at() > a.viewLeft() + 10, "playhead: at the right edge the song goes on");
+            /* its line under the tracks, a clip below it: the line moves, a click means the clip, its edge stays the edge */
+            auto* t = se.addTrack (nullptr); auto* c = se.addClip (*t, te::BeatPosition::fromBeats (4), te::BeatDuration::fromBeats (8)); a.scrollBeats = 0; a.scrollY = 1000000; a.syncBars(); wait (200);
+            const int row = se.tracks().indexOf (t); to (8); se.selectOnly (nullptr);
+            auto rowY = [&] { return (float) a.rowOf (row).getCentreY(); };
+            if (ok (rowY() < (float) a.getHeight() && rowY() > (float) a.rulerH(), "playhead: a track in sight"))
+            {
+                g = { a.headPlace(), rowY() }; ok (a.onHead (g), "playhead: its line over a clip can be taken");
+                click (a, g); ok (se.selectedClips().contains (c) && std::abs (at() - 8) < 0.01, "playhead: only a click means the clip under it");
+                drag (a, g, g.translated (60, 0)); ok (std::abs (at() - 10) < 0.01 && std::abs (c->getStartBeat().inBeats() - 4) < 0.01, "playhead: dragged, the clip stays");
+                to (4); ok (! a.onHead ({ a.headPlace() + 2.0f, rowY() }), "playhead: a clip's edge under it wins");
+            }
+            t->edit.deleteTrack (t); a.scrollY = 0; a.syncBars(); wait (50);
+            /* pulled down in the ruler: the zoom, as beside it */
+            to (8); g = { a.headPlace(), y }; const float was = a.pxPerBeat; drag (a, g, g.translated (0, 60)); ok (a.pxPerBeat > was * 1.2f, "playhead: pulled down it zooms, as the ruler does"); a.pxPerBeat = 30; a.scrollBeats = 0;
+            /* while the song plays: put down where you let go */
+            to (2); se.togglePlay(); wait (300); g = { a.headPlace(), y };
+            a.mouseDown (ev (a, g, g)); a.mouseDrag (ev (a, g.translated (300, 0), g)); wait (100); const double going = at(); a.mouseDrag (ev (a, g.translated (300, 0), g)); a.mouseUp (ev (a, g.translated (300, 0), g)); wait (60);
+            ok (going < 5 && at() > 11 && at() < 15 && tr.isPlaying(), "playhead: while it plays it jumps when you let go (" + String (going, 2) + " > " + String (at(), 2) + ")"); se.togglePlay(); wait (60);
+            /* BEAT */
+            v.setView (0); wait (300); auto& bg = v.beatGrid(); to (0); wait (60);
+            bg.px = 40; bg.scroll = 100; bg.layerDirty = true; to (108); wait (100);
+            g = { bg.headPlace(), y }; ok (bg.onPlayhead (g), "playhead: in BEAT its grip can be taken");
+            const Point<float> bl ((float) bg.headW - 30.0f, y);
+            bg.mouseDown (ev (bg, g, g)); ms = hold (bg, g, bl, [&] { return bg.scroll <= 0.0 && at() < 0.001; }); bg.mouseUp (ev (bg, bl, g)); wait (30);
+            ok (bg.scroll == 0.0 && at() < 0.001, "playhead: in BEAT too it goes all the way to 0 (" + String (ms) + " ms)");
+            picture (v, "hands-playhead-beat.png"); v.setView (1); to (8); wait (200); picture (v, "hands-playhead.png");
+            se.setSnap (snap); se.setOnStopMode (sm);
+        }
         se.setArmed (*mic, false); TestCard::mic() = 0.0f;
         std::printf (fails == 0 ? "hands: all good\n" : "hands: %d FAILED\n", fails);
         return fails;
