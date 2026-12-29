@@ -1,5 +1,6 @@
 #pragma once
 #include "LiveWave.h"
+#include "PanelPixels.h"
 
 inline bool isDPIAware (te::Plugin&)
 {
@@ -53,7 +54,11 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
             editor->setSize (nw, nh);
             if ((float) editor->getWidth() <= maxW + 1 && (float) editor->getHeight() <= maxH + 1) return;
         }
-        editor->setScaleFactor (k);   /* fixed-size editors: the plugin draws itself smaller */
+        /* fixed-size editors: the plugin draws itself smaller, in whole pixels (PluginFit.h) */
+        const auto px = PanelPixels::of (*editor);
+        const auto fit = plugfit::into (px.w, px.h, px.native, maxW * px.per, maxH * px.per, true);
+        Logger::writeToLog ("PLUGIN: " + plugin.getName() + " is " + String (px.w) + " x " + String (px.h) + " pixels, bigger than the screen has room for: scale " + String (px.native * fit.user, 4));
+        if (fit.user != 1.0f) editor->setScaleFactor (fit.user);
     }
 
     bool allowWindowResizing() override { return false; }

@@ -228,3 +228,15 @@ std::string windowsCrashReport (void* info)
 /* the plugin-scan helper: a plugin that crashes there must not pop up Windows' error box */
 void quietCrashDialogs() { SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX); }
 #endif
+
+#ifdef _WIN32
+/* the plugin's own window inside the frame it was given, in true pixels: D4WN's numbers are rounded on a screen at 150 or 200 % */
+bool pluginPixels (void* window, int& w, int& h)
+{
+    HWND child = window != nullptr ? GetWindow ((HWND) window, GW_CHILD) : nullptr;
+    RECT r {};
+    if (child == nullptr || ! GetClientRect (child, &r)) return false;
+    w = (int) (r.right - r.left); h = (int) (r.bottom - r.top);
+    return w > 0 && h > 0;
+}
+#endif

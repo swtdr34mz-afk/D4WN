@@ -167,4 +167,32 @@ static int run (MainView& v, const StringArray& args)
     on = false; card.join(); tr.stop (false, true);
     std::printf ("crackle: %s\n", fails == 0 ? "all good" : "FAILED"); return fails;
 }
+
+/* somebody else's plugins in the zone (`--shot x.png 1 1580 900 x zoneplugins plugins=/folder`): what size and scale they get there, at several
+   heights and window sizes, and that they are seen and lie inside. A plugin with a fixed panel of 1450 x 864 is the hard case */
+static int zonePlugins (MainView& v, const StringArray& args)
+{
+    int fails = 0; auto& se = v.session; auto& tv = v.track;
+    auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    auto ok = [&] (bool good, const String& w) { std::printf ("zoneplugins: %s %s\n", good ? "ok  " : "FAIL", w.toRawUTF8()); if (! good) ++fails; };
+    v.addToDesktop (0); v.setVisible (true); v.setView (1); wait (400);      /* a real window: only there a plugin has one of its own */
+    for (auto& a : args) if (a.startsWith ("plugins=")) for (auto& f : File (a.substring (8)).findChildFiles (File::findFilesAndDirectories, false, "*.vst3")) { se.usePluginFiles ({ f }, nullptr); wait (4000); }
+    int n = 0;
+    for (auto* t : se.tracks())
+        if (auto* p = dynamic_cast<te::ExternalPlugin*> (instrumentOf (*t)))
+            for (auto [w, h] : { std::pair { 1580, 900 }, { 2400, 1400 }, { 1200, 700 }, { 1580, 900 } })
+            {
+                v.setSize (w, h); wait (200); tv.setLower (TrackView::mixT); tv.docked.clear(); se.selectTrack (t); wait (100);
+                openPluginWindow (*p); wait (900);
+                auto* e = tv.docked.editor.get();
+                const String at = p->getName() + " at " + String (w) + " x " + String (h) + ": ";
+                if (e == nullptr) { ok (false, at + "no panel in the zone"); continue; }
+                const float s = tv.docked.given; const bool inside = tv.docked.getScreenBounds().contains (e->getScreenBounds());
+                ok (e->isVisible() == inside && inside != tv.docked.popBtn.isVisible(), at + String (e->getWidth()) + " x " + String (e->getHeight()) + ", scale " + String (s, 4) + ", zone " + String (tv.docked.getHeight()) + (inside ? "" : ": it does not fit, OWN WINDOW is offered"));
+                ok (s * 8.0f == std::round (s * 8.0f) || Session::isSwtdPlugin (*p), at + "an exact scale");
+                PNGImageFormat png; File f = File::getCurrentWorkingDirectory().getChildFile ("zoneplugins-" + String (++n) + ".png"); f.deleteFile(); if (auto os = f.createOutputStream()) png.writeImageToStream (v.createComponentSnapshot (v.getLocalBounds()), *os);
+            }
+    ok (n > 0, "a plugin was there");
+    v.removeFromDesktop(); return fails;
+}
 };

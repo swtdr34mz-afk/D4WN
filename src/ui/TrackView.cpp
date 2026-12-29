@@ -3847,7 +3847,8 @@ void TrackView::setLower (int which)
     /* the mixer needs height for its channel sections: it opens taller */
     const double avail = jmax (200.0, (double) getHeight() - 64.0);
     const int dragged = tabH.count (which) > 0 ? tabH[which] : 0;
-    const double share = maxed ? 0.88 : dragged > 0 ? jlimit (0.15, 0.75, dragged / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
+    const int wantH = which == pluginT && ! docked.hasOwnPanel() ? docked.heightWanted() : 0;      /* (its smallest sensible size: the zone opens as tall as that, if it can) */
+    const double share = maxed ? 0.88 : wantH > 0 && wantH <= 0.75 * avail ? jlimit (0.15, 0.75, jmax ((double) wantH, dragged > 0 ? (double) dragged : 0.36 * avail) / avail) : dragged > 0 ? jlimit (0.15, 0.75, dragged / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
     /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
     const double maxH = -1.0;
@@ -3918,6 +3919,7 @@ bool TrackView::showPlugin (te::Plugin& p)
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
     docked.show (&p);
     setLower (3);
+    if (docked.heightWanted() > 0) setLower (3);
     return true;
 }
 

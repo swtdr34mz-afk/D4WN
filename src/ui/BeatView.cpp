@@ -7,6 +7,7 @@
 #include "ExternalView.h"
 #include "BodyFxView.h"
 #include "Views.h"
+#include "PanelPixels.h"
 
 using namespace theme;
 
@@ -1126,6 +1127,7 @@ void DockedPlugin::show (te::Plugin* p)
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
     if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();   /* one editor at a time */
+    Logger::writeToLog ("PLUGIN: opening the panel of " + p->getName());
     editor.reset (inst->createEditorIfNeeded());
     if (editor != nullptr) { editor->addKeyListener (&hostKeyListener()); addAndMakeVisible (*editor); resized(); }
 }
@@ -1171,6 +1173,7 @@ void DockedPlugin::clear()
     ownView.setVisible (false);
     own.reset();
     plugin = nullptr;
+    fullW = fullH = lastW = lastH = moreH = 0; given = 1.0f;
 }
 
 /* ------------------------------------------------------------ size of our own panels (K1T, 4AM) --- */
@@ -1239,15 +1242,38 @@ void DockedPlugin::resized()
         if (h > area.getHeight()) { h = area.getHeight(); w = (int) (h * ratio); }
         editor->setSize (w, h);
     }
+    else if (plugin != nullptr && ! Session::isSwtdPlugin (*plugin)) fitForeign (area);
     else
     {
-        /* a fixed-size editor bigger than the zone: smaller (as on a laptop), never cut off */
+        /* a fixed-size editor of ours bigger than the zone: smaller (as on a laptop), never cut off */
         editor->setScaleFactor (1.0f);
         const float sc = jmin (1.0f, (float) area.getWidth() / (float) jmax (1, editor->getWidth()), (float) area.getHeight() / (float) jmax (1, editor->getHeight()));
         if (sc < 0.999f) editor->setScaleFactor (jmax (0.4f, sc));
     }
     editor->setCentrePosition (area.getCentre());
     checkFit();
+}
+
+/* it hears of a new scale only when there is one, never of two in a row, and only of one that gives it whole pixels (PluginFit.h) */
+void DockedPlugin::fitForeign (Rectangle<int> area)
+{
+    if (editor->getPeer() == nullptr || area.getWidth() < 60 || area.getHeight() < 60) return;
+    const auto px = PanelPixels::of (*editor);
+    if (px.w != lastW || px.h != lastH)      /* new, or it has changed its size by itself */
+    {
+        lastW = px.w; lastH = px.h;
+        fullW = roundToInt ((float) px.w / given); fullH = roundToInt ((float) px.h / given);
+    }
+    const auto fit = plugfit::into (fullW, fullH, px.native, (float) area.getWidth() * px.per, (float) area.getHeight() * px.per);
+    if (fit.user > 0.0f)
+    {
+        if (fit.user == given) return;
+        given = fit.user;
+        editor->setScaleFactor (given);
+        const auto now = PanelPixels::of (*editor); lastW = now.w; lastH = now.h;
+        Logger::writeToLog ("PLUGIN: " + plugin->getName() + " is " + String (fullW) + " x " + String (fullH) + " pixels, drawn at " + String (px.native * given, 4) + ": " + String (lastW) + " x " + String (lastH));
+    }
+    else if (fit.needH > 0.0f) moreH = jmax (moreH, (int) std::ceil (fit.needH / px.per) + 30);      /* (its margin, and the bar above the zone) */
 }
 
 /* a plugin that cannot get smaller would hang over the arrangement (on Windows it is a window of its own and is not
