@@ -4,6 +4,7 @@
  * the last lines of its log, and sends it to the relay, which opens a thread in the Discord bug-reports forum.
  * Without a relay (or offline) the report goes to the clipboard and Discord opens instead. Nobody has to log in. */
 #pragma once
+#include "../CrashText.h"
 #include "../RobotOn.h"
 #include "Theme.h"
 
@@ -112,7 +113,7 @@ private:
         if (crash.existsAsFile() && Time::getCurrentTime() - crash.getLastModificationTime() < RelativeTime::days (3))
         {
             StringArray c;
-            c.addLines (crash.loadFileAsString());
+            c.addLines (String (crashtext::shorter (crash.loadFileAsString().toStdString())));   /* (short: the report holds about 1200 letters) */
             c.removeRange (40, c.size());
             out << "LAST CRASH (" << crash.getLastModificationTime().toString (true, true) << ")\n" << c.joinIntoString ("\n") << "\n\n";
         }
