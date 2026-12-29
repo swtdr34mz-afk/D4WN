@@ -53,20 +53,21 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     }
     for (auto* b : { &steps16, &steps32, &clear, &random, &addCh }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
     auto numSteps = [this] { auto* c = s.stepClip(); return c != nullptr ? c->getPattern (0).getNumNotes() : 16; };
-    steps16.isOn = [numSteps] { return numSteps() == 16; };
-    steps32.isOn = [numSteps] { return numSteps() == 32; };
+    /* 1, 2, 4 and 8 bars: 16, 32, 64, 128 steps in 4/4, 14, 28, 56, 112 in 7/8 */
+    steps16.isOn = [this, numSteps] { return numSteps() == s.barSteps(); };
+    steps32.isOn = [this, numSteps] { return numSteps() == s.barSteps() * 2; };
     auto setSteps = [this] (int n) {
-        if (auto* c = s.stepClip()) s.setPatternLength (*c, n);
+        if (auto* c = s.stepClip()) s.setPatternLength (*c, jmin (128, n * s.barSteps()));
     };
-    steps16.onClick = [setSteps] { setSteps (16); };
-    steps32.onClick = [setSteps] { setSteps (32); };
-    steps64.isOn = [numSteps] { return numSteps() == 64; };
-    steps128.isOn = [numSteps] { return numSteps() == 128; };
-    steps64.onClick = [this, setSteps] { setSteps (64); viewPage = 0; resized(); };
-    steps128.onClick = [this, setSteps] { setSteps (128); viewPage = 0; resized(); };
+    steps16.onClick = [setSteps] { setSteps (1); };
+    steps32.onClick = [setSteps] { setSteps (2); };
+    steps64.isOn = [this, numSteps] { return numSteps() == s.barSteps() * 4; };
+    steps128.isOn = [this, numSteps] { return numSteps() == jmin (128, s.barSteps() * 8); };
+    steps64.onClick = [this, setSteps] { setSteps (4); viewPage = 0; resized(); };
+    steps128.onClick = [this, setSteps] { setSteps (8); viewPage = 0; resized(); };
     for (auto* b : { &steps64, &steps128 }) { addAndMakeVisible (b); b->textHeight = 11.0f; }
-    steps64.setTooltip ("64 steps: four bars, in pages (buttons under the steps)");
-    steps128.setTooltip ("128 steps: eight bars, in pages (buttons under the steps)");
+    steps64.setTooltip ("Four bars, in pages (buttons under the steps)");
+    steps128.setTooltip ("Eight bars, in pages (buttons under the steps)");
     for (int i = 0; i < 8; ++i)
     {
         addChildComponent (pageBtn[i]);
@@ -208,8 +209,8 @@ ChannelRack::ChannelRack (Session& se) : s (se)
     laneBtn[3].setTooltip ("Length per step: short blips to long notes");
     laneBtn[4].setTooltip ("Pan per step (K1T): the middle is the lane's own pan, up = right, down = left");
     laneBtn[5].setTooltip ("Pitch per step (K1T): the middle is the lane's own tune, up to an octave up or down");
-    steps16.setTooltip ("16 steps: one bar of 16ths");
-    steps32.setTooltip ("32 steps: two bars");
+    steps16.setTooltip ("One bar of 16ths");
+    steps32.setTooltip ("Two bars");
     random.setTooltip ("Throw the dice on the whole pattern");
     addChildComponent (makeBeat);
     makeBeat.textHeight = 13.0f;
@@ -292,6 +293,7 @@ void ChannelRack::resized()
     if (panelOpen) area.removeFromRight (panelW);
     auto head = area.removeFromTop (44).reduced (10, 8);
     head.removeFromLeft (nameW + knobW + 10);
+    { int n = 1; for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) { b->text = String (jmin (128, s.barSteps() * n)); n *= 2; } }
     for (auto* b : { &steps16, &steps32, &steps64, &steps128 }) { b->setBounds (head.removeFromLeft (b == &steps128 ? 44 : 38)); head.removeFromLeft (4); }
     head.removeFromLeft (10);
     for (auto* b : { &clear, &random }) { b->setBounds (head.removeFromLeft (86)); head.removeFromLeft (4); }
@@ -315,14 +317,16 @@ void ChannelRack::resized()
     /* the steps fill the room between the names and the value bars, 16 per page, like the machine */
     {
         const int x0 = nameW + 14, room = stepsRight() - x0;
-        stepW = jlimit (18, 110, (room - 3 * groupGap) / 16);
+        const auto sig = s.sigAt (s.stepClip());
+        stepW = jlimit (sig.steps() > 16 ? 12 : 18, 110, (room - (sig.groups() - 1) * groupGap) / sig.steps());
+        pageNames (-1);
     }
     {
         /* second header row: SEQ and the pages 1-16, 17-32 ... */
         const int np = numPages();
         viewPage = jlimit (0, np - 1, viewPage);
         auto pr = Rectangle<int> (nameW + 14, 46, 70 * 8, 28);
-        for (int i = 0; i < 8; ++i) { if (! pageBtn[i].text.contains ("-")) pageBtn[i].text = String (i * 16 + 1) + "-" + String (i * 16 + 16); pageBtn[i].setVisible (i < np && s.stepClip() != nullptr); pageBtn[i].setBounds (pr.removeFromLeft (66)); pr.removeFromLeft (4); }
+        for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && s.stepClip() != nullptr); pageBtn[i].setBounds (pr.removeFromLeft (66)); pr.removeFromLeft (4); }
     }
     firstRow = jlimit (0, jmax (0, knobs.size() - visRows()), firstRow);
     auto p = panelArea().reduced (18, 0);
@@ -377,9 +381,17 @@ Rectangle<float> ChannelRack::nameRect (int ch) const
     return { 10.0f, rowY (ch) + 3.0f, (float) nameW - 66.0f, (float) rowH - 6.0f };
 }
 
-int ChannelRack::perPage() const
+int ChannelRack::perPage() const { return s.barSteps(); }      /* a page is a bar */
+
+/* 1-16, 17-32 ..., a star on the one that plays */
+void ChannelRack::pageNames (int playing)
 {
-    return 16;
+    const int pp = perPage(), n = s.stepClip() != nullptr ? s.stepClip()->getPattern (0).getNumNotes() : pp;
+    for (int i = 0; i < 8; ++i)
+    {
+        const String t = String (i * pp + 1) + "-" + String (i * pp + pp) + (n > pp && playing >= 0 && playing / pp == i ? String (" *") : String());
+        if (pageBtn[i].text != t) { pageBtn[i].text = t; pageBtn[i].repaint(); }
+    }
 }
 
 int ChannelRack::numPages() const
@@ -514,7 +526,7 @@ Rectangle<float> ChannelRack::padRect (int ch, int step, int numSteps) const
     }
     if (! rowShown (ch)) return {};
     const float x0 = (float) (nameW + 14);
-    return { x0 + (float) step * stepW + (float) (step / 4) * groupGap, rowY (ch) + 3.0f, (float) stepW - 4.0f, (float) rowH - 6.0f };
+    return { x0 + (float) step * stepW + (float) s.sigAt (s.stepClip()).groupOf (step) * groupGap, rowY (ch) + 3.0f, (float) stepW - 4.0f, (float) rowH - 6.0f };
 }
 
 /* the step look (D4WN night style): an empty step is only its outline, like the transport buttons; a set step is a
@@ -608,6 +620,7 @@ void ChannelRack::paint (Graphics& g)
         print (g, String (firstRow + 1) + "-" + String (jmin (chans.size(), firstRow + visRows())) + " of " + String (chans.size()) + "  (scroll)",
                Rectangle<float> (60.0f, 46.0f, (float) nameW - 50.0f, 28.0f), Justification::centredLeft, 9.5f, DIM);
     /* the step numbers over the grid, every beat brighter (as a HUD scale) */
+    const auto sig = s.sigAt (c);
     if (rowShown (firstRow))
         for (int st = 0; st < nSteps; ++st)
         {
@@ -615,7 +628,7 @@ void ChannelRack::paint (Graphics& g)
             if (r.isEmpty()) continue;
             const int local = st % perPage();
             print (g, String (st + 1).paddedLeft ('0', 2), r.withY (r.getY() - 13.0f).withHeight (11.0f), Justification::centred, 8.5f,
-                   local % 4 == 0 ? GLOW.withAlpha (0.8f) : DIM.withAlpha (0.6f));
+                   sig.groupStart (local) ? GLOW.withAlpha (0.8f) : DIM.withAlpha (0.6f));
         }
     for (int ch = 0; ch < chans.size(); ++ch)
     {
@@ -667,7 +680,7 @@ void ChannelRack::paint (Graphics& g)
                     const float lvl = (s.laneMuted (ch) ? 0.35f : 1.0f) * (0.5f + 0.5f * (vel < 0 ? 1.0f : vel));
                     drawStepOn (g, face, lvl, st == now, (uint32) (ch * 131 + st * 7 + 3), GLOW);
                 }
-                else drawStepOff (g, face, (st / 4) % 2 == 1);
+                else drawStepOff (g, face, sig.groupOf (st % sig.steps()) % 2 == 1);
                 r = face;
                 if (on)
                 {
@@ -838,9 +851,10 @@ void ChannelRack::timerCallback()
     if (now != lastStep)
     {
         lastStep = now;
-        for (int i = 0; i < 8; ++i) { pageBtn[i].text = String (i * 16 + 1) + "-" + String (i * 16 + 16) + (n > 16 && now >= 0 && now / 16 == i ? String (" *") : String()); pageBtn[i].repaint(); }
+        pageNames (now);
         repaint();
     }
+    if (shownSig != s.sigAt (c)) { shownSig = s.sigAt (c); resized(); repaint(); }      /* another time signature: other pages */
 }
 
 void ChannelRack::mouseDown (const MouseEvent& e)

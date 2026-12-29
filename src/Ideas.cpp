@@ -220,7 +220,10 @@ String Session::makeIdea (const IdeaChoice& ch)
     const Section sec = (Section) ch.section;
     const bool hasSec = ch.section >= 0 && ch.section < (int) sCount;
     const int bars = jlimit (1, 8, ch.bars);
-    const double len = bars * 4.0;
+    const double start = bars::floorTo (*edit, beatsNow());
+    /* the genres think in bars of four; in another time signature a bar is cut short, or its beginning comes once more */
+    const auto sig = bars::at (*edit, start).sig;
+    const double BL = sig.beats(), len = bars * BL;
     Random rnd ((int64) (gi * 977 + (int64) ch.parts * 131 + (ch.section + 1) * 53 + ch.mood * 29 + ch.energy * 17 + bars * 7 + (ch.key + 1) * 3 + ch.variation * 7919 + 1));
 
     /* energy: the choice, pushed by the section */
@@ -255,7 +258,6 @@ String Session::makeIdea (const IdeaChoice& ch)
         setBpm ((double) (G.bpmLo + span / 2 + (span > 0 ? (rnd.nextInt (span + 1) - span / 2) / 2 : 0)));
     }
 
-    const double start = std::floor (beatsNow() / 4.0) * 4.0;
     StringArray made;
 
     /* ---------------------------------------------------------------- harmony: the chord of every bar --- */
@@ -437,11 +439,20 @@ String Session::makeIdea (const IdeaChoice& ch)
                 }
                 if (! fillOnly) vel[0][(size_t) (b + 15)] = 0;
             }
+            if (const int bs = sig.steps(); bs != 16)
+            {
+                const int most = jmin (bars, 128 / bs);
+                auto four = vel;
+                for (auto& l : vel) l.assign ((size_t) (bs * most), 0);
+                for (size_t l = 0; l < vel.size(); ++l)
+                    for (int st = 0; st < bs * most; ++st) vel[l][(size_t) st] = four[l][(size_t) ((st / bs + (most < bars && st / bs == most - 1 ? bars - most : 0)) * 16 + (st % bs) % 16)];
+                p.setNumNotes (bs * most);
+            }
             for (int lane = 0; lane < lanes && lane < (int) vel.size(); ++lane)
             {
                 Array<int> v;
                 bool any = false;
-                for (int s = 0; s < steps; ++s) { v.add (vel[(size_t) lane][(size_t) s] > 0 ? vel[(size_t) lane][(size_t) s] : 100); if (vel[(size_t) lane][(size_t) s] > 0) { p.setNote (lane, s, true); any = true; } }
+                for (int s = 0; s < (int) vel[(size_t) lane].size(); ++s) { v.add (vel[(size_t) lane][(size_t) s] > 0 ? vel[(size_t) lane][(size_t) s] : 100); if (vel[(size_t) lane][(size_t) s] > 0) { p.setNote (lane, s, true); any = true; } }
                 if (any) p.setVelocities (lane, v);
             }
             made.add (rname);
@@ -468,7 +479,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             for (auto* cl : t->getClips())   /* no clip on top of yours: after the last one that is in the way */
             {
                 const double a = edit->tempoSequence.toBeats (cl->getPosition().getStart()).inBeats(), b = edit->tempoSequence.toBeats (cl->getPosition().getEnd()).inBeats();
-                if (a < at + len && b > at) at = std::ceil (b / 4.0 - 1.0e-6) * 4.0;
+                if (a < at + len && b > at) at = bars::ceilTo (*edit, b);
             }
         }
         else
@@ -495,12 +506,17 @@ String Session::makeIdea (const IdeaChoice& ch)
         made.add (t->getName());
         return c;
     };
-    auto adder = [this] (te::MidiClip* c, bool lazy) {
+    auto adder = [this, BL] (te::MidiClip* c, bool lazy) {
         auto* um = &edit->getUndoManager();
-        return [c, um, lazy] (int note, double b, double l, int v) {
+        return [c, um, lazy, BL] (int note, double b, double l, int v) {
             if (b < 0) return;
             const double late = lazy ? 0.03 : 0.0;   /* lo-fi / hip-hop: a little behind the beat */
-            c->getSequence().addNote (jlimit (0, 127, note), te::BeatPosition::fromBeats (b + late), te::BeatDuration::fromBeats (jmax (0.05, l)), jlimit (1, 127, v), 0, um);
+            auto put = [&] (double at, double long_) { c->getSequence().addNote (jlimit (0, 127, note), te::BeatPosition::fromBeats (at + late), te::BeatDuration::fromBeats (jmax (0.05, long_)), jlimit (1, 127, v), 0, um); };
+            if (std::abs (BL - 4.0) < 1.0e-6) { put (b, l); return; }
+            const double bar = std::floor (b / 4.0 + 1.0e-6), x = b - bar * 4.0;
+            const bool held = x + l >= 3.9;                                       /* it sounds to the end of its bar */
+            if (x < BL - 0.01) put (bar * BL + x, held ? BL - x - 0.02 : jmin (l, BL - x));
+            for (double y = x + 4.0; ! held && y < BL - 0.01; y += 4.0) put (bar * BL + y, jmin (l, BL - y));
         };
     };
     auto clipStart = [this] (te::MidiClip* c) { return edit->tempoSequence.toBeats (c->getPosition().getStart()).inBeats(); };
@@ -515,7 +531,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             for (int bar = 0; bar < bars; ++bar)
             {
                 const double b0 = bar * 4.0;
-                const auto bc = barChord (bar, clipStart (c) + b0);
+                const auto bc = barChord (bar, clipStart (c) + bar * BL);
                 Array<int> v;
                 for (auto pc : bc.tones) v.add (near (pc, 63));
                 auto play = [&] (double b, double l, int vel) { for (auto n : v) add (n, b0 + b, l, vel + rnd.nextInt (7) - 3); };
@@ -538,7 +554,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             auto add = adder (c, false);
             for (int bar = 0; bar < bars; ++bar)
             {
-                const auto bc = barChord (bar, clipStart (c) + bar * 4.0);
+                const auto bc = barChord (bar, clipStart (c) + bar * BL);
                 add (near (bc.root, 52), bar * 4.0, 3.98, 70);                        /* low root */
                 for (int i = 1; i < bc.tones.size(); ++i) add (near (bc.tones[i], 67), bar * 4.0, 3.98, 66);   /* the rest up high: wide */
             }
@@ -553,7 +569,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             for (int bar = 0; bar < bars; ++bar)
             {
                 const double b0 = bar * 4.0;
-                const auto bc = barChord (bar, clipStart (c) + b0);
+                const auto bc = barChord (bar, clipStart (c) + bar * BL);
                 const int low = 36 + bc.root;   /* C2 + root */
                 const int fifth = low + 7, oct = low + 12, third = low + (bc.minor ? 3 : 4);
                 switch (style)
@@ -604,7 +620,7 @@ String Session::makeIdea (const IdeaChoice& ch)
         const auto b = motif (step, dens, centre - 7, centre + 12, motifLen);
         for (int bar = 0; bar < bars; ++bar)
         {
-            const auto bc = barChord (bar, clipStart (c) + bar * 4.0);
+            const auto bc = barChord (bar, clipStart (c) + bar * BL);
             const int anchor = near (bc.tones[bc.tones.size() > 1 && bar % 2 ? 1 : 0], centre);   /* start on a chord tone */
             for (double rep = 0; rep < 4.0 - 1.0e-6; rep += motifLen)
             {
@@ -638,7 +654,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             auto add = adder (c, G.lazy);
             for (int bar = 0; bar < bars; ++bar)
             {
-                const auto bc = barChord (bar, clipStart (c) + bar * 4.0);
+                const auto bc = barChord (bar, clipStart (c) + bar * BL);
                 const int t3 = near (bc.tones[jmin (1, bc.tones.size() - 1)], 62), t5 = near (bc.tones[jmin (2, bc.tones.size() - 1)], 62);
                 const bool up = (bar + ch.variation) % 2 == 0;
                 add (up ? t3 : t5, bar * 4.0 + 1.0, 1.4, 78);
@@ -656,7 +672,7 @@ String Session::makeIdea (const IdeaChoice& ch)
             const int shape = ch.variation % 3;   /* up / up-down / jumping */
             for (int bar = 0; bar < bars; ++bar)
             {
-                const auto bc = barChord (bar, clipStart (c) + bar * 4.0);
+                const auto bc = barChord (bar, clipStart (c) + bar * BL);
                 Array<int> notes;
                 for (int o = 0; o < 2; ++o) for (auto pc : bc.tones) notes.add (near (pc, 66) + 12 * o);
                 notes.sort();
@@ -675,7 +691,7 @@ String Session::makeIdea (const IdeaChoice& ch)
         if (auto* c = newPart ("Riser", "SIGNATURE SUPERSAW"))
         {
             auto add = adder (c, false);
-            const int total = (int) (len / 0.25);
+            const int total = bars * 16;
             int n = near (scale[0], 60);
             const int top = n + 24;
             for (int k = 0; k < total; ++k)

@@ -97,7 +97,7 @@ void Arrange::fitSong()
         for (auto* c : t->getClips())
             end = jmax (end, beatOf (*s.edit, c->getPosition().getEnd()));
     if (end <= 0) end = 64.0;                     /* an empty song: 16 bars */
-    end = std::ceil (end / 4.0) * 4.0;            /* to the end of its last bar */
+    end = bars::ceilTo (*s.edit, end);            /* to the end of its last bar */
     const float w = (float) jmax (100, getWidth() - headerW - 24);
     pxPerBeat = jlimit (minPx, 160.0f, w / (float) end);
     scrollBeats = 0;
@@ -502,18 +502,11 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
         }
         /* the grid (Cubase): bars strong, beats clear, the snap grid faint where there is room for it */
         {
-            const double gb = s.gridBeats();
-            double step = 1.0;
-            if (pxPerBeat * 16 < 24) step = 64; else if (pxPerBeat * 4 < 36) step = 16; else if (pxPerBeat < 10) step = 4;
-            else if (gb < 1.0 && pxPerBeat * gb >= 9) step = gb;
-            const double first = std::floor (scrollBeats / step) * step;
-            for (double b = first; beatToX (b) < (float) lane.getRight(); b += step)
+            bars::lines (*s.edit, scrollBeats, xToBeat ((float) lane.getRight()), pxPerBeat, s.gridBeats(), [&] (double b, int k)
             {
-                const bool bar = std::fmod (b + 1.0e-9, 4.0) < 1.0e-6, beat = std::fmod (b + 1.0e-9, 1.0) < 1.0e-6;
-                const bool phrase = std::fmod (b + 1.0e-9, 16.0) < 1.0e-6;
-                g.setColour (phrase ? Colour (0x3cffffff) : bar ? Colour (0x2cffffff) : beat ? Colour (0x15ffffff) : Colour (0x0affffff));
+                g.setColour (Colour (k == 0 ? 0x3cffffff : k == 1 ? 0x2cffffff : k == 2 ? 0x15ffffff : 0x0affffff));
                 g.drawVerticalLine ((int) beatToX (b), (float) lane.getY(), (float) lane.getBottom());
-            }
+            });
             for (int i = 0; i < ts.size(); ++i)
             {
                 if (hidden (i)) continue;
@@ -725,18 +718,25 @@ void Arrange::paint (Graphics& g)
             }
         }
     }
-    int barStep = 1;
-    while (pxPerBeat * 4 * (float) barStep < (barStep == 1 ? 40.0f : 48.0f)) barStep *= barStep == 1 ? 4 : 2;
     g.setFont (font (compact ? 11.0f : 13.0f));
-    for (int bar = (int) (scrollBeats / 4) / barStep * barStep; beatToX (bar * 4) < (float) getWidth(); bar += barStep)
+    bars::numbers (*s.edit, scrollBeats, xToBeat ((float) getWidth()), pxPerBeat, [&] (const bars::Bar& bar)
     {
-        const float x = beatToX (bar * 4);
-        if (x < headerW) continue;
+        const float x = beatToX (bar.start);
+        if (x < headerW) return;
         g.setColour (DIM);
         g.drawVerticalLine ((int) x, (float) ruler.getY() + (compact ? 12.0f : 8.0f), (float) ruler.getBottom());
         g.setColour (TEXT.withAlpha (0.8f));
-        g.drawText (String (bar + 1), (int) x + (compact ? 4 : 6), ruler.getY() + (compact ? 2 : 9), 48, compact ? 14 : 18, Justification::centredLeft);
-    }
+        g.drawText (String (bar.index + 1), (int) x + (compact ? 4 : 6), ruler.getY() + (compact ? 2 : 9), 48, compact ? 14 : 18, Justification::centredLeft);
+    });
+    /* where the time signature changes (and at bar 1, if the song is not in 4/4): a small flag on the bar's line */
+    if (! bars::plain (*s.edit))
+        for (auto& c : bars::changes (*s.edit))
+            if (const auto r = sigFlag (c); r.getX() >= (float) headerW && r.getX() < (float) getWidth())
+            {
+                g.setColour (WARN.withAlpha (0.9f)); g.drawVerticalLine ((int) beatToX (c.start), (float) ruler.getY() + 1.0f, (float) ruler.getBottom());
+                g.setColour (WARN.withAlpha (0.16f)); g.fillRoundedRectangle (r, 2.5f);
+                print (g, c.sig.text(), r, Justification::centred, compact ? 9.5f : 10.5f, WARN);
+            }
 
     /* the arranger lane: the song's sections */
     {
@@ -1197,7 +1197,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             /* SNAP on: the playhead lands on the nearest grid line (a click just before bar 9 starts on 9, so
                pattern plugins start their bar in time) */
             double at = rulerDown;
-            if (s.snapOn()) { const double g = jmax (0.0625, s.gridBeats()); at = std::round (at / g) * g; }
+            at = s.snapBeat (at);
             s.edit->getTransport().setPosition (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, at))));
         }
         return;
@@ -1579,7 +1579,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
     }
     if (stretching)
     {
-        const double minLen = s.snapOn() && ! e.mods.isShiftDown() ? s.gridBeats() : 0.0625;
+        const double minLen = s.snapOn() && ! e.mods.isShiftDown() ? s.gridLen (grabStart) : 0.0625;
         stretchLen = jmax (minLen, snapX ((float) e.x, e.mods.isShiftDown()) - grabStart);
         repaint();
         return;
@@ -1594,12 +1594,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
             if (std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX())) { loopGrab = 0; rulerZoom = true; zoomAnchor = rulerDown; zoomPx = pxPerBeat; mouseDrag (e); return; }
             loopMoves = true;
         }
-        const double g = s.snapOn() ? jmin (4.0, jmax (0.25, s.gridBeats())) : 0.0625;
-        const double d = std::round ((xToBeat ((float) e.x) - rulerDown) / g) * g;
-        double a = loopA, b = loopB;
-        if (loopGrab == 1) a = jmin (loopB - g, jmax (0.0, loopA + d));
-        else if (loopGrab == 2) b = jmax (loopA + g, loopB + d);
-        else { const double dd = jmax (-loopA, d); a = loopA + dd; b = loopB + dd; }
+        const auto [a, b] = s.dragLoop (loopGrab, loopA, loopB, xToBeat ((float) e.x) - rulerDown);
         auto& tr = s.edit->getTransport();
         tr.setLoopRange ({ s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (a)), s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) });
         tr.looping = true;
@@ -1619,9 +1614,9 @@ void Arrange::mouseDrag (const MouseEvent& e)
         if (e.getDistanceFromDragStart() > 4)
         {
             const double g = s.snapOn() ? jmax (1.0, s.gridBeats()) : 0.25;
-            double a = std::round (rulerDown / g) * g, b = std::round (xToBeat ((float) e.x) / g) * g;
+            double a = bars::snap (*s.edit, rulerDown, g), b = bars::snap (*s.edit, xToBeat ((float) e.x), g);
             if (b < a) std::swap (a, b);
-            if (b - a >= g)
+            if (b - a > 0.24)
             {
                 auto& tr = s.edit->getTransport();
                 tr.setLoopRange ({ s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, a))), s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)) });
@@ -1672,7 +1667,7 @@ void Arrange::mouseDrag (const MouseEvent& e)
         return;
     }
     const bool fine = e.mods.isShiftDown();
-    const double minLen = s.snapOn() && ! fine ? s.gridBeats() : 0.0625;
+    const double minLen = s.snapOn() && ! fine ? s.gridLen (grabStart) : 0.0625;
     auto toTime = [this] (double b) { return s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, b))); };
     if (e.getDistanceFromDragStart() >= 2 && ! e.mods.isPopupMenu())
     {
@@ -1780,7 +1775,7 @@ void Arrange::mouseUp (const MouseEvent& e)
     {
         /* DRAW: a new empty MIDI clip, as long as you dragged (a click: one bar) */
         double a = jmin (drawA, drawB), b = jmax (drawA, drawB);
-        if (b - a < 1.0e-6) b = a + 4.0;
+        if (b - a < 1.0e-6) b = a + bars::at (*s.edit, a).len();
         if (auto* t = s.tracks()[drawRow])
             if (geo && s.addPattern (*t, a, b - a) != nullptr) {}   /* BEAT: a rack gets a pattern */
             else if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)))
@@ -1961,25 +1956,28 @@ void Arrange::mouseMove (const MouseEvent& e)
 /* right-click the ruler: time itself - insert or remove bars across every track (Cubase's range tools, Ableton's time commands) */
 void Arrange::rulerMenu (double beat)
 {
-    const double bar = std::floor (jmax (0.0, beat) / 4) * 4;
+    const auto in = bars::at (*s.edit, jmax (0.0, beat));
+    const double bar = in.start, len = in.len();
     auto t0 = [this] (double b) { return s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)); };
     PopupMenu m;
-    m.addSectionHeader ("BAR " + String ((int) (bar / 4) + 1));
-    m.addItem ("Loop this bar", [this, bar, t0] { auto& tr = s.edit->getTransport(); tr.setLoopRange ({ t0 (bar), t0 (bar + 4) }); tr.looping = true; repaint(); });
+    m.addSectionHeader ("BAR " + String (in.index + 1) + "  " + in.sig.text());
+    m.addItem ("Loop this bar", [this, bar, len, t0] { auto& tr = s.edit->getTransport(); tr.setLoopRange ({ t0 (bar), t0 (bar + len) }); tr.looping = true; repaint(); });
     m.addItem ("Loop on / off", [this] { s.toggleLoop(); repaint(); });
     m.addSeparator();
-    m.addItem ("Insert an empty bar here", [this, bar, t0] { te::insertSpaceIntoEdit (*s.edit, te::TimeRange (t0 (bar), t0 (bar + 4))); s.changed(); });
-    m.addItem ("Delete this bar (everything moves up)", [this, bar, t0] { te::deleteRegionOfTracks (*s.edit, te::TimeRange (t0 (bar), t0 (bar + 4)), false, te::CloseGap::yes, nullptr); s.changed(); });
+    timeSigMenu (m, s, bar, false);
+    m.addSeparator();
+    m.addItem ("Insert an empty bar here", [this, bar, len] { s.insertBars (bar, len); });
+    m.addItem ("Delete this bar (everything moves up)", [this, bar, len] { s.deleteBars (bar, len); });
     auto& tr = s.edit->getTransport();
     if (tr.looping)
     {
         const auto lr = tr.getLoopRange();
         m.addSeparator();
-        m.addItem ("Insert the loop's length here (empty)", [this, lr] { te::insertSpaceIntoEdit (*s.edit, lr); s.changed(); });
-        m.addItem ("Delete the loop range (everything moves up)", [this, lr] { te::deleteRegionOfTracks (*s.edit, lr, false, te::CloseGap::yes, nullptr); s.changed(); });
+        m.addItem ("Insert the loop's length here (empty)", [this, lr] { const auto r = s.edit->tempoSequence.toBeats (lr); s.insertBars (r.getStart().inBeats(), r.getLength().inBeats()); });
+        m.addItem ("Delete the loop range (everything moves up)", [this, lr] { const auto r = s.edit->tempoSequence.toBeats (lr); s.deleteBars (r.getStart().inBeats(), r.getLength().inBeats()); });
         m.addItem ("Duplicate the loop range", [this, lr] {
             const auto len = lr.getLength();
-            te::insertSpaceIntoEdit (*s.edit, te::TimeRange (lr.getEnd(), len));
+            { const auto r = s.edit->tempoSequence.toBeats (lr); s.insertBars (r.getEnd().inBeats(), r.getLength().inBeats(), r.getStart().inBeats()); }
             for (auto* t : s.tracks()) { t->splitAt (lr.getStart()); t->splitAt (lr.getEnd()); }
             for (auto* t : s.tracks())
                 for (auto* c : t->getClips())
@@ -2032,8 +2030,8 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
     {
         if (chordAt (e.position) >= 0) return;
         /* a new chord on the bar under the mouse, up to the next chord (at most a bar) */
-        const double start = std::floor (xToBeat ((float) e.x) / 4) * 4;
-        double len = 4;
+        const double start = bars::floorTo (*s.edit, xToBeat ((float) e.x));
+        double len = bars::at (*s.edit, start).len();
         for (auto& c : s.chords()) if (c.start > start) len = jmin (len, c.start - start);
         if (len > 0) { s.addChord (start, len); chordMenu (chordAt (e.position)); }
         return;
@@ -2041,7 +2039,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
     if (e.x >= headerW && e.y >= timeH() && e.y < chordY() && sectionAt (e.position) == nullptr)
     {
         /* a new section from the bar under the mouse up to the next section (at most 8 bars) */
-        double start = std::floor (xToBeat ((float) e.x) / 4) * 4, len = 32;
+        double start = bars::floorTo (*s.edit, xToBeat ((float) e.x)), len = bars::span (*s.edit, start, 8);
         for (auto* c : s.sections())
         {
             const double cs = beatOf (*s.edit, c->getEditTimeRange().getStart()), ce = beatOf (*s.edit, c->getEditTimeRange().getEnd());
@@ -2064,8 +2062,8 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
     if (const int r0 = rowAt (e.y); r0 >= 0 && laneH (r0) > 0 && e.y >= laneOf (r0).getY()) return;   /* automation lane: no new clip */
     auto* t = s.tracks()[rowAt (e.y)];
     if (t == nullptr || t == s.beatTrack() || clipAt (e.getPosition(), t) != nullptr) return;
-    const double bar = std::floor (xToBeat ((float) e.x) / 4) * 4;
-    if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (bar), te::BeatDuration::fromBeats (16)))
+    const double bar = bars::floorTo (*s.edit, xToBeat ((float) e.x));
+    if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (bar), te::BeatDuration::fromBeats (bars::span (*s.edit, bar, 4))))
         s.selectClip (c);
 }
 
@@ -2212,7 +2210,7 @@ void PianoRoll::stepTick()
             const double need = stepPos + stepLen, len = c->getLengthInBeats().inBeats();
             if (need > len + 1.0e-6)
             {
-                const double grown = std::ceil (need / 4.0 - 1.0e-6) * 4.0;
+                const double from = c->getStartBeat().inBeats(), grown = bars::ceilTo (*s.edit, from + need) - from;
                 c->setEnd (s.edit->tempoSequence.toTime (c->getStartBeat() + te::BeatDuration::fromBeats (grown)), true);
             }
             c->getSequence().addNote (note, te::BeatPosition::fromBeats (stepPos), te::BeatDuration::fromBeats (stepLen * 0.95),
@@ -2508,13 +2506,13 @@ void PianoRoll::paint (Graphics& g)
         }
         /* the grid */
         const double len = c->getLengthInBeats().inBeats();
-        for (double b = std::floor (scrollBeats / grid) * grid; beatToX (b) < (float) a.getRight(); b += grid)
+        const double song = songOf();
+        bars::lines (*s.edit, song + scrollBeats, song + xToBeat ((float) a.getRight()), pxPerBeat, grid, [&] (double b, int k)
         {
-            const bool bar = std::fmod (b, 4.0) < 1e-6, beat = std::fmod (b, 1.0) < 1e-6;
-            if (! beat && pxPerBeat * grid < 7) continue;
-            g.setColour (Colour (bar ? 0x30ffffff : beat ? 0x18ffffff : 0x09ffffff));
-            g.drawVerticalLine ((int) beatToX (b), (float) a.getY(), (float) a.getBottom());
-        }
+            if (b < song - 1.0e-6) return;
+            g.setColour (Colour (k <= 1 ? 0x30ffffff : k == 2 ? 0x18ffffff : 0x09ffffff));
+            g.drawVerticalLine ((int) beatToX (b - song), (float) a.getY(), (float) a.getBottom());
+        });
         /* outside the clip: dimmed */
         g.setColour (Colour (0x70000000));
         g.fillRect (Rectangle<float> (beatToX (len), (float) a.getY(), (float) getWidth(), (float) a.getHeight()));
@@ -2647,7 +2645,7 @@ void PianoRoll::mouseDown (const MouseEvent& e)
     {
         if (stepBtn.contains (e.getPosition()))
         {
-            if (! stepInput) { stepPos = jmax (0.0, std::floor (playheadInClip() / stepLen + 1.0e-6) * stepLen); stepDone.clear(); }
+            if (! stepInput) { stepPos = jmax (0.0, bars::snap (*s.edit, playheadInClip() + songOf(), stepLen, true) - songOf()); stepDone.clear(); }
             toggleStepInput();
         }
         else if (ghostBtn.contains (e.getPosition())) toggleGhosts();
@@ -2928,7 +2926,7 @@ double PianoRoll::selectionEnd() const
 {
     double e = 0;
     for (auto* n : sel) e = jmax (e, (n->getStartBeat() + n->getLengthBeats()).inBeats());
-    return std::ceil (e / grid - 1.0e-6) * grid;
+    return bars::snapUp (*s.edit, e + songOf(), grid) - songOf();
 }
 
 double PianoRoll::selectionStart() const
@@ -2954,7 +2952,7 @@ void PianoRoll::nudgeSelected (double beats)
 void PianoRoll::quantizeSelected()
 {
     for (auto* n : sel)
-        n->setStartAndLength (te::BeatPosition::fromBeats (std::round (n->getStartBeat().inBeats() / grid) * grid), n->getLengthBeats(), &s.edit->getUndoManager());
+        n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, bars::snap (*s.edit, n->getStartBeat().inBeats() + songOf(), grid) - songOf())), n->getLengthBeats(), &s.edit->getUndoManager());
     repaint();
 }
 
@@ -3184,7 +3182,7 @@ double PianoRoll::playheadInClip() const
     auto* c = s.selectedClip();
     if (c == nullptr) return 0;
     const double rel = s.beatsNow() - beatOf (*s.edit, c->getEditTimeRange().getStart());
-    return jlimit (0.0, c->getLengthInBeats().inBeats(), std::floor (rel / grid) * grid);
+    return jlimit (0.0, c->getLengthInBeats().inBeats(), snap (rel));
 }
 
 bool PianoRoll::keyPressed (const KeyPress& k)
@@ -4431,7 +4429,7 @@ void Arrange::chordMenu (int index)
         static const char* qn[] = { "major", "minor", "7", "maj7", "m7", "sus2", "sus4", "dim", "aug" };
         for (int k = 0; k < 9; ++k)
             q.addItem (qn[k], true, cs[index].quality == k, [this, index, k] { auto c = s.chords(); c.getReference (index).quality = k; s.setChords (c); });
-        for (auto [name, b] : { std::pair<const char*, double> { "1 beat", 1.0 }, { "2 beats", 2.0 }, { "1 bar", 4.0 }, { "2 bars", 8.0 }, { "4 bars", 16.0 } })
+        for (auto [name, b] : { std::pair<const char*, double> { "1 beat", 1.0 }, { "2 beats", 2.0 }, { "1 bar", bars::span (*s.edit, cs[index].start, 1) }, { "2 bars", bars::span (*s.edit, cs[index].start, 2) }, { "4 bars", bars::span (*s.edit, cs[index].start, 4) } })
             len.addItem (name, true, std::abs (cs[index].len - b) < 1.0e-6, [this, index, b] { auto c = s.chords(); c.getReference (index).len = b; s.setChords (c); });
         m.addSectionHeader (Session::chordName (cs[index]));
         m.addSubMenu ("Root", root);

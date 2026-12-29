@@ -7,6 +7,7 @@
 #include "Finish.h"
 #include "Common.h"
 #include "AudioInputs.h"
+#include "Bars.h"
 #include "SwtdLink.h"
 #include "StripEq.h"
 #include "PrePlugin.h"
@@ -397,6 +398,9 @@ public:
     bool canRepeat (te::AudioTrack&) const;                    /* there is a pattern, and no linked machine that has its own */
     bool repeats (te::AudioTrack&) const;
     void setRepeat (te::AudioTrack&, bool);                    /* nothing sounds different by it, if it can be helped */
+    std::vector<int> patternLengths (const te::Clip*) const;
+    bars::Sig sigAt (const te::Clip* c) const { return edit != nullptr ? bars::at (*edit, c != nullptr ? c->getStartBeat().inBeats() : 0.0).sig : bars::Sig(); }
+    int barSteps() { return sigAt (stepClip()).steps(); }   /* a page of steps is a bar: 16 in 4/4, 14 in 7/8 */
     void setPatternLength (te::StepClip&, int steps);          /* shorter than the clip: then it repeats */
     void fitPatterns();
     static int stepsOfClip (te::StepClip&);                    /* how many steps reach to the clip's end, in whole bars */
@@ -473,7 +477,7 @@ public:
     struct FinishLoop
     {
         double start = 0, barBeats = 4;                 /* beats */
-        int bars = 0;
+        int bars = 0, bar = 0;                          /* how many, the first one's number (0 is bar 1) */
         bool fromLoop = false, more = false;            /* LOOP was on; there is more on the timeline than this */
         std::vector<finish::Track> tracks;
         Array<te::EditItemID> ids;
@@ -543,7 +547,16 @@ public:
     double gridBeats() const { return edit != nullptr ? (double) edit->state.getProperty ("d4wnGrid", 1.0) : 1.0; }
     void setSnap (bool on) { edit->state.setProperty ("d4wnSnap", on, nullptr); changed(); }
     void setGrid (double g) { edit->state.setProperty ("d4wnGrid", g, nullptr); edit->state.setProperty ("d4wnSnap", true, nullptr); changed(); }
-    double snapBeat (double b) const { if (! snapOn()) return b; const double g = gridBeats(); return std::round (b / g) * g; }
+    double snapBeat (double b) const { return snapOn() ? bars::snap (*edit, b, gridBeats()) : b; }
+    double gridLen (double at) const { const double g = gridBeats(); return bars::isBar (g) ? bars::at (*edit, at).len() : g; }   /* one step of the grid there, in beats */
+    /* the time signature from this beat's bar on (or of this bar alone); the notes and clips stay where they are */
+    void setTimeSig (double beat, bars::Sig, bool thisBarOnly = false);
+    std::function<void()> barsHeld();
+    void oneTimeSig (bars::Sig);                            /* no more changes: the whole song in this one */
+    bars::Sig timeSig() const { return bars::at (*edit, jmax (0.0, beatsNow())).sig; }
+    void insertBars (double beat, double beats, double copyOf = -1);   /* empty room for every track, the signatures move along (copyOf: with the signatures from there) */
+    void deleteBars (double beat, double beats);
+    std::pair<double, double> dragLoop (int grab, double a, double b, double by) const;   /* 1 its start, 2 its end, 3 all of it */
     void moveTrackNextTo (te::AudioTrack& moving, te::AudioTrack& target, bool after);
     te::TrackInsertPoint endOfSong() const;
     /* right after a track, in its own group (te's TrackInsertPoint (t, false) puts it before a first track) */
@@ -727,7 +740,7 @@ public:
     void legatoClips();
     bool hasClipboard() const { return clipboard != nullptr; }
 
-    void changed() { fitPatterns(); songBpm() = bpm(); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
+    void changed() { fitPatterns(); songBpm() = bpm(); if (edit != nullptr) bars::publish (*edit); feedVoices(); sendChangeMessage(); }   /* undo, load, ...: the audio thread gets the tempo too */
     std::vector<swtd::link::Voice> link;
     std::vector<int> linkTaken;                  /* patterns of the machine no clip may get: they fit no grid, or it has fewer than 16 */
     std::vector<swtd::link::Pattern> linkPats;   /* as the machine had them when last asked */
@@ -768,6 +781,7 @@ public:
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;
+    double countInLength (bool fromPlayhead) const;
     void snapTake (double beat);   /* also for tests */
 private:
     struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };

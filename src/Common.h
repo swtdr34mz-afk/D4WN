@@ -68,6 +68,27 @@ inline juce::File d4wnHome()
    thread rebuilds while the tempo is dragged (reading it from the audio thread then can lock D4WN up). D4WN songs
    have one tempo, so a beat is simply seconds * bpm / 60. */
 inline std::atomic<double>& songBpm() { static std::atomic<double> b { 120.0 }; return b; }
+/* the song's bars for the audio thread: where each time signature starts and how long its bars are (Bars.h writes it) */
+struct SongBars
+{
+    static constexpr int most = 128;
+    std::array<std::atomic<double>, most> start {}, len {};
+    std::atomic<int> num { 0 };
+    static SongBars& get() { static SongBars b; return b; }
+    std::pair<double, double> at (double beat) const         /* the bar a beat lies in: its start, its length */
+    {
+        const int n = num.load (std::memory_order_acquire);
+        double s = 0, l = 4;
+        for (int i = 0; i < n; ++i)
+        {
+            const double x = start[(size_t) i].load (std::memory_order_relaxed);
+            if (i > 0 && x > beat + 1.0e-6) break;
+            s = x; l = jmax (0.25, len[(size_t) i].load (std::memory_order_relaxed));
+        }
+        return { s + std::floor ((beat - s) / l + 1.0e-6) * l, l };
+    }
+    bool plain() const { return num.load() <= 1 && std::abs (at (0).second - 4.0) < 1.0e-6; }
+};
 inline double songBeatAt (double seconds) { return seconds * songBpm().load (std::memory_order_relaxed) / 60.0; }
 inline tracktion::engine::Edit*& focusedEdit() { static tracktion::engine::Edit* e = nullptr; return e; }
 

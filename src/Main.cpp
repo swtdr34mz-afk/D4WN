@@ -12,6 +12,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/CommandPalette.h"
 #include "TestExternal.h"
 #include "TestGain.h"
+#include "TestBars.h"
 #include "ui/MasterGate.h"
 #include "TestTakes.h"
 #include "TestStart.h"
@@ -266,6 +267,8 @@ public:
                question on a Mac) */
             bool autoInitialiseDeviceManager() override { return false; }
             bool shouldOpenAudioInputByDefault() override { return false; }
+            /* a beat is a quarter note in every time signature (tools/engine_patch.cmake, Bars.h) */
+            bool lengthOfOneBeatDependsOnTimeSignature() override { return false; }
             /* the inputs in pairs, and every one on its own as well: a microphone is mono */
             bool isDescriptionOfWaveDevicesSupported() override { return true; }
             void describeWaveDevices (std::vector<te::WaveDeviceDescription>& d, AudioIODevice& device, bool isInput) override
@@ -1735,6 +1738,7 @@ private:
             }
             if (args.contains ("matching")) testMatch (v, [this] (bool ok, const char* what) { expect (ok, what); });   /* MATCH */
             if (args.contains ("autogainlive")) testAutoGainLive (v, [this] (bool ok, const char* what) { expect (ok, what); });
+            if (args.contains ("bars")) BarsTest::run (v, [this] (bool ok, const char* what) { expect (ok, what); });      /* time signatures (TestBars.h) */
             if (args.contains ("autogain")) testAutoGain (v, [this] (bool ok, const char* what) { expect (ok, what); });   /* AUTO GAIN (TestGain.h) */
             if (args.contains ("voicetune"))   /* STIMMBRUCH: added, its key from the song, its panel, heard, undone, saved, exported in time */
             {
@@ -2684,6 +2688,7 @@ private:
                 {
                     if (args.contains ("kitsample")) k->setFlag (v.session.laneNote (0), "machine", 0);
                     if (args.contains ("kiterr")) k->setFlag (v.session.laneNote (0), "machine", (int) kit::M_EDRUM);
+                    for (auto& a : args) if (a.startsWith ("sig=")) { v.session.setTimeSig (0, bars::Sig::parse (a.substring (4))); v.session.setPatternLength (*v.session.stepClip(), v.session.barSteps() * 2); }
                     if (args.contains ("kitanalog"))
                     {
                         const float kn[4][6] = { { .42f, .42f, .45f, .3f, .45f, .5f }, { .42f, .4f, .45f, .25f, .4f, .45f }, { .42f, .28f, .45f, .15f, .4f, .35f }, { .55f, .4f, .35f, .2f, .5f, .4f } };

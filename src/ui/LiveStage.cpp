@@ -151,13 +151,15 @@ void LiveStage::mouseUp (const MouseEvent&)
         /* as long as the hand took, to the nearest musical length */
         const double took = jmax (0.05, beatNow() - x.from);
         x.len = loopLens[0];
-        for (double l : loopLens) if (std::abs (std::log2 (took / l)) < std::abs (std::log2 (took / x.len))) x.len = l;
+        const double bar = s.timeSig().beats();
+        for (double l0 : loopLens) if (const double l = l0 < 4 ? l0 : l0 / 4 * bar; std::abs (std::log2 (took / l)) < std::abs (std::log2 (took / x.len))) x.len = l;
         const double fit = x.len / took;
         for (auto& m : x.move) m.beat *= fit;
     }
     if (x.on && forBars > 0)      /* its end lies on a beat */
     {
-        x.until = std::round (x.from + forBars * 4.0);
+        const double unit = 4.0 / s.timeSig().den;
+        x.until = std::round ((x.from + forBars * s.timeSig().beats()) / unit) * unit;
         if (x.until <= beatNow() + 0.1) { x.on = false; x.len = x.until = 0; x.move.clear(); }
     }
     push (i); repaint();
@@ -338,13 +340,13 @@ void LiveStage::drawField (Graphics& g, int i, Rectangle<float> r)
         { auto fo = mono (small ? 10.5f : 11.5f); fo.setExtraKerningFactor (0.16f); g.setFont (fo); g.setColour (lit > 0.3f ? pale : ice.withAlpha (over == i ? 1.0f : 0.88f)); g.drawText (nameOf (i), top, Justification::centredLeft); }
         String how2;
         if (learning == i) how2 = (Time::getMillisecondCounter() / 300) % 2 == 0 ? "PRESS A PAD ..." : "";
-        else if (x.on && x.len > 0) how2 = x.len < 1 ? String ("LOOP 1/2") : x.len < 4 ? "LOOP " + String (roundToInt (x.len)) + (x.len < 1.5 ? " BEAT" : " BEATS") : "LOOP " + String (roundToInt (x.len / 4)) + (x.len < 5 ? " BAR" : " BARS");
+        else if (x.on && x.len > 0) how2 = x.len < 1 ? String ("LOOP 1/2") : x.len < 4 ? "LOOP " + String (roundToInt (x.len)) + (x.len < 1.5 ? " BEAT" : " BEATS") : "LOOP " + String (roundToInt (x.len / s.timeSig().beats())) + (x.len < s.timeSig().beats() * 1.5 ? " BAR" : " BARS");
         else if (x.on && ! x.hand) how2 = x.until > 0 ? String() : String ("HOLD");
         else if (padText) how2 = padText (i);
         if (x.on && ! x.hand && x.until > 0)         /* the bars it still has */
         {
             const double left = jmax (0.0, x.until - beatNow());
-            how2 = (how2.isNotEmpty() ? how2.upToFirstOccurrenceOf (" ", false, false) + "  " : String()) + String ((int) (left / 4)) + "." + String ((int) std::fmod (left, 4.0) + 1);
+            how2 = (how2.isNotEmpty() ? how2.upToFirstOccurrenceOf (" ", false, false) + "  " : String()) + String ((int) (left / s.timeSig().beats())) + "." + String ((int) (std::fmod (left, s.timeSig().beats()) * s.timeSig().den / 4.0) + 1);
         }
         print (g, how2, top, Justification::centredRight, 10.0f, x.on || learning == i ? pale : DIM);
         if (! small && (lit > 0.05f || over == i)) print (g, PerformFx::reading (i, x.x, x.y), low, Justification::centredLeft, 11.0f, lit > 0.3f ? pale : ice.withAlpha (0.8f));

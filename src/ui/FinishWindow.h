@@ -87,7 +87,7 @@ public:
         const double beats = plan.bars() * loop.barBeats;
         const int secs = roundToInt (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (beats)).inSeconds());
         print (g, String (plan.bars()) + " BARS   " + String (secs / 60) + ":" + String (secs % 60).paddedLeft ('0', 2), { r.getWidth() - 264, 16, 240, 30 }, Justification::centredRight, 13.0f, GLOW);
-        const int first = roundToInt (loop.start / loop.barBeats) + 1;
+        const int first = loop.bar + 1;
         print (g, (loop.fromLoop ? "From LOOP, bar " : "From bar ") + String (first) + (loop.bars > 1 ? " to " + String (first + loop.bars - 1) : String())
                   + ".  Click a field: on / off there.  Click a role to change it.", { 24, 92, r.getWidth() - 48, 16 }, Justification::centredLeft, 10.5f, DIM);
         /* the parts on top */

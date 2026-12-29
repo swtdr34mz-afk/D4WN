@@ -28,6 +28,7 @@ public:
     std::atomic<bool> play[numFx] {}, again[numFx] {};      /* again: held on, but from the beginning (STUTTER takes a new slice) */
     std::atomic<float> px[numFx] {}, py[numFx] {};
     std::atomic<float> bpm { 120.0f };
+    std::atomic<float> bar { 4.0f };        /* how long a bar of the song is, in beats */
 
     /* what the hand does on a field, in words */
     static std::string reading (int fx, float x, float y)
@@ -230,7 +231,7 @@ public:
             /* FILTER: low-pass sweeping down over a bar while held */
             const bool sweep = held[filter].load() && ! hand[filter];
             const float cutTarget = sweep ? 0.0f : 1.0f;
-            cutoff += (cutTarget - cutoff) * (sweep ? 3.0f / (beat * 4.0f * barsOf (par[filter][0])) : k);
+            cutoff += (cutTarget - cutoff) * (sweep ? 3.0f / (beat * bar * barsOf (par[filter][0])) : k);
             if (cutoff < 0.999f)
             {
                 const float lo = filterLow (par[filter][1]);
@@ -304,7 +305,7 @@ public:
 
             /* RISER: noise high-passed, swelling over two bars */
             if (hand[riser]) riserAmt += (0.05f + 0.95f * xs[riser] - riserAmt) * k;
-            else if (held[riser].load()) riserAmt = std::min (1.0f, riserAmt + 1.0f / (beat * 8.0f * barsOf (par[riser][0])));
+            else if (held[riser].load()) riserAmt = std::min (1.0f, riserAmt + 1.0f / (beat * bar * 2.0f * barsOf (par[riser][0])));
             else riserAmt = std::max (0.0f, riserAmt - k);
             if (riserAmt > 1.0e-4f)
             {

@@ -68,7 +68,18 @@ public:
                          fc.destBuffer->getWritePointer (jmin (1, fc.destBuffer->getNumChannels() - 1), fc.bufferStartSample) };
         const int nch = jmin (2, fc.destBuffer->getNumChannels());
         if (getSource() == tempo)
-            dsp.process (ch, nch, fc.bufferNumSamples, beat, bpb, depth->getCurrentValue(), getRate(), getShape());
+        {
+            const auto& song = SongBars::get();
+            if (! fc.isPlaying || song.plain()) dsp.process (ch, nch, fc.bufferNumSamples, beat, bpb, depth->getCurrentValue(), getRate(), getShape());
+            else for (int at = 0; at < fc.bufferNumSamples;)      /* another time signature: it starts again with every bar */
+            {
+                const double b = beat + bpb * at; const auto [start, len] = song.at (b);
+                const int n = jlimit (1, fc.bufferNumSamples - at, (int) std::ceil ((start + len - b) / bpb));
+                float* c[2] = { ch[0] + at, ch[1] + at };
+                dsp.process (c, nch, n, jmax (0.0, b - start), bpb, depth->getCurrentValue(), getRate(), getShape());
+                at += n;
+            }
+        }
         else
         {
             const SpinLock::ScopedTryLockType l (hitLock);

@@ -1195,3 +1195,115 @@ d4wn_patch(../tracktion_graph/tracktion_graph/tracktion_TestNodes.h
     int d4wnLeft = 0;
     size_t nodeHash = 0;
 };]=])
+
+# Time signatures: a beat is a quarter note everywhere in D4WN (EngineBehaviour, Main.cpp), so a clip stays where it is
+# whatever the bars around it do. A bar is then numerator * 4 / denominator beats long, 3.5 in 7/8: the engine counted
+# whole beats only, and "numerator" of them.
+set(D4WN_MARK "/* D4WN: bars in quarters, 1 */")
+d4wn_patch(../tracktion_core/utilities/tracktion_Tempo.h
+[=[        int numerator = 0;          /**< The number of beats in the current bar. */]=]
+[=[        double numerator = 0;       /**< The number of beats in the current bar (D4WN: 3.5 in 7/8, a beat is a quarter). */]=]
+[=[    int barNumberOfFirstBar, numerator, prevNumerator, denominator;]=]
+[=[    int barNumberOfFirstBar, numerator, denominator;
+    double barBeats, prevBarBeats, ppqPerBeat;     /* D4WN: how long a bar is in beats */]=]
+[=[                  && barsBeats.beats.inBeats() >= it.prevNumerator - it.beatsUntilFirstBar.inBeats())
+                return it.timeOfFirstBar - it.secondsPerBeat * (BeatDuration::fromBeats (it.prevNumerator) - barsBeats.beats);]=]
+[=[                  && barsBeats.beats.inBeats() >= it.prevBarBeats - it.beatsUntilFirstBar.inBeats())
+                return it.timeOfFirstBar - it.secondsPerBeat * (BeatDuration::fromBeats (it.prevBarBeats) - barsBeats.beats);]=]
+[=[(barsBeats.bars - it.barNumberOfFirstBar) * it.numerator)]=]
+[=[(barsBeats.bars - it.barNumberOfFirstBar) * it.barBeats)]=]
+[=[std::floor (beatsSinceFirstBar / it.numerator)]=]
+[=[std::floor (beatsSinceFirstBar / it.barBeats)]=]
+[=[std::fmod (std::fmod (beatsSinceFirstBar, it.numerator) + it.numerator, it.numerator)]=]
+[=[std::fmod (std::fmod (beatsSinceFirstBar, it.barBeats) + it.barBeats, it.barBeats)]=]
+[=[std::fmod (beatsSinceFirstBar, it.numerator)]=]
+[=[std::fmod (beatsSinceFirstBar, it.barBeats)]=]
+[=[                             it.numerator };]=]
+[=[                             it.barBeats };]=]
+[=[                         it.numerator };]=]
+[=[                         it.barBeats };]=]
+[=[            it.prevNumerator    = it.numerator;
+            it.denominator      = currTimeSig.denominator;]=]
+[=[            it.denominator      = currTimeSig.denominator;
+            it.barBeats         = useDenominator ? (double) it.numerator : it.numerator * 4.0 / it.denominator;
+            it.prevBarBeats     = it.barBeats;
+            it.ppqPerBeat       = useDenominator ? 4.0 / it.denominator : 1.0;]=]
+[=[            ppq += 4 * numBeats.inBeats() / it.denominator;]=]
+[=[            ppq += numBeats.inBeats() * it.ppqPerBeat;]=]
+[=[(beatsSincePreviousBarUntilStart.inBeats() / prevSection.numerator - 1.0e-5)]=]
+[=[(beatsSincePreviousBarUntilStart.inBeats() / prevSection.barBeats - 1.0e-5)]=]
+[=[BeatPosition::fromBeats ((int) std::lround ((prevSection.startBeat + prevSection.beatsUntilFirstBar).inBeats())
+                                                                             + (barsSincePrevBar * prevSection.numerator));]=]
+[=[BeatPosition::fromBeats (std::round ((prevSection.startBeat + prevSection.beatsUntilFirstBar).inBeats() * 16.0) / 16.0
+                                                                             + (barsSincePrevBar * prevSection.barBeats));]=]
+[=[                        it.prevNumerator = tempo.numerator;]=]
+[=[                        it.prevBarBeats = tempo.barBeats;]=]
+[=[                 it.numerator };
+
+    return {]=]
+[=[                 it.barBeats };
+
+    return {]=]
+[=[             it.numerator };
+}]=]
+[=[             it.barBeats };
+}]=]
+[=[            add (BeatDuration::fromBeats (sequence.sections[index].numerator));]=]
+[=[            add (BeatDuration::fromBeats (sequence.sections[index].barBeats));]=]
+[=[            add (BeatDuration::fromBeats (-sequence.sections[index].numerator));]=]
+[=[            add (BeatDuration::fromBeats (-sequence.sections[index].barBeats));]=]
+[=[BeatPosition::fromBeats (((ppq - it.ppqAtStart) * it.denominator) / 4.0);]=]
+[=[BeatPosition::fromBeats ((ppq - it.ppqAtStart) / it.ppqPerBeat);]=]
+[=[    return it.ppqAtStart + 4.0 * beatsSinceStart.inBeats() / it.denominator;]=]
+[=[    return it.ppqAtStart + beatsSinceStart.inBeats() * it.ppqPerBeat;]=]
+[=[it.numerator * std::floor (beatsSinceFirstBar / it.barBeats);]=]
+[=[it.barBeats * std::floor (beatsSinceFirstBar / it.barBeats);]=]
+[=[4.0 * (it.beatsUntilFirstBar.inBeats() + beatNumberOfLastBarSinceFirstBar) / it.denominator;]=]
+[=[(it.beatsUntilFirstBar.inBeats() + beatNumberOfLastBarSinceFirstBar) * it.ppqPerBeat;]=])
+
+d4wn_patch(model/edit/tracktion_TempoSetting.cpp
+[=[    return TimeDuration::fromSeconds (240.0 / (bpm * getMatchingTimeSig().denominator));]=]
+[=[    return TimeDuration::fromSeconds (60.0 / bpm);      /* a beat is a quarter */]=])
+
+d4wn_patch(model/export/tracktion_Renderer.cpp
+[=[            const double microsecondsPerQuarterNote = beatLengthMicrosecs * matchingTimeSig.denominator / 4.0;]=]
+[=[            const double microsecondsPerQuarterNote = beatLengthMicrosecs;      /* a beat is a quarter */]=])
+
+# the metronome counts what the lower number says: seven clicks in 7/8, the first one of a bar louder
+d4wn_patch(playback/graph/tracktion_ClickNode.cpp
+[=[        bool isFirstBeatOfBar = false;
+    };]=]
+[=[        bool isFirstBeatOfBar = false;
+        BeatDuration next;
+    };]=]
+[=[        const auto beats = tempoPosition.getBeats().inBeats();
+        int beat = static_cast<int> (std::floor (beats));
+        const auto beatTime = sequence.toTime (BeatPosition::fromBeats (beat));
+        const bool isFirstBeatOfBar = tempoPosition.getBarsBeats().getWholeBeats() == 0;
+
+        return { beatTime, isFirstBeatOfBar };]=]
+[=[        const double unit = 4.0 / std::max (1, tempoPosition.getTimeSignature().denominator);
+        const auto inBar = tempoPosition.getBarsBeats();
+        const double k = std::floor (inBar.beats.inBeats() / unit + 1.0e-6);
+        const double barAt = std::round ((tempoPosition.getBeats().inBeats() - inBar.beats.inBeats()) * 16.0) / 16.0;
+        const bool nextBar = k * unit > inBar.numerator - 1.0e-6;
+
+        return { sequence.toTime (BeatPosition::fromBeats (barAt + k * unit)), k < 0.5 || nextBar, BeatDuration::fromBeats (unit) };]=]
+[=[            tempoPosition.add (1_bd);]=]
+[=[            tempoPosition.add (beatInfo.next);]=])
+
+# LIVE: a clip that starts "on the beat" starts on a quarter, not on a quarter of a bar of 7/8
+d4wn_patch(model/edit/tracktion_LaunchQuantisation.cpp
+[=[        const auto beatFraction = barsBeats.numerator * qFraction;
+        barsBeats.beats = BeatDuration::fromBeats (beatFraction * std::floor ((barsBeats.beats.inBeats() / beatFraction) + adjustment));]=]
+[=[        const auto beatFraction = 4.0 * qFraction;
+        barsBeats.beats = BeatDuration::fromBeats (std::min ((double) barsBeats.numerator, beatFraction * std::floor ((barsBeats.beats.inBeats() / beatFraction) + adjustment)));]=])
+
+# the modulators' "1 bar" is the bar of the song, in every signature
+foreach(D4WN_MOD LFO Random Step)
+d4wn_patch(model/automation/modifiers/tracktion_${D4WN_MOD}Modifier.cpp
+[=[(editTimeInBeats / currentTimeSig.numerator) * rateThisBlock]=]
+[=[(editTimeInBeats * currentTimeSig.denominator / (4.0 * currentTimeSig.numerator)) * rateThisBlock]=]
+[=[(secondsPerBeat * currentTimeSig.numerator)]=]
+[=[(secondsPerBeat * currentTimeSig.numerator * 4.0 / currentTimeSig.denominator)]=])
+endforeach()

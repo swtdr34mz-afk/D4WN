@@ -15,7 +15,6 @@ using namespace theme;
 namespace
 {
 constexpr double leadMs = 250.0, lateMs = 130.0;   /* the clip is made this long before its end; the last notes come in after it */
-double barOf (te::Edit& e) { auto* ts = e.tempoSequence.getTimeSig (0); return jmax (1, ts != nullptr ? ts->numerator.get() : 4); }
 }
 
 /* ------------------------------------------------------------------------- recording --- */
@@ -65,7 +64,8 @@ void LiveView::recSlot (te::AudioTrack& t, int scene)
     r.slotID = sl->itemID;
     r.step = s.isRack (t);
     r.audio = ! r.step && ! s.isInstrumentTrack (t);
-    r.len = recBars() * barOf (*s.edit);
+    r.barLen = s.timeSig().beats();      /* the bar at the playhead: LIVE counts in one time signature */
+    r.len = recBars() * r.barLen;
     s.selectTrack (&t);   /* the keyboard plays what is recorded */
     if (r.audio)
     {
@@ -142,7 +142,7 @@ void LiveView::endRec()
     if (rec.scene < 0) return;
     if (! now || rec.start < 0 || now->mono < rec.start) { dropRec(); s.say ("Recording called off"); return; }
     if (rec.closing || rec.clip.isValid()) return;
-    const double bar = barOf (*s.edit), done = now->mono - rec.start, lead = leadMs * 0.001 * s.bpm() / 60.0;
+    const double bar = rec.barLen, done = now->mono - rec.start, lead = leadMs * 0.001 * s.bpm() / 60.0;
     const double len = jmax (bar, std::ceil ((done + lead) / bar) * bar);
     rec.len = rec.len > 0 ? jmin (rec.len, len) : len;
     s.say ("The loop closes on the bar");
@@ -312,7 +312,7 @@ void LiveView::recTick()
         /* STOP in the middle: what was played stays, rounded up to the bar */
         const double done = rec.start >= 0 ? rec.last.mono - rec.start : 0.0;
         if (done < 0.5) { dropRec(); return; }
-        const double bar = barOf (*s.edit), len = jmax (bar, std::ceil (done / bar - 0.02) * bar);
+        const double bar = rec.barLen, len = jmax (bar, std::ceil (done / bar - 0.02) * bar);
         clickBack();
         if (rec.audio)
         {
@@ -344,7 +344,7 @@ void LiveView::recTick()
     {
         /* just after PLAY the engine may still tell the time of the last run: only a clock that is seen running counts */
         if (! two || now->mono <= was.mono || std::abs ((now->mono - was.mono) - (now->beat - was.beat)) > 0.01 || now->mono - was.mono > 1.0) return;
-        const double bar = barOf (*s.edit), at = std::ceil ((now->beat + 0.5) / bar) * bar;
+        const double at = bars::ceilTo (*s.edit, now->beat + 0.5);
         rec.start = now->mono + (at - now->beat);
         beginRec();
         return;

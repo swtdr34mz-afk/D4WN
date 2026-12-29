@@ -1058,6 +1058,8 @@ void MainView::openPalette()
     add ("PLAY", "Play / stop", "Space", [this] { session.togglePlay(); });
     add ("PLAY", "Record", "R", [this] { session.toggleRecord(); });
     add ("PLAY", "Metronome on / off", "C", [this] { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); });
+    for (auto* t : { "4/4", "3/4", "5/4", "6/8", "7/8", "9/8", "12/8" })
+        add ("PLAY", "Time signature " + String (t) + ": from the bar at the playhead on", "", [this, t] { session.setTimeSig (jmax (0.0, session.beatsNow()), bars::Sig::parse (t)); });
     add ("PLAY", "Count-in: 1 bar", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::oneBar); });
     add ("PLAY", "Count-in: off", "", [this] { session.edit->setCountInMode (te::Edit::CountIn::none); });
     add ("PLAY", "Tap tempo", "T", [this] { top.tap(); });

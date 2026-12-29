@@ -31,12 +31,13 @@ public:
         if (fc.destBuffer == nullptr) return;
         const double bpm = songBpm().load(), perSample = bpm / 60.0 / jmax (8000.0, rate);
         fx.bpm = (float) bpm;
+        const double bar = SongBars::get().at (songBeatAt (fc.editTime.getStart().inSeconds())).second; fx.bar = (float) bar;
         /* the stage's own beat: it goes on when the song goes round its loop (and when it stands still), always on the song's bars */
         if (fc.isPlaying)
         {
             const double song = songBeatAt (fc.editTime.getStart().inSeconds());
             if (! wasPlaying) now = song;
-            else if (songLoops.load()) now += std::remainder (song - now, 4.0);
+            else if (songLoops.load()) now += std::remainder (song - now, bar);
             else if (const double d = song - now; std::abs (d) < 0.5) now = song;
             else { now = song; for (auto& u : until) if (const double x = u.load(); x > 0) u = jmax (1.0e-3, x + d); }    /* jumped to another place */
         }
@@ -67,6 +68,19 @@ public:
 
     /* the grids as the song keeps them (after loading, painting, UNDO) */
     static inline const Identifier gridID { "stageGrid" }, onID { "stageOn" }, bankID { "stageBank" };
+    /* another time signature: as many bars as before, of the new length */
+    void scaleGrids (double from, double to, UndoManager* um)
+    {
+        if (std::abs (from - to) < 1.0e-6 || state[gridID].toString().isEmpty()) return;
+        auto t = StringArray::fromTokens (state[gridID].toString(), "|", "");
+        for (auto& x : t) if (x.isNotEmpty())
+        {
+            auto g = StageGrid::read (x.toStdString(), numFx);
+            g.length = jmin (64.0, jmax (1.0, std::round (g.length / from)) * to);
+            x = String (g.text());
+        }
+        state.setProperty (gridID, t.joinIntoString ("|"), um);
+    }
     void readGrid()
     {
         const auto t = StringArray::fromTokens (state[gridID].toString(), "|", "");

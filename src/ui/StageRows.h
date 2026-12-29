@@ -53,7 +53,7 @@ private:
     float names() const { return getWidth() < 700 ? 74.0f : 96.0f; }
     static constexpr float ruler = 15.0f;
 
-    Session& s; StageGrid g, before; String seen; int seenBank = -1;
+    Session& s; StageGrid g, before; String seen; int seenBank = -1; bars::Sig sig;
     int pick = -1, lane = 0, naming = -1; double pen = 1, grip = 0, from = 0;
     enum { nothing, painting, moving, sizing, erasing } doing = nothing;
     StageBlock hand;

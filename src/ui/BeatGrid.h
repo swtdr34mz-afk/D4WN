@@ -198,6 +198,8 @@ private:
     void populateMenu (PopupMenu&, Row);
     void drumsMenu (PopupMenu&, Row);    /* a machine played by MIDI: which drums have a row */
     void showVel (const Row&, const Step&, float);
+    bool strong (double beat) const;
+    int stepInBar (double beat) const { return roundToInt ((beat - bars::floorTo (*s.edit, beat)) * 4.0); }
 
     double shownBeat = -1;
     bool wasPlaying = false;

@@ -43,7 +43,7 @@ LiveView::LiveView (Session& se) : s (se)
     sizeBtn.setTooltip ("How long the GRID is before it starts again");
     sizeBtn.onClick = [this] {
         PopupMenu m;
-        for (int b : { 1, 2, 4, 8, 16 }) m.addItem (String (b) + (b == 1 ? " bar" : " bars"), true, roundToInt (stage.rows.length()) == b * 4, [this, b] { stage.rows.setLength (b * 4.0); stageButtons(); });
+        for (int b : { 1, 2, 4, 8, 16 }) m.addItem (String (b) + (b == 1 ? " bar" : " bars"), b * s.timeSig().beats() <= 64.0, std::abs (stage.rows.length() - b * s.timeSig().beats()) < 0.01, [this, b] { stage.rows.setLength (b * s.timeSig().beats()); stageButtons(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (sizeBtn));
     };
     clearBtn.onClick = [this] { stage.rows.clear(); };
@@ -211,7 +211,7 @@ void LiveView::stageButtons()
     for (auto* b : { &runBtn, &bankBtn[0], &bankBtn[1], &bankBtn[2], &bankBtn[3], &sizeBtn, &clearBtn }) { b->setVisible (on); b->repaint(); }
     auto bars = [] (int b) { return String (b) + (b == 1 ? " BAR" : " BARS"); };
     lenBtn.text = stage.mode() == LiveStage::playing ? String ("WHILE PRESSED") : stage.bars() == 0 ? String ("NO END") : bars (stage.bars());
-    sizeBtn.text = bars (roundToInt (stage.rows.length() / 4));
+    sizeBtn.text = bars (jmax (1, roundToInt (stage.rows.length() / s.timeSig().beats())));
     lenBtn.repaint(); offBtn.repaint();
 }
 void LiveView::showKeys (bool on) { if (on && stage.gridView()) stage.showGrid (false); keysOpen = on; for (auto& b : viewBtn) b.repaint(); resized(); keysBtn.repaint(); repaint(); }
@@ -395,8 +395,9 @@ void LiveView::paint (Graphics& g)
                     if (all > 0) livewave::draw (g, *take.wave, body, body.getX(), 0, jmin (len, all), body.getWidth() / all, Colours::white.withAlpha (0.45f), Colours::white.withAlpha (0.8f), false);
                 }
                 if (rec.began || (now / 250) % 2 == 0) { g.setColour (REC); g.strokePath (chamfer (r.reduced (1), 5), PathStrokeType (2.0f)); }
-                const int bar = (int) (done / 4.0) + 1;
-                print (g, ! rec.began ? String ("GET READY") : "REC  " + String (bar) + (rec.len > 0 ? " / " + String (roundToInt (rec.len / 4.0)) : String()), r.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
+                const double bl = rec.barLen;
+                const int bar = (int) (done / bl) + 1;
+                print (g, ! rec.began ? String ("GET READY") : "REC  " + String (bar) + (rec.len > 0 ? " / " + String (roundToInt (rec.len / bl)) : String()), r.reduced (10, 0), Justification::centredLeft, 11.5f, TEXT);
                 continue;
             }
             if (c == nullptr)
@@ -693,7 +694,7 @@ void LiveView::launchScene (int scene, std::optional<double> onBeat)
     if (auto mix = s.sceneMix (scene))
     {
         if (glideBars == 0) s.applyMix (*mix, *mix, 0.0f);
-        else { glideFrom = s.currentMix(); glideTo = mix; glideStart = sceneStartBeat; glideLen = glideBars * 4.0; }
+        else { glideFrom = s.currentMix(); glideTo = mix; glideStart = sceneStartBeat; glideLen = bars::span (*s.edit, sceneStartBeat, glideBars); }
     }
 }
 
@@ -710,7 +711,7 @@ void LiveView::flowTick()
     if (playingScene < 0 || flowQueued || ! s.edit->getTransport().isPlaying()) return;
     const auto f = s.sceneFlow (playingScene);
     if (f.bars <= 0) return;
-    const double end = sceneStartBeat + f.bars * 4.0;
+    const double end = bars::after (*s.edit, sceneStartBeat, f.bars);
     if (now < end - 1.0) return;
     flowQueued = true;
     int next = f.then;
@@ -792,7 +793,7 @@ void LiveView::mouseDoubleClick (const MouseEvent& e)
                 if (auto* sl = slot (*ts[ti], sc); sl != nullptr && sl->getClip() != nullptr) { if (auto* mc = dynamic_cast<te::MidiClip*> (sl->getClip())) { s.selectClip (mc); showKeys (true); } return; }
                 if (rec.scene >= 0 || recDot (cell (ti, sc)).expanded (7).contains (e.position)) return;
                 const bool beat = s.isRack (*ts[ti]);
-                auto* c = newSlotClip (*ts[ti], sc, beat ? 4 : 16, (beat ? "Pattern " : "Clip ") + String (sc + 1));
+                auto* c = newSlotClip (*ts[ti], sc, s.timeSig().beats() * (beat ? 1 : 4), (beat ? "Pattern " : "Clip ") + String (sc + 1));
                 if (c == nullptr) return;
                 if (auto* mc = dynamic_cast<te::MidiClip*> (c)) { s.selectClip (mc); showKeys (true); }
                 s.changed();

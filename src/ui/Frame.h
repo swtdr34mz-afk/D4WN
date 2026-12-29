@@ -436,9 +436,10 @@ private:
             auto& seq = clip->getSequence();
             int off = 0, n = seq.getNumNotes();
             for (auto* nt : seq.getNotes()) { const double b = nt->getStartBeat().inBeats() * 4.0; if (std::abs (b - std::round (b)) > 0.04) ++off; }
-            facts.add ({ "LENGTH", String (len / 4.0, len / 4.0 == std::floor (len / 4.0) ? 0 : 2) + " bars" });
+            const double from = clip->getStartBeat().inBeats(), inBars = bars::count (*s.edit, from, from + len), whole = std::round (inBars);
+            facts.add ({ "LENGTH", String (inBars, std::abs (inBars - whole) < 0.001 ? 0 : 2) + (std::abs (inBars - 1.0) < 0.001 ? " bar" : " bars") });
             facts.add ({ "NOTES", String (n) });
-            facts.add ({ "START", "bar " + String ((int) (clip->getStartBeat().inBeats() / 4.0) + 1) });
+            facts.add ({ "START", "bar " + String (bars::at (*s.edit, from).index + 1) });
             facts.add ({ "LOOP", clip->isLooping() ? "on" : "off" });
             clipBtn[0].text = "QUANTIZE"; clipBtn[1].text = "HUMANIZE"; clipBtn[2].text = "DUPLICATE";
             for (int i = 0; i < 3; ++i) clipBtn[i].setVisible (true);
