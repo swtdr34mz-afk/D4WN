@@ -780,7 +780,9 @@ void Arrange::paint (Graphics& g)
 
     /* the headers */
     auto head = getLocalBounds().withWidth (headerW);
-    coat (g, head, window, 18);
+    const bool headSeen = g.clipRegionIntersects (head.withTrimmedRight (3));      /* (not in most pictures of a song that plays: `frame`) */
+    if (headSeen) coat (g, head, window, 18);
+    ++(headSeen ? headsDrawn : headsLeft);
     /* SNAP on/off and the grid, top left; in TRACK they live in the tool bar above */
     if (compact)
     {
@@ -798,8 +800,9 @@ void Arrange::paint (Graphics& g)
         const String gn = gb >= 4 ? "BAR" : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
         chip (gridChip(), on ? gn : String ("FREE"), on);
     }
-    print (g, "ARRANGER", Rectangle<float> (12, (float) timeH(), (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
-    print (g, "CHORDS", Rectangle<float> (12, (float) chordY(), (float) headerW - 24, (float) (rulerH() - chordY())), Justification::centredLeft, 10.5f, DIM);
+    if (headSeen) print (g, "ARRANGER", Rectangle<float> (12, (float) timeH(), (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
+    if (headSeen) print (g, "CHORDS", Rectangle<float> (12, (float) chordY(), (float) headerW - 24, (float) (rulerH() - chordY())), Justification::centredLeft, 10.5f, DIM);
+    if (headSeen)
     {
         Graphics::ScopedSaveState ss (g);
         g.reduceClipRegion (head.withTrimmedTop (rulerH()));

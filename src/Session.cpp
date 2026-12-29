@@ -10,6 +10,7 @@ namespace tracktion { inline namespace engine { namespace Click { void setClickW
 #include "lxrParams.h"
 #include "ui/Theme.h"
 #include "Safety.h"
+#include "SoftSwap.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
 #include "KitPlugin.h"
@@ -133,6 +134,9 @@ void Session::setSongsFolder (const File& dir)
 Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
+    te::EditPlaybackContext::d4wnSoftSwap = softswap::wanted;
+    /* the engine silences a whole block when the computer was busy for a moment (98 %), also when the sound card had enough in store: a crack made by itself */
+    engine.getDeviceManager().setCpuLimitBeforeMuting (1000.0);
     assist = std::make_unique<Assistant> (*this);
     gain = std::make_unique<GainStager> (*this);
     songEar = std::make_unique<SongEar> (e, [this] { feedVoices(); });
@@ -6064,6 +6068,7 @@ te::Plugin::Ptr Session::newKit (bool withDrums)
     if (auto* k = dynamic_cast<KitPlugin*> (p.get()); k != nullptr && withDrums)
     {
         /* a new kit is a drum machine: every lane a synthesized voice with its own six knobs (SOUND switches a lane to a sample) */
+        const KitPlugin::Together once (*k);
         for (int i = 0; i < 8; ++i) k->setFlag (kitNotes[i], "name", String (kitNames[i]));
         applyErrorKit (*k, 0);
         k->setFlag (42, "choke", 1);   /* the closed hat cuts the open one, as on a real kit */
@@ -6101,6 +6106,7 @@ void Session::applyKitStyle (KitPlugin& k, int style)
           { M_METAL, 0.84f, 0.30f, 0.50f, 0.50f, 0.35f, 0.40f }, { M_PERC, 0.60f, 0.30f, 0.25f, 0.30f, 0.40f, 0.50f },
           { M_PERC, 0.80f, 0.10f, 0.45f, 0.40f, 0.20f, 0.60f }, { M_TONE, 0.75f, 0.30f, 0.55f, 0.50f, 0.00f, 0.60f } } }; /* AFRO */
     const auto& st = styles[jlimit (0, 4, style)];
+    const KitPlugin::Together once (k);
     for (int i = 0; i < 8; ++i)
     {
         const auto& v = st[i];
@@ -6138,6 +6144,7 @@ void Session::applyErrorKit (KitPlugin& k, int which)
     int n = 0;
     const auto* kits = kit::errorKits (n);
     const auto& ek = kits[jlimit (0, n - 1, which)];
+    const KitPlugin::Together once (k);
     for (int i = 0; i < 8; ++i)
     {
         const int note = kitNotes[i];
@@ -6159,6 +6166,7 @@ String Session::importLxrKit (const File& f)
     std::memcpy (par.data(), (const uint8_t*) mb.getData() + 8, jmin ((size_t) LXR_KIT_PARAMS, mb.getSize() - 8));
     String name (CharPointer_ASCII ((const char*) mb.getData()), 8);
     name = name.retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _-!").trim();
+    const KitPlugin::Together once (*k);
     static const int lane[LXR_KIT_TRACKS] = { 0, 2, 5, 1, 6, 3, 4 };   /* D1 D2 D3 SN CY CH OH -> Kick Clap Tom Snare Rim CH OH lanes */
     for (int tr = 0; tr < LXR_KIT_TRACKS; ++tr)
     {

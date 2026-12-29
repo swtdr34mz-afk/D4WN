@@ -161,6 +161,13 @@ public:
     }
 
     /* the state into the engine (message thread) */
+    /* many changes in one go: the engine hears of them once, at the end (a new kit set some hundred knobs and was read anew for each) */
+    struct Together
+    {
+        explicit Together (KitPlugin& kp) : k (kp), was (kp.refreshing) { k.refreshing = true; }
+        ~Together() { k.refreshing = was; if (! was) k.refresh(); }
+        KitPlugin& k; const bool was;
+    };
     void refresh()
     {
         if (refreshing) return;

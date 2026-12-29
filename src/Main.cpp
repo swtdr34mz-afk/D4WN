@@ -740,20 +740,36 @@ private:
                 auto cpu = [] { return 1000.0 * (double) std::clock() / CLOCKS_PER_SEC; };
                 auto& tr = v.session.edit->getTransport();
                 for (bool play : { false, true })
-                    for (int view : { 1, 0, 4, 2 })
+                    for (int view : args.contains ("again") ? std::vector<int> { 1, 0, 1, 4, 1, 2, 1 } : std::vector<int> { 1, 0, 4, 2 })      /* again: does a room one has left go on working? */
                     {
+                        if ((args.contains ("trackplay") && (view != 1 || ! play)) || (args.contains ("beatplay") && (view != 0 || ! play))) { if (! play) MessageManager::getInstance()->runDispatchLoopUntil (700); continue; }
                         if (args.contains ("mixonly") && (view != 2 || play)) continue;
                         v.setView (view);
                         if (play) tr.play (false); else tr.stop (false, false);
                         MessageManager::getInstance()->runDispatchLoopUntil (900);
                         const double c0 = cpu(), t0 = Time::getMillisecondCounterHiRes();
-                        MessageManager::getInstance()->runDispatchLoopUntil (args.contains ("mixonly") ? 12000 : 3000);
+                        MessageManager::getInstance()->runDispatchLoopUntil (args.contains ("mixonly") || args.contains ("trackplay") || args.contains ("beatplay") ? 12000 : 3000);
                         const double pc = 100.0 * (cpu() - c0) / (Time::getMillisecondCounterHiRes() - t0);
                         const char* names[] = { "BEAT", "TRACK", "MIX", "RIG", "LIVE" };
-                        std::printf ("uiload: %-5s %-7s %5.1f %%\n", names[view], play ? "playing" : "resting", pc);
+                        std::printf ("uiload: %-5s %-7s %5.1f %%%s\n", names[view], play ? "playing" : "resting", pc, play && ! tr.isPlaying() ? "   (it does not play)" : "");
                         std::fflush (stdout);
                     }
                 tr.stop (false, false);
+                {   /* the headers of TRACK are left alone while the song plays */
+                    auto& ar = v.arrangement(); v.setView (1); MessageManager::getInstance()->runDispatchLoopUntil (300); tr.play (false); MessageManager::getInstance()->runDispatchLoopUntil (300);
+                    ar.headsDrawn = ar.headsLeft = 0; MessageManager::getInstance()->runDispatchLoopUntil (2000);
+                    std::printf ("uiload: TRACK, headers drawn %d times, left alone %d times\n", ar.headsDrawn, ar.headsLeft);
+                    if (tr.isPlaying() && ar.headsDrawn + ar.headsLeft > 40) expect (ar.headsDrawn * 3 < ar.headsLeft, "TRACK: the headers are drawn again and again while the song plays");
+                    tr.stop (false, false);
+                }
+                if (auto kp = v.session.newKit (true))
+                    if (auto* k = dynamic_cast<KitPlugin*> (kp.get()))
+                    {
+                        auto all = [k] (float q) { for (int note = 36; note < 44; ++note) for (int i = 0; i < kit::NKNOB; ++i) k->setKnob (note, i, q + 0.001f * (float) i); };
+                        const double t0 = Time::getMillisecondCounterHiRes(); all (0.31f); const double t1 = Time::getMillisecondCounterHiRes();
+                        { const KitPlugin::Together once (*k); all (0.57f); } const double t2 = Time::getMillisecondCounterHiRes();
+                        std::printf ("uiload: a whole kit set knob by knob %.1f ms, in one go %.1f ms\n", t1 - t0, t2 - t1);
+                    }
                 win.clearContentComponent();
             }
             if (args.contains ("livegrid"))

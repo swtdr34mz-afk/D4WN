@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- No more crackle when you change something while the song plays: put an effect in or take one out, open the first send to REVERB or DELAY, delete a track, use an effect that looks ahead (a limiter for example). D4WN now fades over the moment for a few milliseconds instead of cutting through the wave
+- No more dropout from a short moment of high load: a whole block of sound was silenced, although the sound card had enough in store
+- Smoother: a new drum track is there at once, and TRACK has less to draw while the song plays <!-- no-announce -->
 
 ## 14.5
 - Plugins of other makers with a panel of a fixed size are only made smaller by whole pixels now. At an odd size Addictive Drums 2 stumbled over half a pixel and took D4WN down with it, this should be over. If no such size fits, the panel at the bottom opens taller, or OWN WINDOW is offered <!-- no-announce -->

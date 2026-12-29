@@ -243,6 +243,7 @@ public:
     friend struct TakesTest; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
+    int headsDrawn = 0, headsLeft = 0;      /* (tests) */
     Arrange (Session&, Host&);
     void mouseMove (const MouseEvent&) override;
     ~Arrange() override;
@@ -549,7 +550,7 @@ private:
     Reel reel;
     SongClock clock; Follow follower;
     ScreenBeat screen { *this };
-    bool changed = true; uint32 freshAt = 0;
+    bool changed = true, headFresh = false; uint32 freshAt = 0;
     ValueTree watched;
     void frame (double dt);
     void paintLanes (Graphics&, Rectangle<int> lane);
