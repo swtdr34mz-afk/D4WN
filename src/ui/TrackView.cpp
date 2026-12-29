@@ -2543,6 +2543,12 @@ void PianoRoll::paint (Graphics& g)
             const bool on = sel.contains (n);
             g.setColour (on ? Colours::white : Colour (0x90000000));
             g.drawRoundedRectangle (r, 2.5f, on ? 1.6f : 1.0f);
+            /* its name, where there is room for all of it (a note that begins left of what is seen: at the edge) */
+            if (noteH >= 11.0f)
+            {
+                const auto label = r.withLeft (jmax (r.getX(), (float) keyW)).reduced (4.0f, 0); const auto name = noteName (n->getNoteNumber());
+                if (label.getWidth() >= (float) name.length() * 6.0f + 1.0f) print (g, name, label, Justification::centredLeft, jmin (11.0f, noteH - 3.0f), v < 0.5f ? Colours::white.withAlpha (0.8f) : Colours::black.withAlpha (0.75f));
+            }
         }
 
         /* the playhead, inside the clip */
@@ -2584,6 +2590,7 @@ void PianoRoll::paint (Graphics& g)
     {
     Graphics::ScopedSaveState keysOnly (g);   /* a half-hidden top key does not cover the title */
     g.reduceClipRegion (keys);
+    const int lit = litKey(), named = lit >= 0 ? lit : overRow;
     for (int n = yToNote ((float) keys.getBottom()); n <= yToNote ((float) keys.getY()) + 1; ++n)
     {
         if (! shown (n)) continue;
@@ -2594,11 +2601,11 @@ void PianoRoll::paint (Graphics& g)
         {
             g.setColour (theme::dark (0xff1b1c1f));
             g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f);
-            if (n == keyDown) { g.setColour (theme::GLOW.withAlpha (0.85f)); g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f); }
+            if (n == lit) { g.setColour (theme::GLOW.withAlpha (0.85f)); g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f); }
         }
         else
         {
-            if (n == keyDown) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.fillRect (0.0f, y + 1, (float) keyW - 1.0f, noteH - 1); }
+            if (n == lit) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.fillRect (0.0f, y + 1, (float) keyW - 1.0f, noteH - 1); }
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
         }
@@ -2610,6 +2617,12 @@ void PianoRoll::paint (Graphics& g)
             g.drawText (MidiMessage::getMidiNoteName (n, true, true, 3), keys.getX() + 2, (int) y, keyW - 6, (int) noteH, Justification::centredRight);
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
+        }
+        else if (n == named)
+        {
+            /* the row the mouse is at: a black key's name stands on the key */
+            const auto box = black ? Rectangle<float> (0, y, (float) keyW * 0.62f, noteH) : Rectangle<float> ((float) keyW * 0.62f - 6.0f, y, (float) keyW * 0.38f + 2.0f, noteH);
+            theme::print (g, noteName (n), box, Justification::centred, 11.0f, black && n != lit ? theme::TEXT : Colours::black);
         }
         else if (pc == 0)
         {
@@ -2848,6 +2861,7 @@ void PianoRoll::mouseUp (const MouseEvent& e)
     drag = nullptr;
     mode = none;
     lastHeard = -1;
+    lookAt (e.position);
     repaint();
 }
 
@@ -3196,8 +3210,18 @@ bool PianoRoll::keyPressed (const KeyPress& k)
     return false;
 }
 
+void PianoRoll::lookAt (Point<float> p)
+{
+    const bool here = s.selectedClip() != nullptr && area().toFloat().contains (p);
+    auto* n = here ? noteAt (p) : nullptr;
+    const int row = here ? n != nullptr ? n->getNoteNumber() : jlimit (0, 127, yToNote (p.y)) : keyAt (p);
+    if (row == overRow && overNote == (n != nullptr)) return;
+    overRow = row; overNote = n != nullptr; repaint (0, 0, keyW, getHeight());
+}
+
 void PianoRoll::mouseMove (const MouseEvent& e)
 {
+    lookAt (e.position);
     auto* n = noteAt (e.position);
     bool edge = false;
     if (n != nullptr)

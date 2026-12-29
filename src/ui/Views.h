@@ -573,6 +573,10 @@ public:
     void fitNow() { fitToClip(); }      /* (tests: nothing is showing there) */
     Rectangle<int> ghostButton() const { return ghostBtn; }
     int heldKey() const { return keyDown; }
+    int shownKey() const { return litKey(); }      /* (tests) */
+    Rectangle<float> placeOf (te::MidiNote& n) const { return { beatToX (n.getStartBeat().inBeats()), noteToY (n.getNoteNumber()), (float) n.getLengthBeats().inBeats() * pxPerBeat, noteH }; }
+    void mouseExit (const MouseEvent&) override { overNote = false; if (overRow >= 0) { overRow = -1; repaint (0, 0, keyW, getHeight()); } }
+    static String noteName (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); }
     String getTooltip() override { if (ghostBtn.contains (getMouseXYRelative())) return "GHOSTS: the notes of the other tracks, faint, each in its track's colour. Only to look at, your clicks go to this clip";
                                    if (keyAt (getMouseXYRelative().toFloat()) >= 0) return "Hold a key to hear it, slide to the next one";
                                    return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
@@ -672,6 +676,10 @@ private:
     int keyDown = -1; te::EditItemID keyTrack;      /* the key on the left that is held with the mouse */
     int keyAt (Point<float>) const;
     void holdKey (int note);    /* -1: let go */
+    /* the key that belongs to what the mouse is at: lit with its name on a note, only its name on an empty row */
+    int overRow = -1; bool overNote = false;
+    int litKey() const { return keyDown >= 0 ? keyDown : drag != nullptr ? drag->getNoteNumber() : overNote ? overRow : -1; }
+    void lookAt (Point<float>);
     /* the selection: the notes the next edit acts on */
     Array<te::MidiNote*> sel, bandBase;
     struct Start { double start, len; int note; };

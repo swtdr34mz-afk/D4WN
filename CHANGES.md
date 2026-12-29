@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Key editor: you see which note it is now. The key of the note under the mouse lights up with its name (F#2), and every note with room for it carries its name
 
 ## 14.2
 - Key editor: hold a key on the piano at the left and you hear it, slide from one to the next. A note is heard wherever you touch it, at its ends too, and also while the song plays (before: only in its middle, and only with the song stopped)
