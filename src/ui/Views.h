@@ -911,7 +911,7 @@ public:
 private:
     Session& s;
     Host& host;
-    bool compact, shownPro = true;
+    bool compact, shownPro = true, big = false, masterElsewhere = false;
     Viewport viewport;
     Component content;
     OwnedArray<MixStrip> strips;
@@ -933,6 +933,9 @@ private:
     std::unique_ptr<MasterPage> masterPage;
 public:
     void openMastering (bool);
+    /* in the big MIX, or under the song: there without OPEN MASTERING, and without its MASTER while the CONTROL ROOM shows it */
+    void place (bool inMix, bool masterElsewhere);
+    bool masterShown() const;
     Rectangle<float> pressMaster();       /* (tests: a click in the middle of OPEN MASTERING; its place) */
     class MasterGate* masterGate();         /* (pictures and tests) */
     bool masterPageShown() const { return masterPage != nullptr; }
@@ -942,6 +945,7 @@ public:
     void demoDuel() { openMastering (true); if (masterPage) masterPage->demoDuel(); }
     String checkMastering() { return masterPage != nullptr ? masterPage->check() : String ("no page"); }
     void demoWave();
+    bool foldTest();                      /* PRE of the first channel, clicked twice */
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
     void cityAfter (double seconds);      /* pictures */
@@ -954,9 +958,35 @@ private:
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
 
+/* The CONTROL ROOM on the right of TRACK and BEAT, in the place of the INSTRUMENTS (one of the two, never both): the
+   channel of the picked track, whole, and at the very right the MASTER, always in view. The strips are the mixer's own. */
+class ChannelRoom : public Component, private Timer, private ChangeListener
+{
+public:
+    ChannelRoom (Session&, Host&);
+    ~ChannelRoom() override;
+    void paint (Graphics&) override;
+    void resized() override;
+    void visibilityChanged() override;
+    void refresh();
+    te::AudioTrack* shown() const;
+    Rectangle<int> channelArea() const, masterArea() const;   /* (tests) */
+    bool masteringButton() const;
+    bool isChannelWhole() const; bool foldTest(); String overlaps() const;
+    void demoMeters(); void demoWave();                       /* (pictures) */
+private:
+    Session& s;
+    Host& host;
+    std::unique_ptr<MixStrip> picked, master;
+    bool shownPro = true;
+    static constexpr int headH = 24, gap = 4;
+    void timerCallback() override;
+    void changeListenerCallback (ChangeBroadcaster*) override { refresh(); }
+};
+
 /* ----------------------------------------------------------------------------- MIX ROOM --- */
 /* MIX at the top: a room of its own for mixing and mastering. PRO: the channel in detail on the left, the big mixer
-   with the song's parts above it, the CONTROL ROOM on the right (what you hear, on which speakers, A/B versions of the
+   with the song's parts above it, MONITOR on the right (what you hear, on which speakers, A/B versions of the
    mix, loudness, true peak, correlation, spectrum). BEGINNER: the mixer and a simple panel (target, traffic light,
    mono check, reference). The mixer itself is the same one as in the lower zone - it moves in here. */
 class MixRoom : public Component, private ChangeListener, private Timer
@@ -1339,7 +1369,7 @@ public:
     int lowerTab() const { return lower; }
     /* BEAT: the arrangement makes room for the big step view; tabs, instruments and devices stay */
     void setBeat (bool);
-    void modeChanged() { if (lower >= 0) setLower (lower); else resized(); tools.repaint(); repaint(); }      /* BEGINNER / PRO: other tools, other tabs */
+    void modeChanged() { desk.refresh(); if (lower >= 0) setLower (lower); else resized(); tools.repaint(); repaint(); }      /* BEGINNER / PRO: other tools, other tabs */
     bool beatShown() const { return beatOn; }
     BeatGrid& beatGrid() { return grid; }
     void showTab (int which, bool big) { maxed = big; setLower (which); }
@@ -1389,7 +1419,7 @@ private:
     std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
     /* four tabs that go with the selected track, and MORE for what one needs now and then */
-    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, playTab { "KEYBOARD", 90 }, zoneTab { "INSTRUMENTS", 84 };
+    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, playTab { "KEYBOARD", 90 }, zoneTab { "INSTRUMENTS", 84 }, deskTab { "CONTROL ROOM", 91 };
     int notesNow() const;                /* the notes of a clip, or the steps of a drum track */
     void openNotes();
     void takeClip();
@@ -1410,9 +1440,14 @@ private:
     std::map<int, int> tabH;             /* the height you dragged each tab to (this session only) */
     ModView mods;
     InstrumentZone zone;
-    bool zoneOpen = true;
+    ChannelRoom desk;
+    bool zoneOpen = true, deskSide = false;      /* the right side: open? with the CONTROL ROOM instead of the INSTRUMENTS? */
 public:
-    void showZone (bool on);             /* the instruments on the right; D4WN remembers */
+    void showZone (bool on);             /* the right side, with what was in it last; D4WN remembers */
+    void showSide (bool controlRoom);    /* the one or the other; pressed again: closed */
+    std::function<void()> onSide;        /* (the switch at the top follows) */
+    ChannelRoom& controlRoom() { return desk; }
+    bool deskShown() const { return zoneOpen && deskSide; }
     bool zoneShown() const { return zoneOpen; }
     void openLower (bool on) { arrange.openLower (on, nullptr); }      /* the tab that was open last */
 private:
@@ -1613,6 +1648,8 @@ public:
     static StringArray swtdFiles();   /* every .vst3 in the VST3 folders, by path (nothing is opened) */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
+    void showInstruments() { if (! track.zoneShown() || track.deskShown()) track.showSide (false); }
+    void demoDesk() { const int side = session.uiSetting ("controlRoom", 0), open = session.uiSetting ("shelf", 1); if (! track.deskShown()) track.showSide (true); session.setUiSetting ("controlRoom", side); session.setUiSetting ("shelf", open); /* (a picture changes nothing) */ MessageManager::getInstance()->runDispatchLoopUntil (200); track.controlRoom().demoMeters(); track.controlRoom().demoWave(); }
     MasterPage* masterPageNow() { setView (2); return mix.masterPageNow(); }
     void demoScan() { setView (2); mix.demoScan(); }
     void demoDuel() { setView (2); mix.demoDuel(); }

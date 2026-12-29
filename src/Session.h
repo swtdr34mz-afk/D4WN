@@ -485,7 +485,7 @@ public:
     /* LIVE: performance effects on the mix, scene mixes and morphing, the flow from scene to scene */
     PerformPlugin* perform();
     ReferencePlugin* reference();                               /* on the master, after mastering, before the ear protection */
-    /* CONTROL ROOM (the MIX room): what you hear, measured; speaker sets; two versions of the mix */
+    /* MONITOR (the MIX room): what you hear, measured; speaker sets; two versions of the mix */
     class MonitorPlugin* monitor();                             /* on the master, after the reference, before the ear protection */
     int speakerSet() const;                                     /* 0 MAIN, 1 ALT, 2 PHONES */
     bool selectSpeakers (int set);                              /* false: that set has no output yet */

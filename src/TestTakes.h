@@ -356,10 +356,10 @@ struct TakesTest
             /* BEGINNER */
             const auto mode = se.mode(); int pro = 0, few = 0;
             auto count = [&] { int n = 0; for (auto* c : top.getChildren()) n += c->isVisible() && c != &top.solo ? 1 : 0; for (int t = 1; t <= 8; ++t) n += tv.tools.toolRect (t).isEmpty() ? 0 : 1; for (int k = 0; k <= 6; ++k) n += tv.tools.item (k).isEmpty() ? 0 : 1;
-                                for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.chordsTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.playTab, &tv.zoneTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
+                                for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.chordsTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.playTab, &tv.zoneTab, &tv.deskTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
             const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
             se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
-            ok (pro == 40 && few == 31, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (pro == 41 && few == 32, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
             ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() > top.mix.getRight() && top.mode.getRight() < top.fileMenu.getX(), "PRO: between MIX and FILE, dark in BEGINNER");
             top.mode.onClick(); wait (80); ok (se.pro() && top.mode.lit() && tv.moreTab.isVisible(), "PRO: one click, and everything is there");
             se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);
@@ -489,6 +489,39 @@ struct TakesTest
                 tb.paneR.onClick(); ok (! tk.zoneShown() && ! tb.paneR.lit() && ! tk.zoneTab.lit() && now().getWidth() > aw && se.uiSetting ("shelf", 1) == 0, "zones: RIGHT closes, and D4WN remembers"); 
                 tb.paneB.onClick(); ok (tk.lowerTab() < 0 && ! tb.paneB.lit() && now().getHeight() > ah, "zones: BOTTOM closes"); if (view == 1) picture (v, "hands-zones-off.png");
                 tb.paneB.onClick(); ok (tk.lowerTab() == tab && tb.paneB.lit() && now().getHeight() == ah, "zones: BOTTOM brings the same tab back"); tb.paneR.onClick(); ok (tk.zoneShown() && now().getWidth() == aw, "zones: RIGHT opens");
+            }
+            {   /* the CONTROL ROOM in the place of the INSTRUMENTS: the picked channel and the MASTER, one of the two sides or none */
+                auto& dr = tk.controlRoom(); auto* had = se.selectedTrack(); const auto shape = v.getBounds(); const auto mode = se.mode();
+                if (! tk.zoneShown() || tk.deskShown()) tk.showSide (false);
+                for (auto view : { 0, 1 })
+                {
+                    v.setView (view); wait (60);
+                    tk.deskTab.onClick(); wait (60); ok (dr.isVisible() && ! tk.zone.isVisible() && tk.deskTab.lit() && ! tk.zoneTab.lit() && se.uiSetting ("controlRoom", 0) == 1, "CONTROL ROOM: in the place of the instruments");
+                    tk.zoneTab.onClick(); wait (60); ok (! dr.isVisible() && tk.zone.isVisible() && ! tk.deskTab.lit() && tk.zoneTab.lit(), "CONTROL ROOM: and the instruments in its place");
+                    tk.deskTab.onClick(); tk.deskTab.onClick(); wait (60); ok (! dr.isVisible() && ! tk.zone.isVisible() && ! tk.zoneShown() && ! tb.paneR.lit(), "CONTROL ROOM: pressed again, closed");
+                    if (view == 1) { tb.paneR.onClick(); wait (60); ok (tk.deskShown() && tb.paneR.lit(), "CONTROL ROOM: the switch at the top brings it back"); tk.showSide (true); }
+                }
+                tk.showSide (true); wait (60);
+                for (auto* t : se.tracks())
+                {
+                    se.selectTrack (t); wait (80);
+                    ok (dr.shown() == t && dr.masterArea().getRight() == dr.getWidth() && dr.channelArea().getRight() < dr.masterArea().getX() && dr.channelArea().getWidth() >= 118, "CONTROL ROOM: " + t->getName() + " on the left, the MASTER at the very right");
+                }
+                if (auto* t = se.selectedTrack())
+                {
+                    t->state.setProperty ("d4wnFold", true, nullptr); se.changed(); wait (80); ok (dr.isChannelWhole(), "CONTROL ROOM: a channel folded in the mixer is whole here"); t->state.removeProperty ("d4wnFold", nullptr);
+                }
+                for (const bool full : { false, true }) for (int h : { 700, 864, 1200 })
+                {
+                    se.setMode (full ? Session::Mode::pro : Session::Mode::beginner); v.applyMode(); v.setSize (h == 700 ? 1200 : 1580, h); wait (120);
+                    ok (dr.overlaps().isEmpty(), "CONTROL ROOM: nothing overlaps, " + String (full ? "PRO " : "BEGINNER ") + String (h) + " " + dr.overlaps());
+                    if (h != 1200 || full) { dr.demoMeters(); picture (v, "hands-desk-" + String (full ? "pro-" : "beginner-") + String (h) + ".png"); }
+                    if (h == 1200 && full) { ok (dr.foldTest(), "CONTROL ROOM: PRE opens and closes with a click"); v.setView (2); wait (100); ok (v.mixer().foldTest(), "MIX: PRE opens and closes with a click"); v.setView (1); wait (60); }
+                    ok (! dr.masteringButton() && ! v.mixer().masterShown(), "CONTROL ROOM: one MASTER, no OPEN MASTERING");
+                    tk.showSide (false); wait (60); ok (v.mixer().masterShown() && v.mixer().pressMaster().isEmpty(), "MIX under the song: its MASTER again, without OPEN MASTERING");
+                    v.setView (2); wait (60); tk.showSide (true); wait (60); ok (v.mixer().masterShown() && v.mixer().masterGate()->isVisible(), "the big MIX: MASTER and OPEN MASTERING"); v.setView (1); wait (60); ok (! v.mixer().masterShown(), "back in TRACK: one MASTER");
+                }
+                se.setMode (mode); v.applyMode(); v.setBounds (shape); se.selectTrack (had); tk.showSide (false); wait (80); ok (tk.zoneShown() && ! tk.deskShown(), "CONTROL ROOM: the instruments again");
             }
             v.setView (2); ok (! tb.paneL.isEnabled() && ! tb.paneB.isEnabled() && ! tb.paneR.isEnabled(), "zones: MIX is one room"); v.setView (4); ok (tb.paneL.isEnabled() && ! tb.paneB.isEnabled(), "zones: LIVE has the inspector");
             v.setView (1); ok (tb.paneB.isEnabled() && tb.paneR.isEnabled(), "zones: back in TRACK"); tk.setLower (low); se.setUiSetting ("shelf", shelf); wait (60);

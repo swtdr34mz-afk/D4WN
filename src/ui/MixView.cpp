@@ -233,13 +233,16 @@ private:
 /* --------------------------------------------------------------------------------- strip --- */
 class MixStrip : public Component, public DragAndDropTarget, public TooltipClient
 {
+    friend class ChannelRoom;
 public:
     /* how a channel stands in the mixer: folded to a thin line, or wider than usual. Kept with the track */
     static inline const Identifier foldID { "d4wnFold" }, wideID { "d4wnWide" };
     std::function<void()> onLayout;             /* its width has changed */
     std::function<void (int)> onMove;           /* one place to the left / right */
     static constexpr int foldedW = 26;
-    bool folded() const { return t != nullptr && (bool) t->state.getProperty (foldID, false); }
+    bool gateOn = true;                         /* OPEN MASTERING on the master: only in the big MIX */
+    bool alone = false;                         /* the picked channel in the CONTROL ROOM on the right: never folded, moved or widened */
+    bool folded() const { return ! alone && t != nullptr && (bool) t->state.getProperty (foldID, false); }
     int wantedWidth (int least) const { return folded() ? foldedW : t == nullptr ? least : jlimit (least, 420, roundToInt ((float) least * (float) t->state.getProperty (wideID, 1.0f))); }
     void setFolded (bool f) { if (t == nullptr) return; if (f) t->state.setProperty (foldID, true, nullptr); else t->state.removeProperty (foldID, nullptr); dress(); if (onLayout) onLayout(); repaint(); }
     void dress()      /* a folded channel has no controls */
@@ -438,7 +441,7 @@ public:
         r.removeFromBottom (nameH());
         r.removeFromBottom (24);                                      /* readouts */
         int faderH = simple ? jlimit (170, 460, (int) ((float) getHeight() * 0.62f))
-                                  : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : 0.36f)));
+                                  : jlimit (compact ? 120 : 170, compact ? 210 : 290, (int) ((float) getHeight() * (compact ? 0.62f : alone ? 0.28f : 0.36f)));      /* (alone in the CONTROL ROOM: the EQ gets more of a normal screen) */
         /* a low zone (the MIX tab under the arrangement): fader, pan, M/S and ASSIST; the channel's lines need more height */
         low = t != nullptr && ! compact && ! simple && r.getHeight() - faderH - 4 - 24 - 50 < 2 * headH + 2 * slotH + 64 + dyn.pitch;
         const bool tight = t == nullptr && ! compact && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
@@ -520,6 +523,7 @@ public:
                 insH -= waveH + 4;
             }
             segIns = seg (insH);
+            if (t == nullptr && ! gateOn) { segIns = segIns.getUnion (segPre.isEmpty() ? segInst : segInst.getUnion (segPre)); segPre = segInst = {}; }      /* (no button there: the inserts begin at the top) */
             if (waveH > 0) segWave = seg (waveH);
             if (waveOpen && t != nullptr && ! folded()) { tube.setBounds (segWave.withTrimmedTop (headH + 1).reduced (3, 2)); tube.setVisible (true); }
             segChan = seg (chanH);
@@ -552,14 +556,14 @@ public:
     }
     bool preLit() const { auto* p = s.preOf (t); if (p != nullptr) for (int i = 0; i < PrePlugin::count; ++i) if (p->isSet (i)) return true; return false; }
     /* the foot under the name: to the left, fold, to the right */
-    int footH() const { return 14; }
-    int footAt (Point<int> p) const { if (t == nullptr || p.y < getHeight() - footH() || p.x < 0 || p.x >= getWidth() || p.y >= getHeight()) return -1; const int k = jlimit (0, 2, p.x * 3 / jmax (1, getWidth())); return ! onMove && k != 1 ? 1 : k; }
-    bool atEdge (Point<int> p) const { return t != nullptr && ! folded() && p.x >= getWidth() - 5 && p.x < getWidth() && p.y < getHeight() - footH(); }
+    int footH() const { return alone ? 2 : 14; }
+    int footAt (Point<int> p) const { if (alone || t == nullptr || p.y < getHeight() - footH() || p.x < 0 || p.x >= getWidth() || p.y >= getHeight()) return -1; const int k = jlimit (0, 2, p.x * 3 / jmax (1, getWidth())); return ! onMove && k != 1 ? 1 : k; }
+    bool atEdge (Point<int> p) const { return ! alone && t != nullptr && ! folded() && p.x >= getWidth() - 5 && p.x < getWidth() && p.y < getHeight() - footH(); }
     void drawFoot (Graphics& g) const
     {
         auto f = getLocalBounds().removeFromBottom (footH()).toFloat().reduced (1.0f, 0.5f);
         g.setGradientFill (ColourGradient (theme::dark (0xff14171b), 0, f.getY(), theme::dark (0xff090b0d), 0, f.getBottom(), false)); g.fillRect (f);
-        if (t == nullptr) return;
+        if (t == nullptr || alone) return;
         const float w = f.getWidth() / 3.0f;
         for (int k = 0; k < 3; ++k)
         {
@@ -587,7 +591,7 @@ public:
     /* OPEN MASTERING (MasterGate.h): the way to the best room of the house. It fills the master's whole top segment */
     Rectangle<float> masterButton() const
     {
-        if (t != nullptr || compact) return {};
+        if (t != nullptr || compact || ! gateOn) return {};
         if (simple) return { 5.0f, 6.0f, (float) getWidth() - 10.0f, (float) jlimit (38, 60, pan.getY() - 12) };
         return (segPre.isEmpty() ? segInst : segInst.getUnion (segPre)).toFloat().reduced (1.0f, 0.0f);      /* (the master has no PRE: that line is free) */
     }
@@ -936,6 +940,22 @@ public:
 
 public:
     std::function<void()> onOpenMastering;
+    bool foldTest()      /* PRE clicked twice, as the mouse does it (PRO, a tall window) */
+    {
+        if (segPre.isEmpty()) return false;
+        Component::SafePointer<MixStrip> me (this);
+        const int h0 = segPre.getHeight();
+        auto click = [me] {
+            if (me == nullptr) return -1;
+            const auto p = me->segPre.withHeight (8).getCentre().toFloat(); const auto now = Time::getCurrentTime();
+            me->mouseDown (MouseEvent (Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, me.getComponent(), me.getComponent(), now, p, now, 1, false));
+            MessageManager::getInstance()->runDispatchLoopUntil (60);
+            return me != nullptr ? me->segPre.getHeight() : -1;
+        };
+        const int h1 = click(), h2 = click();
+        std::printf ("mixer: PRE %d -> %d -> %d\n", h0, h1, h2);
+        return h1 != h0 && h2 == h0;
+    }
     void demoLevels (float l, float r, float afterglow) { level[0] = l; level[1] = r; glowLevel[0] = glowLevel[1] = afterglow; peak = jmax (l, r) + 2.0f; repaint(); }   /* screenshots */
 private:
     Session& s;
@@ -966,7 +986,7 @@ private:
     int peakHold = 0;
     static constexpr int slotH = 20;
 
-    int topH() const { return t == nullptr && ! compact && simple ? 48 : 8; }
+    int topH() const { return t == nullptr && ! compact && simple && gateOn ? 48 : 8; }
     int numSlots = 5, slotTop = 120;
     bool simple = false;
     int slots() const { return s.pro() ? numSlots : jmin (1, numSlots); }
@@ -1387,6 +1407,15 @@ StringArray MixView::selfCheck()
     resized();
     return bad;
 }
+bool MixView::foldTest() { return ! strips.isEmpty() && strips[0]->foldTest(); }
+void MixView::place (bool inMix, bool elsewhere)
+{
+    if (big == inMix && masterElsewhere == elsewhere) return;
+    big = inMix; masterElsewhere = elsewhere;
+    if (master != nullptr) { master->gateOn = big; master->setVisible (big || ! masterElsewhere); master->resized(); master->repaint(); }
+    resized();
+}
+bool MixView::masterShown() const { return master != nullptr && master->isVisible(); }
 void MixView::placeCity()
 {
     if (city == nullptr) return;
@@ -1395,7 +1424,7 @@ void MixView::placeCity()
     const bool show = CityWindow::wanted() && space.getWidth() >= 150 && space.getHeight() >= 420 && content.getWidth() <= room.getWidth();
     /* it goes on behind the FX channels, up to the MASTER */
     const bool was = city->isVisible();
-    if (show) { city->setBounds (space); city->setPlace (room.withRight (master != nullptr ? jmax (room.getRight(), master->getX()) : room.getRight())); }
+    if (show) { city->setBounds (space); city->setPlace (room.withRight (masterShown() ? jmax (room.getRight(), master->getX()) : room.getRight())); }
     city->setVisible (show);
     if (was != show) lightOnChannels();
 }
@@ -1479,7 +1508,7 @@ void MixView::rebuild()
         auto* t = ts[k];
         shown.add (t->itemID);
         auto* st = strips.add (new MixStrip (s, host, t, i++, compact));
-        st->onLayout = [this] { resized(); };
+        st->onLayout = [this] { resized(); for (auto* x : strips) { x->resized(); x->repaint(); } if (master) { master->resized(); master->repaint(); } };      /* (PRE and WAVE change nothing about a strip's size: it has to be told) */
         if (Session::isReturnTrack (*t)) { addAndMakeVisible (st); docked.add (st); }      /* REVERB and DELAY belong to all channels: they stand by the MASTER */
         else { content.addAndMakeVisible (st); order.add (st); st->onMove = [this, id = t->itemID] (int dir) { moveStrip (id, dir); }; }
         /* a group ends here when the next track is not in it any more: its channel follows (inner groups first) */
@@ -1493,7 +1522,8 @@ void MixView::rebuild()
     for (auto& v : s.vcas()) { shownVcas.add (v.id); content.addAndMakeVisible (vcaStrips.add (new VcaStrip (s, v.id, compact))); }
     master = std::make_unique<MixStrip> (s, host, nullptr, 99, compact);
     master->onOpenMastering = [this] { openMastering (true); };
-    addAndMakeVisible (*master);
+    master->gateOn = big;
+    addChildComponent (*master); master->setVisible (big || ! masterElsewhere);
     resized();
 }
 
@@ -1538,8 +1568,7 @@ void MixView::resized()
     auto r = getLocalBounds();
     if (masterPage != nullptr) { masterPage->setBounds (r); masterPage->toFront (false); return; }
     const int w = stripW();
-    if (master) master->setBounds (r.removeFromRight (compact ? 92 : 150));
-    r.removeFromRight (4);
+    if (master && master->isVisible()) { master->setBounds (r.removeFromRight (compact ? 92 : 150)); r.removeFromRight (4); }
     for (int i = docked.size(); --i >= 0;) docked[i]->setBounds (r.removeFromRight (static_cast<MixStrip*> (docked[i])->wantedWidth (w)));
     if (! docked.isEmpty()) r.removeFromRight (6);
     viewport.setBounds (r);
@@ -1569,6 +1598,121 @@ void MixView::paint (Graphics& g)
     if (city != nullptr) CityWindow::shine (g, *this);
     auto free = Rectangle<int>::leftTopRightBottom (jmin (viewport.getRight(), endOfStrips + 340), 0, viewport.getRight(), getHeight()).toFloat();
     if (! compact && free.getWidth() > 200 && (city == nullptr || ! city->isVisible())) makerTag (g, free.removeFromBottom (36).reduced (16, 8));
+}
+
+/* =================================================================== the CONTROL ROOM on the right === */
+ChannelRoom::ChannelRoom (Session& se, Host& h) : s (se), host (h)
+{
+    s.beforeSongChange.push_back ([this] { picked.reset(); master.reset(); });      /* (as in the mixer: they hold the old song's meters) */
+    s.addChangeListener (this);
+}
+ChannelRoom::~ChannelRoom() { s.removeChangeListener (this); }
+
+void ChannelRoom::visibilityChanged()
+{
+    if (isVisible()) { refresh(); startTimerHz (30); }
+    else { stopTimer(); picked.reset(); master.reset(); }       /* closed it costs nothing */
+}
+
+void ChannelRoom::refresh()
+{
+    if (! isVisible()) return;
+    auto* t = s.selectedTrack();
+    if (t != nullptr && ! s.tracks().contains (t)) t = nullptr;
+    const bool fresh = shownPro != s.pro();
+    shownPro = s.pro();
+    auto dress = [this] (std::unique_ptr<MixStrip>& m) {
+        m->alone = true;
+        m->onLayout = [this] { for (auto* x : { picked.get(), master.get() }) if (x != nullptr) { x->resized(); x->repaint(); } };
+        addAndMakeVisible (*m);
+    };
+    bool built = false;
+    if (master == nullptr || fresh)
+    {
+        master = std::make_unique<MixStrip> (s, host, nullptr, 99, false);
+        master->gateOn = false;
+        dress (master); built = true;
+    }
+    if ((picked != nullptr ? picked->track() : nullptr) != t || fresh)
+    {
+        picked.reset();
+        if (t != nullptr) { picked = std::make_unique<MixStrip> (s, host, t, jmax (0, s.tracks().indexOf (t)), false); dress (picked); }
+        built = true;
+    }
+    if (built) resized();
+    for (auto* x : { picked.get(), master.get() }) if (x != nullptr) x->repaint();
+    repaint();
+}
+
+te::AudioTrack* ChannelRoom::shown() const { return picked != nullptr ? picked->track() : nullptr; }
+Rectangle<int> ChannelRoom::channelArea() const { return picked != nullptr ? picked->getBounds() : Rectangle<int>(); }
+Rectangle<int> ChannelRoom::masterArea() const { return master != nullptr ? master->getBounds() : Rectangle<int>(); }
+bool ChannelRoom::masteringButton() const { return master != nullptr && (master->gate.isVisible() || ! master->masterButton().isEmpty()); }
+bool ChannelRoom::isChannelWhole() const { return picked != nullptr && ! picked->folded() && picked->mute.isVisible(); }
+bool ChannelRoom::foldTest() { return picked != nullptr && picked->foldTest(); }
+String ChannelRoom::overlaps() const
+{
+    for (auto* m : { picked.get(), master.get() })
+        if (m != nullptr)
+        {
+            auto kids = m->getChildren();
+            for (int i = 0; i < kids.size(); ++i)
+            {
+                if (! kids[i]->isVisible() || kids[i]->getBounds().isEmpty()) continue;
+                if (! m->getLocalBounds().contains (kids[i]->getBounds())) return "outside: " + kids[i]->getBounds().toString();
+                for (int k = i + 1; k < kids.size(); ++k)
+                    if (kids[k]->isVisible() && kids[i]->getBounds().intersects (kids[k]->getBounds())) return kids[i]->getBounds().toString() + " / " + kids[k]->getBounds().toString();
+            }
+        }
+    return {};
+}
+void ChannelRoom::demoMeters()
+{
+    if (picked) picked->demoLevels (-9.0f, -11.5f, -5.0f);
+    if (master) master->demoLevels (-4.0f, -5.0f, -1.5f);
+}
+void ChannelRoom::demoWave() { if (picked) picked->demoWave(); }
+void ChannelRoom::timerCallback()
+{
+    if (! isShowing()) return;
+    if (picked) picked->tick();
+    if (master) master->tick();
+}
+
+void ChannelRoom::resized()
+{
+    auto r = getLocalBounds().withTrimmedLeft (4).withTrimmedTop (headH);
+    const int w = (r.getWidth() - gap) / 2;
+    if (master) master->setBounds (r.removeFromRight (w)); else r.removeFromRight (w);
+    r.removeFromRight (gap);
+    if (picked) picked->setBounds (r);
+}
+
+void ChannelRoom::paint (Graphics& g)
+{
+    g.fillAll (BG);
+    auto r = getLocalBounds().withTrimmedLeft (4);
+    const int w = (r.getWidth() - gap) / 2;
+    auto top = r.removeFromTop (headH);
+    coat (g, top, getTopLevelComponent()->getLocalBounds(), 71);
+    auto plate = [&g] (Rectangle<int> b, const String& name, Colour c) {
+        auto f = b.toFloat().reduced (8.0f, 5.0f);
+        g.setColour (c.withAlpha (0.20f)); g.fillRoundedRectangle (f.withWidth (3.0f).expanded (2.0f, 1.0f), 3.0f);
+        g.setColour (c); g.fillRoundedRectangle (f.withWidth (3.0f), 1.5f);
+        f.removeFromLeft (10.0f);
+        print (g, name, f, Justification::centredLeft, 13.0f, TEXT);
+    };
+    auto* t = shown();
+    plate (top.removeFromRight (w), "MASTER", GLOW);
+    top.removeFromRight (gap);
+    plate (top, t != nullptr ? t->getName().toUpperCase() : String ("-"), t != nullptr ? s.colourOf (*t) : DIM);
+    if (t == nullptr)
+    {
+        auto e = r.withWidth (r.getWidth() - w - gap);
+        coat (g, e, getTopLevelComponent()->getLocalBounds(), 72);
+        print (g, "Click a track:", e.toFloat().withSizeKeepingCentre ((float) e.getWidth() - 12.0f, 16.0f).translated (0, -9.0f), Justification::centred, 11.0f, DIM);
+        print (g, "its channel is here", e.toFloat().withSizeKeepingCentre ((float) e.getWidth() - 12.0f, 16.0f).translated (0, 9.0f), Justification::centred, 11.0f, DIM);
+    }
 }
 
 /* ============================================================================== MIX ROOM === */
@@ -1715,7 +1859,7 @@ struct ChannelDetail : Component, private ChangeListener
     ChannelRows dyn { s }, sendRows { s };
 };
 
-/* ---- CONTROL ROOM: what you hear, where, which mix; the meters ---- */
+/* ---- MONITOR (the right side of MIX): what you hear, where, which mix; the meters ---- */
 struct ControlRoom : Component, private Timer
 {
     explicit ControlRoom (Session& se) : s (se)
@@ -1878,7 +2022,7 @@ struct ControlRoom : Component, private Timer
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (0, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (14, 10);
-        print (g, "CONTROL ROOM", r.removeFromTop (28).toFloat(), Justification::centredLeft, 17.0f, TEXT);
+        print (g, "MONITOR", r.removeFromTop (28).toFloat(), Justification::centredLeft, 17.0f, TEXT);
         label (g, "LISTEN TO", src[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));
         if (auto* rp = refPlug(); rp != nullptr && rp->loaded()) print (g, rp->name, src[1]->getBounds().translated (0, 26).withHeight (12).toFloat(), Justification::centredLeft, 9.0f, DIM);
         label (g, "MIX VERSION", ab[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));
@@ -2148,7 +2292,7 @@ MixRoom::MixRoom (Session& se, Host& h) : s (se), host (h)
 }
 MixRoom::~MixRoom() { s.removeChangeListener (this); }
 
-void MixRoom::hold (MixView& m) { mixer = &m; addAndMakeVisible (m); resized(); }
+void MixRoom::hold (MixView& m) { mixer = &m; m.place (true, false); addAndMakeVisible (m); resized(); }
 void MixRoom::visibilityChanged() { if (isVisible()) { s.monitor(); resized(); } }
 void MixRoom::changeListenerCallback (ChangeBroadcaster*) { if (shownPro != s.pro()) resized(); repaint (songBar()); }
 void MixRoom::timerCallback() { if (isShowing() && s.edit->getTransport().isPlaying()) repaint (songBar()); }

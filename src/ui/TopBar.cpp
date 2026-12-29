@@ -249,7 +249,7 @@ TopBar::TopBar (Session& se) : s (se)
         }
         paneL.setTooltip ("LEFT: the INSPECTOR, open or closed (F7)");
         paneB.setTooltip ("BOTTOM: the panel under the song (MIX, NOTES, SOUND ...), open or closed. It comes back with the tab you had");
-        paneR.setTooltip ("RIGHT: the INSTRUMENTS, open or closed");
+        paneR.setTooltip ("RIGHT: the INSTRUMENTS or the CONTROL ROOM, open or closed. It comes back with the one you had");
     }
     play.setTooltip ("Play / pause (Space)");
     stop.setTooltip ("Stop; press again to go back to the start");

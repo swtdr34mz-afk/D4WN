@@ -6408,7 +6408,7 @@ void Session::releaseSongPointers()
     surface::Shared::get().grabKnobs = false;
 }
 
-/* ------------------------------------------------------------------------- CONTROL ROOM --- */
+/* ------------------------------------------------------------------------- MONITOR -------- */
 MonitorPlugin* Session::monitor()
 {
     auto& list = edit->getMasterPluginList();

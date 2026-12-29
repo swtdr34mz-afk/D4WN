@@ -23,7 +23,7 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 ## THE FRAME
 One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
-- **INSPECTOR** (left; the small arrow in its corner, F7 or the first of the three switches left of TRACK closes and opens it; the other two do the same for the panel at the bottom and the INSTRUMENTS on the right): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
+- **INSPECTOR** (left; the small arrow in its corner, F7 or the first of the three switches left of TRACK closes and opens it; the other two do the same for the panel at the bottom and for the right side, INSTRUMENTS or CONTROL ROOM): whatever you clicked last - a rack lane (its SAMPLE, SHAPE and PLAY pages), a clip
   (length, notes, QUANTIZE, HUMANIZE, DUPLICATE), notes selected in the key editor (VELOCITY for all of them,
   HUMANIZE, OCT + / OCT -) or a track. When there is a tip for it, **NEXT STEP** pops up at the bottom
   with a button that does it.
@@ -165,6 +165,8 @@ Drum Machine ...), and they go with the selected track: **MIX** (the faders, F3)
 selected drum lane: start, end, fades, tune, filter, slicing), **MODS** and **REMOTE** (your controller, its 8 knobs, LEARN). Click a tab: open, click again: closed, double-click:
 big. LIVE stays apart, for the stage.
 
+**CONTROL ROOM**, next to INSTRUMENTS: the channel of the selected track, whole, and the MASTER beside it at the very right - in TRACK and BEAT, in the place of the instruments (one of the two is open, never both; the same button again closes it). Pick another track and its channel is there. It is the mixer's own channel: INSERTS, EQ, COMP, SENDS, pan, M, S and the fader do the same in both places. While it is open the MIX tab below leaves out its own MASTER, so more channels fit.
+
 **KEYBOARD**, next to INSTRUMENTS: no MIDI keyboard? Play the selected track with the mouse. Further down on a key is louder, slide from key to key, **right-click** holds a key (once more lets it go), so one mouse can play a chord. **<** and **>** or the wheel: octaves. **A S D F**: the letters of your computer keyboard play too and stand on the keys (M). REC records it like any keyboard, and with CHORD MODE on the low keys play its chords.
 
 **The small synth on a track**, in TRACK and in BEAT: click it and the track's instrument opens below, click it again and what was there before is back. It is lit while the panel is open.
@@ -260,7 +262,7 @@ The **+** right of the last channel adds one: INSTRUMENT, AUDIO or DRUMS.
 **MATCH** (right-click an effect, in the inspector or in MIX): the effect comes out as loud as the sound went in. Louder always seems better at first, with MATCH you compare the sound: switch the effect off and on and only its character changes. Play the song, it listens for 3 seconds and then the level stays, so a compressor keeps its effect. Turn a knob of the effect and it listens again, **listen again** in the same menu does it by hand. The list shows how much it turns down or up (18 dB at most), and an export sounds the same. All effects of a track: Ctrl+K, type MATCH.
 **The window.** Where the mixer is empty you look out onto the city. SETUP > LOOK > *City in the mixer* switches it off.
 **FOLLOW**, in the corner of the EQ: a middle band goes along with the note that is played. A bass gets the same weight on every note, a voice keeps its body. Click it, then pull the ring up or down. Right-click the EQ to choose which of the two middle bands follows, and what: the note or its 2nd to 6th harmonic (the 2nd or 3rd brings a bass out on small speakers). It listens to the track, one note at a time. On chords and drums it waits: the ring is empty and the band is out.
-Right-click a track name: **VCA** faders. The big **OPEN MASTERING** button on the master opens the mastering page.
+Right-click a track name: **VCA** faders. The big **OPEN MASTERING** button on the master opens the mastering page (in the big MIX, F3).
 
 **The MIX room.** The **MIX** tab under the arrangement is the quick mixer. **MIX** at the top opens a room of its own for
 when the song is arranged and only mixing and mastering are left. The song's parts (INTRO, VERSE, DROP ...) sit above
