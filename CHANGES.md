@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A crash report now holds more of what happened, so I can find the cause faster <!-- no-announce -->
 
 ## 14.6
 - No more crackle when you change something while the song plays: put an effect in or take one out, open the first send to REVERB or DELAY, delete a track, use an effect that looks ahead (a limiter for example). D4WN now fades over the moment for a few milliseconds instead of cutting through the wave
