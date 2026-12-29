@@ -107,7 +107,8 @@ struct Reel
                const std::function<void (Graphics&, double scroll, int width)>& strip)
     {
         if (area.isEmpty() || px <= 0) return;
-        if (px != myPx || scale != myScale || area.getHeight() != myH || software != mySoftware) { clear(); myPx = px; myScale = scale; myH = area.getHeight(); mySoftware = software; w = widthFor (scale); }
+        if (px != myPx && scale == myScale && area.getHeight() == myH && software == mySoftware) { stale(); myPx = px; }      /* zoomed: the pictures are drawn anew, their memory stays */
+        if (scale != myScale || area.getHeight() != myH || software != mySoftware) { clear(); myPx = px; myScale = scale; myH = area.getHeight(); mySoftware = software; w = widthFor (scale); }
         if (shape != myShape) { stale(); myShape = shape; }
         const double left = scroll * px;
         const int64 a = (int64) std::floor (left / w), b = (int64) std::floor ((left + area.getWidth() - 0.01) / w);

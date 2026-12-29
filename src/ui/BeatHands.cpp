@@ -398,7 +398,7 @@ void BeatGrid::mouseMove (const MouseEvent& e)
     else if (p.y >= (float) rulerH && rowEdgeAt (p) >= 0) { cursor = MouseCursor::UpDownResizeCursor; handsTip = "Drag: this track's rows higher or lower  |  ctrl+drag: every track  |  double-click: normal"; }
     else if (p.x > (float) headW && p.y < (float) timeH)
     {
-        if (onPlayhead (p)) cursor = MouseCursor::LeftRightResizeCursor;
+        if (onPlayhead (p)) cursor = MouseCursor::UpDownLeftRightResizeCursor;
         else if (const auto lb = loopBar(); lb.getWidth() > 2 && lb.expanded (0, 1).contains (p) && (p.x < lb.getX() + 7 || p.x > lb.getRight() - 7)) cursor = MouseCursor::LeftRightResizeCursor;
     }
     else if (p.x > (float) headW && (p.y < (float) rulerH || r == nullptr || r->kind == Row::head || isStrip (*r) || (tool() != Arrange::select && r->kind != Row::curve)))

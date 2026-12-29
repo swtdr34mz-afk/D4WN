@@ -222,6 +222,56 @@ static int run (MainView& v, const StringArray& args)
     std::printf ("crackle: %s\n", fails == 0 ? "all good" : "FAILED"); return fails;
 }
 
+/* how long one picture of TRACK takes in a full song (`--shot x.png 1 1580 900 x zoomcost`): at rest, and with the zoom changing from picture to picture */
+static int zoomCost (MainView& v)
+{
+    auto& se = v.session; auto& a = v.track.arrangement(); auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+    const double beat = se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (1)).inSeconds();
+    auto range = [&] (double from, double to) { return te::TimeRange (te::TimePosition::fromSeconds (from * beat), te::TimePosition::fromSeconds (to * beat)); };
+    AudioBuffer<float> noise (1, 48000 * 16); Random rnd (3); for (int i = 0; i < noise.getNumSamples(); ++i) noise.setSample (0, i, (rnd.nextFloat() - 0.5f) * (1.0f - (float) (i % 24000) / 24000.0f));
+    const File wav = File::getCurrentWorkingDirectory().getChildFile ("zoomcost.wav"); wav.deleteFile();
+    { WavAudioFormat w; std::unique_ptr<AudioFormatWriter> out (w.createWriterFor (new FileOutputStream (wav), 48000, 1, 16, {}, 0)); if (out != nullptr) out->writeFromAudioSampleBuffer (noise, 0, noise.getNumSamples()); }
+    for (int t = 0; t < 16; ++t)
+    {
+        auto* tk = t % 4 == 3 ? se.addAudioTrack() : se.addTrack (nullptr); if (tk == nullptr) return 1;
+        for (int c = 0; c < 24; ++c)
+        {
+            if (t % 4 == 3) { tk->insertWaveClip ("noise", wav, { range (c * 16, c * 16 + 16), te::TimeDuration() }, false); continue; }
+            if (auto mc = tk->insertMIDIClip ("notes", range (c * 16, c * 16 + 16), nullptr))
+                for (int i = 0; i < 64; ++i) mc->getSequence().addNote (48 + (i * 7 + t) % 24, te::BeatPosition::fromBeats (i * 0.25), te::BeatDuration::fromBeats (0.2), 100, 0, nullptr);
+        }
+    }
+    v.setView (1); a.scrollY = 0; a.scrollBeats = 0; wait (200); a.createComponentSnapshot (a.getLocalBounds()); wait (4000);      /* the waves are read */
+    auto cost = [&] (const char* what, bool zoom, Rectangle<int> part)
+    {
+        std::vector<double> ms; const double mid = 192;
+        for (int i = 0; i < 80; ++i)
+        {
+            const float px = zoom ? 2.5f * std::exp ((float) i * 0.05f) : 12.0f; a.pxPerBeat = px; a.scrollBeats = jmax (0.0, mid - a.getWidth() * 0.4 / px); a.syncBars();
+            const double t0 = Time::getMillisecondCounterHiRes(); a.createComponentSnapshot (part, true, 1.0f); ms.push_back (Time::getMillisecondCounterHiRes() - t0);
+        }
+        std::sort (ms.begin(), ms.end()); std::printf ("zoomcost: %s: %.1f ms in the middle, %.1f ms at worst\n", what, ms[40], ms.back()); return ms[40];
+    };
+    const auto all = a.getLocalBounds(), song = all.withTrimmedLeft (a.headerW - 2);
+    cost ("at rest", false, all); cost ("zooming, all of it", true, all); cost ("zooming, without the headers (as the playhead does it)", true, song); cost ("only the ruler", true, song.withHeight (a.timeH()));
+    std::printf ("zoomcost: %d x %d\n", a.getWidth(), a.getHeight());
+    /* in a real window: a quick flick on the playhead, let go at once. The zoom runs out softly by itself, the playhead stands still, the song stays where it was */
+    int fails = 0; v.addToDesktop (0); v.setVisible (true); wait (600);
+    auto ok = [&] (bool good, const String& w) { std::printf ("zoomcost: %s %s\n", good ? "ok  " : "FAIL", w.toRawUTF8()); if (! good) ++fails; };
+    auto ev = [&] (Point<float> p, Point<float> from) { return MouseEvent (Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &a, &a, Time::getCurrentTime(), from, Time::getCurrentTime(), 1, true); };
+    for (float dir : { 1.0f, -1.0f })
+    {
+        a.pxPerBeat = 30; a.scrollBeats = 90; a.syncBars(); se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (100))); wait (100);
+        const Point<float> g (a.headPlace(), (float) a.barW() + 6.0f), to = g.translated (0, 80 * dir); const double b0 = se.beatsNow();
+        a.mouseDown (ev (g, g)); a.mouseDrag (ev (to, g)); a.mouseUp (ev (to, g));
+        float last = a.pxPerBeat, step = 1, off = 0; int n = 0; const float first = last;
+        for (int i = 0; i < 60; ++i) { wait (8); const float w = a.pxPerBeat; if (w != last) ++n; step = jmax (step, w / last, last / w); off = jmax (off, std::abs (a.headPlace() - g.x)); last = w; }
+        const float want = 30.0f * std::exp (0.96f * dir);
+        ok (std::abs (last / want - 1.0f) < 0.01f && std::abs (first / want - 1.0f) > 0.2f && n >= 4 && off <= 1.0f && std::abs (se.beatsNow() - b0) < 0.001, "a flick " + String (dir > 0 ? "down" : "up") + " runs out by itself: " + String (first, 1) + " to " + String (last, 1) + " px in " + String (n) + " pictures, the biggest step " + String (step, 2) + ", the playhead off by " + String (off, 2));
+    }
+    v.removeFromDesktop(); return fails;
+}
+
 /* somebody else's plugins in the zone (`--shot x.png 1 1580 900 x zoneplugins plugins=/folder`): what size and scale they get there, at several
    heights and window sizes, and that they are seen and lie inside. A plugin with a fixed panel of 1450 x 864 is the hard case */
 static int zonePlugins (MainView& v, const StringArray& args)

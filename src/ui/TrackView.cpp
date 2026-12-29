@@ -161,6 +161,7 @@ std::vector<std::vector<te::Clip*>> Arrange::takeLanes (int i) const
 
 int Arrange::takeH (int i) const
 {
+    if (known (i)) return rowsNow->take[(size_t) i];
     auto* t = s.tracks()[i];
     if (t == nullptr || compact || geo || hidden (i) || ! (bool) t->state.getProperty ("d4wnTakes", false)) return 0;
     return jmax (1, (int) takeLanes (i).size()) * takeRowH + 4;
@@ -527,7 +528,12 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
             if (! hidden (i))
                 for (auto* c : ts[i]->getClips())
                     if (! c->isMuted() || takeH (i) == 0)   /* with takes shown, the row shows what plays */
-                        paintClip (g, *c, clipRect (*c, i), c == selClip || s.isClipSelected (c));
+                    {
+                        const auto r = clipRect (*c, i);
+                        /* out of sight: nothing to draw (but a wave never read before is read now, so that it is there when it comes) */
+                        if (! g.clipRegionIntersects (r.expanded (4.0f).getSmallestIntegerContainer()) && (dynamic_cast<te::AudioClipBase*> (c) == nullptr || thumbs.count (c->itemID) > 0)) continue;
+                        paintClip (g, *c, r, c == selClip || s.isClipSelected (c));
+                    }
         /* GROUP rows: a band in the group's colour; closed, it shows where its members play */
         for (auto* gr : s.groups())
         {
@@ -675,6 +681,8 @@ void Arrange::paint (Graphics& g)
     auto lane = lanes();
 
     const auto began = Time::getMillisecondCounterHiRes();
+    const Rows rowsHere = geo ? Rows() : allRows();
+    const ScopedValueSetter<const Rows*> once (rowsNow, geo ? nullptr : &rowsHere);
     const bool gliding = clock.playing && ! compact;
     if (gliding)
     {
@@ -1090,6 +1098,16 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     }
 }
 
+void Arrange::glideHead (bool atOnce)
+{
+    const bool ghost = headHand.moved && clock.playing;      /* taken elsewhere while the song plays: around the place in the hand */
+    if (headHand.glide (ghost ? headHand.at : playBeat(), ghost || ! clock.playing || s.follow(), (float) headerW, minPx, maxPx, pxPerBeat, scrollBeats, atOnce))
+    {
+        syncBars();
+        Component::repaint (getLocalBounds().withTrimmedLeft (headerW - 2));      /* the headers on the left stand still */
+    }
+}
+
 /* on the playhead: its grip in the ruler, its line further down - where a clip's edge, a fade, a take or a curve lies under it, those win */
 bool Arrange::onHead (Point<float> p) const
 {
@@ -1116,7 +1134,7 @@ void Arrange::mouseDown (const MouseEvent& e)
 {
     grabKeyboardFocus();
     headHand.drop();
-    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && ! e.mods.isCtrlDown() && ! e.mods.isCommandDown() && ! e.mods.isAltDown() && e.getNumberOfClicks() < 2 && onHead (e.position)) { headHand.grab (e.position.x); repaint(); return; }
+    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && ! e.mods.isCtrlDown() && ! e.mods.isCommandDown() && ! e.mods.isAltDown() && e.getNumberOfClicks() < 2 && onHead (e.position)) { headHand.grab (e.position); repaint(); return; }
     auto ts = s.tracks();
     const int row = rowAt (e.y);
 
@@ -1568,18 +1586,15 @@ void Arrange::mouseDrag (const MouseEvent& e)
 {
     if (headHand.on)
     {
-        if (! headHand.moved)
+        const bool first = ! headHand.used(), zoomed = headHand.zooming();
+        if (! headHand.feel (e.position, headHand.moved && clock.playing ? beatToX (headHand.at) : headX(), pxPerBeat)) return;
+        if (first) beginDragAutoRepeat (16);       /* held still at the edge the song goes on moving, a zoom runs out softly */
+        if (headHand.zooming())
         {
-            if (e.getDistanceFromDragStart() < 3) return;
-            if (e.mouseDownPosition.y < (float) timeH() && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX()))
-            {
-                /* pulled down or up in the ruler: the zoom, as beside it */
-                const ScopedValueSetter<bool> through (passHead, true);
-                mouseDown (e.withNewPosition (e.mouseDownPosition)); mouseDrag (e);
-                return;
-            }
-            headHand.moved = true;
-            beginDragAutoRepeat (16);       /* held still at the edge the song goes on moving */
+            /* the top of the screen is no end: the mouse goes on */
+            if (! zoomed) { auto m = e.source; m.enableUnboundedMouseMovement (true, true); }
+            glideHead();
+            return;
         }
         headHand.drag (s, e.position.x, e.mods.isShiftDown(), (float) headerW, viewW(), pxPerBeat, scrollBeats);
         syncBars(); repaint();
@@ -1808,9 +1823,11 @@ void Arrange::mouseUp (const MouseEvent& e)
 {
     if (headHand.on)
     {
-        const bool was = headHand.moved;
+        const bool was = headHand.moved, used = headHand.used();
         headHand.drop();
         if (was) headHand.put (s);
+        if (! isShowing()) glideHead (true);       /* (in sight the rest of the zoom comes by itself: `frame`) */
+        if (used) {}                               /* moved or zoomed */
         else { const ScopedValueSetter<bool> through (passHead, true); mouseDown (e.withNewPosition (e.mouseDownPosition)); mouseUp (e); }      /* only a click: it means what lies there */
         repaint();
         return;
@@ -1942,8 +1959,8 @@ void Arrange::mouseMove (const MouseEvent& e)
     if (const bool hot = onHead (e.position); hot != headHot) { headHot = hot; repaint(); }
     if (headHot)
     {
-        tip = "PLAYHEAD: drag it left or right, at the edge the song moves along  |  shift: without the grid  |  Home: back to bar 1";
-        setMouseCursor (MouseCursor::LeftRightResizeCursor);
+        tip = HeadHand::tip;
+        setMouseCursor (MouseCursor::UpDownLeftRightResizeCursor);
         return;
     }
     if (rowEdgeAt (e.position) >= 0)
@@ -2135,6 +2152,7 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
 
 void Arrange::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
+    headHand.stop();
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {
         if (e.mods.isShiftDown()) { const float d = w.deltaY != 0 ? w.deltaY : w.deltaX; if (d != 0) scaleRows (d > 0 ? 1.1f : 1 / 1.1f, e.y); }   /* the tracks' height */

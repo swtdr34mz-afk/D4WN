@@ -868,6 +868,7 @@ void BeatGrid::setRowZoom (float z, float y)
 
 void BeatGrid::zoomAt (float x, float factor)
 {
+    held.stop();
     const double at = beatAt (x);
     px = jlimit (minPx, maxPx, px * factor);
     scroll = jmax (0.0, at - (x - (float) headW) / px);
@@ -875,8 +876,16 @@ void BeatGrid::zoomAt (float x, float factor)
 }
 
 /* one picture while the song plays, right when the screen wants the next one */
+void BeatGrid::glideHead (bool atOnce)
+{
+    const bool ghost = held.moved && clock.playing;
+    if (held.glide (ghost ? held.at : playBeat(), ghost || ! clock.playing || s.follow(), (float) headW, minPx, maxPx, px, scroll, atOnce)) { syncBars(); repaint(); }
+}
+
 void BeatGrid::frame (double dt)
 {
+    if (! isShowing()) held.stop();
+    if (held.zooming() && isShowing() && s.edit != nullptr && ! s.edit->getTransport().isPlaying()) { glideHead(); return; }
     if (! isShowing() || s.edit == nullptr || px <= 0 || ! s.edit->getTransport().isPlaying()) return;
     clock.tick (s, dt);
     if (s.follow())
@@ -888,6 +897,7 @@ void BeatGrid::frame (double dt)
                                 tr.looping.get(), ts.toBeats (lr.getStart()).inBeats(), ts.toBeats (lr.getEnd()).inBeats());
     }
     else follower.rest();
+    if (held.zooming()) glideHead();
     repaint();
 }
 
@@ -925,7 +935,7 @@ String BeatGrid::getTooltip()
     if (flickerChip().contains (p)) return "FLICKER: steps with a chance below 100 % flicker while the song plays";
     if (onHeadEdge (p)) return "Drag: more or less room for the names";
     if (handsTip.isNotEmpty()) return handsTip;
-    if (onPlayhead (p)) return "PLAYHEAD: drag it left or right, at the edge the song moves along  |  shift: without the grid  |  Home: back to bar 1";
+    if (onPlayhead (p)) return HeadHand::tip;
     if (p.y < (float) timeH) return s.edit != nullptr && p.x >= (float) headW && loopBar().expanded (0, 1).contains (p) ? "The loop: drag its ends or its middle, a click switches it on / off  |  right-click: more"
                                                     : "Click: the playhead goes there  |  drag down / up: zoom in / out, left / right: move the song  |  ctrl + drag: a new loop  |  right-click: more";
     for (auto& r : rows)
@@ -970,7 +980,7 @@ void BeatGrid::rulerDownAt (const MouseEvent& e)
 {
     const auto p = e.position;
     if (e.mods.isPopupMenu()) { if (onRulerMenu) onRulerMenu (jmax (0.0, beatAt (p.x))); return; }
-    if (! e.mods.isCommandDown() && ! e.mods.isCtrlDown() && ! e.mods.isAltDown() && ! held.on && onPlayhead (p)) { hand = Hand::play; held.grab (p.x); return; }
+    if (! e.mods.isCommandDown() && ! e.mods.isCtrlDown() && ! e.mods.isAltDown() && ! held.on && onPlayhead (p)) { hand = Hand::play; held.grab (p); return; }
     held.drop();
     rulerDown = beatAt (p.x); zoomPx = px;
     if (const auto lb = loopBar(); lb.getWidth() > 2 && lb.expanded (0, 1).contains (p))
@@ -1080,11 +1090,14 @@ void BeatGrid::stepDrag (const MouseEvent& e)
     if (hand == Hand::head) { setHeadW (roundToInt (p.x)); return; }
     if (hand == Hand::play)
     {
-        if (! held.moved)
+        const bool first = ! held.used(), zoomed = held.zooming();
+        if (! held.feel (p, held.moved && clock.playing ? xOf (held.at) : headPlace(), px)) return;
+        if (first) beginDragAutoRepeat (16);
+        if (held.zooming())
         {
-            if (e.getDistanceFromDragStart() < 3) return;
-            if (std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX())) { rulerDownAt (e.withNewPosition (e.mouseDownPosition)); dragRuler (e); return; }   /* the zoom, as beside it */
-            held.moved = true; beginDragAutoRepeat (16);
+            if (! zoomed) { auto m = e.source; m.enableUnboundedMouseMovement (true, true); }
+            glideHead();
+            return;
         }
         held.drag (s, p.x, e.mods.isShiftDown(), (float) headW, viewW(), px, scroll);
         layerDirty = true; syncBars(); repaint();
@@ -1131,8 +1144,9 @@ void BeatGrid::stepUp (const MouseEvent& e)
 {
     if (hand == Hand::play && s.edit != nullptr)
     {
-        if (held.moved) held.put (s); else rulerDownAt (e.withNewPosition (e.mouseDownPosition));      /* only a click: as beside it */
+        if (held.moved) held.put (s); else if (! held.used()) rulerDownAt (e.withNewPosition (e.mouseDownPosition));      /* only a click: as beside it */
         held.drop();
+        if (! isShowing()) glideHead (true);
     }
     if (hand == Hand::loop && s.edit != nullptr && e.getDistanceFromDragStart() < 3) s.toggleLoop();
     if (hand == Hand::pending && wasOn && s.edit != nullptr)   /* only a click: the light goes out */
@@ -1147,6 +1161,7 @@ void BeatGrid::stepUp (const MouseEvent& e)
 
 void BeatGrid::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
+    held.stop();
     if (px <= 0) return;
     if (e.mods.isCommandDown() || e.mods.isCtrlDown())
     {

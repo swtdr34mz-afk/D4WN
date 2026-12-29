@@ -4186,7 +4186,7 @@ Array<te::Clip*> Session::selectedClips() const
     return out;
 }
 
-bool Session::isClipSelected (te::Clip* c) const { return c != nullptr && (clipSel.contains (c->itemID) || (clipSel.isEmpty() && c == selectedClip())); }
+bool Session::isClipSelected (te::Clip* c) const { return c != nullptr && (clipSel.contains (c->itemID) || (clipSel.isEmpty() && c->itemID == selClip && dynamic_cast<te::MidiClip*> (c) != nullptr)); }
 void Session::selectOnly (te::Clip* c) { clipSel.clear(); if (c != nullptr) { clipSel.add (c->itemID); headPicked = {}; } changed(); }
 void Session::toggleClipSelected (te::Clip* c)
 {

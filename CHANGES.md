@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Hold the playhead and pull the mouse down: TRACK and BEAT zoom in right there, softly, and the playhead stands still. Push it up to zoom out. Sideways moves it, as before, also in the same hold <!-- no-announce -->
+- Zooming and scrolling in TRACK are much smoother in big songs: a picture of 18 tracks with 384 clips took 33 ms, now 5 <!-- no-announce -->
 
 ## 15.0
 - VOICE DUCK: talk over your song, for a video or a stream, and the music steps back while you do. It is in the menu of the small arrow beside REC: pick your microphone and how far down. Your voice can run through a track of its own in D4WN, with EQ, compressor and gate, and stays up while everything else goes down. D4WN is as quick as your sound card here, so your headphones and OBS get the same thing. Exports are never touched
