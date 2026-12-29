@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.2
 - Key editor: hold a key on the piano at the left and you hear it, slide from one to the next. A note is heard wherever you touch it, at its ends too, and also while the song plays (before: only in its middle, and only with the song stopped)
 - A crash on Windows leaves a note one can work with now (which plugin was being loaded or opened, what went wrong where), and a crash.dmp in Documents/D4WN that stays on your computer <!-- no-announce -->
 
