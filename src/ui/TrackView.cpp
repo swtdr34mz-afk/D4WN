@@ -937,6 +937,13 @@ void Arrange::paint (Graphics& g)
         g.fillRect (px - 1.5f, 0.0f, 3.0f, (float) getHeight());
         g.setColour (GLOW.interpolatedWith (Colours::white, 0.4f));
         if (clock.playing) g.fillRect (px - 0.5f, 0.0f, 1.0f, (float) getHeight()); else g.drawVerticalLine ((int) px, 0, (float) getHeight());
+        g.setColour (headHot || headHand.on ? Colours::white : GLOW); g.fillPath (HeadHand::grip (px + (clock.playing ? 0.0f : 0.5f), (float) barW() + 1.0f));
+    }
+    /* taken while the song plays: where it will go when you let go */
+    if (headHand.on && headHand.moved && s.edit->getTransport().isPlaying())
+    {
+        const float x = beatToX (headHand.at);
+        g.setColour (Colours::white.withAlpha (0.85f)); g.fillRect (x - 0.5f, (float) barW(), 1.0f, (float) getHeight()); g.fillPath (HeadHand::grip (x, (float) barW() + 1.0f));
     }
     screen.painted (Time::getMillisecondCounterHiRes() - began);
 }
@@ -1083,9 +1090,33 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     }
 }
 
+/* on the playhead: its grip in the ruler, its line further down - where a clip's edge, a fade, a take or a curve lies under it, those win */
+bool Arrange::onHead (Point<float> p) const
+{
+    if (geo || passHead || s.edit == nullptr || s.edit->getTransport().isRecording() || s.countingIn()) return false;
+    const float x = headX(), d = std::abs (p.x - x);
+    if (x < (float) headerW - 0.5f || x > (float) headerW + viewW() || p.x < (float) headerW) return false;
+    if (p.y < (float) timeH())
+    {
+        const auto lb = loopBar();
+        if (lb.getWidth() > 2 && lb.expanded (0, 1).contains (p) && (p.x < lb.getX() + 7 || p.x > lb.getRight() - 7)) return false;
+        return d <= 6.0f;
+    }
+    if (d > 4.0f || tool != select) return false;
+    if (p.y >= (float) rulerH())
+    {
+        const int r = rowAt ((int) p.y);
+        if (rowEdgeAt (p) >= 0 || takeAt (p.toInt()) != nullptr || (r >= 0 && r < s.tracks().size() && laneH (r) > 0 && p.y >= (float) laneOf (r).getY())) return false;
+    }
+    const auto g = grabAt (p);
+    return g == Grab::none || g == Grab::clips || g == Grab::sec || g == Grab::chord;
+}
+
 void Arrange::mouseDown (const MouseEvent& e)
 {
     grabKeyboardFocus();
+    headHand.drop();
+    if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && ! e.mods.isCtrlDown() && ! e.mods.isCommandDown() && ! e.mods.isAltDown() && e.getNumberOfClicks() < 2 && onHead (e.position)) { headHand.grab (e.position.x); repaint(); return; }
     auto ts = s.tracks();
     const int row = rowAt (e.y);
 
@@ -1535,6 +1566,25 @@ bool Arrange::dragToLive (const MouseEvent& e)
 
 void Arrange::mouseDrag (const MouseEvent& e)
 {
+    if (headHand.on)
+    {
+        if (! headHand.moved)
+        {
+            if (e.getDistanceFromDragStart() < 3) return;
+            if (e.mouseDownPosition.y < (float) timeH() && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX()))
+            {
+                /* pulled down or up in the ruler: the zoom, as beside it */
+                const ScopedValueSetter<bool> through (passHead, true);
+                mouseDown (e.withNewPosition (e.mouseDownPosition)); mouseDrag (e);
+                return;
+            }
+            headHand.moved = true;
+            beginDragAutoRepeat (16);       /* held still at the edge the song goes on moving */
+        }
+        headHand.drag (s, e.position.x, e.mods.isShiftDown(), (float) headerW, viewW(), pxPerBeat, scrollBeats);
+        syncBars(); repaint();
+        return;
+    }
     if (handedOver || dragToLive (e)) return;
     if (ranging)
     {
@@ -1756,6 +1806,15 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (headHand.on)
+    {
+        const bool was = headHand.moved;
+        headHand.drop();
+        if (was) headHand.put (s);
+        else { const ScopedValueSetter<bool> through (passHead, true); mouseDown (e.withNewPosition (e.mouseDownPosition)); mouseUp (e); }      /* only a click: it means what lies there */
+        repaint();
+        return;
+    }
     struct Fit { Session& s; ~Fit() { s.fitPatterns(); } } fit { s };   /* a clip pulled longer: its steps too */
     if (edgeRow >= 0) { edgeRow = -1; return; }
     if (handedOver) { handedOver = false; repaint(); return; }
@@ -1880,6 +1939,13 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
 
 void Arrange::mouseMove (const MouseEvent& e)
 {
+    if (const bool hot = onHead (e.position); hot != headHot) { headHot = hot; repaint(); }
+    if (headHot)
+    {
+        tip = "PLAYHEAD: drag it left or right, at the edge the song moves along  |  shift: without the grid  |  Home: back to bar 1";
+        setMouseCursor (MouseCursor::LeftRightResizeCursor);
+        return;
+    }
     if (rowEdgeAt (e.position) >= 0)
     {
         tip = "Drag: this track's height  |  ctrl+drag: every track  |  double-click: normal";

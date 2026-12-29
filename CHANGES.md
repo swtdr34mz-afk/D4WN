@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Take the playhead with the mouse and drag it, by the small grip in the ruler or by its line in TRACK. Hold it at the edge and the song moves along, all the way back to 0. In BEAT by the grip <!-- no-announce -->
 
 ## 14.8
 - Time signatures: 3/4, 5/4, 6/8, 7/8, 12/8 or your own. Click 4/4 in the display on top and pick one. Grid, metronome, count-in, BEAT, LIVE, IDEA and your plugins all count along

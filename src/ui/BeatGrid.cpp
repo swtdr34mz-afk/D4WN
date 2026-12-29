@@ -505,6 +505,12 @@ void BeatGrid::drawRuler (Graphics& g)
         const double beat = 4.0 / b.sig.den;
         if (px * beat > 14.0) for (int q = 1; q < b.sig.num; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (b.start + q * beat), (float) SongBar::thick + 24, 1.0f, 6.0f); }
     }
+    /* the playhead with its grip */
+    if (const float x = headPlace(); x >= (float) headW - 0.5f)
+    {
+        g.setColour (sodium::HOT); g.fillRect (x - 0.75f, (float) SongBar::thick, 1.5f, (float) (timeH - SongBar::thick)); g.fillPath (HeadHand::grip (x, (float) SongBar::thick + 1.0f));
+        if (held.on && held.moved && s.edit->getTransport().isPlaying()) { g.setColour (Colours::white); g.fillPath (HeadHand::grip (xOf (held.at), (float) SongBar::thick + 1.0f)); }
+    }
 }
 
 /* a strong step: where a group of the bar begins (every fourth in 4/4, 2+2+3 in 7/8) */
@@ -759,6 +765,7 @@ void BeatGrid::paint (Graphics& g)
                     }
                 }
     g.setColour (sodium::HOT); g.fillRect (phx - 0.75f, (float) rulerH, 1.5f, (float) (getHeight() - rulerH));
+    if (held.on && held.moved && playing) { g.setColour (Colours::white.withAlpha (0.8f)); g.fillRect (xOf (held.at) - 0.5f, (float) rulerH, 1.0f, (float) (getHeight() - rulerH)); }
     if (rows.empty())
         print (g, "Nobody home yet.\nClick here for a drum rack, or drag an instrument in from the right.", gridArea().toFloat().reduced (40), Justification::centred, 16.0f, sodium::ash (0.7f), 3);
     screen.painted (Time::getMillisecondCounterHiRes() - began);
@@ -918,6 +925,7 @@ String BeatGrid::getTooltip()
     if (flickerChip().contains (p)) return "FLICKER: steps with a chance below 100 % flicker while the song plays";
     if (onHeadEdge (p)) return "Drag: more or less room for the names";
     if (handsTip.isNotEmpty()) return handsTip;
+    if (onPlayhead (p)) return "PLAYHEAD: drag it left or right, at the edge the song moves along  |  shift: without the grid  |  Home: back to bar 1";
     if (p.y < (float) timeH) return s.edit != nullptr && p.x >= (float) headW && loopBar().expanded (0, 1).contains (p) ? "The loop: drag its ends or its middle, a click switches it on / off  |  right-click: more"
                                                     : "Click: the playhead goes there  |  drag down / up: zoom in / out, left / right: move the song  |  ctrl + drag: a new loop  |  right-click: more";
     for (auto& r : rows)
@@ -950,10 +958,20 @@ void BeatGrid::switchFlicker()
     repaint();
 }
 
+/* on the playhead's grip in the ruler (further down the steps want the mouse) */
+bool BeatGrid::onPlayhead (Point<float> p) const
+{
+    if (s.edit == nullptr || p.x < (float) headW || p.y >= (float) timeH || std::abs (p.x - headPlace()) > 6.0f || s.edit->getTransport().isRecording() || s.countingIn()) return false;
+    const auto lb = loopBar();
+    return ! (lb.getWidth() > 2 && lb.expanded (0, 1).contains (p) && (p.x < lb.getX() + 7 || p.x > lb.getRight() - 7));
+}
+
 void BeatGrid::rulerDownAt (const MouseEvent& e)
 {
     const auto p = e.position;
     if (e.mods.isPopupMenu()) { if (onRulerMenu) onRulerMenu (jmax (0.0, beatAt (p.x))); return; }
+    if (! e.mods.isCommandDown() && ! e.mods.isCtrlDown() && ! e.mods.isAltDown() && ! held.on && onPlayhead (p)) { hand = Hand::play; held.grab (p.x); return; }
+    held.drop();
     rulerDown = beatAt (p.x); zoomPx = px;
     if (const auto lb = loopBar(); lb.getWidth() > 2 && lb.expanded (0, 1).contains (p))
     {
@@ -1060,6 +1078,18 @@ void BeatGrid::stepDrag (const MouseEvent& e)
     if (s.edit == nullptr) return;
     const auto p = e.position;
     if (hand == Hand::head) { setHeadW (roundToInt (p.x)); return; }
+    if (hand == Hand::play)
+    {
+        if (! held.moved)
+        {
+            if (e.getDistanceFromDragStart() < 3) return;
+            if (std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX())) { rulerDownAt (e.withNewPosition (e.mouseDownPosition)); dragRuler (e); return; }   /* the zoom, as beside it */
+            held.moved = true; beginDragAutoRepeat (16);
+        }
+        held.drag (s, p.x, e.mods.isShiftDown(), (float) headW, viewW(), px, scroll);
+        layerDirty = true; syncBars(); repaint();
+        return;
+    }
     if (hand == Hand::ruler || hand == Hand::loop || hand == Hand::newLoop) { dragRuler (e); return; }
     ensure();
     if (! isPositiveAndBelow (handRow, (int) rows.size())) return;
@@ -1099,6 +1129,11 @@ void BeatGrid::stepDrag (const MouseEvent& e)
 
 void BeatGrid::stepUp (const MouseEvent& e)
 {
+    if (hand == Hand::play && s.edit != nullptr)
+    {
+        if (held.moved) held.put (s); else rulerDownAt (e.withNewPosition (e.mouseDownPosition));      /* only a click: as beside it */
+        held.drop();
+    }
     if (hand == Hand::loop && s.edit != nullptr && e.getDistanceFromDragStart() < 3) s.toggleLoop();
     if (hand == Hand::pending && wasOn && s.edit != nullptr)   /* only a click: the light goes out */
     {

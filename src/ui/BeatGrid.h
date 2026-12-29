@@ -7,6 +7,7 @@
      length    how far the light reaches      mute    a power cut in that row
    A window that plays flares up and glows on for as long as its drum rings. */
 #pragma once
+#include "HeadHand.h"
 #include "../Session.h"
 #include "Theme.h"
 #include "Glow.h"
@@ -101,6 +102,8 @@ private:
     void setRowZoom (float, float y);
     /* on the names' side only: the first step is all yours */
     bool onHeadEdge (Point<float> p) const { return p.x > (float) headW - 6.0f && p.x <= (float) headW; }
+    HeadHand held;                       /* the playhead in the hand, by its grip in the ruler */
+    bool onPlayhead (Point<float> p) const;
     float viewW() const { return (float) jmax (20, getWidth() - headW - SongBar::thick); }
     int viewH() const { return jmax (20, getHeight() - rulerH); }
     void zoomAt (float x, float factor);
@@ -186,7 +189,7 @@ private:
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs; livewave::Fresh fresh;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, lent, edge } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, play, lent, edge } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
     float lastX = 0;
