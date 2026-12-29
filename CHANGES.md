@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.3
 - Key editor: you see which note it is now. The key of the note under the mouse lights up with its name (F#2), and every note with room for it carries its name
 
 ## 14.2
