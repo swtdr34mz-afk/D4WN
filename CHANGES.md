@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.4
 - CONTROL ROOM, a button at the bottom next to INSTRUMENTS: the channel of the track you picked, with everything on it (inserts, EQ, compressor, sends, fader), and the MASTER at the very right, always in view in TRACK and BEAT. It stands in the place of the INSTRUMENTS, so the song keeps its room: one click switches between the two, the same button again closes it <!-- no-announce -->
 - OPEN MASTERING stands where you mix: in the big MIX. The MIX tab under the song leaves it out, and its MASTER too while the CONTROL ROOM shows it, so more channels fit <!-- no-announce -->
 - MONITOR is the new name of the right side of the big MIX (speakers, mono check, mix versions A and B, loudness), so there is only one CONTROL ROOM <!-- no-announce -->
