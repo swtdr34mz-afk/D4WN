@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.7
 - A crash report now holds more of what happened, so I can find the cause faster <!-- no-announce -->
 
 ## 14.6
