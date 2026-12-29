@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 14.8
 - Time signatures: 3/4, 5/4, 6/8, 7/8, 12/8 or your own. Click 4/4 in the display on top and pick one. Grid, metronome, count-in, BEAT, LIVE, IDEA and your plugins all count along
 - Mixed meter: right-click a bar in the ruler and change the time signature from there on, or for that one bar only. Your clips stay where they are
 - A page of steps is one bar now: 14 steps in 7/8, 12 in 3/4, 16 in 4/4 as before
