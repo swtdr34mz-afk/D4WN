@@ -294,6 +294,7 @@ void TopBar::resized()
     posArea = display.withWidth (display.getWidth() * 0.6f);
     bpmArea = display.withTrimmedLeft (display.getWidth() * 0.6f);
     solo.setBounds (posArea.reduced (8, 2).removeFromBottom (12).toNearestInt());
+    sigArea = posArea.reduced (6, 0).removeFromBottom (18).removeFromLeft (38);
     r.removeFromLeft (10);
 
     for (auto* b : { &setupMenu, &fileMenu }) { b->setBounds (r.removeFromRight (w < 1250 ? 66 : w < 1700 ? 70 : 84)); r.removeFromRight (4); }
@@ -353,8 +354,9 @@ void TopBar::paint (Graphics& g)
     g.setColour (theme::dark (0xff050708));
     g.fillRoundedRectangle (display, 3);
     const double beats = s.beatsNow();
-    const int bar = (int) std::floor (beats / 4) + 1, bt = (int) std::floor (std::fmod (beats, 4.0)) + 1;
-    const int tick = (int) std::floor (std::fmod (beats, 1.0) * 100);
+    const auto in = bars::at (*s.edit, beats);
+    const double inBar = jmax (0.0, beats - in.start) * in.sig.den / 4.0;      /* counted as the signature says: eighths in 7/8 */
+    const int bar = in.index + 1, bt = (int) std::floor (inBar + 1.0e-9) + 1, tick = (int) std::floor (std::fmod (inBar, 1.0) * 100);
     if (s.countingIn())   /* the count-in: the beats left, big, in red */
     {
         g.setColour (theme::REC);
@@ -378,7 +380,15 @@ void TopBar::paint (Graphics& g)
         g.drawText ("CPU " + String (roundToInt (cpu * 100)) + "%", bpmArea.reduced (10, 3).removeFromBottom (12), Justification::centredLeft);
     }
     if (! solo.isVisible())
-        g.drawText (s.uiSetting ("posTime", 0) != 0 ? "TIME  /  SONG " + clockText (s.songSeconds(), false) : String ("BAR . BEAT . TICK"), posArea.reduced (12, 3).removeFromBottom (12), Justification::centredLeft);
+    {
+        /* the time signature: a click changes it */
+        const bool hot = sigArea.contains (getMouseXYRelative().toFloat());
+        g.setColour (hot ? theme::TEXT : theme::GLOW); g.setFont (theme::font (11.5f));
+        g.drawText (in.sig.text(), sigArea.withTrimmedLeft (6).withTrimmedBottom (2), Justification::bottomLeft);
+        g.setColour (theme::GLOW.withAlpha (0.55f)); g.setFont (theme::font (10.0f));
+        g.drawText (s.uiSetting ("posTime", 0) != 0 ? "SONG " + clockText (s.songSeconds(), false) : String (posArea.getWidth() > 130 ? "BAR . BEAT . TICK" : "BAR . BEAT"),
+                    posArea.withLeft (sigArea.getRight()).reduced (0, 3).removeFromBottom (12), Justification::centredLeft);
+    }
     if (toastUntil != 0)
     {
         g.setColour (Colour (0xf0050708));
@@ -413,6 +423,59 @@ String TopBar::clockText (double seconds, bool tenths)
     return (h > 0 ? String (h) + ":" + String (m).paddedLeft ('0', 2) : String (m)) + ":" + String (sec).paddedLeft ('0', 2) + (tenths ? "." + String (t % 10) : String());
 }
 
+/* the time signature, for the display (the song, or from the playhead on) and for a right-click in the ruler (from that bar) */
+void timeSigMenu (PopupMenu& m, Session& s, double beat, bool fromDisplay)
+{
+    const auto bar = bars::at (*s.edit, beat);
+    const bool mixed = s.edit->tempoSequence.getNumTimeSigs() > 1;
+    auto other = [&s] (double at, bool alone, bars::Sig now)
+    {
+        auto* w = new AlertWindow ("Time signature", "For example 7/8, 5/4 or 15/16", MessageBoxIconType::NoIcon);
+        w->addTextEditor ("sig", now.text());
+        w->addButton ("OK", 1, KeyPress (KeyPress::returnKey));
+        w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+        w->enterModalState (true, ModalCallbackFunction::create ([&s, w, at, alone] (int r) {
+            if (r != 1) return;
+            const auto sig = bars::Sig::parse (w->getTextEditorContents ("sig"));
+            if (sig.ok()) s.setTimeSig (at, sig, alone);
+            else s.say ("That time signature does not work here: the lower number is 4, 8 or 16, a bar has 1/4 to 8/4");
+        }), true);
+    };
+    auto list = [&] (PopupMenu& to, double at, bool alone, bars::Sig now)
+    {
+        for (auto [n, d] : { std::pair<int, int> { 4, 4 }, { 3, 4 }, { 2, 4 }, { 5, 4 }, { 6, 4 }, { 7, 4 }, { 0, 0 }, { 6, 8 }, { 5, 8 }, { 7, 8 }, { 9, 8 }, { 11, 8 }, { 12, 8 } })
+        {
+            if (n == 0) { to.addSeparator(); continue; }
+            const bars::Sig sig { n, d };
+            to.addItem (sig.text(), true, sig == now, [&s, at, alone, sig] { s.setTimeSig (at, sig, alone); });
+        }
+        to.addSeparator();
+        to.addItem ("Another one ...", [other, at, alone, now] { other (at, alone, now); });
+    };
+    const String no (bar.index + 1);
+    PopupMenu from, one;
+    list (one, bar.start, true, bar.sig);
+    if (fromDisplay && ! mixed)
+    {
+        /* one signature for the song: the list itself, no way round */
+        list (m, 0.0, false, bar.sig);
+        m.addSeparator();
+    }
+    if (! (fromDisplay && ! mixed && bar.index == 0))
+    {
+        list (from, bar.start, false, bar.sig);
+        m.addSubMenu (bar.index == 0 && ! mixed ? String ("Time signature of the song") : "Time signature from bar " + no + " on", from);
+    }
+    m.addSubMenu ("Only bar " + no, one);
+    if (mixed)
+    {
+        if (const auto before = bar.index > 0 ? bars::number (*s.edit, bar.index - 1).sig : bar.sig; before != bar.sig)
+            m.addItem ("No change at bar " + no + ": on in " + before.text(), [&s, at = bar.start, before] { s.setTimeSig (at, before); });
+        const auto first = bars::at (*s.edit, 0).sig;
+        m.addItem ("The whole song in " + first.text(), [&s, first] { s.oneTimeSig (first); });
+    }
+}
+
 void TopBar::positionMenu()
 {
     const bool time = s.uiSetting ("posTime", 0) != 0;
@@ -421,6 +484,9 @@ void TopBar::positionMenu()
     m.addItem ("BARS: bar . beat . tick", true, ! time, set (0));
     m.addItem ("TIME: minutes : seconds", true, time, set (1));
     m.addSeparator();
+    PopupMenu sig;
+    timeSigMenu (sig, s, jmax (0.0, s.beatsNow()), true);
+    m.addSubMenu ("Time signature", sig);
     m.addItem ("Song length: " + clockText (s.songSeconds(), false), false, false, [] {});
     m.addItem ("Back to the start", [this] { s.edit->getTransport().setPosition (0s); });
     m.showMenuAsync ({});
@@ -451,6 +517,13 @@ void TopBar::mouseDown (const MouseEvent& e)
         m.addItem ("Double time", [this] { s.setBpm (s.bpm() * 2); });
         m.addItem ("Type it in ...", [this] { typeBpm(); });
         m.showMenuAsync ({});
+        return;
+    }
+    if (sigArea.contains (e.position) && ! solo.isVisible())
+    {
+        PopupMenu m;
+        timeSigMenu (m, s, jmax (0.0, s.beatsNow()), true);
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (sigArea.toNearestInt())));
         return;
     }
     if (e.mods.isPopupMenu() && posArea.contains (e.position)) { positionMenu(); return; }

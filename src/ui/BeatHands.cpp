@@ -379,7 +379,7 @@ void BeatGrid::mouseDoubleClick (const MouseEvent& e)
         {
             if (dynamic_cast<te::MidiClip*> (c) != nullptr) { if (onEditNotes) onEditNotes(); return; }
         }
-        else if (dynamic_cast<te::StepClip*> (s.addPattern (*r.t, std::floor (jmax (0.0, beatAt (p.x)) / 4.0) * 4.0, 16.0)) != nullptr) { clipHand = true; takeBack(); return; }
+        else if (dynamic_cast<te::StepClip*> (s.addPattern (*r.t, bars::floorTo (*s.edit, jmax (0.0, beatAt (p.x))), bars::span (*s.edit, bars::floorTo (*s.edit, jmax (0.0, beatAt (p.x))), 4))) != nullptr) { clipHand = true; takeBack(); return; }
     }
     hands->mouseDoubleClick (e);
     clipHand = ! s.selectedClips().isEmpty();

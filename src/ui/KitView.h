@@ -119,7 +119,7 @@ private:
     std::vector<Ctl> ctls;
     Image cache; float cacheScale = 0, shotScale = 0;
     int heldStep = -1;                 /* the step whose own knobs are shown and turned (right-click), -1: the lane's */
-    int page = 0;                      /* 16 steps at a time */
+    int page = 0;                      /* a bar of steps at a time */
     int paintTo = -1;                  /* sweeping over steps: 1 sets, 0 clears */
     std::map<int, float> lockShow; Array<int> lockedSteps;
     Image shot; bool dirty = true;
@@ -233,16 +233,17 @@ private:
             knob (CUTOFF, fx, 432, 28, false); knob (RESO, fx + 110, 432, 28, true);
             if (! isAnalog (m)) knob (DRIVE, fx + 220, 432, 28, false);        /* the analog ones have a better one up there */
         }
-        /* the lane's 16 steps: a click sets one, held down the knobs lock their value on it */
+        /* the lane's steps, a bar of them: a click sets one, held down the knobs lock their value on it */
         if (const int total = numSteps(); total > 0)
         {
-            page = jlimit (0, (total - 1) / 16, page);
-            for (int i = 0; i < 16 && page * 16 + i < total; ++i)
-                ctls.push_back ({ Step, { 36.0f + (float) i * 71.4f, 530, 63, 74 }, page * 16 + i, 0, String (page * 16 + i + 1), false,
+            const int pp = s.barSteps(); const float w = stepPitch();
+            page = jlimit (0, (total - 1) / pp, page);
+            for (int i = 0; i < pp && page * pp + i < total; ++i)
+                ctls.push_back ({ Step, { 36.0f + (float) i * w, 530, w - 8.4f, 74 }, page * pp + i, 0, String (page * pp + i + 1), false,
                                   "Click: step on or off (sweep for more). Right-click: its own sound - every knob you turn then counts for this step only" });
-            if (total > 16)
-                for (int p = 0; p <= (total - 1) / 16; ++p)
-                    ctls.push_back ({ Page, { 1172.0f - 38.0f * (float) ((total - 1) / 16 + 1 - p), 360, 32, 20 }, p, 0, String (p + 1), false, "Steps " + String (p * 16 + 1) + " - " + String (jmin (total, p * 16 + 16)) });
+            if (total > pp)
+                for (int p = 0; p <= (total - 1) / pp; ++p)
+                    ctls.push_back ({ Page, { 1172.0f - 38.0f * (float) ((total - 1) / pp + 1 - p), 360, 32, 20 }, p, 0, String (p + 1), false, "Steps " + String (p * pp + 1) + " - " + String (jmin (total, p * pp + pp)) });
         }
         /* LFO | VELOCITY */
         if (err)
@@ -407,13 +408,14 @@ private:
         }
     } run;
     int runStep = -1;
+    float stepPitch() const { return jmin (84.0f, 71.4f * 16.0f / (float) s.barSteps()); }      /* a bar of steps fills the row, whatever the time signature */
     void placeRun()
     {
-        const int at = runStep >= 0 && runStep / 16 == page ? runStep % 16 : -1;
+        const int pp = s.barSteps(), at = runStep >= 0 && runStep / pp == page ? runStep % pp : -1;
         run.setVisible (at >= 0);
         if (at < 0) return;
         const float sc = scale(); const auto off = offset (sc);
-        run.setBounds (Rectangle<float> (36.0f + (float) at * 71.4f, 516, 63, 9).transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt());
+        run.setBounds (Rectangle<float> (36.0f + (float) at * stepPitch(), 516, stepPitch() - 8.4f, 9).transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt());
     }
     void placeWave()
     {
@@ -437,11 +439,11 @@ private:
         if (auto* k = kit()) for (int w = 0; w < kit::NKNOB; ++w) sig << (int) (k->knob (lp.note(), w) * 1000) << ",";
         if (auto* c = s.stepClip())
         {
-            sig << c->getChannels().size() << "|" << numSteps();
+            sig << c->getChannels().size() << "|" << numSteps() << s.sigAt (c).text();
             if (s.beatLane < c->getChannels().size())
             {
                 auto p = c->getPattern (0);
-                for (int i = page * 16; i < jmin (numSteps(), page * 16 + 16); ++i) sig << (p.getNote (s.beatLane, i) ? "x" : ".");
+                for (int i = page * s.barSteps(); i < jmin (numSteps(), (page + 1) * s.barSteps()); ++i) sig << (p.getNote (s.beatLane, i) ? "x" : ".");
                 sig << c->getChannels()[s.beatLane]->state["d4wnKnobs"].toString();
             }
         }
@@ -590,7 +592,7 @@ private:
                 {
                     auto* sc = s.stepClip();
                     const bool on = sc != nullptr && s.beatLane < sc->getChannels().size() && sc->getPattern (0).getNote (s.beatLane, c.which);
-                    const bool held = c.which == heldStep, locked = lockedSteps.contains (c.which), four = c.which % 4 == 0;
+                    const bool held = c.which == heldStep, locked = lockedSteps.contains (c.which), four = s.sigAt (sc).groupStart (c.which % s.barSteps());
                     const auto pad = c.hit.withTrimmedBottom (18);
                     if (on)
                     {

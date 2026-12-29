@@ -201,7 +201,7 @@ void Session::newSong()
        such file: every take in a never saved song pointed one folder too high and stayed silent */
     if (! file.existsAsFile()) { file.getParentDirectory().createDirectory(); te::EditFileOperations (*edit).writeToFile (file, false); }
     focusedEdit() = edit.get();
-    songBpm() = bpm();
+    songBpm() = bpm(); bars::publish (*edit);
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     edit->playInStopEnabled = true;
@@ -279,7 +279,7 @@ bool Session::load (const File& f)
     letGo (std::move (edit));
     edit = std::move (loaded);
     focusedEdit() = edit.get();
-    songBpm() = bpm();
+    songBpm() = bpm(); bars::publish (*edit);
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
     file = f;
@@ -506,9 +506,10 @@ void Session::setupSong (int f, Mode m)
 
 void Session::setUpBeatTrack (te::AudioTrack& t)
 {
-    const te::TimeRange bar { 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16)) };
+    const te::TimeRange bar { 0s, edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars::span (*edit, 0, 4))) };
     auto* clip = dynamic_cast<te::StepClip*> (t.insertNewClip (te::TrackItem::Type::step, "Pattern 1", bar, nullptr));
     if (clip == nullptr) return;
+    clip->getPattern (0).setNumNotes (bars::at (*edit, 0).sig.steps());
     clip->repeatSequence = true;   /* the pattern loops over the whole clip, like FL Studio's pattern clips */
 
     for (auto* ch : clip->getChannels())
@@ -1207,8 +1208,8 @@ bool Session::noteFxToClip (te::AudioTrack& t)
     {
         if (! runsFree) { say ("TO CLIP: this track has no notes yet - record or draw some"); return false; }
         um.beginNewTransaction ("Note fx to clip");
-        const double at = std::floor (beatsNow() / 4.0 + 1.0e-6) * 4.0;
-        if (auto* m = addClip (t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (16))) clips.add (m);
+        const double at = bars::floorTo (*edit, beatsNow());
+        if (auto* m = addClip (t, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (bars::span (*edit, at, 4)))) clips.add (m);
     }
     else um.beginNewTransaction ("Note fx to clip");
     int made = 0;
@@ -1379,7 +1380,7 @@ int Session::importMidi (const Array<File>& files, te::AudioTrack* onto, double 
                 }
         }
         if (parts.empty()) { say (f.getFileName() + ": no notes in it"); continue; }
-        const double len = jmax (4.0, std::ceil (end / 4.0 - 1.0e-6) * 4.0);
+        const double len = jmax (bars::at (*edit, at).len(), bars::ceilTo (*edit, at + end) - at);
         const bool multi = parts.size() > 1;
         bool first = true;
         te::MidiClip* firstClip = nullptr;   /* the KEY EDITOR opens it right away: the notes are there to see */
@@ -1956,8 +1957,8 @@ void Session::toggleLoop()
     if (! tr.looping.get() && tr.getLoopRange().getLength().inSeconds() < 0.05)
     {
         auto& ts = edit->tempoSequence;
-        const double from = std::floor (ts.toBeats (tr.getPosition()).inBeats() / 4.0 + 1.0e-6) * 4.0;
-        tr.setLoopRange (ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (from), te::BeatDuration::fromBeats (16.0))));
+        const double from = bars::floorTo (*edit, ts.toBeats (tr.getPosition()).inBeats());
+        tr.setLoopRange (ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (from), te::BeatDuration::fromBeats (bars::span (*edit, from, 4)))));
     }
     tr.looping = ! tr.looping.get();
 }
@@ -2139,7 +2140,7 @@ void Session::toggleRecord()
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
         if (auto* t = armForRecord()) say ("REC (" + recModeName (recMode()) + ") on " + t->getName() + " - R on a track picks where it goes, right-click REC for the mode");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
-        const int pre = edit->getNumCountInBeats();
+        const double pre = countInLength (true);
         if (pre > 0 && ! tr.isPlaying())
         {
             /* PRE: start the song PRE beats early with the click, punch in on the beat (our own count-in: exact and audible) */
@@ -2159,7 +2160,7 @@ void Session::toggleRecord()
             tr.play (false);
             if (countTimer == nullptr) countTimer = std::make_unique<CountTimer> (*this);
             countTimer->startTimer (5);
-            say ("Count-in: " + String (pre) + " beats, then it records");
+            say ("Count-in: " + String (countInBeatsLeft()) + " beats, then it records");
         }
         else
         {
@@ -2216,7 +2217,6 @@ String Session::captureMidi()
             }
         }
     }
-    const double bpb = jmax (1, ts.getTimeSig (0) != nullptr ? ts.getTimeSig (0)->numerator.get() : 4);
     const double perSec = bpm() / 60.0;
     auto beatOf = [&] (double sec) { return ts.toBeats (te::TimePosition::fromSeconds (jmax (0.0, sec))).inBeats(); };
 
@@ -2237,16 +2237,17 @@ String Session::captureMidi()
     for (auto& p : take.pedal)
         ped.push_back ({ take.played ? beatOf (p.editSec) : (p.ms - t0) / 1000.0 * perSec, p.value });
 
-    double start = std::floor (first / bpb) * bpb, shift = 0;
-    double length = jmax (bpb, std::ceil ((last - start) / bpb - 1.0e-6) * bpb);
+    double start = bars::floorTo (*edit, first), shift = 0;
+    auto wholeBars = [&] (double from, double to) { return jmax (bars::at (*edit, from).len(), bars::ceilTo (*edit, to) - from); };
+    double length = wholeBars (start, last);
     if (! take.played)
     {
         /* from the bar the playhead stands in; never on top of a clip already there */
-        shift = std::floor (beatsNow() / bpb + 1.0e-6) * bpb;
+        shift = bars::floorTo (*edit, beatsNow()); length = wholeBars (shift, shift + last);
         for (auto* c : t->getClips())
         {
             const double cs = beatOf (c->getPosition().getStart().inSeconds()), ce = beatOf (c->getPosition().getEnd().inSeconds());
-            if (cs < shift + length - 1.0e-6 && ce > shift + 1.0e-6) shift = jmax (shift, std::ceil (ce / bpb - 1.0e-6) * bpb);
+            if (cs < shift + length - 1.0e-6 && ce > shift + 1.0e-6) { shift = jmax (shift, bars::ceilTo (*edit, ce)); length = wholeBars (shift, shift + last); }
         }
         start = 0;
     }
@@ -2265,9 +2266,9 @@ String Session::captureMidi()
     selectTrack (t);
     selectClip (clip);
     changed();
-    const int bars = roundToInt (length / bpb);
-    return "MIDI CAPTURE: " + String ((int) ns.size()) + " notes, " + String (bars) + (bars == 1 ? " bar" : " bars") + " on " + t->getName()
-         + (take.played ? String (" - where you played them.") : " - from bar " + String (roundToInt ((start + shift) / bpb) + 1) + ".") + extra;
+    const int howMany = roundToInt (bars::count (*edit, start + shift, start + shift + length));
+    return "MIDI CAPTURE: " + String ((int) ns.size()) + " notes, " + String (howMany) + (howMany == 1 ? " bar" : " bars") + " on " + t->getName()
+         + (take.played ? String (" - where you played them.") : " - from bar " + String (bars::at (*edit, start + shift).index + 1) + ".") + extra;
 }
 
 void Session::setArmed (te::AudioTrack& t, bool arm)
@@ -3337,7 +3338,122 @@ void Session::syncAutomationMode()
 int Session::countInBeatsLeft() const
 {
     if (! countingIn()) return 0;
-    return jlimit (0, jmax (1, edit->getNumCountInBeats()), (int) std::ceil (countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()));
+    const double unit = 4.0 / bars::at (*edit, countInTo - 0.01).sig.den;      /* what the click counts: eighths in 7/8 */
+    return jlimit (0, jmax (1, roundToInt (countInLength (false) / unit)), (int) std::ceil ((countInTo - edit->tempoSequence.toBeats (edit->getTransport().getPosition()).inBeats()) / unit));
+}
+
+/* PRE in beats: one or two bars as long as the bars before the place are */
+double Session::countInLength (bool fromPlayhead) const
+{
+    auto& tr = edit->getTransport();
+    const double to = ! fromPlayhead ? countInTo : edit->tempoSequence.toBeats (tr.looping.get() ? tr.getLoopRange().getStart() : tr.getPosition()).inBeats();
+    const auto mode = edit->getCountInMode();
+    const auto b = bars::at (*edit, to - 0.01);
+    if (mode == te::Edit::CountIn::oneBar) return b.len();
+    if (mode == te::Edit::CountIn::twoBar) return b.len() + bars::number (*edit, b.index - 1).len();
+    return edit->getNumCountInBeats();
+}
+
+/* ------------------------------------------------------------------------------------ time signatures --- */
+/* the loop and what is still empty mean bars, not beats: "bars 1 to 4" stays bars 1 to 4 when the bars get another length.
+   Call what comes back after the change. Clips with something in them are never touched */
+std::function<void()> Session::barsHeld()
+{
+    auto line = [this] (double b) { const auto x = bars::at (*edit, b + 1.0e-4); return std::abs (x.start - b) < 1.0e-3 ? x.index : -1; };
+    auto beat = [this] (te::TimePosition t) { return edit->tempoSequence.toBeats (t).inBeats(); };
+    auto& tr = edit->getTransport();
+    const int l0 = line (beat (tr.getLoopRange().getStart())), l1 = line (beat (tr.getLoopRange().getEnd()));
+    struct Empty { te::EditItemID id; int from, to, round = 0; };      /* round: a pattern that repeats, how many bars of it */
+    std::vector<Empty> empty;
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+        {
+            bool notes = true;
+            if (auto* sc = dynamic_cast<te::StepClip*> (c)) { notes = false; for (auto p : sc->getPatterns()) for (int ch = 0; ch < sc->getChannels().size(); ++ch) notes = notes || ! p.getChannel (ch).isZero(); }
+            else if (auto* mc = dynamic_cast<te::MidiClip*> (c)) notes = mc->getSequence().getNumNotes() > 0 || mc->getSequence().getNumControllerEvents() > 0;
+            if (notes) continue;
+            Empty e { c->itemID, line (beat (c->getPosition().getStart())), line (beat (c->getPosition().getEnd())) };
+            if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && repeats (*sc)) if (const int bar = sigAt (sc).steps(), n = sc->getPattern (0).getNumNotes(); n % bar == 0) e.round = n / bar;
+            if (e.from >= 0 && e.to > e.from) empty.push_back (e);
+        }
+    return [this, l0, l1, empty] {
+        auto timeOf = [this] (int bar) { return edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars::number (*edit, bar).start)); };
+        if (l0 >= 0 && l1 > l0) edit->getTransport().setLoopRange ({ timeOf (l0), timeOf (l1) });
+        for (auto& e : empty)
+            if (auto* c = te::findClipForID (*edit, e.id))
+            {
+                c->setPosition ({ { timeOf (e.from), timeOf (e.to) }, c->getPosition().getOffset() });
+                if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && e.round > 0) sc->getPattern (0).setNumNotes (jmin (128 / sigAt (sc).steps(), e.round) * sigAt (sc).steps());
+            } };
+}
+
+void Session::setTimeSig (double beat, bars::Sig sig, bool thisBarOnly)
+{
+    if (edit == nullptr || ! sig.ok()) return;
+    auto* um = &edit->getUndoManager();
+    newUndoStep (*edit, ("Time signature " + sig.text()).toRawUTF8());
+    const bool song = beat < bars::at (*edit, 0).end() - 1.0e-6 && ! thisBarOnly && edit->tempoSequence.getNumTimeSigs() == 1;
+    const int bar = bars::at (*edit, jmax (0.0, beat)).index + 1;
+    const double was = bars::at (*edit, 0).len();
+    const auto stay = barsHeld();
+    bars::set (*edit, beat, sig, thisBarOnly, um);
+    stay();
+    if (song) if (auto* pf = perform()) pf->scaleGrids (was, sig.beats(), um);
+    fitPatterns();
+    say (song ? "The song is in " + sig.text() + " now" : thisBarOnly ? "Bar " + String (bar) + " is in " + sig.text() + ", the next one goes on as before" : sig.text() + " from bar " + String (bar) + " on");
+    changed();
+}
+
+void Session::oneTimeSig (bars::Sig sig)
+{
+    if (edit == nullptr || ! sig.ok()) return;
+    newUndoStep (*edit, ("Time signature " + sig.text()).toRawUTF8());
+    const double was = bars::at (*edit, 0).len();
+    const auto stay = barsHeld();
+    bars::write (*edit, { { 0.0, sig } }, &edit->getUndoManager());
+    stay();
+    if (auto* pf = perform()) pf->scaleGrids (was, sig.beats(), &edit->getUndoManager());
+    fitPatterns();
+    say ("The whole song is in " + sig.text() + " now");
+    changed();
+}
+
+void Session::insertBars (double beat, double beats, double copyOf)
+{
+    auto& ts = edit->tempoSequence;
+    const auto sigs = bars::inserted (*edit, beat, beats, copyOf);
+    te::insertSpaceIntoEdit (*edit, ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (beats))));
+    bars::write (*edit, sigs, &edit->getUndoManager());
+    changed();
+}
+
+void Session::deleteBars (double beat, double beats)
+{
+    auto& ts = edit->tempoSequence;
+    const auto sigs = bars::deleted (*edit, beat, beats);
+    te::deleteRegionOfTracks (*edit, ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (beats))), false, te::CloseGap::yes, nullptr);
+    bars::write (*edit, sigs, &edit->getUndoManager());
+    changed();
+}
+
+/* the loop in the hand, on the grid (with "bar" on the bars, whatever their length) */
+std::pair<double, double> Session::dragLoop (int grab, double a, double b, double by) const
+{
+    const double g = jlimit (0.25, 4.0, gridBeats());
+    auto line = [&] (double x) { return snapOn() ? bars::snap (*edit, jmax (0.0, x), g) : jmax (0.0, std::round (x * 16.0) / 16.0); };
+    if (grab == 1) return { jmin (bars::snap (*edit, b - 0.02, snapOn() ? g : 0.0625, true), line (a + by)), b };
+    if (grab == 2) return { a, jmax (bars::snapUp (*edit, a + 0.02, snapOn() ? g : 0.0625), line (b + by)) };
+    const double at = line (a + by);
+    return { at, at + b - a };
+}
+
+/* how long a pattern can be: 1, 2, 4 and 8 bars where it stands (16, 32, 64, 128 steps in 4/4) */
+std::vector<int> Session::patternLengths (const te::Clip* c) const
+{
+    const int bar = sigAt (c).steps();
+    std::vector<int> out;
+    for (int n : { 1, 2, 4, 8 }) if (n * bar <= 128) out.push_back (n * bar);
+    return out;
 }
 
 void Session::countInTick()
@@ -3698,12 +3814,12 @@ void Session::setRepeat (te::AudioTrack& t, bool on)
                 return true; };
             int last = 0;
             for (int ch = 0; ch < chans; ++ch) last = jmax (last, jmin (used - 1, p.getChannel (ch).getHighestBit()) + 1);
-            int round = 16;
+            int round = bars::at (*edit, sc->getStartBeat().inBeats()).sig.steps();      /* a bar where it stands */
             while (round < used && ! (round >= last || same (round))) round *= 2;
             p.setNumNotes (jmin (round, used));
             sc->state.removeProperty ("d4wnOnce", um);
         }
-        if (len == 0) len = p.getNumNotes();
+        if (len == 0) len = p.getNumNotes() * 16 / bars::at (*edit, sc->getStartBeat().inBeats()).sig.steps();
     }
     if (len > 0) say (on ? "REPEAT on: " + String (jmax (1, len / 16)) + (len < 32 ? " bar runs" : " bars run") + " round and round, the copies are darker"
                          : String ("REPEAT off: every bar has its own steps"));
@@ -3891,7 +4007,7 @@ void Session::layOutLinkSong()
     }
     for (int i = 0; i < muted.size(); ++i) if (muted[i]) setLaneMuted (i, true);
     t->state.setProperty ("d4wnLaid", beatInstrument()->getName() + arrangementMark(), nullptr);
-    say (beatInstrument()->getName() + (linkParts.empty() ? String ("'s pattern is in BEAT") : "'s song is in BEAT: " + String (roundToInt (at / 4.0)) + " bars. Change it there or on its panel, both show the same"));
+    say (beatInstrument()->getName() + (linkParts.empty() ? String ("'s pattern is in BEAT") : "'s song is in BEAT: " + String (roundToInt (bars::count (*edit, 0, at))) + " bars. Change it there or on its panel, both show the same"));
     changed();
 }
 
@@ -5011,7 +5127,7 @@ te::Renderer::Parameters Session::renderParams (const File& f, bool master)
     p.checkNodesForAudio = false;   /* an instrument track playing MIDI counts as audio too */
     /* from the start to the end of the last clip, plus room for reverb and delay tails */
     auto end = te::toPosition (edit->getLength());
-    if (end <= te::TimePosition::fromSeconds (0.01)) end = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (16));
+    if (end <= te::TimePosition::fromSeconds (0.01)) end = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars::span (*edit, 0, 4)));
     p.time = { te::TimePosition(), end };
     p.endAllowance = te::TimeDuration::fromSeconds (3.0);
     return p;
@@ -5773,13 +5889,13 @@ void Session::finishPerformance (int numScenes)
 {
     perfOn = false;
     if (perfLog.isEmpty()) { changed(); return; }
-    const double end = std::ceil (beatsNow() / 4.0) * 4.0;
+    const double end = bars::ceilTo (*edit, beatsNow());
     auto& ts = edit->tempoSequence;
     auto secs = sections();
     for (auto* c : secs) c->removeFromParent();
     for (int i = 0; i < perfLog.size(); ++i)
     {
-        const double a = perfLog[i].first, b = i + 1 < perfLog.size() ? perfLog[i + 1].first : jmax (a + 4.0, end);
+        const double a = perfLog[i].first, b = i + 1 < perfLog.size() ? perfLog[i + 1].first : jmax (bars::after (*edit, a, 1), end);
         const int sc = perfLog[i].second;
         if (b <= a || ! isPositiveAndBelow (sc, numScenes)) continue;
         const te::TimeRange range (ts.toTime (te::BeatPosition::fromBeats (a)), ts.toTime (te::BeatPosition::fromBeats (b)));
@@ -6263,7 +6379,7 @@ bool Session::sliceLoop (const File& f, const std::vector<double>& starts, doubl
         if (st < p.getNumNotes()) p.setNote (lane, st, true);
     }
     /* the clip at least as long as the loop */
-    const auto need = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (c->getStartBeat().inBeats() + std::ceil (beats / 4.0) * 4.0));
+    const auto need = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars::ceilTo (*edit, c->getStartBeat().inBeats() + beats)));
     if (c->getPosition().getEnd() < need) c->setEnd (need, true);
     say ("Sliced into " + String (n) + " lanes - the pattern plays the loop, change the steps to flip it");
     changed();

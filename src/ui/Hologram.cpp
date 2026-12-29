@@ -472,8 +472,9 @@ void Hologram::paint (Graphics& g)
         in.nowMs = now;
         in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
         const auto pos = tr.getPosition();
-        const double songBeat = s.edit->tempoSequence.toBeats (pos).inBeats();
-        in.bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm();
+        const auto songBar = bars::at (*s.edit, s.beatsNow());
+        const double songBeat = (songBar.index + (s.beatsNow() - songBar.start) / songBar.len()) * 4.0;
+        in.bpm = s.edit->tempoSequence.getTempoAt (pos).getBpm() * 4.0 / s.timeSig().beats();     /* she counts to four in every bar */
         /* her own beat counter: it runs on while the song plays, also when the song loops or jumps, and stays on
            the song's beat and bar (a loop round must not restart her clip) */
         if (in.playing)

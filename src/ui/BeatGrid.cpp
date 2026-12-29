@@ -492,13 +492,26 @@ void BeatGrid::drawRuler (Graphics& g)
     }
     int every = 1;
     while (px * 4.0f * (float) every < 44.0f) every *= 2;
-    for (int bar = jmax (0, (int) (scroll / 4.0)); xOf (bar * 4.0) < (float) getWidth(); ++bar)
+    const bool plain = bars::plain (*s.edit);
+    bars::Sig last;
+    for (auto b = bars::at (*s.edit, jmax (0.0, scroll)); xOf (b.start) < (float) getWidth(); b = bars::next (*s.edit, b))
     {
-        const float x = xOf (bar * 4.0);
-        if (bar % every == 0) print (g, String (bar + 1).paddedLeft ('0', 3), { x + 3, (float) SongBar::thick + 5, 60, 16 }, Justification::centredLeft, 12.5f, sodium::ash (0.9f));
-        g.setColour (sodium::ash (bar % every == 0 ? 0.55f : 0.25f)); g.fillRect (x, (float) SongBar::thick + 6, 1.0f, 24.0f);
-        if (px > 14.0f) for (int q = 1; q < 4; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (bar * 4.0 + q), (float) SongBar::thick + 24, 1.0f, 6.0f); }
+        const float x = xOf (b.start);
+        const bool num = b.index % every == 0, turn = ! plain && (b.index == 0 || b.sig != bars::number (*s.edit, b.index - 1).sig);
+        if (num || turn) print (g, String (b.index + 1).paddedLeft ('0', 3), { x + 3, (float) SongBar::thick + 5, 60, 16 }, Justification::centredLeft, 12.5f, sodium::ash (0.9f));
+        /* a new time signature: said beside the bar's number */
+        if (turn) print (g, b.sig.text(), { x + 30, (float) SongBar::thick + 5, 40, 16 }, Justification::centredLeft, 12.5f, sodium::HOT);
+        g.setColour (turn ? sodium::HOT : sodium::ash (num ? 0.55f : 0.25f)); g.fillRect (x, (float) SongBar::thick + 6, 1.0f, 24.0f);
+        const double beat = 4.0 / b.sig.den;
+        if (px * beat > 14.0) for (int q = 1; q < b.sig.num; ++q) { g.setColour (sodium::ash (0.35f)); g.fillRect (xOf (b.start + q * beat), (float) SongBar::thick + 24, 1.0f, 6.0f); }
     }
+}
+
+/* a strong step: where a group of the bar begins (every fourth in 4/4, 2+2+3 in 7/8) */
+bool BeatGrid::strong (double beat) const
+{
+    const auto b = bars::at (*s.edit, beat);
+    return b.sig.groupStart (roundToInt ((beat - b.start) * 4.0));
 }
 
 /* everything that stands still, drawn once and kept: the frames while playing only add light and move it along */
@@ -543,9 +556,9 @@ void BeatGrid::renderSong (Graphics& g, double left, int width)
             {
                 Step q; q.at = k * 0.25;
                 if (std::none_of (steps.begin(), steps.end(), [&] (const Step& p) { return q.at < p.at + p.len - 1.0e-6 && q.at + 0.25 > p.at + 1.0e-6; }))
-                    drawOff (g, windowOf (r, q), k % 4 == 0, false);
+                    drawOff (g, windowOf (r, q), strong (q.at), false);
             }
-            for (auto& q : steps) drawOff (g, windowOf (r, q), std::fmod (q.at + 1.0e-6, 1.0) < 0.001, true, q.copy);
+            for (auto& q : steps) drawOff (g, windowOf (r, q), strong (q.at) && std::fmod (q.at * 4.0 + 1.0e-4, 1.0) < 0.001, true, q.copy);
             for (auto& q : steps)
                 if (q.on)
                 {
@@ -809,17 +822,15 @@ void BeatGrid::dragRuler (const MouseEvent& e)
     }
     else if (hand == Hand::loop)
     {
-        const double g = s.snapOn() ? jmin (4.0, jmax (0.25, s.gridBeats())) : 0.0625, d = std::round ((beatAt (e.position.x) - rulerDown) / g) * g;
-        if (loopGrab == 1) setLoop (jmin (loopB - g, jmax (0.0, loopA + d)), loopB);
-        else if (loopGrab == 2) setLoop (loopA, jmax (loopA + g, loopB + d));
-        else { const double dd = jmax (-loopA, d); setLoop (loopA + dd, loopB + dd); }
+        const auto [a, b] = s.dragLoop (loopGrab, loopA, loopB, beatAt (e.position.x) - rulerDown);
+        setLoop (a, b);
     }
     else
     {
         const double g = s.snapOn() ? jmax (1.0, s.gridBeats()) : 0.25;
-        double a = std::round (rulerDown / g) * g, b = std::round (beatAt (e.position.x) / g) * g;
+        double a = bars::snap (*s.edit, rulerDown, g), b = bars::snap (*s.edit, beatAt (e.position.x), g);
         if (b < a) std::swap (a, b);
-        if (b - a >= g) setLoop (a, b);
+        if (b - a > 0.24) setLoop (a, b);
     }
     syncBars(); repaint();
 }
@@ -929,7 +940,7 @@ String BeatGrid::getTooltip()
 
 void BeatGrid::showVel (const Row& r, const Step& q, float v)
 {
-    s.say (r.name + "  STEP " + String ((q.sc != nullptr ? q.st : (int) std::lround (q.at * 4.0) % 16) + 1) + "  VELOCITY " + String (roundToInt (v * 127.0f)));
+    s.say (r.name + "  STEP " + String ((q.sc != nullptr ? q.st : stepInBar (q.at)) + 1) + "  VELOCITY " + String (roundToInt (v * 127.0f)));
 }
 
 void BeatGrid::switchFlicker()
@@ -970,7 +981,8 @@ void BeatGrid::stepDown (const MouseEvent& e, const Row& r, int index)
         {
             /* a dead window: the pattern moves in up to this bar (never over the next one) */
             if (e.mods.isPopupMenu()) return;
-            const double barEnd = (std::floor (beat / 4.0) + 1.0) * 4.0;
+            const auto bar = bars::at (*s.edit, beat);
+            const double barEnd = bar.end();
             if (r.kind == Row::lane)
             {
                 te::Clip* last = nullptr; bool after = false;
@@ -982,19 +994,19 @@ void BeatGrid::stepDown (const MouseEvent& e, const Row& r, int index)
                     }
                 if (last == nullptr || after)
                 {
-                    if (s.addPattern (*r.t, barEnd - 4.0, 4.0) != nullptr) { ensure(); if (auto n = stepAt (r, beat)) setOn (r, *n, true); s.say ("A new pattern in bar " + String (roundToInt (barEnd / 4.0))); }
+                    if (s.addPattern (*r.t, bar.start, bar.len()) != nullptr) { ensure(); if (auto n = stepAt (r, beat)) setOn (r, *n, true); s.say ("A new pattern in bar " + String (bar.index + 1)); }
                     dirty = layerDirty = true;
                     return;
                 }
                 last->setEnd (s.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (barEnd)), true);
-                s.say ("The pattern plays on to bar " + String (roundToInt (barEnd / 4.0)));
+                s.say ("The pattern plays on to bar " + String (bar.index + 1));
             }
             else
             {
                 bool there = false;
-                for (auto* c : r.t->getClips()) there = there || (c->getStartBeat().inBeats() < barEnd && c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats() > barEnd - 4.0);
+                for (auto* c : r.t->getClips()) there = there || (c->getStartBeat().inBeats() < barEnd && c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats() > bar.start);
                 if (there) return;
-                s.addClip (*r.t, te::BeatPosition::fromBeats (barEnd - 4.0), te::BeatDuration::fromBeats (4));
+                s.addClip (*r.t, te::BeatPosition::fromBeats (bar.start), te::BeatDuration::fromBeats (bar.len()));
                 if (auto n = stepAt (r, beat)) setOn (r, *n, true);
             }
             dirty = layerDirty = true;
@@ -1133,21 +1145,22 @@ void BeatGrid::populate (Row r, double every, double first)
     look();
     if (in.isEmpty() && r.kind == Row::drumNotes)   /* nothing here yet: a clip over the bars in sight */
     {
-        const double a = std::floor (from / 4.0) * 4.0, b = jmax (a + 4.0, std::ceil (to / 4.0 - 1.0e-6) * 4.0);
+        const double a = bars::floorTo (*s.edit, from), b = jmax (bars::at (*s.edit, a).end(), bars::ceilTo (*s.edit, to));
         bool blocked = false;
         for (auto* c : r.t->getClips()) blocked = blocked || (c->getStartBeat().inBeats() < b && c->getStartBeat().inBeats() + c->getLengthInBeats().inBeats() > a);
         if (! blocked) { s.addClip (*r.t, te::BeatPosition::fromBeats (a), te::BeatDuration::fromBeats (b - a)); look(); }
     }
     if (in.isEmpty()) { s.say ("No pattern here to fill"); return; }
-    auto lit = [every, first] (double beat) { const double m = std::fmod (beat - first + 64.0 * every, every); return m < 0.01 || every - m < 0.01; };
+    /* counted from the bar's own line, so it is right in 7/8 too */
+    auto lit = [this, every, first] (double beat) { const double m = std::fmod (beat - bars::floorTo (*s.edit, beat) - first + 64.0 * every, every); return m < 0.01 || every - m < 0.01; };
     int hits = 0;
     for (auto* c : in)
     {
         if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && r.kind == Row::lane)
         {
             auto p = sc->getPattern (0);
-            const double nl = p.getNoteLength().inBeats();
-            for (int k = 0; k < p.getNumNotes(); ++k) { const bool on = lit (k * nl); if (p.getNote (r.ch, k) != on) p.setNote (r.ch, k, on); hits += on; }
+            const double nl = p.getNoteLength().inBeats(), from0 = c->getStartBeat().inBeats() - c->getOffsetInBeats().inBeats();
+            for (int k = 0; k < p.getNumNotes(); ++k) { const bool on = lit (from0 + k * nl); if (p.getNote (r.ch, k) != on) p.setNote (r.ch, k, on); hits += on; }
         }
         else if (dynamic_cast<te::MidiClip*> (c) != nullptr)
         {
@@ -1178,7 +1191,7 @@ void BeatGrid::populateMenu (PopupMenu& m, Row r)
     m.addItem ("Offbeat  -  between the kicks", go (1.0, 0.5));
     m.addItem ("On 2 and 4  -  snare, clap", go (2.0, 1.0));
     m.addItem ("Every 1/2", go (2.0, 0.0));
-    m.addItem ("Every bar", go (4.0, 0.0));
+    m.addItem ("Every bar", go (1000.0, 0.0));
     m.addItem ("Clear", go (1.0e6, -1.0));
     m.addSeparator();
 }
@@ -1232,7 +1245,7 @@ void BeatGrid::stepMenu (Row r, Step q)
             else if (st.note != nullptr) st.note->setStartAndLength (st.note->getStartBeat(), te::BeatDuration::fromBeats (st.len * l), &g.s.edit->getUndoManager()); }));
     PopupMenu fill;
     populateMenu (fill, r);
-    m.addSectionHeader (r.name + "  " + String (q.sc != nullptr ? q.st + 1 : (int) std::lround (q.at * 4.0) % 16 + 1));
+    m.addSectionHeader (r.name + "  " + String ((q.sc != nullptr ? q.st : stepInBar (q.at)) + 1));
     m.addSubMenu ("Velocity", vel);
     m.addSubMenu ("Chance", ch, q.sc != nullptr);
     m.addSubMenu ("Length", len);
@@ -1316,7 +1329,7 @@ void BeatGrid::headMenu (Row r)
         m.addItem ("Shift right", pat ([] (te::StepClip::Pattern& p, int c) { p.shiftChannel (c, true); }));
         m.addSeparator();
         PopupMenu len;
-        for (int n : { 16, 32, 64, 128 }) len.addItem (String (n) + " steps", [me, n] { if (me == nullptr) return; if (auto* c = me->patternInSight()) me->s.setPatternLength (*c, n); me->dirty = me->layerDirty = true; me->repaint(); });
+        for (int n : s.patternLengths (patternInSight())) len.addItem (String (n) + " steps", [me, n] { if (me == nullptr) return; if (auto* c = me->patternInSight()) me->s.setPatternLength (*c, n); me->dirty = me->layerDirty = true; me->repaint(); });
         m.addSubMenu ("Pattern length", len);
         m.addItem ("Open in DRUMS", [me] { if (me != nullptr && me->onOpenDrums) me->onOpenDrums(); });
         m.addSeparator();

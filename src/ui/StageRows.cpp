@@ -18,9 +18,9 @@ void StageRows::refresh()
 {
     auto* pf = s.edit != nullptr ? s.perform() : nullptr;
     if (pf == nullptr || doing != nothing) return;
-    const auto t = pf->state[PerformPlugin::gridID].toString(); const int b = bank();
-    if (t == seen && b == seenBank) return;
-    seen = t; seenBank = b;
+    const auto t = pf->state[PerformPlugin::gridID].toString(); const int b = bank(); const auto sg = s.timeSig();
+    if (t == seen && b == seenBank && sg == sig) return;
+    seen = t; seenBank = b; sig = sg;
     g = StageGrid::read (StringArray::fromTokens (t, "|", "")[b].toStdString(), numFx);
     pick = -1; sheet.repaint(); top.repaint(); if (onChange) onChange();
 }
@@ -172,14 +172,16 @@ void StageRows::drawSheet (Graphics& q)
     const int every = g.length > 32 ? 4 : 1; const auto all = Rectangle<float> (nx, ruler, w - nx, H - ruler);
     q.setColour (dark (0xff04070a)); q.fillRect (all);
     q.setGradientFill (ColourGradient (c.withAlpha (0.0f), 0, ruler, c.withAlpha (0.10f), 0, H, false)); q.fillRect (all);       /* the haze over the ground */
-    for (int b = 0; b <= (int) g.length; b += every)
+    const double bl = sig.beats(), unit = 4.0 / sig.den;
+    for (int n = 0; n * bl <= g.length + 1.0e-6; ++n)
     {
-        const float x = nx + (float) b * bw; const bool bar = b % 4 == 0;
-        if (bar && (b / 4) % 2 == 0 && b < (int) g.length) { q.setColour (Colours::white.withAlpha (0.018f)); q.fillRect (Rectangle<float> (x, ruler, bw * 4, H - ruler).getIntersection (all)); }
-        q.setColour (ice.withAlpha (bar ? 0.26f : 0.08f)); q.fillRect (jmin (x, w - 1), bar ? ruler - 5 : ruler, 1.0f, H);
-        if (bar && b < (int) g.length) print (q, String (b / 4 + 1), Rectangle<float> (x + 4, 0, 40, ruler - 2), Justification::centredLeft, 9.5f, DIM);
+        const float x = nx + (float) (n * bl) * bw; const bool in = n * bl < g.length - 1.0e-6;
+        if (in && n % 2 == 0) { q.setColour (Colours::white.withAlpha (0.018f)); q.fillRect (Rectangle<float> (x, ruler, bw * (float) bl, H - ruler).getIntersection (all)); }
+        q.setColour (ice.withAlpha (0.26f)); q.fillRect (jmin (x, w - 1), ruler - 5, 1.0f, H);
+        if (in) print (q, String (n + 1), Rectangle<float> (x + 4, 0, 40, ruler - 2), Justification::centredLeft, 9.5f, DIM);
+        if (in && every == 1) for (int b = 1; b < sig.num; ++b) { q.setColour (ice.withAlpha (0.08f)); q.fillRect (x + (float) (b * unit) * bw, ruler, 1.0f, H); }
     }
-    if (g.length <= 8) { q.setColour (ice.withAlpha (0.035f)); for (int b = 0; b < (int) g.length * 4; ++b) if (b % 4) q.fillRect (nx + (float) b * bw * 0.25f, ruler, 1.0f, H); }
+    if (g.length <= 8) { q.setColour (ice.withAlpha (0.035f)); for (int b = 0; b < (int) (g.length * 4.0); ++b) if (b % 4) q.fillRect (nx + (float) b * bw * 0.25f, ruler, 1.0f, H); }
     for (int f = 0; f < numFx; ++f)
     {
         const auto r = rowOf (f);

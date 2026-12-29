@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* SEQ: the HERZRASEN-style trig row under the BEAT rack. One voice at a time, 16 big trigs, pages of 16,
+/* SEQ: the HERZRASEN-style trig row under the BEAT rack. One voice at a time, a bar of big trigs per page (16 in 4/4),
    the voices of the machine (SWTD Link) or of the K1T on top. Works for every kit. */
 #pragma once
 #include "../Session.h"
@@ -20,9 +20,9 @@ public:
             const int n = c->getPattern (0).getNumNotes();
             const double nl = c->getPattern (0).getNoteLength().inBeats();
             now = (int) std::floor ((s.beatsNow() - c->getStartBeat().inBeats()) / nl) % jmax (1, n);
-            if (follow && now >= 0 && now / 16 != page) page = now / 16;   /* the page follows the playhead, like the machine */
+            if (follow && now >= 0 && now / s.barSteps() != page) page = now / s.barSteps();   /* the page follows the playhead, like the machine */
         }
-        const String sig = String (now) + "|" + String (s.beatLane) + "|" + String (c != nullptr ? c->getPattern (0).getNumNotes() : 0) + "|" + String (patternSig());
+        const String sig = String (now) + "|" + String (s.beatLane) + "|" + String (c != nullptr ? c->getPattern (0).getNumNotes() : 0) + "|" + String (patternSig()) + s.sigAt (c).text();
         if (sig != shown) { shown = sig; playing = now; repaint(); }
     }
     std::function<void (int)> onSelectLane, onPreview;
@@ -60,7 +60,8 @@ public:
         auto p = c->getPattern (0);
         const auto& chans = c->getChannels();
         const int nCh = chans.size(), lane = jlimit (0, jmax (0, nCh - 1), s.beatLane);
-        const int n = p.getNumNotes(), pages = jmax (1, (n + 15) / 16);
+        const auto sig = s.sigAt (c);
+        const int pp = sig.steps(), n = p.getNumNotes(), pages = jmax (1, (n + pp - 1) / pp);
         page = jlimit (0, pages - 1, page);
         const Colour mc = machineColour();
         auto r = getLocalBounds().toFloat();
@@ -83,16 +84,16 @@ public:
         for (int i = 0; i < pages && i < (int) pageR.size(); ++i)
         {
             auto b = pageR[(size_t) i];
-            const bool sel = i == page, here = playing >= 0 && playing / 16 == i;
+            const bool sel = i == page, here = playing >= 0 && playing / pp == i;
             g.setColour (sel ? mc.withAlpha (0.35f) : Colour (0xff1c1f25)); g.fillRoundedRectangle (b, 4);
             g.setColour (sel ? mc : here ? mc.withAlpha (0.6f) : Colour (0xff3a3e47)); g.drawRoundedRectangle (b.reduced (0.5f), 4, 1);
             print (g, String (i + 1) + ":" + String (pages), b, Justification::centred, 10.0f, TEXT);
         }
         /* the trigs: rubber keys, lit from inside like the machine */
-        for (int k = 0; k < 16; ++k)
+        for (int k = 0; k < pp; ++k)
         {
             auto b = trigR[(size_t) k];
-            const int st = page * 16 + k;
+            const int st = page * pp + k;
             const bool exists = st < n, on = exists && lane < nCh && p.getNote (lane, st), now = st == playing;
             ColourGradient body (Colour (0xff34373e), b.getX(), b.getY(), Colour (0xff1d1f24), b.getX(), b.getBottom(), false);
             g.setGradientFill (body); g.fillRoundedRectangle (b, 7);
@@ -108,10 +109,11 @@ public:
             }
             if (now) { g.setColour (Colours::white.withAlpha (0.9f)); g.drawRoundedRectangle (b.reduced (0.5f), 7, 2.0f); }
             print (g, String (st + 1), b, Justification::centred, b.getHeight() > 40 ? 15.0f : 12.0f, on ? Colours::white : TEXT.withAlpha (0.55f));
-            /* the bracket under every group of four */
-            if (k % 4 == 0)
+            /* the bracket under every group: fours in 4/4, 2+2+3 eighths in 7/8 */
+            if (sig.groupStart (k))
             {
-                auto last = trigR[(size_t) (k + 3)];
+                int e = k; while (e + 1 < pp && ! sig.groupStart (e + 1)) ++e;
+                auto last = trigR[(size_t) e];
                 g.setColour (Colour (0xff4a4f5a));
                 g.drawHorizontalLine ((int) b.getBottom() + 6, b.getX() + 2, last.getRight() - 2);
             }
@@ -123,17 +125,17 @@ public:
         auto* c = s.stepClip();
         if (c == nullptr) return;
         auto p = c->getPattern (0);
-        const int nCh = c->getChannels().size(), n = p.getNumNotes();
+        const int nCh = c->getChannels().size(), n = p.getNumNotes(), pp = s.barSteps();
         layout();
         for (int i = 0; i < nCh && i < (int) voiceR.size(); ++i)
             if (voiceR[(size_t) i].contains (e.position)) { if (onSelectLane) onSelectLane (i); if (onPreview) onPreview (i); repaint(); return; }
         for (int i = 0; i < (int) pageR.size(); ++i)
-            if (pageR[(size_t) i].contains (e.position) && i * 16 < n) { page = i; follow = false; repaint(); return; }
+            if (pageR[(size_t) i].contains (e.position) && i * pp < n) { page = i; follow = false; repaint(); return; }
         const int lane = jlimit (0, jmax (0, nCh - 1), s.beatLane);
-        for (int k = 0; k < 16; ++k)
+        for (int k = 0; k < (int) trigR.size(); ++k)
             if (trigR[(size_t) k].contains (e.position))
             {
-                const int st = page * 16 + k;
+                const int st = page * pp + k;
                 if (st >= n || lane >= nCh) return;
                 paintOn = ! p.getNote (lane, st);
                 p.setNote (lane, st, paintOn);
@@ -149,10 +151,10 @@ public:
         if (c == nullptr) return;
         auto p = c->getPattern (0);
         const int lane = jlimit (0, jmax (0, c->getChannels().size() - 1), s.beatLane);
-        for (int k = 0; k < 16; ++k)
+        for (int k = 0; k < (int) trigR.size(); ++k)
             if (trigR[(size_t) k].contains (e.position))
             {
-                const int st = page * 16 + k;
+                const int st = page * s.barSteps() + k;
                 if (st < p.getNumNotes() && p.getNote (lane, st) != paintOn) { p.setNote (lane, st, paintOn); repaint(); }
             }
     }
@@ -180,7 +182,7 @@ private:
         auto r = getLocalBounds().toFloat().reduced (12, 8);
         auto top = r.removeFromTop (20);
         auto* c = s.stepClip();
-        const int n = c != nullptr ? c->getPattern (0).getNumNotes() : 16, pages = jmax (1, (n + 15) / 16);
+        const int pp = s.barSteps(), n = c != nullptr ? c->getPattern (0).getNumNotes() : pp, pages = jmax (1, (n + pp - 1) / pp);
         pageR.clear();
         auto pr = top.removeFromRight ((float) pages * 50.0f);
         for (int i = 0; i < pages; ++i) { pageR.push_back (pr.removeFromLeft (46)); pr.removeFromLeft (4); }
@@ -193,9 +195,9 @@ private:
         for (int i = 0; i < nCh; ++i) { voiceR.push_back (vr.removeFromLeft (vw)); vr.removeFromLeft (4); }
         r.removeFromTop (10);
         r.removeFromBottom (12);
-        const float gap = 8.0f, w = (r.getWidth() - gap * 15.0f) / 16.0f, h = jmin (w, r.getHeight(), 72.0f);
+        const float gap = 8.0f, w = (r.getWidth() - gap * (float) (pp - 1)) / (float) pp, h = jmin (w, r.getHeight(), 72.0f);
         trigR.clear();
         const float y = r.getY() + jmax (0.0f, (r.getHeight() - h) * 0.4f);
-        for (int k = 0; k < 16; ++k) trigR.push_back ({ r.getX() + (float) k * (w + gap), y, w, h });
+        for (int k = 0; k < pp; ++k) trigR.push_back ({ r.getX() + (float) k * (w + gap), y, w, h });
     }
 };

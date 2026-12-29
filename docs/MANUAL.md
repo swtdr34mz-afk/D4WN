@@ -155,6 +155,10 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **Swing:** right-click MIDI clips > Swing: the off-beat 16ths or 8ths come later.
 
+**Time signatures.** Click **4/4** in the display on top and pick 3/4, 5/4, 6/8, 7/8, 12/8 or **Another one ...** (the lower number 4, 8 or 16). The whole song counts like that: ruler, grid, metronome (seven clicks a bar in 7/8, the first one louder), count-in, the patterns in BEAT, LIVE, IDEA, F1N1SH and what your plugins are told. A beat stays a quarter note, so the tempo does not change.
+
+**Mixed meter.** Right-click a bar in the ruler (TRACK or BEAT): **Time signature from bar 5 on** changes it up to the next change, **Only bar 5** makes one odd bar and goes on as before. A small orange sign in the ruler shows every change. Your clips stay where they are; the loop and patterns that are still empty keep their number of bars. A drum pattern with steps in it keeps its length: 16 steps that repeat in 7/8 run against the bars, set it to 14 to follow them.
+
 **REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
 
 **Played without REC?** D4WN hears every note anyway. When you stop, NEXT STEP in the INSPECTOR asks: **KEEP IT**, and it is a clip. The same by hand: REC's arrow > **CAPTURE** (Ctrl+Shift+R). **R3W1ND** there does it for sound: the last 2 minutes of every input become clips.
@@ -179,7 +183,7 @@ Key editor: a note is heard when you set, touch or move it, and the piano at the
 ## Automation
 **A** on a track header opens its automation lane. While it is on, turn any knob of that track and its lane shows up at once, in TRACK and in BEAT. Or click the name to pick a knob (volume, pan, any plugin knob). Click: a point, drag: move it, right-click: delete it. Shift: without the grid.
 
-Ruler (like Cubase): click puts the playhead there; drag down to zoom in, up to zoom out, left / right to move the song (the bar you grabbed stays under the mouse); the mouse wheel over the ruler moves left / right; **Ctrl+drag** draws a new loop range; right-click inserts or deletes bars. **Home**: back to bar 1. **G / H / Z**: zoom out, in, fit.
+Ruler (like Cubase): click puts the playhead there; drag down to zoom in, up to zoom out, left / right to move the song (the bar you grabbed stays under the mouse); the mouse wheel over the ruler moves left / right; **Ctrl+drag** draws a new loop range; right-click inserts or deletes bars and changes the time signature. **Home**: back to bar 1. **G / H / Z**: zoom out, in, fit.
 
 A machine that moves its own knobs (its sequencer, a new pattern or kit) never touches your automation: your curve wins. AUTO writes only what your hand does, with the mouse, a controller or the phone.
 

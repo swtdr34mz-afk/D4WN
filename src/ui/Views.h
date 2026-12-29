@@ -164,6 +164,9 @@ private:
 };
 
 /* ------------------------------------------------------------------------------- top bar --- */
+/* the time signature's menu (TopBar.cpp) */
+void timeSigMenu (PopupMenu&, Session&, double beat, bool fromDisplay);
+
 class TopBar : public Component, public DragAndDropTarget, private Timer
 {
 public:
@@ -194,7 +197,7 @@ private:
     CapButton recMore { "", 29 };
     int chipsShown = 0;
     int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS: which ones are on */
-    friend struct TakesTest; friend struct CrackleTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
     Array<double> taps;
 public:
     void tap();
@@ -216,7 +219,7 @@ private:
     CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 }, live { "LIVE", 25 };
     CapButton bug { "", 37 }, chordsBtn { "CHORDS", 38 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
     CapButton paneL { "", 41 }, paneB { "", 42 }, paneR { "", 43 };
-    Rectangle<float> display, bpmArea, posArea;
+    Rectangle<float> display, bpmArea, posArea, sigArea;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
     void timerCallback() override
@@ -436,6 +439,7 @@ private:
     void gridMenu();
 public:
     void rulerMenu (double beat);       /* BEAT's ruler has the same one */
+    Rectangle<float> sigFlag (const bars::Change& c) const { return { beatToX (c.start) + (compact ? 24.0f : 32.0f), (float) barW() + (compact ? 4.0f : 11.0f), 31.0f, 14.0f }; }
 private:
     double rulerDown = 0, loopA = 0, loopB = 0;
     bool loopMoves = false;
@@ -668,7 +672,8 @@ private:
         repaint();
     }
     te::MidiNote* noteAt (Point<float>) const;
-    double snap (double b) const { return std::floor (b / grid) * grid; }
+    double songOf() const { auto* c = s.selectedClip(); return c != nullptr ? c->getStartBeat().inBeats() : 0.0; }   /* where the clip starts in the song: its bars are the song's */
+    double snap (double b) const { return bars::snap (*s.edit, b + songOf(), grid, true) - songOf(); }
 
     te::MidiNote* drag = nullptr;
     enum { none, move, resize, resizeL, erase } mode = none;
@@ -756,7 +761,9 @@ private:
     CapButton steps64 { "64", 57 }, steps128 { "128", 58 };
     CapButton pageBtn[8] { { "1", 59 }, { "2", 60 }, { "3", 61 }, { "4", 62 }, { "5", 63 }, { "6", 64 }, { "7", 65 }, { "8", 66 } };
     int viewPage = 0;
-    int perPage() const;    /* 32 steps when they fit, else 16: more steps than that go into pages */
+    int perPage() const;    /* the steps of a bar: more than that go into pages */
+    void pageNames (int playing);
+    bars::Sig shownSig;
     int numPages() const;
     CapButton steps16 { "16", 41 }, steps32 { "32", 42 }, clear { "CLEAR", 43 }, random { "RANDOM", 44 }, addCh { "CHANNEL", 45 }, racksBtn { "RACKS", 53 };
     /* what the pads show and edit: the steps, or per step (Elektron style) velocity, chance, length */
@@ -1074,7 +1081,7 @@ private:
         te::EditItemID track, clip, slotID;
         int scene = -1;                    /* -1: nothing is being recorded */
         bool audio = false, step = false, began = false, closing = false, filled = false, clickMine = false, clickWas = false, clickRecOnly = false;
-        double start = -1, len = 0;        /* len 0: until you click it again */
+        double start = -1, len = 0, barLen = 4;        /* len 0: until you click it again */
         double startSec = 0;               /* audio: the same moment on the engine's clock */
         Sync last;
         double lastMs = 0;
@@ -1324,7 +1331,7 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
-    friend struct TakesTest; friend struct CrackleTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
     PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
@@ -1354,7 +1361,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest; friend struct CrackleTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
 public:
     static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1500,7 +1507,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
-    friend struct TakesTest; friend struct CrackleTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);

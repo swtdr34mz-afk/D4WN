@@ -15,7 +15,7 @@ struct StageBlock { int fx = 0; double start = 0, len = 1; float x0 = 0.5f, y0 =
 struct StageGrid
 {
     static constexpr int most = 256;
-    double length = 16;                    /* beats: 4, 8, 16, 32, 64 */
+    double length = 16;                    /* beats: 1, 2, 4, 8, 16 bars */
     std::vector<StageBlock> blocks;
 
     /* the smallest step you can paint: 1/16, on the long ones 1/8 and a beat */
@@ -53,7 +53,7 @@ struct StageGrid
     {
         StageGrid g; size_t p = t.find (';');
         const double l = std::atof (t.substr (0, p).c_str());
-        g.length = l == 4 || l == 8 || l == 32 || l == 64 ? l : 16;
+        g.length = l >= 1 && l <= 64 ? l : 16;          /* whole bars of the song's time signature */
         auto c01 = [] (double v) { return (float) std::min (1.0, std::max (0.0, v)); };
         while (p != std::string::npos && (int) g.blocks.size() < most)
         {

@@ -4,11 +4,6 @@
 #include "Session.h"
 #include "ui/Theme.h"
 
-static double barBeats (te::Edit& e)
-{
-    if (auto* ts = e.tempoSequence.getTimeSig (0)) return jmax (1.0, 4.0 * ts->numerator.get() / jmax (1, ts->denominator.get()));
-    return 4.0;
-}
 static double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
 static te::TimePosition timeOf (te::Edit& e, double beat) { return e.tempoSequence.toTime (te::BeatPosition::fromBeats (beat)); }
 
@@ -16,7 +11,6 @@ static te::TimePosition timeOf (te::Edit& e, double beat) { return e.tempoSequen
 Session::FinishLoop Session::finishLoop() const
 {
     FinishLoop f;
-    f.barBeats = barBeats (*edit);
     double a = 1.0e9, b = 0.0;
     for (auto* t : tracks())
         if (! isReturnTrack (*t))
@@ -29,8 +23,10 @@ Session::FinishLoop Session::finishLoop() const
         a = beatOf (*edit, tr.getLoopRange().getStart()); b = beatOf (*edit, tr.getLoopRange().getEnd());
         f.fromLoop = true;
     }
-    f.start = std::floor (a / f.barBeats + 0.02) * f.barBeats;
-    f.bars = jlimit (1, 16, (int) std::ceil ((b - f.start) / f.barBeats - 0.02));
+    const auto first = bars::at (*edit, a + 0.08);
+    f.start = first.start; f.bar = first.index;
+    f.bars = jlimit (1, 16, (int) std::ceil (bars::count (*edit, f.start, b) - 0.02));
+    f.barBeats = bars::span (*edit, f.start, f.bars) / f.bars;      /* (bars of different lengths in the loop: the mean, a block is always whole loops) */
     f.more = songEnd > f.start + f.bars * f.barBeats + 0.05 || (f.start > 0.05 && a > 0.05 && f.fromLoop);
     for (auto* t : tracks())
     {
@@ -77,7 +73,9 @@ bool Session::finishSong (const FinishLoop& f, const finish::Plan& plan)
     selectClip (nullptr);
     auto& um = edit->getUndoManager();
     um.beginNewTransaction ("F1N1SH");
-    const double L = f.bars * f.barBeats, from = f.start, to = f.start + L;
+    const double L = f.bars * f.barBeats, from = f.start, to = f.start + L, lastBar = bars::at (*edit, to - 0.01).len();
+    std::vector<bars::Change> sigs { { 0.0, bars::at (*edit, from).sig } };
+    for (auto& c : bars::changes (*edit)) if (c.start > from + 0.01 && c.start < to - 0.01) sigs.push_back ({ c.start - from, c.sig });
 
     /* the loop, taken out as copies: everything on the timeline makes room */
     struct Src { ValueTree state; String name; te::TrackItem::Type type; double a, b; te::TimeDuration offset; bool whole = false; double loopLen = 0; };
@@ -165,7 +163,7 @@ bool Session::finishSong (const FinishLoop& f, const finish::Plan& plan)
             int e = k + 1;
             const bool isDrums = f.tracks[i].role == finish::drums;
             while (e < nBlocks && i < plan.blocks[(size_t) e].on.size() && plan.blocks[(size_t) e].on[i] == lanes && ! (isDrums && plan.blocks[(size_t) e - 1].cut)) ++e;
-            const double b0 = starts[(size_t) k], b1 = starts[(size_t) e] - (isDrums && plan.blocks[(size_t) e - 1].cut ? f.barBeats : 0.0);
+            const double b0 = starts[(size_t) k], b1 = starts[(size_t) e] - (isDrums && plan.blocks[(size_t) e - 1].cut ? lastBar : 0.0);
             k = e;
             if (lanes == 0) continue;
             for (auto& x : src[i])
@@ -189,6 +187,12 @@ bool Session::finishSong (const FinishLoop& f, const finish::Plan& plan)
                 c->setColour (theme::trackColour (3 + std::abs (name.hashCode()) % 8));
             k = e;
         }
+    /* the song counts like the loop did, round after round */
+    {
+        std::vector<bars::Change> all;
+        for (double r = 0; r < jmax (L, at) - 0.01; r += L) for (auto& c : sigs) all.push_back ({ r + c.start, c.sig });
+        bars::write (*edit, all, &um);
+    }
     um.beginNewTransaction();
     tr.looping = false;
     tr.setPosition (te::TimePosition());
