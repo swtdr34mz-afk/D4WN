@@ -4494,6 +4494,7 @@ private:
                 v.session.edit->clickTrackEnabled = true;
                 v.session.edit->setCountInMode (te::Edit::CountIn::twoBar);
             }
+            if (args.contains ("desk")) v.demoDesk();   /* the CONTROL ROOM on the right */
             if (args.contains ("meters")) v.demoMeters();
             /* every button asked whether it is lit - hidden ones too (the neon asks them all; a crash here once
                killed the start on Windows: the master's mute asked a track the master doesn't have) */

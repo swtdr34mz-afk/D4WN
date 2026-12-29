@@ -3549,7 +3549,7 @@ static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
 static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s), desk (s, h)
 {
     arrange.lowerOpen = [this] { return lower >= 0; };
     arrange.synthShown = [this] { return lower == pluginT; };
@@ -3569,9 +3569,15 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
-    zoneTab.isOn = [this] { return zoneOpen; };
-    zoneTab.onClick = [this] { showZone (! zoneOpen); };
-    zoneOpen = s.uiSetting ("shelf", 1) != 0; zone.setVisible (zoneOpen);
+    zoneTab.isOn = [this] { return zoneOpen && ! deskSide; };
+    zoneTab.onClick = [this] { showSide (false); };
+    addChildComponent (desk);
+    addAndMakeVisible (deskTab); deskTab.textHeight = 11.0f;
+    deskTab.isOn = [this] { return deskShown(); };
+    deskTab.onClick = [this] { showSide (true); };
+    deskTab.setTooltip ("CONTROL ROOM: the channel of the selected track with everything on it, and the MASTER beside it, in the place of the INSTRUMENTS");
+    zoneOpen = s.uiSetting ("shelf", 1) != 0; deskSide = s.uiSetting ("controlRoom", 0) != 0;
+    zone.setVisible (zoneOpen && ! deskSide); desk.setVisible (deskShown());
     zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
     playKeys = std::make_unique<PlayKeys> (s); addChildComponent (*playKeys);
     addAndMakeVisible (playTab); playTab.textHeight = 11.0f;
@@ -3662,6 +3668,7 @@ void TrackView::adopt (Component& drums, MixView& mix)
     drumsC = &drums; mixC = &mix;
     addChildComponent (drums);
     addChildComponent (mix);
+    mix.place (false, deskShown());
     setLower (lower);
 }
 
@@ -3804,7 +3811,17 @@ void TrackView::showPlayKeys (bool on)
 void TrackView::showZone (bool on)
 {
     zoneOpen = on; s_.setUiSetting ("shelf", on ? 1 : 0);
-    zone.setVisible (on); resized(); repaint();
+    zone.setVisible (on && ! deskSide); desk.setVisible (on && deskSide);
+    if (mixC != nullptr && mixC->getParentComponent() == this) mixC->place (false, deskShown());
+    resized(); repaint();
+}
+
+void TrackView::showSide (bool controlRoom)
+{
+    const bool close = zoneOpen && deskSide == controlRoom;
+    deskSide = controlRoom; s_.setUiSetting ("controlRoom", controlRoom ? 1 : 0);
+    showZone (! close);
+    if (onSide) onSide();
 }
 
 void TrackView::setLower (int which)
@@ -3865,6 +3882,7 @@ void TrackView::resized()
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (4);
+    deskTab.setBounds (tabs.removeFromRight (116)); tabs.removeFromRight (4);
     playTab.setBounds (tabs.removeFromRight (100)); tabs.removeFromRight (6);
     if (playKeys->isVisible()) playKeys->setBounds (r.removeFromBottom (PlayKeys::tall));
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
@@ -3877,7 +3895,8 @@ void TrackView::resized()
         if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (108))); tabs.removeFromLeft (wide (4)); }
     tabs.removeFromLeft (wide (12));
     for (auto* b : { &popOut, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : 106))); tabs.removeFromLeft (wide (4)); }
-    if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
+    if (deskShown()) desk.setBounds (r.removeFromRight (jlimit (272, 320, getWidth() / 5)));
+    else if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     if (lower < 0) { upper.setBounds (r); return; }
     auto* lc = lowerComp (lower);
     if (lc == nullptr) { upper.setBounds (r); return; }

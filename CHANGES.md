@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- CONTROL ROOM, a button at the bottom next to INSTRUMENTS: the channel of the track you picked, with everything on it (inserts, EQ, compressor, sends, fader), and the MASTER at the very right, always in view in TRACK and BEAT. It stands in the place of the INSTRUMENTS, so the song keeps its room: one click switches between the two, the same button again closes it
+- OPEN MASTERING stands where you mix: in the big MIX. The MIX tab under the song leaves it out, and its MASTER too while the CONTROL ROOM shows it, so more channels fit
+- Fixed: PRE and WAVE in the mixer opened only after the window had changed its size
 
 ## 14.3
 - Key editor: you see which note it is now. The key of the note under the mouse lights up with its name (F#2), and every note with room for it carries its name

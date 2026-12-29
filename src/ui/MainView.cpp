@@ -48,6 +48,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.zoneHere = [this] (int z) { return z == 0 ? top.view != 2 && top.view != 3 : top.view == 1; };      /* (MIX is one big room) */
     top.zoneShown = [this] (int z) { return z == 0 ? inspectorShown : z == 1 ? track.lowerTab() >= 0 : track.zoneShown(); };
     top.onZone = [this] (int z) { toggleZone (z); };
+    track.onSide = [this] { top.zonesChanged(); };
     inspector.view = [this] { 
         auto* sel = session.selectedTrack();
         return top.view == 1 && (track.lowerTab() == TrackView::drumsT || (track.beatShown() && sel != nullptr && session.isRack (*sel))) ? 0 : top.view; };   /* a drum in the hand: the inspector edits its lane */
@@ -1034,7 +1035,8 @@ void MainView::openPalette()
     add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
     add ("VIEW", "INSPECTOR on / off", "F7", [this] { toggleZone (0); });
     add ("VIEW", "BOTTOM panel on / off", "", [this] { toggleZone (1); });
-    add ("VIEW", "INSTRUMENTS on / off", "", [this] { toggleZone (2); });
+    add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (false); });
+    add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (true); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
