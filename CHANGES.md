@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Plugins of other makers with a panel of a fixed size are only made smaller by whole pixels now. At an odd size Addictive Drums 2 stumbled over half a pixel and took D4WN down with it, this should be over. If no such size fits, the panel at the bottom opens taller, or OWN WINDOW is offered <!-- no-announce -->
 
 ## 14.4
 - CONTROL ROOM, a button at the bottom next to INSTRUMENTS: the channel of the track you picked, with everything on it (inserts, EQ, compressor, sends, fader), and the MASTER at the very right, always in view in TRACK and BEAT. It stands in the place of the INSTRUMENTS, so the song keeps its room: one click switches between the two, the same button again closes it <!-- no-announce -->
