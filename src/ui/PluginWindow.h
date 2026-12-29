@@ -293,7 +293,9 @@ std::unique_ptr<Component> PluginWindow::create (te::Plugin& plugin)
 void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
+    if (auto* x = dynamic_cast<te::ExternalPlugin*> (&plugin)) Logger::writeToLog ("PLUGIN: opening the window of " + x->getName());
     setEditor (plugin.createEditor());
+    if (auto* x = dynamic_cast<te::ExternalPlugin*> (&plugin)) Logger::writeToLog ("PLUGIN: " + x->getName() + " is open");
     const bool keep = updateStoredBounds;
     updateStoredBounds = false;
     restoreSize();

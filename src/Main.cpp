@@ -49,6 +49,8 @@ namespace tracktion { inline namespace engine { extern std::function<void (const
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
+void windowsCrashDump (void* exceptionPointers, const wchar_t* file);
+void windowsCrashTest();
 #if JUCE_WINDOWS
 void quietCrashDialogs();
 #endif
@@ -109,6 +111,9 @@ public:
             report << SystemStats::getStackBacktrace();
             if (auto* l = Logger::getCurrentLogger()) l->writeToLog (report);
             logFile().getSiblingFile ("crash.txt").replaceWithText (report);   /* the last crash, easy to find and send */
+           #if JUCE_WINDOWS
+            windowsCrashDump (info, logFile().getSiblingFile ("crash.dmp").getFullPathName().toWideCharPointer());
+           #endif
         });
         /* an exception nobody caught ends a program without a crash in Windows' eyes (abort, no report):
            D4WN writes down what it was first */
@@ -137,6 +142,9 @@ public:
             });
         auto args = StringArray::fromTokens (cmd, true);
         if (! args[0].startsWith ("--") && StartScreen::wanted()) { startWithScreen(); return; }
+       #if JUCE_WINDOWS
+        if (args[0] == "--crashtest") { windowsCrashTest(); quit(); return; }
+       #endif
         makeEngine(); openAudio(); teachEngine();
         if (args[0] == "--appicon")   /* the program icon (resources/d4wn-icon.png): the sun of the logo on a dark tile */
         {
@@ -268,6 +276,16 @@ public:
             }
         };
         engine = std::make_unique<te::Engine> (DAW_APP_NAME, std::make_unique<ExtendedUIBehaviour>(), std::make_unique<Behaviour> (audioRecover));
+        /* every plugin is written down before it is loaded: a crash has a name then */
+        auto& pm = engine->getPluginManager();
+        pm.createPluginInstance = [load = pm.createPluginInstance] (const PluginDescription& d, double rate, int block, String& error)
+        {
+            Logger::writeToLog ("PLUGIN: loading " + d.name + " " + d.version + " (" + d.pluginFormatName + ", " + d.manufacturerName + ") " + d.fileOrIdentifier);
+            const auto t0 = Time::getMillisecondCounter();
+            auto p = load (d, rate, block, error);
+            Logger::writeToLog ("PLUGIN: " + d.name + (p != nullptr ? " loaded, " + String (Time::getMillisecondCounter() - t0) + " ms, " + String (p->getTotalNumInputChannels()) + " in, " + String (p->getTotalNumOutputChannels()) + " out" : " did not load: " + error));
+            return p;
+        };
         if (audioRecover)
         {
             Logger::writeToLog ("Audio guard: the last run died while opening audio (" + lastAudio + ") - starting with the default device");

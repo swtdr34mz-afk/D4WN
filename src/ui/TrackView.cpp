@@ -2160,13 +2160,13 @@ PianoRoll::PianoRoll (Session& se) : s (se)
     startTimerHz (30);
 }
 
-PianoRoll::~PianoRoll() { s.removeChangeListener (this); }
+PianoRoll::~PianoRoll() { holdKey (-1); s.removeChangeListener (this); }
 
 void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { shownClip = id; sel.clear(); stepPos = 0; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); needFit = true; autoFit(); }
+    if (id != shownClip) { holdKey (-1); shownClip = id; sel.clear(); stepPos = 0; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); needFit = true; autoFit(); }
     else if (folded) refold();
     repaint();
 }
@@ -2594,9 +2594,11 @@ void PianoRoll::paint (Graphics& g)
         {
             g.setColour (theme::dark (0xff1b1c1f));
             g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f);
+            if (n == keyDown) { g.setColour (theme::GLOW.withAlpha (0.85f)); g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f); }
         }
         else
         {
+            if (n == keyDown) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.fillRect (0.0f, y + 1, (float) keyW - 1.0f, noteH - 1); }
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
         }
@@ -2643,6 +2645,7 @@ void PianoRoll::mouseDown (const MouseEvent& e)
         paintVelocity (e.position);
         return;
     }
+    if (const int k = keyAt (e.position); k >= 0 && ! e.mods.isPopupMenu()) { grabKeyboardFocus(); holdKey (k); return; }
     if (c == nullptr || ! area().contains (e.getPosition())) return;
     grabKeyboardFocus();
     prune();
@@ -2682,7 +2685,7 @@ void PianoRoll::mouseDown (const MouseEvent& e)
         const float x0 = beatToX (n->getStartBeat().inBeats()), x1 = beatToX ((n->getStartBeat() + n->getLengthBeats()).inBeats());
         const float edge = jmin (7.0f, (x1 - x0) * 0.3f);   /* both ends: drag to make it longer or shorter */
         mode = e.position.x > x1 - edge ? resize : e.position.x < x0 + edge ? resizeL : move;
-        if (mode == move) audition (n->getNoteNumber());
+        audition (n->getNoteNumber());      /* its ends too: a short note is hardly anything else */
     }
     else
     {
@@ -2723,6 +2726,7 @@ void PianoRoll::paintVelocity (Point<float> p)
 
 void PianoRoll::mouseDrag (const MouseEvent& e)
 {
+    if (keyDown >= 0) { if (const int k = keyAt (e.position.withX (4.0f)); k >= 0 && k != keyDown) holdKey (k); return; }
     if (painting)
     {
         /* drawing across: every note passed on the way, at the height under the mouse */
@@ -2786,12 +2790,37 @@ void PianoRoll::mouseDrag (const MouseEvent& e)
     repaint();
 }
 
-/* stopped: a short hit of the note on the clip's track, so you hear what you set */
+/* the keys on the left: held, they play the clip's track, and slide from one to the next */
+int PianoRoll::keyAt (Point<float> p) const
+{
+    if (s.selectedClip() == nullptr || p.x < 0.0f || p.x >= (float) keyW || p.y < (float) headH || p.y >= (float) (getHeight() - velH)) return -1;
+    const int n = yToNote (p.y);
+    return n >= 0 && n < 128 ? n : -1;
+}
+
+void PianoRoll::holdKey (int note)
+{
+    static const te::MPESourceID src = te::createUniqueMPESourceID();
+    if (keyDown >= 0 && s.edit != nullptr)
+        if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, keyTrack))) t->injectLiveMidiMessage (MidiMessage::noteOff (1, keyDown), src);
+    keyDown = -1;
+    if (auto* c = s.selectedClip(); note >= 0 && c != nullptr)
+        if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) { keyDown = note; keyTrack = t->itemID; t->injectLiveMidiMessage (MidiMessage::noteOn (1, note, (uint8) 100), src); }
+    repaint();
+}
+
+/* a short hit of the note on the clip's track, so you hear what you touch - unless the song plays just this note now */
 void PianoRoll::audition (int note)
 {
     lastHeard = note;
     auto* c = s.selectedClip();
-    if (c == nullptr || s.edit->getTransport().isPlaying()) return;
+    if (c == nullptr) return;
+    if (s.edit->getTransport().isPlaying())
+    {
+        const double at = playheadInClip();
+        for (auto* n : c->getSequence().getNotes())
+            if (n->getNoteNumber() == note && at >= n->getStartBeat().inBeats() - 0.5 && at < (n->getStartBeat() + n->getLengthBeats()).inBeats()) return;
+    }
     auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack());
     if (t == nullptr) return;
     static const te::MPESourceID src = te::createUniqueMPESourceID();
@@ -2806,6 +2835,7 @@ void PianoRoll::audition (int note)
 
 void PianoRoll::mouseUp (const MouseEvent& e)
 {
+    if (keyDown >= 0) { holdKey (-1); return; }
     if (painting) { painting = false; return; }
     if (banding && band.getWidth() < 3 && band.getHeight() < 3 && bandToggle != nullptr)
     {
