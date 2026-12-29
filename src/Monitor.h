@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* CONTROL ROOM: the last stop before the speakers (after the reference, before the ear protection). It measures the mix
+/* MONITOR (in the big MIX): the last stop before the speakers (after the reference, before the ear protection). It measures the mix
  * (loudness after EBU R128 / ITU BS.1770: momentary, short-term, integrated; true peak; stereo correlation; a spectrum)
  * and changes only what you hear: MONO, DIM, L/R swapped, one side's polarity flipped, a trim per speaker set.
  * Never in an export: a bounce is always the plain mix. */
@@ -15,7 +15,7 @@ public:
     ~MonitorPlugin() override { notifyListenersOfDeletion(); }
     static const char* getPluginName() { return "D4WN Control Room"; }
     static inline const char* xmlTypeName = "d4wnMonitor";
-    String getName() const override { return "CONTROL ROOM"; }
+    String getName() const override { return "MONITOR"; }
     String getPluginType() override { return xmlTypeName; }
     String getShortName (int) override { return "CR"; }
     String getSelectableDescription() override { return "D4WN control room"; }

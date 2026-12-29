@@ -986,7 +986,7 @@ private:
 
 /* ----------------------------------------------------------------------------- MIX ROOM --- */
 /* MIX at the top: a room of its own for mixing and mastering. PRO: the channel in detail on the left, the big mixer
-   with the song's parts above it, the CONTROL ROOM on the right (what you hear, on which speakers, A/B versions of the
+   with the song's parts above it, MONITOR on the right (what you hear, on which speakers, A/B versions of the
    mix, loudness, true peak, correlation, spectrum). BEGINNER: the mixer and a simple panel (target, traffic light,
    mono check, reference). The mixer itself is the same one as in the lower zone - it moves in here. */
 class MixRoom : public Component, private ChangeListener, private Timer
@@ -1648,6 +1648,7 @@ public:
     static StringArray swtdFiles();   /* every .vst3 in the VST3 folders, by path (nothing is opened) */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
+    void showInstruments() { if (! track.zoneShown() || track.deskShown()) track.showSide (false); }
     void demoDesk() { const int side = session.uiSetting ("controlRoom", 0), open = session.uiSetting ("shelf", 1); if (! track.deskShown()) track.showSide (true); session.setUiSetting ("controlRoom", side); session.setUiSetting ("shelf", open); /* (a picture changes nothing) */ MessageManager::getInstance()->runDispatchLoopUntil (200); track.controlRoom().demoMeters(); track.controlRoom().demoWave(); }
     MasterPage* masterPageNow() { setView (2); return mix.masterPageNow(); }
     void demoScan() { setView (2); mix.demoScan(); }

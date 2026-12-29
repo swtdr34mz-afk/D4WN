@@ -1859,7 +1859,7 @@ struct ChannelDetail : Component, private ChangeListener
     ChannelRows dyn { s }, sendRows { s };
 };
 
-/* ---- CONTROL ROOM: what you hear, where, which mix; the meters ---- */
+/* ---- MONITOR (the right side of MIX): what you hear, where, which mix; the meters ---- */
 struct ControlRoom : Component, private Timer
 {
     explicit ControlRoom (Session& se) : s (se)
@@ -2022,7 +2022,7 @@ struct ControlRoom : Component, private Timer
         g.setColour (Colour (0x14ffffff));
         g.drawVerticalLine (0, 0, (float) getHeight());
         auto r = getLocalBounds().reduced (14, 10);
-        print (g, "CONTROL ROOM", r.removeFromTop (28).toFloat(), Justification::centredLeft, 17.0f, TEXT);
+        print (g, "MONITOR", r.removeFromTop (28).toFloat(), Justification::centredLeft, 17.0f, TEXT);
         label (g, "LISTEN TO", src[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));
         if (auto* rp = refPlug(); rp != nullptr && rp->loaded()) print (g, rp->name, src[1]->getBounds().translated (0, 26).withHeight (12).toFloat(), Justification::centredLeft, 9.0f, DIM);
         label (g, "MIX VERSION", ab[0]->getBounds().translated (0, -16).withHeight (14).withWidth (200));

@@ -249,7 +249,7 @@ public:
     /* ---------------------------------------------------------------- loading, in steps: one after the other, or under the start screen */
     void makeEngine()
     {
-        /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, CONTROL ROOM, SAFETY ...):
+        /* the master carries more than four things (EQ, COMP, MASTER, STR34M1X, REFERENCE, MONITOR, SAFETY ...):
            the engine's default limit of four silently refused the rest */
         /* the audio guard: did the last run die while an audio interface was being opened? Then the saved device is
            not opened again (it would crash again, at every start) - D4WN starts with the default one and says so */
@@ -2744,7 +2744,7 @@ private:
                     MessageManager::getInstance()->runDispatchLoopUntil (700);
                     bool on = false;
                     for (auto* p : v.session.edit->getMasterPluginList()) on |= dynamic_cast<MonitorPlugin*> (p) != nullptr;
-                    expect (on, "CONTROL ROOM sits on the master");
+                    expect (on, "MONITOR sits on the master");
                 }
             if (args.contains ("foreign"))   /* other makers' plugins (a file or a folder after the word): found, loaded, window opened, kept by the song */
             {
@@ -3256,6 +3256,7 @@ private:
                 expect (icons::code ("TESTFLOETE") == "TFL" && icons::shortName ("TESTFLOETE") == "TFL TILE" && icons::lookOf ("TESTFLOETE", false).accent == 0xffa0b0c0u, "cards: the tile");
                 expect (card::fits ("TESTFLOETE") == microtune::Fits::SWITCH && card::fits ("TESTCHOR") == microtune::Fits::NOBEND, "cards: the bend");
                 expect (Session::isLinkMachine ("TESTTROMMEL") && ! Session::isLinkMachine ("TESTFLOETE"), "cards: the BEAT machine");
+                v.showInstruments();      /* (another test may run beside this one, with the same settings, and have the CONTROL ROOM open) */
                 se.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300);
                 expect (v.shelfTabs() == StringArray ({ "SYNTH", "INSTR", "DRUM", "PEDALS", "VOICES", "FX" }), ("cards: a shelf for what is new: " + v.shelfTabs().joinIntoString (" ")).toRawUTF8());
                 {   /* found by SCAN FOR NEW, nobody asks for its card: it stands where it belongs anyway. The second one's card comes later than the plugin */
