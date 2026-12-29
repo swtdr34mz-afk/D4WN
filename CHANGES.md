@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- VOICE DUCK: talk over your song, for a video or a stream, and the music steps back while you do. It is in the menu of the small arrow beside REC: pick your microphone and how far down. Your voice can run through a track of its own in D4WN, with EQ, compressor and gate, and stays up while everything else goes down. D4WN is as quick as your sound card here, so your headphones and OBS get the same thing. Exports are never touched
 
 ## 14.9
 - Take the playhead with the mouse and drag it, by the small grip in the ruler or by its line in TRACK. Hold it at the edge and the song moves along, all the way back to 0. In BEAT by the grip <!-- no-announce -->

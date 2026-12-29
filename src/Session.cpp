@@ -145,10 +145,13 @@ Session::Session (te::Engine& e) : engine (e)
     po16 = std::make_unique<Po16> (*this);
     po16->scan();
     clockIn = std::make_unique<ClockFollow> (*this);
+    duck = std::make_unique<VoiceDuck> (e);
+    duck->resume();
 }
 
 Session::~Session()
 {
+    duck.reset();
     songEar.reset();
     clockIn.reset();
     po16.reset();
@@ -612,7 +615,7 @@ struct Session::ClockFollow : AsyncUpdater, private Timer
 
     void timerCallback() override
     {
-        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); if (s.edit != nullptr) s.matches.tend (*s.edit); }
+        if (++tick % 6 == 0) { s.tendExternals(); s.tendCopycat(); s.tendDuck(); if (s.edit != nullptr) s.matches.tend (*s.edit); }
         if (const auto p = s.clockMaster(); p != port) { port = p; pull (0); leads = false; error = 0; if (port.isNotEmpty()) { const auto st = now(); starts = st.starts; stops = st.stops; } }
         if (port.isEmpty() || s.edit == nullptr) return;
         const auto st = now();
@@ -1436,7 +1439,41 @@ static const Identifier inputID ("d4wnInput");
 
 void Session::openAudioInputs() const
 {
-    if (d4wn::inputs::ensure (engine)) const_cast<Session*> (this)->enableInputs();
+    if (! d4wn::inputs::ensure (engine)) return;
+    const_cast<Session*> (this)->enableInputs();
+    if (duck != nullptr) duck->resume();      /* it waited for the inputs */
+}
+
+void Session::setVoiceDuck (bool on)
+{
+    if (on) openAudioInputs();
+    if (! duck->setOn (on)) { say ("VOICE DUCK: no microphone here. Pick a sound card with an input in SETUP"); return; }
+    if (! on) { say ("VOICE DUCK off: the music stays where it is"); return; }
+    tendDuck();
+    const te::AudioTrack* mine = nullptr;
+    for (auto* t : tracks()) if (isVoiceTrack (*t)) mine = t;
+    say ("VOICE DUCK on: talk into " + duck->mic() + " and the music goes " + String (VoiceDuck::depth()) + " dB down until you are done"
+         + (mine != nullptr ? ". " + mine->getName() + " is your voice and stays up" : String()));
+}
+
+bool Session::isVoiceTrack (te::AudioTrack& t) const
+{
+    if (duck == nullptr || isHardware (t) || ! hearsInput (t)) return false;
+    const auto in = inputOf (t); const int at = duck->place();
+    if (in.isEmpty() || at < 0) return false;
+    for (auto* w : engine.getDeviceManager().getWaveInputDevices())
+        if (w->getName() == in) for (auto& c : w->getChannels()) if (c.indexInDevice == at) return true;
+    return false;
+}
+
+void Session::tendDuck()
+{
+    if (duck == nullptr || edit == nullptr) return;
+    const bool on = duck->isOn();
+    if (! on && ! duckTended) return;
+    duckTended = on;
+    /* (a return rings out by itself: what goes into it is already down) */
+    for (auto* t : tracks()) if (auto* v = t->getVolumePlugin()) v->d4wnSpared = ! on || isReturnTrack (*t) || isVoiceTrack (*t);
 }
 
 StringArray Session::audioInputs() const

@@ -41,6 +41,8 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## MIDI channels of a keyboard
 - src/OneChannel.h (test: tests/onechannel_test.cpp), called for every message of a real MIDI port (ClockIn.h `take`): a keyboard with one channel goes to channel 1, live and into recordings, as drawn clips do. MPE, splits, channel 10, DAW ports and a hardware synth on AS IT IS PLAYED keep theirs.
 - Came from #446 (ASYX on a Mac: drawn clips play, keys and REC are silent). Not tried with ASYX itself, the reporter was asked for his channel.
+## VOICE DUCK
+- src/VoiceDuckDsp.h (who talks, the glide; tests/voiceduck_test.cpp), src/VoiceDuck.h (a second callback on the sound card hears the microphone; settings in voiceduck.settings, not in the song), `Session::tendDuck` (which faders go down), engine patch "voice duck" (the glide in VolumeAndPanPlugin). Returns, groups, the master and the track one hears the microphone through (`isVoiceTrack`) are spared. Self-test: in `hands`. Made for: RME Babyface over ASIO, voice on a track, OBS records only D4WN. Not tried with a real interface yet.
 ## AUTO GAIN
 - src/GainMeter.h (the ear, plain C++, tests/gain_test.cpp), src/GainStager (plan and set), src/ui/GainWindow.h. Self-tests `autogain`, `autogainlive` (needs a sound card, ALSA's null will do).
 - It listens in the channel's EQ (`lendEar`: an EQ that is off is on for the time being and lets everything through, `d4wnLent` in its state; a copy or a saved song turns it off again) and sets PRE's GAIN. Measured behind PRE, so doing it twice changes nothing.

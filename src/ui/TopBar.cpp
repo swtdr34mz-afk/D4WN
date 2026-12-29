@@ -124,6 +124,11 @@ TopBar::TopBar (Session& se) : s (se)
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (autoW));
     };
     autoW.setTooltip ("AUTO: write automation - play, turn any knob, it is recorded. Stop: the lane shows under the track, edit it with the pencil");
+    addAndMakeVisible (duckBtn);
+    duckBtn.isOn = [this] { return s.duck != nullptr && s.duck->isOn(); };
+    duckBtn.onClick = [this] { s.setVoiceDuck (! duckBtn.isOn()); };
+    duckBtn.onRightClick = [this] { duckMenu().showMenuAsync (PopupMenu::Options().withTargetComponent (duckBtn)); };
+    duckBtn.setTooltip ("VOICE DUCK: the music steps back while you talk. Orange: it hears you. Click: off, right-click: which microphone, how far down");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -159,6 +164,8 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("AUTO: write what you turn as automation", true, autoW.isOn(), [this] { autoW.onClick(); });
         const int n = s.overriddenCount();
         m.addItem (n > 0 ? "Automation back on (" + String (n) + (n == 1 ? " knob was turned by hand)" : " knobs were turned by hand)") : String ("Automation back on"), n > 0, false, [this] { s.reenableAutomation(); });
+        m.addSectionHeader ("TALKING OVER YOUR SONG (A VIDEO, A STREAM)");
+        m.addSubMenu ("VOICE DUCK: the music steps back while you talk", duckMenu(), true, nullptr, duckBtn.isOn());
         m.addSectionHeader ("PLAYED WITHOUT REC?");
         m.addItem ("CAPTURE: the last notes you played become a clip  (Ctrl+Shift+R)", [this] { capture(); });
         m.addItem ("R3W1ND: the last 2 minutes of every input become clips", [this] { rewind.onClick(); });
@@ -261,11 +268,28 @@ TopBar::TopBar (Session& se) : s (se)
     startTimerHz (30);
 }
 
+PopupMenu TopBar::duckMenu()
+{
+    PopupMenu m, mic, far, ear;
+    const bool on = duckBtn.isOn();
+    m.addItem (on ? "On (click: off)" : "Switch it on", true, on, [this] { duckBtn.onClick(); });
+    const auto mics = s.duck->mics();      /* (closed inputs are not opened by looking at a menu) */
+    for (auto& n : mics) mic.addItem (n, true, s.duck->mic() == n, [this, n] { s.duck->setMic (n); if (! duckBtn.isOn()) duckBtn.onClick(); });
+    m.addSubMenu (mics.isEmpty() ? String ("Microphone: switch it on first") : "Microphone: " + s.duck->mic(), mic, ! mics.isEmpty());
+    const std::pair<int, const char*> steps[] = { { 6, "a little" }, { 10, "still well there" }, { 16, "in the background" }, { 24, "nearly gone" } };
+    for (auto& [db, what] : steps) far.addItem (String (db) + " dB, " + what, true, VoiceDuck::depth() == db, [this, db = db] { s.duck->setDepth (db); });
+    m.addSubMenu ("How far down: " + String (VoiceDuck::depth()) + " dB", far);
+    const std::pair<int, const char*> ears[] = { { 0, "Normal (headphones)" }, { 8, "Less (speakers on, a loud room)" }, { 16, "Only when I am loud" } };
+    for (auto& [db, what] : ears) ear.addItem (what, true, VoiceDuck::extra() == db, [this, db = db] { s.duck->setExtra (db); });
+    m.addSubMenu ("How easily it hears you", ear);
+    return m;
+}
+
 /* what is switched on although its button is in REC's menu */
 int TopBar::chipMask() const
 {
     int m = 0, k = 0;
-    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn }) m |= (b->lit() ? 1 : 0) << k++;
+    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn, &duckBtn }) m |= (b->lit() ? 1 : 0) << k++;
     return m;
 }
 
@@ -319,7 +343,7 @@ void TopBar::resized()
     r.removeFromRight (8);
     chipsShown = chipMask();
     int k = 0;
-    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn })
+    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn, &duckBtn })
     {
         const bool on = (chipsShown >> k++) & 1, fits = r.getWidth() >= 52;
         b->setVisible (on && fits);

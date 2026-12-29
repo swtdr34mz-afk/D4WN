@@ -558,6 +558,25 @@ struct TakesTest
         const int mr = se.tracks().indexOf (mic);
         click (arr, arr.headerButton (mr, 3).getCentre()); wait (500);
         listen (l, r); ok (l > 0.05f && std::abs (l - r) < 0.03f * l, "monitor: the speaker is on, you hear yourself in the middle (" + String (l, 3) + " / " + String (r, 3) + ")");
+        {   /* VOICE DUCK: Line 1 is the voice, on a track you hear it through; the music here is the synth on Line 2, on a track of its own */
+            const int depth = VoiceDuck::depth(); const auto was = VoiceDuck::wantedMic(); se.duck->setDepth (16); se.duck->setMic ("Line 1");
+            const float voice = l;
+            TestCard::mic() = 0.0f; se.setVoiceDuck (true); wait (900);
+            ok (v.top.duckBtn.lit() && ! VoiceDuck::down && VoiceDuck::target == 0.0f, "VOICE DUCK: on, and nobody talks (" + se.duck->mics().joinIntoString (", ") + ")");
+            auto* fader = mic->getVolumePlugin(); te::VolumeAndPanPlugin* other = nullptr; for (auto* t : se.tracks()) if (t != mic && ! Session::isReturnTrack (*t)) other = t->getVolumePlugin();
+            ok (se.isVoiceTrack (*mic) && fader->d4wnSpared && other != nullptr && ! other->d4wnSpared && ! VoiceDuck::down, "VOICE DUCK: the track with the voice is spared, the others are not");
+            TestCard::mic() = 0.3f; wait (600); listen (l, r);
+            ok (VoiceDuck::down && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: your voice stays up (" + String (l, 3) + ", before " + String (voice, 3) + ")"); picture (v, "hands-duck.png");
+            /* the same sound, as if it were music */
+            fader->d4wnSpared = false; { const auto t0 = Time::getMillisecondCounter(); while (Time::getMillisecondCounter() - t0 < 700) { fader->d4wnSpared = false; wait (5); } }
+            TestCard::peak (0) = 0; { const auto t0 = Time::getMillisecondCounter(); while (Time::getMillisecondCounter() - t0 < 60) { fader->d4wnSpared = false; Thread::sleep (1); } } const float low = TestCard::peak (0);
+            ok (std::abs (Decibels::gainToDecibels (low / voice) + 16.0f) < 1.0f, "VOICE DUCK: a track that is not spared goes 16 dB down (" + String (Decibels::gainToDecibels (low / voice), 1) + ")");
+            TestCard::mic() = 0.0f; wait (1000); ok (! VoiceDuck::down, "VOICE DUCK: silence, it lets go");
+            se.duck->setMic ("Line 2"); TestCard::mic() = 0.3f; wait (3200); listen (l, r);
+            ok (! se.isVoiceTrack (*mic) && ! VoiceDuck::down && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: another input is not the microphone, and the way back ends where it was");
+            se.duck->setMic (was); se.duck->setDepth (depth); se.setVoiceDuck (false); wait (300); listen (l, r);
+            ok (! v.top.duckBtn.isVisible() && VoiceDuck::target == 0.0f && other->d4wnSpared && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: off, as before (" + String (l, 3) + ")");
+        }
         ok (! se.isArmed (*mic), "monitor: and nothing records");
         picture (v, "hands-monitor.png");
         se.togglePlay(); wait (500); listen (l, r); ok (l > 0.05f, "monitor: while the song plays too"); se.togglePlay(); wait (300);

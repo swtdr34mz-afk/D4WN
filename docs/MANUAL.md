@@ -161,6 +161,12 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
 
+**Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. DUCK stands lit beside the display while it is on and turns orange when it hears you. Two ways to have your voice in it:
+- **Through D4WN:** + TRACK > your microphone, switch on the speaker in the track's header. EQ, compressor (VOX) and gate work on your voice as on any track, and this track stays up while the others go down. A recorder like OBS then needs only one source: what D4WN plays.
+- **Past D4WN:** hear yourself straight from your interface and record the microphone in OBS.
+
+With speakers on instead of headphones the microphone hears the music too: set "How easily it hears you" to less. An export never contains any of it.
+
 **Played without REC?** D4WN hears every note anyway. When you stop, NEXT STEP in the INSPECTOR asks: **KEEP IT**, and it is a clip. The same by hand: REC's arrow > **CAPTURE** (Ctrl+Shift+R). **R3W1ND** there does it for sound: the last 2 minutes of every input become clips.
 
 **One main view.** TRACK is always on top; under it the lower zone has tabs (like Cubase's MixConsole / Editor /
