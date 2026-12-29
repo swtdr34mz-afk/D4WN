@@ -290,6 +290,18 @@ struct TakesTest
                 for (int y = 40; y < on.getHeight(); ++y) for (int x = 0; x < on.getWidth(); ++x) if (on.getPixelAt (x, y) != off.getPixelAt (x, y)) ++diff;
                 ok (kr.ghosts() && diff > 100 && kr.ghostButton().getX() > 0, "GHOSTS: one click and the other track's notes are there (" + String (diff) + ")"); { const auto size = v.getBounds(); v.setSize (1580, 900); kr.fitNow(); picture (v, "hands-ghosts.png"); v.setBounds (size); kr.fitNow(); wait (30); }
                 shot(); const auto b2 = kr.ghostButton().getCentre().toFloat(); kr.mouseDown (ev (kr, b2, b2)); ok (! kr.ghosts(), "GHOSTS: and gone"); if (had) kr.toggleGhosts();
+                {   /* the key of the note the mouse is at, with its name */
+                    const auto size = v.getBounds(); v.setSize (1580, 900); kr.fitNow(); wait (40);
+                    if (auto* mc = se.selectedClip(); mc != nullptr && mc->getSequence().getNumNotes() > 0)
+                    {
+                        auto* n = mc->getSequence().getNote (0); const auto at = kr.placeOf (*n).getCentre();
+                        kr.mouseMove (ev (kr, at, at, 0)); ok (kr.shownKey() == n->getNoteNumber(), "key editor: over a note its key is lit (" + PianoRoll::noteName (n->getNoteNumber()) + ")"); picture (v, "hands-names.png");
+                        kr.mouseDown (ev (kr, at, at)); ok (kr.shownKey() == n->getNoteNumber(), "key editor: and while it is held"); kr.mouseUp (ev (kr, at, at));
+                        const Point<float> none (at.x, 5.0f); kr.mouseMove (ev (kr, none, none, 0)); ok (kr.shownKey() < 0, "key editor: and dark again");
+                    }
+                    else ok (false, "key editor: a clip with notes");
+                    v.setBounds (size); kr.fitNow();
+                }
                 {   /* the keys on the left play, a note is heard wherever it is touched */
                     kr.fitNow(); const float y = (float) kr.getHeight() * 0.35f; const Point<float> k1 (10.0f, y), k2 (10.0f, y + 40.0f);
                     kr.mouseDown (ev (kr, k1, k1)); const int first = kr.heldKey(); kr.mouseDrag (ev (kr, k2, k1)); const int second = kr.heldKey(); kr.mouseUp (ev (kr, k2, k1));
