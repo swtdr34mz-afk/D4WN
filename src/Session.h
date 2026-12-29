@@ -7,6 +7,7 @@
 #include "Finish.h"
 #include "Common.h"
 #include "AudioInputs.h"
+#include "VoiceDuck.h"
 #include "Bars.h"
 #include "SwtdLink.h"
 #include "StripEq.h"
@@ -346,6 +347,11 @@ public:
     static void markComp (te::CompressorPlugin&, int type, float amount);  /* only what the knob and the name show */
     void stepBack (bool forward = false);                                  /* UNDO / REDO, heard at once */
     std::unique_ptr<Assistant> assist;                                     /* ASSIST: listens to a channel and sets its strip */
+    std::unique_ptr<VoiceDuck> duck;                                       /* VOICE DUCK: the music steps back while you talk */
+    void setVoiceDuck (bool on);
+    bool isVoiceTrack (te::AudioTrack&) const;                             /* you hear the microphone of VOICE DUCK through this track */
+    bool duckTended = false;
+    void tendDuck();                                                       /* a few times a second: which faders go down */
     std::unique_ptr<GainStager> gain;                                      /* AUTO GAIN: measures every channel and sets the GAIN in its PRE */
     match::Tender matches;                                                 /* MATCH: effects as loud as without them */
     std::function<void()> openGain;                                        /* the window: MainView */

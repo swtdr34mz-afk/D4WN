@@ -1307,3 +1307,37 @@ d4wn_patch(model/automation/modifiers/tracktion_${D4WN_MOD}Modifier.cpp
 [=[(secondsPerBeat * currentTimeSig.numerator)]=]
 [=[(secondsPerBeat * currentTimeSig.numerator * 4.0 / currentTimeSig.denominator)]=])
 endforeach()
+
+# "voice duck": VOICE DUCK (src/VoiceDuck.h) takes the tracks down at their faders while somebody talks, every fader with a glide of its
+# own. The track with the voice on it is spared, and so is everything D4WN does not name (groups, returns, the master). Never in an export.
+d4wn_patch(plugins/internal/tracktion_VolumeAndPan.h
+[=[    double smoothingRampTimeSeconds = 0.015;
+]=]
+[=[    double smoothingRampTimeSeconds = 0.015;
+
+    struct D4wnGlide { float db = 0, g = 1, inc = 0; int left = 0; };
+    std::atomic<bool> d4wnSpared { true };
+    static inline void (*d4wnDuck) (D4wnGlide&, float* const* channels, int numChannels, int numSamples, double rate, bool spared) = nullptr;
+]=]
+[=[    float lastVolumeBeforeMute = 0.0f;
+]=]
+[=[    float lastVolumeBeforeMute = 0.0f;
+    D4wnGlide d4wnGlide;
+]=])
+d4wn_patch(plugins/internal/tracktion_VolumeAndPan.cpp
+[=[                        smoothedGain.applyGain (buffer->getWritePointer (i, fc.bufferStartSample), fc.bufferNumSamples);
+                    }
+                }
+            }
+]=]
+[=[                        smoothedGain.applyGain (buffer->getWritePointer (i, fc.bufferStartSample), fc.bufferNumSamples);
+                    }
+                }
+            }
+
+            if (d4wnDuck != nullptr && ! fc.isRendering)
+            {
+                float* chans[2] = { buffer->getWritePointer (0, fc.bufferStartSample), numChansIn > 1 ? buffer->getWritePointer (1, fc.bufferStartSample) : nullptr };
+                d4wnDuck (d4wnGlide, chans, std::min (2, numChansIn), fc.bufferNumSamples, sampleRate, d4wnSpared.load());
+            }
+]=])

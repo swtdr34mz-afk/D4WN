@@ -1071,6 +1071,7 @@ void MainView::openPalette()
     add ("PLAY", "AUTO Q: recordings snap to the grid, on / off", "", [this] { top.press ("AUTO Q"); });
     add ("PLAY", "AUTO: write automation while it plays, on / off", "", [this] { top.press ("AUTO"); });
     add ("PLAY", "KEYS: play with the computer keyboard, on / off", "", [this] { top.press ("KEYS"); });
+    add ("PLAY", "VOICE DUCK: the music steps back while you talk, on / off", "", [this] { top.press ("DUCK"); });
     add ("VIEW", "FULL: the whole song", "Shift+F", [this] { top.press ("FULL"); });
     add ("PLAY", "MIDI CAPTURE: the last thing played as a clip", "Ctrl+Shift+R", [this] { top.capture(); });
     add ("EDIT", "Undo", "Ctrl+Z", [this] { session.stepBack(); });

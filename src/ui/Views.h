@@ -194,10 +194,12 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
-    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
+    CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, duckBtn { "DUCK", 30 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
     CapButton recMore { "", 29 };
     int chipsShown = 0;
-    int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS: which ones are on */
+    int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS, DUCK: which ones are on */
+    PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
+    bool duckLit = false;
     friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
     Array<double> taps;
 public:
@@ -208,7 +210,7 @@ public:
     static String clockText (double seconds, bool tenths = true);
     SoloLamp solo { s };
     void positionMenu();
-    void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
+    void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind, &duckBtn }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
     std::function<void (bool presets)> onPack;
     std::function<void (bool stems)> onExport;
@@ -231,6 +233,7 @@ private:
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
         if (chipMask() != chipsShown) { resized(); recMore.repaint(); }
+        if (const bool d = VoiceDuck::down; d != duckLit) { duckLit = d; duckBtn.light = d ? theme::WARN : theme::GLOW; duckBtn.repaint(); }      /* it hears you */
         /* BEAT is a tab of TRACK: when the lit one changes (also from the DRUMS tab below), repaint all of them,
            or a button keeps half of its old glow */
         int mask = 0, bit = 0;
