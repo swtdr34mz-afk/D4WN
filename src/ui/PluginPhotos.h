@@ -29,7 +29,7 @@ public:
 
 private:
     PluginPhotos() = default;
-    struct Open { String key; Component::SafePointer<AudioProcessorEditor> editor; photo::Shot last; int tries = 0; bool waits = false; uint32 due = 0; double took = 0; };
+    struct Open { String key; Component::SafePointer<AudioProcessorEditor> editor; photo::Shot last; int tries = 0, w = 0, h = 0; bool waits = false; uint32 due = 0; double took = 0; };
     static File fileFor (const String& key);
     static bool look (AudioProcessorEditor&, photo::Shot&);      /* false: hidden or covered, not its fault */
     void timerCallback() override;

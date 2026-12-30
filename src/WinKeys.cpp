@@ -242,7 +242,8 @@ bool pluginPixels (void* window, int& w, int& h)
 }
 
 /* a photo of the plugin's window (PhotoJudge.h), from the screen: there a panel drawn by the graphics card is seen too, and the plugin
-   is not asked for anything. So nothing may lie over it: the points of a grid have to belong to this window */
+   is not asked for anything. So all of it has to be on a screen (beyond the edge is black) and nothing
+   may lie over it: the points of a grid have to belong to this window */
 bool grabPanel (void* window, photo::Shot& s)
 {
     auto w = (HWND) window;
@@ -258,7 +259,7 @@ bool grabPanel (void* window, photo::Shot& s)
         {
             const POINT at { r.left + 3 + (cw - 7) * i / 8, r.top + 3 + (ch - 7) * j / 6 };
             const auto there = WindowFromPoint (at);
-            if (there == nullptr || GetAncestor (there, GA_ROOT) != root) return false;
+            if (MonitorFromPoint (at, MONITOR_DEFAULTTONULL) == nullptr || there == nullptr || GetAncestor (there, GA_ROOT) != root) return false;
         }
     BITMAPINFO bi {}; bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER); bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
     bool good = false;

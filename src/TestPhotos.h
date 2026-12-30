@@ -47,6 +47,8 @@ static int run (MainView& v, const StringArray& args)
     if (! found.isEmpty())
     {
         const auto out = File::getCurrentWorkingDirectory().getChildFile ("photos"); out.createDirectory();
+        if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) v.setBounds (v.getLocalBounds().getIntersection (d->userBounds.toNearestIntEdges().withPosition (0, 0)));      /* on the screen as a whole */
+        std::printf ("photos: the window is %d x %d\n", v.getWidth(), v.getHeight());
         v.addToDesktop (0); v.setVisible (true); v.toFront (true); v.setView (1); wait (400);
         auto* base = se.addTrack (nullptr);
         for (auto& f : found)

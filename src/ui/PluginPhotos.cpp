@@ -146,6 +146,7 @@ void PluginPhotos::timerCallback()
         const auto t0 = Time::getMillisecondCounterHiRes();
         const bool seen = look (*o.editor, s);
         o.took = jmax (o.took, Time::getMillisecondCounterHiRes() - t0);
+        o.w = s.w; o.h = s.h;
         if (! seen) { o.due = now + 1000; more = true; continue; }
         if (! photo::empty (s))
         {
@@ -155,7 +156,7 @@ void PluginPhotos::timerCallback()
         }
         if (++o.tries >= looks)      /* it never stands still: the last look. Always empty: none, and it is tried when it opens next */
         {
-            if (o.last.ok()) keep (o); else { o.waits = false; Logger::writeToLog ("PHOTO: " + o.key.substring (6) + ": nothing to see"); }
+            if (o.last.ok()) keep (o); else { o.waits = false; Logger::writeToLog ("PHOTO: " + o.key.substring (6) + ": nothing to see (" + (o.w > 0 ? String (o.w) + "x" + String (o.h) + ", one colour)" : String ("no window of its own)"))); }
             continue;
         }
         o.due = Time::getMillisecondCounter() + 800;
