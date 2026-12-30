@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.1
 - Hold the playhead and pull the mouse down: TRACK and BEAT zoom in right there, softly, and the playhead stands still. Push it up to zoom out. Sideways moves it, as before, also in the same hold <!-- no-announce -->
 - Zooming and scrolling in TRACK are much smoother in big songs: a picture of 18 tracks with 384 clips took 33 ms, now 5 <!-- no-announce -->
 
