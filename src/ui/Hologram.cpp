@@ -515,13 +515,14 @@ void Hologram::paint (Graphics& g)
         const auto before = shown;
         shown = director.tick (in);
         if (! canMove) shown.clip = -1;
-        if (shown.glitch)
+        if (shown.glitch && shotClip == -1)
             {
                 prevStill = before.clip < 0;
                 prevFig = (! prevStill && clipImg.isValid()) ? clipImg.createCopy() : Image();
                 transStart = now;
             }
         if (shotClip >= 0) { shown.clip = shotClip; shown.pos = shotPos; }
+        else if (shotClip == -2) shown.clip = -1;
         if (shown.clip >= 0) composeClip (shown.clip, shown.pos);
     }
     const bool still = shown.clip < 0 || ! clipImg.isValid();

@@ -53,7 +53,7 @@ public:
     String selfTest();                   /* empty: all good, else what failed */
     int layersDrawn = 0; int stripsDrawn() const { return reel.drawn; }
     double viewLeft() const { return scroll; } double paintCost() const { return screen.average(); }
-    float headPlace() const { return follower.locked ? (float) headW + std::round (viewW() * 0.5f) : xOf (playBeat()); }                /* tests: how often the still picture was made anew */
+    float headPlace() const { if (held.stands() && ! (held.moved && clock.playing)) return held.place(); return follower.locked ? (float) headW + std::round (viewW() * 0.5f) : xOf (playBeat()); }                /* tests: how often the still picture was made anew */
     void forget();                       /* the song goes: nothing of it may be kept */
 
 private:
@@ -104,6 +104,7 @@ private:
     bool onHeadEdge (Point<float> p) const { return p.x > (float) headW - 6.0f && p.x <= (float) headW; }
     HeadHand held;                       /* the playhead in the hand, by its grip in the ruler */
     bool onPlayhead (Point<float> p) const;
+    void glideHead (bool atOnce = false);
     float viewW() const { return (float) jmax (20, getWidth() - headW - SongBar::thick); }
     int viewH() const { return jmax (20, getHeight() - rulerH); }
     void zoomAt (float x, float factor);

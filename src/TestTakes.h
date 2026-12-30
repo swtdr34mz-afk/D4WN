@@ -735,8 +735,34 @@ struct TakesTest
                 to (4); ok (! a.onHead ({ a.headPlace() + 2.0f, rowY() }), "playhead: a clip's edge under it wins");
             }
             t->edit.deleteTrack (t); a.scrollY = 0; a.syncBars(); wait (50);
-            /* pulled down in the ruler: the zoom, as beside it */
-            to (8); g = { a.headPlace(), y }; const float was = a.pxPerBeat; drag (a, g, g.translated (0, 60)); ok (a.pxPerBeat > was * 1.2f, "playhead: pulled down it zooms, as the ruler does"); a.pxPerBeat = 30; a.scrollBeats = 0;
+            /* pulled down: zooms in around it, up: out. It stands still on the screen, whatever the hand does sideways */
+            struct Zoom { float worst = 0, step = 1; int n = 0; };
+            auto pull = [&] (auto& c, Point<float> from, Point<float> p, auto width) {
+                Zoom z; const float x = c.headPlace(); float was = width();
+                for (int i = 0; i < 45; ++i) { c.mouseDrag (ev (c, p + Point<float> ((float) (i % 3 - 1) * 5.0f, 0), from)); wait (16); const float w = width(); z.worst = jmax (z.worst, std::abs (c.headPlace() - x)); z.step = jmax (z.step, w / was, was / w); z.n += w != was; was = w; }
+                return z; };
+            auto tell = [] (const Zoom& z) { return " (" + String (z.n) + " steps, the biggest " + String (z.step, 2) + ", off by " + String (z.worst, 2) + " px)"; };
+            a.pxPerBeat = 30; a.scrollBeats = 40; a.syncBars(); to (48); wait (60); g = { a.headPlace(), y }; const double held0 = at();
+            auto aw = [&] { return a.pxPerBeat; };
+            a.mouseDown (ev (a, g, g));
+            auto z = pull (a, g, g.translated (0, 120), aw);
+            ok (a.pxPerBeat > 115 && a.pxPerBeat < 140 && z.worst <= 1.0f && std::abs (at() - held0) < 0.001, "playhead: pulled down it zooms in, the playhead stands" + tell (z));
+            ok (z.n >= 6 && z.step < 1.6f, "playhead: softly, in small steps" + tell (z));
+            picture (v, "hands-playhead-zoom.png");
+            z = pull (a, g, g.translated (0, -60), aw);
+            ok (a.pxPerBeat > 13 && a.pxPerBeat < 17 && z.worst <= 1.0f && std::abs (at() - held0) < 0.001, "playhead: pulled up it zooms out" + tell (z));
+            z = pull (a, g, g.translated (0, 0), aw); ok (std::abs (a.pxPerBeat - 30) < 0.5f && std::abs (a.scrollBeats - 40) < 0.1, "playhead: and back where it was");
+            /* the same hold goes on sideways: now it moves */
+            for (int i = 1; i <= 24; ++i) { a.mouseDrag (ev (a, g.translated ((float) i * 5.0f, 0), g)); wait (5); }
+            ok (at() > held0 + 2 && at() < held0 + 4.5 && std::abs (a.pxPerBeat - 30) < 0.5f, "playhead: then sideways it moves on (" + String (at() - held0, 2) + ")");
+            a.mouseUp (ev (a, g.translated (120, 0), g)); wait (30);
+            /* near the start: the view ends at 0, nothing jumps; down on the line over the tracks too */
+            a.scrollBeats = 0; a.syncBars(); to (2); g = { a.headPlace(), y }; a.mouseDown (ev (a, g, g)); pull (a, g, g.translated (0, -80), aw); ok (a.viewLeft() == 0.0 && std::abs (at() - 2) < 0.001, "playhead: zoomed out at the start, still 0 on the left");
+            a.mouseUp (ev (a, g.translated (0, -80), g)); wait (30); ok (std::abs (at() - 2) < 0.001, "playhead: let go, it is where it was"); a.pxPerBeat = 30;
+            /* while the song plays */
+            to (20); a.scrollBeats = 10; a.syncBars(); se.togglePlay(); wait (300); g = { a.headPlace(), y }; a.mouseDown (ev (a, g, g)); pull (a, g, g.translated (0, 80), aw);
+            { const double b0 = at(); const float x = a.headPlace(); ok (tr.isPlaying() && a.pxPerBeat > 70 && b0 > 20.5 && b0 < 25 && x > (float) a.headerW && x < (float) a.getWidth(), "playhead: zooms while it plays, the song goes on (" + String (b0, 2) + ")"); a.mouseUp (ev (a, g.translated (0, 80), g)); wait (60); ok (at() >= b0 && at() < b0 + 1, "playhead: and it does not jump when you let go"); }
+            se.togglePlay(); wait (60); a.pxPerBeat = 30; a.scrollBeats = 0;
             /* while the song plays: put down where you let go */
             to (2); se.togglePlay(); wait (300); g = { a.headPlace(), y };
             a.mouseDown (ev (a, g, g)); a.mouseDrag (ev (a, g.translated (300, 0), g)); wait (100); const double going = at(); a.mouseDrag (ev (a, g.translated (300, 0), g)); a.mouseUp (ev (a, g.translated (300, 0), g)); wait (60);
@@ -748,6 +774,9 @@ struct TakesTest
             const Point<float> bl ((float) bg.headW - 30.0f, y);
             bg.mouseDown (ev (bg, g, g)); ms = hold (bg, g, bl, [&] { return bg.scroll <= 0.0 && at() < 0.001; }); bg.mouseUp (ev (bg, bl, g)); wait (30);
             ok (bg.scroll == 0.0 && at() < 0.001, "playhead: in BEAT too it goes all the way to 0 (" + String (ms) + " ms)");
+            bg.scroll = 40; bg.px = 40; to (46); wait (60); g = { bg.headPlace(), y }; bg.mouseDown (ev (bg, g, g));
+            z = pull (bg, g, g.translated (0, 90), [&] { return bg.px; }); ok (bg.px > 105 && bg.px < 130 && z.worst <= 1.0f && z.step < 1.6f && std::abs (at() - 46) < 0.001, "playhead: in BEAT it zooms too" + tell (z));
+            pull (bg, g, g.translated (0, 0), [&] { return bg.px; }); bg.mouseUp (ev (bg, g, g)); ok (std::abs (bg.px - 40) < 0.5f && std::abs (at() - 46) < 0.001, "playhead: and out again"); bg.scroll = 0; to (0); wait (60);
             picture (v, "hands-playhead-beat.png"); v.setView (1); to (8); wait (200); picture (v, "hands-playhead.png");
             se.setSnap (snap); se.setOnStopMode (sm);
         }

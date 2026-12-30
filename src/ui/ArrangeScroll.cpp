@@ -163,6 +163,7 @@ void Arrange::syncBars()
 /* zoom around a place on screen; the keys take the playhead while it is in sight, like Cubase */
 void Arrange::zoomAround (float x, float factor)
 {
+    headHand.stop();
     const double at = xToBeat (x);
     pxPerBeat = jlimit (minPx, maxPx, pxPerBeat * factor);
     scrollBeats = jmax (0.0, at - (x - (float) headerW) / pxPerBeat);
@@ -176,8 +177,23 @@ void Arrange::zoomKeys (float factor)
 }
 
 /* ------------------------------------------------------------------------ track heights --- */
+Arrange::Rows Arrange::allRows() const
+{
+    const int n = s.tracks().size();
+    Rows q; int y = rulerH() - scrollY;
+    for (int i = 0; i <= n; ++i)          /* one more than there are: where the next one would go */
+    {
+        const bool gone = hidden (i);
+        q.block.push_back (y); y += shownHeads (i) * groupH;
+        q.top.push_back (y); q.gone.push_back (gone ? 1 : 0); q.h.push_back (rowH (i)); q.lane.push_back (laneH (i)); q.take.push_back (takeH (i));
+        if (! gone) y += q.h.back() + q.lane.back() + q.take.back();
+    }
+    return q;
+}
+
 int Arrange::rowH (int i) const
 {
+    if (known (i)) return rowsNow->h[(size_t) i];
     if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].h : 40;
     if (compact) return 40;
     auto* t = s.tracks()[i];

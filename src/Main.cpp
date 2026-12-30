@@ -2266,8 +2266,9 @@ private:
                     Hologram::clockOverride = 999.0; Hologram h (v.session); h.setBounds (0, 0, 250, 640); h.setVisible (true);
                     for (int f = 0; f < 60; ++f)
                     {
+                        h.sameChance();
                         Hologram::clockOverride = 1000.0 + f * 0.7;
-                        Hologram::shotClip = k == 0 ? -1 : 0; Hologram::shotPos = 0.0;
+                        Hologram::shotClip = k == 0 ? -2 : 0; Hologram::shotPos = 0.0;      /* (left to herself she starts to move some time, by chance: another picture, another light) */
                         auto im = h.createComponentSnapshot (h.getLocalBounds(), true, 1.0f);
                         Image::BitmapData d (im, Image::BitmapData::readOnly);
                         for (int y = 40; y < 460; y += 2) for (int x = 0; x < 250; x += 2) light[k] += d.getPixelColour (x, y).getBrightness();
@@ -4324,6 +4325,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);
             if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */
             if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */

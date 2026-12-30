@@ -327,13 +327,18 @@ private:
     /* rows: each track, with its automation lane under it when shown (A on the header) */
     static constexpr int autoH = 66;
     bool autoShown (te::AudioTrack& t) const { return ! compact && ! geo && (bool) t.state.getProperty ("d4wnAuto", false); }
-    int laneH (int i) const { auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
+    int laneH (int i) const { if (known (i)) return rowsNow->lane[(size_t) i]; auto* t = s.tracks()[i]; return t != nullptr && ! hidden (i) && autoShown (*t) ? autoH : 0; }
     /* GROUPS: a header row above the first member; a closed group hides its members */
     static constexpr int groupH = 28;
     /* groups can sit inside groups: a track's chain of groups, outermost first */
     Array<te::FolderTrack*> chainOf (int i) const { auto* t = s.tracks()[i]; return t != nullptr ? s.groupChain (*t) : Array<te::FolderTrack*>(); }
     bool groupShown (te::FolderTrack& g) const { for (auto* a : s.groupChain (g)) if (s.groupClosed (*a)) return false; return true; }
-    bool hidden (int i) const { if (geo) return false; for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
+    /* where every row is, looked up once for a whole picture (else each clip asks for all the tracks above it, again and again) */
+    struct Rows { std::vector<int> block, top, h, lane, take; std::vector<char> gone; };
+    const Rows* rowsNow = nullptr;             /* only while a picture is drawn */
+    bool known (int i) const { return rowsNow != nullptr && isPositiveAndBelow (i, (int) rowsNow->top.size()); }
+    Rows allRows() const;
+    bool hidden (int i) const { if (known (i)) return rowsNow->gone[(size_t) i] != 0; if (geo) return false; for (auto* g : chainOf (i)) if (s.groupClosed (*g)) return true; return false; }
     /* the groups whose header row comes right before track i (it is their first track), outermost first */
     Array<te::FolderTrack*> headsBefore (int i) const
     {
@@ -346,12 +351,13 @@ private:
     int shownHeads (int i) const { int n = 0; for (auto* g : headsBefore (i)) if (groupShown (*g)) ++n; return n; }
     int blockTop (int i) const   /* where track i's group headers (if any) begin */
     {
+        if (known (i)) return rowsNow->block[(size_t) i];
         if (geo) return isPositiveAndBelow (i, (int) geo->rows.size()) ? geo->rows[(size_t) i].y : geo->end;
         int y = rulerH() - scrollY;
         for (int j = 0; j < i; ++j) { y += shownHeads (j) * groupH; if (! hidden (j)) y += rowH (j) + laneH (j) + takeH (j); }
         return y;
     }
-    int rowTop (int i) const { return blockTop (i) + (geo ? 0 : shownHeads (i) * groupH); }
+    int rowTop (int i) const { if (known (i)) return rowsNow->top[(size_t) i]; return blockTop (i) + (geo ? 0 : shownHeads (i) * groupH); }
     Rectangle<int> rowOf (int i) const { return { 0, rowTop (i), getWidth(), hidden (i) ? 0 : rowH (i) }; }
     Rectangle<int> groupRect (te::FolderTrack&) const;
     te::FolderTrack* groupAt (int y) const;
@@ -450,6 +456,7 @@ private:
     int loopGrab = 0;   /* 1 left edge, 2 right edge, 3 the whole loop */
     HeadHand headHand; bool headHot = false, passHead = false;      /* the playhead in the hand, under the mouse; a click that goes on to what lies behind it */
     bool onHead (Point<float>) const;
+    void glideHead (bool atOnce = false);                  /* a picture of the zoom around it */
     Rectangle<float> loopBar() const
     {
         auto lr = s.edit->getTransport().getLoopRange();
@@ -566,7 +573,7 @@ private:
     void paintLanes (Graphics&, Rectangle<int> lane);
     void paintHints (Graphics&);
     double playBeat() const { return clock.playing ? clock.beat : s.beatsNow(); }
-    float headX() const { return clock.playing && follower.locked ? (float) headerW + std::round (viewW() * 0.5f) : beatToX (playBeat()); }
+    float headX() const { if (headHand.stands() && ! (headHand.moved && clock.playing)) return headHand.place(); return clock.playing && follower.locked ? (float) headerW + std::round (viewW() * 0.5f) : beatToX (playBeat()); }
     void touched (const ValueTree& v) { if (! v.hasType (te::IDs::TRANSPORT)) changed = true; }
     void valueTreePropertyChanged (ValueTree& v, const Identifier&) override { touched (v); }
     void valueTreeChildAdded (ValueTree& v, ValueTree&) override { touched (v); }

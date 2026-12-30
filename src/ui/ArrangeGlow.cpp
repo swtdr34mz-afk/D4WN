@@ -112,6 +112,8 @@ void Arrange::paintGlow (Graphics& g)
 
 void Arrange::frame (double dt)
 {
+    if (! isShowing()) headHand.stop();
+    if (headHand.zooming() && isShowing() && s.edit != nullptr && ! s.edit->getTransport().isPlaying()) { glideHead(); return; }
     if (geo || compact || ! isShowing() || s.edit == nullptr || ! s.edit->getTransport().isPlaying()) return;
     if (watched != s.edit->state)
     {
@@ -130,6 +132,7 @@ void Arrange::frame (double dt)
                                      tr.looping.get(), ts.toBeats (lr.getStart()).inBeats(), ts.toBeats (lr.getEnd()).inBeats());
     }
     else follower.rest();
+    if (headHand.zooming()) glideHead();
     /* what tells nobody that it looks different (a wave still being read, a knob without a curve): new too, a strip at a time */
     if (const uint32 now = Time::getMillisecondCounter(); now - freshAt > 200) { freshAt = now; reel.freshen(); headFresh = true; }
     /* the headers on the left stand still while the song plays: with every change, else five times a second */
