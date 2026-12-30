@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Play several synths at once from one keyboard: right-click a track > Layer with track. It was there before, but hidden behind "Keyboard, notes from" <!-- no-announce -->
 
 ## 15.4
 - Fixed on the Mac: the Bluetooth MIDI button in SETUP closed D4WN. Now macOS asks once if D4WN may use Bluetooth, and the list opens

@@ -1648,7 +1648,7 @@ bool Session::setNotesFrom (te::AudioTrack& t, te::AudioTrack* giver)
     if (giver == nullptr) t.state.removeProperty (notesFromID, nullptr); else t.state.setProperty (notesFromID, giver->itemID.toString(), nullptr);
     silence (&t);
     edit->restartPlayback();
-    say (giver != nullptr ? t.getName() + " plays the notes of " + giver->getName() + ". Mute " + giver->getName() + " to hear only this one"
+    say (giver != nullptr ? t.getName() + " is layered with " + giver->getName() + ": select " + giver->getName() + " and play, both sound"
                           : t.getName() + " plays only its own notes");
     changed();
     return true;

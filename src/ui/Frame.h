@@ -537,7 +537,7 @@ private:
             const auto keys = s.keysOf (*t);
             inBtn.setTooltip (! Session::isInstrumentTrack (*t) ? String ("The input this track records") : keys.isEmpty() ? String ("Which keyboard plays this track. ALL KEYS: every one, while the track is selected") : "Only " + keys + " plays this track, selected or not");
             inBtn.text = "IN: " + (Session::isInstrumentTrack (*t) ? (keys.isEmpty() ? String ("ALL KEYS") : Session::shortPort (keys)) : (s.inputOf (*t).isNotEmpty() ? s.inputOf (*t).toUpperCase() : String ("NONE")));
-            if (auto* giver = s.notesFrom (*t)) inBtn.text = "IN: NOTES OF " + giver->getName().toUpperCase();
+            if (auto* giver = s.notesFrom (*t)) inBtn.text = "IN: LAYER WITH " + giver->getName().toUpperCase();
             auto* grp = s.groupOf (*t);
             outBtn.text = "OUT: " + (grp != nullptr ? grp->getName().toUpperCase() : String ("MASTER"));
             outBtn.light = grp != nullptr ? s.groupColour (*grp) : GLOW;
@@ -713,6 +713,20 @@ inline void Inspector::quickFx (te::AudioTrack& t, Component& near)
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (near));
 }
 
+/* layers: this track plays along with another one, live from its keyboard as well as from its clips */
+inline void layerMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function<void()> after)
+{
+    auto* giver = s.notesFrom (t);
+    auto from = [&s, id = t.itemID, after] (te::EditItemID g) { return [&s, id, after, g] {
+        te::AudioTrack *me = nullptr, *it = nullptr;
+        for (auto* x : s.tracks()) { if (x->itemID == id) me = x; if (g.isValid() && x->itemID == g) it = x; }
+        if (me != nullptr) s.setNotesFrom (*me, it);
+        if (after) after(); }; };
+    m.addItem ("None", true, giver == nullptr, from ({}));
+    for (auto* x : s.tracks())
+        if (x != &t && (s.isRack (*x) || Session::isInstrumentTrack (*x))) m.addItem (x->getName(), true, x == giver, from (x->itemID));
+}
+
 /* which keyboard plays an instrument track */
 inline void keysMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function<void()> after)
 {
@@ -731,17 +745,6 @@ inline void keysMenu (PopupMenu& m, Session& s, te::AudioTrack& t, std::function
     }
     if (! there) m.addItem (now + "   (not plugged in)", false, true, [] {});
     if (! any) m.addItem ("No keyboard found - SETUP > CONTROLLERS > LOOK AGAIN", false, false, [] {});
-    if (s.isRack (t)) return;
-    m.addSectionHeader ("AND THE NOTES OF ANOTHER TRACK");
-    auto* giver = s.notesFrom (t);
-    auto from = [&s, id = t.itemID, after] (te::EditItemID g) { return [&s, id, after, g] {
-        te::AudioTrack *me = nullptr, *it = nullptr;
-        for (auto* x : s.tracks()) { if (x->itemID == id) me = x; if (g.isValid() && x->itemID == g) it = x; }
-        if (me != nullptr) s.setNotesFrom (*me, it);
-        if (after) after(); }; };
-    m.addItem ("None", true, giver == nullptr, from ({}));
-    for (auto* x : s.tracks())
-        if (x != &t && (s.isRack (*x) || Session::isInstrumentTrack (*x))) m.addItem (x->getName(), true, x == giver, from (x->itemID));
 }
 
 /* the inputs of the interface: pairs, and every one on its own */
@@ -778,7 +781,10 @@ inline void Inspector::inMenu()
     if (t == nullptr) return;
     PopupMenu m;
     if (Session::isInstrumentTrack (*t))
+    {
         keysMenu (m, s, *t, [this] { sig = {}; });
+        if (! s.isRack (*t)) { m.addSectionHeader ("LAYER WITH  - one keyboard, both sound"); layerMenu (m, s, *t, [this] { sig = {}; }); }
+    }
     else
     {
         inputsMenu (m, s, *t, [this] { sig = {}; });

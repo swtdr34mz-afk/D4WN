@@ -10,6 +10,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/StartScreen.h"
 #include "SayDo.h"
 #include "ui/CommandPalette.h"
+#include "TestCard.h"
 #include "TestExternal.h"
 #include "TestGain.h"
 #include "TestBars.h"
@@ -4342,6 +4343,7 @@ private:
                 auto& se = v.session; auto& dm = se.engine.getDeviceManager();
                 const String mini ("Launchkey Mini MK4 37"), big ("Launchkey MK4 61");
                 Session::testKeyboards() = { mini, big };
+                if (dm.deviceManager.getCurrentAudioDevice() == nullptr) { TestCard::plugIn (se.engine); wait (400); }   /* so the sound is checked everywhere */
                 for (auto& n : { mini, big }) { [[maybe_unused]] auto r = dm.createVirtualMidiDevice (n); }
                 for (int i = 0; i < 12; ++i) { wait (500); if (dm.getMidiInDevices().size() > 2) break; }   /* (known from the last run: the engine lists its inputs 4 s after the start) */
                 se.enableInputs(); wait (300);
@@ -4370,6 +4372,15 @@ private:
                         ok (am > -50 && bg > -50 && ag < -65 && bm < -65 /* (the end of the note before may still ring) */, "each hears only its own: PEQUOD " + String (am, 0) + " / " + String (ag, 0) + " dB, HEISSE LUFT " + String (bm, 0) + " / " + String (bg, 0) + " dB (Mini / 61)");
                     }
                     else std::printf ("twokeys: no sound card, the sound was not checked\n");
+                    /* layers: one keyboard, two synths (asked for by a user) */
+                    if (dm.deviceManager.getCurrentAudioDevice() != nullptr)
+                    {
+                        wait (1500); const float before = loud (*c, mini, 60);
+                        se.setNotesFrom (*c, a); wait (300);
+                        const float with = loud (*c, mini, 60), first = loud (*a, mini, 60);
+                        se.setNotesFrom (*c, nullptr); wait (1500); const float after = loud (*c, mini, 60);
+                        ok (before < -65 && with > -50 && first > -50 && after < -65, "layer: THIRD sounds along with PEQUOD, live (" + String (before, 0) + " / " + String (with, 0) + " / " + String (first, 0) + " / " + String (after, 0) + " dB)");
+                    }
                     /* R on both, and both keep it whatever is selected */
                     se.setArmed (*a, true); se.setArmed (*b, true); se.selectTrack (a); se.selectTrack (c); se.selectTrack (b);
                     ok (se.isArmed (*a) && se.isArmed (*b), "both armed, and it stays when you select"); is ("PEQUOD", "HEISSE LUFT", "arming moves nothing");

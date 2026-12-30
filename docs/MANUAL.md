@@ -21,7 +21,7 @@ Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
 **Controllers**: plug one in and play. The pads play the selected drum machine's voices, the 8 knobs follow the selected track's best knobs (with pick-up). A Launchkey MK4 is set up by itself; other controllers learn their knobs when you turn them once (SETUP > Teach the knobs again).
 
-**Two keyboards**: click **ALL KEYS** next to IN in the INSPECTOR (or right-click the track > **Keyboard**) and pick one. That keyboard plays this track, whichever track is selected; the others play the selected one.
+**Two keyboards**: click **ALL KEYS** next to IN in the INSPECTOR (or right-click the track > **Keyboard**) and pick one. That keyboard plays this track, whichever track is selected; the others play the selected one. The other way round, one keyboard for several synths: **Layer with track**, see TRACK.
 
 ## THE FRAME
 One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
@@ -140,8 +140,9 @@ sends. Off: only while R is on. Right-click it for Never. The track's IN menu ha
 
 **A track's name:** one click selects the track, a double-click opens its synth below, or closes the panel.
 
-**Notes of another track:** right-click an instrument track > Keyboard, notes from. It plays the notes of the track you
-pick, a drum rack too. Mute that one to hear only the new sound.
+**Layers: several synths on one keyboard:** right-click the second track > **Layer with track** > pick the first one. Now select
+the first track and play: both sound. Do the same with a third and a fourth. The clips count too: a layered track plays every
+note of the other one, a drum rack's as well. Mute the first track to hear its clips only with the new sound. **None** ends it.
 
 **Another drum library in BEAT:** KIT > Other plugins. If a drum sits on another key there, right-click its lane >
 Note it plays.

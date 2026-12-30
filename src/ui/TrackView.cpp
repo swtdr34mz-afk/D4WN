@@ -1304,7 +1304,11 @@ void Arrange::mouseDown (const MouseEvent& e)
                 m.addSubMenu ("Input", in, in.getNumItems() > 0);
                 PopupMenu mo; monitorMenu (mo, s, *t); m.addSubMenu ("Monitor (hear the input)", mo);
             }
-            else { PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard, notes from", in); }
+            else
+            {
+                PopupMenu in; keysMenu (in, s, *t, {}); m.addSubMenu ("Keyboard", in);
+                if (! s.isRack (*t)) { PopupMenu with; layerMenu (with, s, *t, {}); m.addSubMenu ("Layer with track", with); }
+            }
             if (Session::isHardware (*t))
             {
                 PopupMenu a, b, c;
