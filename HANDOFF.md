@@ -23,6 +23,9 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
+## PROGRAM ICON
+- `python3 tools/app_icon.py` writes resources/d4wn-icon.png and d4wn.ico from the shapes of the start screen (StartPicture.h); `--sheet x.png` shows all sizes. Never scale one picture down: small sizes are drawn thicker. (`--appicon` in Main.cpp is the old sun.)
+
 ## IDEA
 - src/Ideas.cpp: `Genre` table (new genres at the END, the saved choice is an index), `ideaWords` reads what is typed (words it does not know come back, never guess in silence), `ideaFit` / `ideaOnto` = the track one is on, `partFor` = what an instrument is for (its card, SynthTips, a table). Guitar music (`rock`): lane 2 is the ride, 7 the crash; LUFTGITARRE and MOLLOCH get key switches (24 open, 25 palm mute).
 - Self-tests: in `ideas` (TestIdea.h); `ideareal plugins=/folder` plays every guitar genre on the real plugins and writes WAVs.
