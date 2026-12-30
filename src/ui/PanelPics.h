@@ -55,6 +55,7 @@ class PanelCard : public Component, private Timer, private DeletedAtShutdown
 {
 public:
     static PanelCard& get();
+    static bool covers (Rectangle<int> onScreen);
     static void gone (Component& by);        /* leave(), without making one that is not there */
     ~PanelCard() override;
     void over (const String& plugin, Component& by, Rectangle<int> beside, int rowY, int waitMs);   /* beside: on the screen, not to be covered; rowY: the height of what is lit */
@@ -73,6 +74,9 @@ private:
 /* has it a picture: ours, and a plugin (not one of the note effects that live in D4WN) */
 bool hasPanelPic (const PluginDescription&);
 
+/* what PanelCard::over wants to know: the name of ours, the photo of somebody else's (PluginPhotos.h), empty: neither */
+String pictureOf (const PluginDescription&);
+
 /* a plugin in a menu: drawn as every other item, with its picture beside the menu while it is lit */
-void addPluginItem (PopupMenu&, const PluginDescription&, std::function<void()>);
+void addPluginItem (PopupMenu&, const PluginDescription&, std::function<void()>, const String& text = {});   /* text: if it is not just the name */
 void addPictureItem (PopupMenu&, const String& text, const String& pictureOf, std::function<void()>);

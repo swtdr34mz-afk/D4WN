@@ -1,6 +1,7 @@
 #pragma once
 #include "LiveWave.h"
 #include "PanelPixels.h"
+#include "PluginPhotos.h"
 
 inline bool isDPIAware (te::Plugin&)
 {
@@ -301,6 +302,8 @@ void PluginWindow::recreateEditor()
     if (auto* x = dynamic_cast<te::ExternalPlugin*> (&plugin)) Logger::writeToLog ("PLUGIN: opening the window of " + x->getName());
     setEditor (plugin.createEditor());
     if (auto* x = dynamic_cast<te::ExternalPlugin*> (&plugin)) Logger::writeToLog ("PLUGIN: " + x->getName() + " is open");
+    if (auto* x = dynamic_cast<te::ExternalPlugin*> (&plugin); x != nullptr && editor != nullptr)
+        for (auto* c : editor->getChildren()) if (auto* e = dynamic_cast<AudioProcessorEditor*> (c)) { PluginPhotos::get().opened (x->desc, *e); break; }      /* (the engine makes this component, not the struct above) */
     const bool keep = updateStoredBounds;
     updateStoredBounds = false;
     restoreSize();
