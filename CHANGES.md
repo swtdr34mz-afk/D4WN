@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.7
 - The area at the bottom stays as tall as you pull it. Before, a panel pulled up high got smaller again when you clicked another track
 - IDEA has a line to type in again: "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", in English or German. The tags light up while you type, and what it does not know it says
 - IDEA plays guitar music: Rock, Hard Rock, Indie Rock, Punk, Grunge, Metal, Metalcore and Stoner Rock, with power chords, palm mutes, gallops, breakdowns and real drum beats. If you have LUFTGITARRE, BRUMMBÄR and BADUMTSSS, it plays them
