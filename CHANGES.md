@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- DUCK stays in the top bar once you have used it. One click off, one click on again, with the same microphone and everything as you left it. You don't want it there? Right-click it <!-- no-announce -->
+- Your own templates: FILE > Save as template keeps your song as the start of the next ones, with its tracks, synths, effects, sends, mixer and mastering. ONLY THE TRACKS leaves out what you played, THE CLIPS TOO keeps everything. On the start screen they wait under MINE: one click is a new song, the template stays as it is. Samples are kept inside it, so it still works when the old song is gone
 
 ## 15.1
 - Hold the playhead and pull the mouse down: TRACK and BEAT zoom in right there, softly, and the playhead stands still. Push it up to zoom out. Sideways moves it, as before, also in the same hold <!-- no-announce -->

@@ -277,7 +277,7 @@ public:
     bool unsaved() const { return edit != nullptr && edit->hasChangedSinceSaved(); }
     /* a new song is written to disk the moment it starts. Never saved by you after that (left untouched, or closed
        with DON'T SAVE)? Then it goes again - file, its folder if nothing else is in it, its line on the start screen */
-    File fresh;
+    File fresh, freshAudio;
     bool savedSince = false;                /* a song brought back from its copy was saved by hand meanwhile */
     void markFresh() { fresh = file; }
     void dropFresh();
@@ -291,6 +291,16 @@ public:
     /* PACK SONG (SongPack.cpp): one file with the song, its audio and the presets of its SWTD plugins; load() opens it */
     bool packSong (const File& to, bool presets);
     File unpackSong (const File& pack);
+    File unpackSong (const File& pack, const File& parent, const String& name);
+    struct Packed { bool ok = false; int audio = 0, presets = 0, gone = 0; };
+    Packed writePack (ValueTree song, const File& to, bool presets, const String& about);
+    /* MY TEMPLATES (SongPack.cpp): a song kept as the start of others, with its samples; without clips: its tracks and all that is on them */
+    struct Template { File file; String name, sig; int tracks = 0; double bpm = 120.0; bool clips = false; Array<Colour> colours; };
+    static File templatesFolder();
+    static std::vector<Template> templates();
+    bool saveTemplate (const String& name, bool withClips);
+    bool songFromTemplate (const File& tpl, const File& parent, const String& name);
+    String templateOfSong() const;                                    /* the name of the template it was started from, or "" */
     String whatIsMissing();
     StringArray soloed() const;                                       /* the tracks and groups on SOLO: while there is one, all others are silent */
     void soloOff();

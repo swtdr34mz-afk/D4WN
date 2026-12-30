@@ -7,6 +7,8 @@ This page is the short tour; the help line at the bottom of the window always sa
 **WHAT DO YOU WANT TO MAKE?** Pick BEATS, SYNTHS, VOICE and/or GUITAR / BASS and BEGINNER or PRO. D4WN sets up
 the tracks and shows only what you need. Everything else can be added later.
 
+**Your own templates**: set a song up the way you like to begin, then **FILE > Save as template**. **ONLY THE TRACKS** keeps the tracks with their synths, effects, sends, mixer and mastering, the tempo and the drum lanes. **THE CLIPS TOO** keeps the beats, notes, recordings and automation as well. On the start screen they are under **MINE**: a click starts a new song, right-click renames or deletes one. The template itself never changes, unless you save again under its name. Its samples are inside it. The files are in Documents/D4WN/Templates (Mac: Music/D4WN/Templates): give one to a friend, he puts it into the same folder.
+
 **BEGINNER** shows only what a first song needs, **PRO** everything. Switch any time: the pink **PRO** button between MIX and FILE (lit = PRO). Your song stays the same.
 
 Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, **T** tap tempo, **F1-F5** workspaces, **F6** CHORD MODE, **Ctrl+K** find anything or say what to do (**?** lists all keys), **Ctrl+S** save (**Ctrl+Shift+S** save as), **Ctrl+E** export, **Ctrl+Z / Y** undo / redo.
@@ -161,7 +163,7 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
 
-**Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. DUCK stands lit beside the display while it is on and turns orange when it hears you. Two ways to have your voice in it:
+**Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. Its button, DUCK, then stays beside the display: one click off, one click on again, with the same microphone. Lit is on, orange means it hears you, a right-click has the settings. Two ways to have your voice in it:
 - **Through D4WN:** + TRACK > your microphone, switch on the speaker in the track's header. EQ, compressor (VOX) and gate work on your voice as on any track, and this track stays up while the others go down. A recorder like OBS then needs only one source: what D4WN plays.
 - **Past D4WN:** hear yourself straight from your interface and record the microphone in OBS.
 

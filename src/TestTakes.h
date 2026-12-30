@@ -575,7 +575,16 @@ struct TakesTest
             se.duck->setMic ("Line 2"); TestCard::mic() = 0.3f; wait (3200); listen (l, r);
             ok (! se.isVoiceTrack (*mic) && ! VoiceDuck::down && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: another input is not the microphone, and the way back ends where it was");
             se.duck->setMic (was); se.duck->setDepth (depth); se.setVoiceDuck (false); wait (300); listen (l, r);
-            ok (! v.top.duckBtn.isVisible() && VoiceDuck::target == 0.0f && other->d4wnSpared && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: off, as before (" + String (l, 3) + ")");
+            const auto shapeWas = v.getBounds(); String seenAt; for (int w : { 1100, 1200, 1280, 1366, 1440, 1536, 1920 }) { v.setSize (w, 864); wait (30); if (v.top.duckBtn.isVisible()) seenAt << w << " "; }
+            std::printf ("hands: DUCK has its place at %s\n", seenAt.toRawUTF8()); v.setSize (1580, 900); wait (150);      /* (on a narrow window it is in REC's menu) */
+            ok (v.top.duckBtn.isVisible() && ! v.top.duckBtn.lit() && VoiceDuck::target == 0.0f && other->d4wnSpared && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: off, as before (" + String (l, 3) + ")");
+            {   /* its button stays, in its place, whatever else comes and goes; one click and it is on again with the same microphone */
+                const auto at = v.top.duckBtn.getBounds(); picture (v, "hands-duck-off.png"); ok (! v.top.recMore.lit() || (v.top.chipMask() & 1) == 0, "VOICE DUCK: off, and its button is not lit");
+                const bool q = se.autoQuantize(); if (! q) v.top.autoQ.onClick(); wait (120); ok (v.top.duckBtn.getBounds() == at && v.top.autoQ.isVisible(), "VOICE DUCK: AUTO Q does not push it away"); if (! q) v.top.autoQ.onClick();
+                se.duck->setMic ("Line 1"); v.top.duckBtn.onClick(); wait (150); ok (v.top.duckBtn.lit() && v.top.duckBtn.getBounds() == at && se.duck->mic() == "Line 1" && VoiceDuck::depth() == depth, "VOICE DUCK: one click, on again as it was");
+                v.top.duckBtn.onClick(); wait (150); ok (v.top.duckBtn.isVisible() && ! v.top.duckBtn.lit(), "VOICE DUCK: and off, it stays"); se.duck->setMic (was);
+                VoiceDuck::keep (false); wait (150); ok (! v.top.duckBtn.isVisible(), "VOICE DUCK: taken out of the bar"); v.setBounds (shapeWas); wait (100);
+            }
         }
         ok (! se.isArmed (*mic), "monitor: and nothing records");
         picture (v, "hands-monitor.png");

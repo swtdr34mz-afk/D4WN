@@ -240,9 +240,11 @@ Array<File> Session::recentSongs()
 
 void Session::dropFresh()
 {
+    const auto samples = std::exchange (freshAudio, File());      /* (a song from a template brought its samples) */
     if (fresh == File() || file != fresh) { fresh = File(); return; }
     const auto f = fresh;
     fresh = File();
+    if (samples != File() && samples.getParentDirectory() == f.getParentDirectory()) samples.deleteRecursively();
     forgetRecent (f);
     f.deleteFile();
     f.getSiblingFile (f.getFileName() + ".autosave").deleteFile();
@@ -339,7 +341,7 @@ void Session::save()
     edit->resetChangedStatus();
     clearAutosave();
     noteRecent (file);
-    fresh = File();   /* saved: it stays */
+    fresh = freshAudio = File();   /* saved: it stays */
     say ("Saved: " + file.getFileNameWithoutExtension());
 }
 
