@@ -15,6 +15,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestBars.h"
 #include "ui/MasterGate.h"
 #include "TestTakes.h"
+#include "TestTemplates.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
@@ -4325,6 +4326,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);
             if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */

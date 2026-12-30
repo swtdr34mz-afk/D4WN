@@ -70,7 +70,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
     session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
     session.openGain = [this] { openGainWindow(); };
-    DockedPlugin::covered() = [this] { return newTrack != nullptr || palette != nullptr || startCard != nullptr; };
+    DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
@@ -170,6 +170,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     top.onSave = [this] { saveSong (false); };
     top.onSaveAs = [this] { saveSong (true); };
     top.onPack = [this] (bool presets) { packDialog (presets); };
+    top.onTemplate = [this] { askTemplate(); };
     top.onExport = [this] (bool stems) { exportDialog (stems); };
     top.onRestore = [this] (const File& v) { whenSaved ([this, v] { session.restoreVersion (v); }); };
     top.onOpen = [this] { whenSaved ([this] {
@@ -428,6 +429,13 @@ public:
             addAndMakeVisible (community[i]);
             community[i].onClick = [i] { URL (urls[i]).launchInDefaultBrowser(); };
         }
+        for (auto* b : { &tabBasic, &tabMine }) { addAndMakeVisible (*b); b->textHeight = 11.0f; }
+        tabBasic.isOn = [this] { return ! mine; };  tabBasic.onClick = [this] { showMine (false); };
+        tabMine.isOn = [this] { return mine; };     tabMine.onClick = [this] { showMine (true); };
+        tabMine.setTooltip ("Your own templates: FILE > Save as template");
+        readMine();
+        mine = main.session.uiSetting ("startMine", 0) != 0 && ! own.empty();
+        start.setVisible (! mine);
         openBtn.onClick = [this] {
             chooser = std::make_unique<FileChooser> ("Open a song", Session::songsFolder(), "*.d4wn;*.d4wnpack");
             chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& f) {
@@ -473,8 +481,11 @@ public:
         /* TEMPLATES */
         auto lt = leftArea().toFloat();
         print (g, "TEMPLATES", lt.withHeight (18), Justification::centredLeft, 11.0f, DIM);
-        print (g, "pick one or more - D4WN sets up the tracks", lt.withHeight (18).withTrimmedLeft (110), Justification::centredLeft, 11.0f, DIM.withAlpha (0.7f));
-        for (int i = 0; i < kTiles; ++i) tile (g, i);
+        print (g, mine ? (own.empty() ? String() : (int) own.size() > kMine ? String (firstMine + 1) + " - " + String (jmin ((int) own.size(), firstMine + kMine)) + " of " + String (own.size()) + ", scroll for more" : String ("a click starts a new song"))
+                       : String ("pick one or more"),
+               lt.withHeight (18).withTrimmedLeft ((float) (tabMine.getRight() - leftArea().getX() + 14)), Justification::centredLeft, 11.0f, DIM.withAlpha (0.7f));
+        if (mine) paintMine (g);
+        else for (int i = 0; i < kTiles; ++i) tile (g, i);
         recordTile (g);
         auto lv = levelRow().toFloat();
         for (int i = 0; i < 2; ++i)
@@ -530,6 +541,8 @@ public:
     {
         auto lv = levelRow();
         start.setBounds (lv.removeFromRight (200));
+        auto tabs = leftArea().withHeight (22).translated (0, -2).withTrimmedLeft (92);
+        tabBasic.setBounds (tabs.removeFromLeft (76)); tabs.removeFromLeft (6); tabMine.setBounds (tabs.removeFromLeft (92));
         auto cm = communityRow();
         const int cw = (cm.getWidth() - 16) / 3;
         for (auto& b : community) { b.setBounds (cm.removeFromLeft (cw)); cm.removeFromLeft (8); }
@@ -549,12 +562,19 @@ public:
         int h = -1;
         if (emptyArea().contains (e.getPosition())) h = 100;
         if (recordArea().contains (e.getPosition())) h = 101;
+        if (const int k = mineAt (e.getPosition()); k >= 0) h = 300 + k;
         for (int i = 0; i < recent.size(); ++i) if (recentRow (i).contains (e.getPosition())) h = 200 + i;
         int rh = -1;
         for (int i = 0; i < recent.size(); ++i) if (removeBox (i).contains (e.getPosition())) rh = i;
         if (h != hover || rh != removeHover) { hover = h; removeHover = rh; repaint(); }
     }
     void mouseExit (const MouseEvent&) override { if (hover != -1) { hover = -1; repaint(); } }
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override
+    {
+        if (! mine || (int) own.size() <= kMine || w.deltaY == 0.0f) return;
+        firstMine = jlimit (0, ((int) own.size() - kMine + 1) / 2 * 2, firstMine + (w.deltaY < 0 ? 2 : -2));
+        hover = -1; repaint();
+    }
 
     void mouseDown (const MouseEvent& e) override
     {
@@ -568,7 +588,8 @@ public:
                 openSong (recent[i]);
                 return;
             }
-        for (int i = 0; i < kTiles; ++i)
+        if (const int k = mineAt (e.getPosition()); k >= 0) { if (e.mods.isPopupMenu()) mineMenu (k); else startFrom (own[(size_t) k].file); return; }
+        for (int i = 0; ! mine && i < kTiles; ++i)
             if (tileArea (i).contains (e.getPosition())) { chosen ^= flagOf (i); repaint(); start.repaint(); return; }
         for (int i = 0; i < 2; ++i)
             if (levelBtn (i).contains (e.getPosition())) { pro = i == 1; repaint(); return; }
@@ -599,6 +620,121 @@ private:
     Array<File> recent;
     int chosen = 0, hover = -1;
     bool pro = false;
+
+    /* MINE: the templates saved with FILE > Save as template, in the place of the four tiles */
+    static constexpr int kMine = 8;
+    CapButton tabBasic { "BASIC", 523 }, tabMine { "MINE", 524 };
+    std::vector<Session::Template> own;
+    bool mine = false;
+    int firstMine = 0;
+    void readMine()
+    {
+        own = Session::templates();
+        firstMine = jlimit (0, jmax (0, ((int) own.size() - kMine + 1) / 2 * 2), firstMine);
+        tabMine.text = own.empty() ? String ("MINE") : "MINE  " + String (own.size());
+        tabMine.repaint();
+    }
+    void showMine (bool m)
+    {
+        mine = m; hover = -1; if (m) chosen = 0;
+        main.session.setUiSetting ("startMine", m ? 1 : 0);
+        start.setVisible (! m);                    /* (a click on one starts it) */
+        for (auto* b : { &tabBasic, &tabMine, &start }) b->repaint();
+        repaint();
+    }
+    Rectangle<int> mineArea() const { return tileArea (0).getUnion (tileArea (3)); }
+    Rectangle<int> mineTile (int k) const      /* k: which of the eight places */
+    {
+        const auto a = mineArea();
+        const int w = (a.getWidth() - 12) / 2, h = (a.getHeight() - 3 * 8) / 4;
+        return { a.getX() + (k % 2) * (w + 12), a.getY() + (k / 2) * (h + 8), w, h };
+    }
+    int mineAt (Point<int> p) const
+    {
+        for (int k = 0; mine && k < kMine && firstMine + k < (int) own.size(); ++k) if (mineTile (k).contains (p)) return firstMine + k;
+        return -1;
+    }
+    void paintMine (Graphics& g)
+    {
+        using namespace theme;
+        if (own.empty())
+        {
+            const auto a = mineArea().toFloat();
+            g.setColour (theme::dark (0xff0b0c0f)); g.fillPath (chamfer (a, 12));
+            g.setColour (LINE); g.strokePath (chamfer (a.reduced (0.5f), 12), PathStrokeType (1.0f));
+            const auto t = a.withSizeKeepingCentre (a.getWidth() - 60, 64);
+            print (g, "YOUR OWN TEMPLATES", t.withHeight (22), Justification::centred, 14.5f, TEXT.withAlpha (0.8f));
+            print (g, "In a song: FILE > Save as template. Its tracks, synths, effects and mixer will wait here for the next one.", t.withTrimmedTop (26), Justification::centredTop, 12.0f, DIM, 2);
+            return;
+        }
+        for (int k = 0; k < kMine && firstMine + k < (int) own.size(); ++k)
+        {
+            const auto& t = own[(size_t) (firstMine + k)];
+            const auto r = mineTile (k).toFloat();
+            const bool h = hover == 300 + firstMine + k;
+            g.setColour (h ? GLOW.withAlpha (0.10f) : theme::dark (0xff0b0c0f)); g.fillPath (chamfer (r, 8));
+            g.setColour (h ? GLOW : LINE_HI); g.strokePath (chamfer (r.reduced (0.5f), 8), PathStrokeType (h ? 1.6f : 1.0f));
+            /* its tracks, small: a stripe in each one's colour */
+            const auto s = r.reduced (12, 9).withWidth (22);
+            const int n = jmin (10, t.colours.size());
+            for (int i = 0; i < n; ++i)
+            {
+                const float y = s.getY() + s.getHeight() * (float) i / (float) n;
+                g.setColour (t.colours[i].withMultipliedSaturation (0.85f).withAlpha (h ? 1.0f : 0.75f));
+                g.fillRect (s.getX(), y, s.getWidth(), jmin (5.0f, jmax (1.2f, s.getHeight() / (float) n - 1.6f)));
+            }
+            const auto x = r.withTrimmedLeft (46).withTrimmedRight (10).withSizeKeepingCentre (r.getWidth() - 56, 36);
+            print (g, t.name.toUpperCase(), x.withHeight (19), Justification::centredLeft, 13.5f, TEXT);
+            print (g, String (t.tracks) + (t.tracks == 1 ? " track   " : " tracks   ") + String (roundToInt (t.bpm)) + " BPM   " + t.sig + (t.clips ? "   with clips" : ""), x.withTrimmedTop (19), Justification::centredLeft, 10.5f, DIM);
+        }
+    }
+    void startFrom (const File& f)
+    {
+        auto name = File::createLegalFileName (nameEd.getText().trim());
+        if (name.isEmpty()) name = "Song " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M");
+        if (! main.session.songFromTemplate (f, songDir(), name)) return;
+        if (main.session.mode() == Session::Mode::unset) main.session.setMode (pro ? Session::Mode::pro : Session::Mode::beginner);
+        main.applyMode();
+        main.setView (1);
+        close();
+    }
+    void mineMenu (int i)
+    {
+        const File f = own[(size_t) i].file;
+        const String name = own[(size_t) i].name;
+        const auto spot = localAreaToGlobal (mineTile (i - firstMine));
+        PopupMenu m;
+        m.addSectionHeader (name);
+        m.addItem ("New song from it", [this, f] { startFrom (f); });
+        m.addItem ("Rename ...", [this, f, name] {
+            auto* w = new AlertWindow ("RENAME TEMPLATE", {}, MessageBoxIconType::NoIcon, this);
+            w->addTextEditor ("n", name);
+            w->addButton ("OK", 1, KeyPress (KeyPress::returnKey)); w->addButton ("Cancel", 0, KeyPress (KeyPress::escapeKey));
+            w->enterModalState (true, ModalCallbackFunction::create ([sp = Component::SafePointer<StartCard> (this), w, f] (int r) {
+                if (r == 1 && sp != nullptr) sp->rename (f, w->getTextEditorContents ("n")); }), true);
+        });
+        m.addItem ("Show in folder", [f] { f.revealToUser(); });
+        m.addSeparator();
+        m.addItem ("Delete ... (moves it to the trash)", [this, f, name] {
+            auto opts = MessageBoxOptions::makeOptionsOkCancel (MessageBoxIconType::WarningIcon, "DELETE TEMPLATE", "Move \"" + name + "\" to the trash?\n\nThe songs you made from it stay as they are.", "Delete", "Keep it", this);
+            AlertWindow::showAsync (opts, [sp = Component::SafePointer<StartCard> (this), f] (int r) {
+                if (r != 1 || sp == nullptr) return;
+                if (! f.moveToTrash()) f.deleteFile();
+                sp->readMine(); sp->repaint(); });
+        });
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (spot));
+    }
+    void rename (const File& f, const String& to)
+    {
+        const auto legal = File::createLegalFileName (to.trim());
+        const auto t = f.getSiblingFile (legal + f.getFileExtension());
+        if (legal.isEmpty() || t == f) return;
+        if (t.existsAsFile() && ! t.getFileName().equalsIgnoreCase (f.getFileName()))
+            { AlertWindow::showAsync (MessageBoxOptions::makeOptionsOk (MessageBoxIconType::InfoIcon, "RENAME TEMPLATE", "There is a template called \"" + legal + "\" already.", {}, this), [] (int) {}); return; }
+        f.moveFileTo (t);
+        readMine(); repaint();
+    }
+    friend String mineTest (MainView&, const String&);
 
     static int flagOf (int i) { const int f[] = { Session::beats, Session::synths, Session::voice, Session::guitar, Session::hardware }; return f[i]; }
     Rectangle<int> cardArea() const { return getLocalBounds().withSizeKeepingCentre (jmin (1180, getWidth() - 40), jmin (720, getHeight() - 40)); }
@@ -815,6 +951,34 @@ bool startCardTest (MainView& v, bool click)
     return true;
 }
 
+/* self-test: MINE on the start screen. "": the state as text; "close"; "BASIC", "MINE": the tab; ">name": rename the first one; else a click on the one by that name */
+String mineTest (MainView& v, const String& what)
+{
+    auto* c = dynamic_cast<StartCard*> (v.startCard.get());
+    if (c == nullptr) return "no start screen";
+    if (what == "close") { v.startCard.reset(); return {}; }
+    if (what == "BASIC") c->tabBasic.onClick();
+    else if (what == "MINE") c->tabMine.onClick();
+    else if (what.startsWithChar ('>')) c->rename (c->own.front().file, what.substring (1));
+    else if (what.isNotEmpty())
+    {
+        for (int i = 0; i < (int) c->own.size(); ++i)
+            if (c->own[(size_t) i].name == what)
+            {
+                const auto p = c->mineTile (i - c->firstMine).getCentre().toFloat(); const auto now = Time::getCurrentTime();
+                c->mouseDown (MouseEvent (Desktop::getInstance().getMainMouseSource(), p, ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, c, c, now, p, now, 1, false));
+                return "clicked";
+            }
+        return "not there";
+    }
+    String s = c->mine ? "MINE" : "BASIC";
+    for (int k = 0; k < StartCard::kMine; ++k)      /* every place inside its area, none over a neighbour */
+        if (! c->mineArea().contains (c->mineTile (k)) || c->mineTile (k).getHeight() < 40 || (k > 1 && c->mineTile (k).intersects (c->mineTile (k - 2)))) s << " MISFIT" << k;
+    if (c->tabBasic.getBottom() > c->mineArea().getY() || c->tabMine.getRight() > c->leftArea().getRight()) s << " MISFIT tabs";
+    for (auto& t : c->own) s << "|" << t.name << ":" << t.tracks << ":" << String (t.bpm, 1) << ":" << t.sig << ":" << (int) t.clips << ":" << t.colours.size();
+    return s;
+}
+
 /* the selected external synth, or a new one, with its panel on the page for C0PYC4T */
 void MainView::recordSynth()
 {
@@ -1003,6 +1167,7 @@ void MainView::resized()
     if (startCard) startCard->setBounds (getLocalBounds());
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (newTrack) newTrack->setBounds (getLocalBounds());
+    if (templateCard) templateCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
     if (setupShade) setupShade->setBounds (getLocalBounds());
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
@@ -1013,7 +1178,7 @@ void MainView::closePalette() { palette.reset(); }
 /* THE ROBOT (Robot.h): whatever covers the window goes away; a sentence typed into Ctrl+K and sent */
 void MainView::closeCardsForRobot()
 {
-    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset();
+    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset(); templateCard.reset();
     closePalette(); closeSetup();
 }
 void MainView::sayForRobot (int n)
@@ -1053,6 +1218,7 @@ void MainView::openPalette()
     });
     add ("FILE", "Save", "Ctrl+S", [this] { saveSong (false); });
     add ("FILE", "Save as", "Ctrl+Shift+S", [this] { saveSong (true); });
+    add ("FILE", "Save as template: the start of your next songs", "", [this] { askTemplate(); });
     add ("FILE", "Export the song (WAV, mastered)", "Ctrl+E", [this] { exportDialog (false); });
     add ("FILE", "Export stems (one WAV per track)", "", [this] { exportDialog (true); });
     add ("PLAY", "Play / stop", "Space", [this] { session.togglePlay(); });
@@ -1395,6 +1561,19 @@ void MainView::askNewTrack()
     newTrack->setBounds (getLocalBounds());
     newTrack->toFront (true);
     if (isShowing()) newTrack->grabKeyboardFocus();
+}
+
+/* SAVE AS TEMPLATE (TemplateCard.h). The start screen opens on MINE from then on */
+void MainView::askTemplate()
+{
+    if (startCard != nullptr) return;
+    templateCard = std::make_unique<TemplateCard> (session);
+    templateCard->onClose = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) { sp->templateCard.reset(); sp->grabKeyboardFocus(); } };
+    templateCard->onSaved = [this] { session.setUiSetting ("startMine", 1); };
+    addAndMakeVisible (*templateCard);
+    templateCard->setBounds (getLocalBounds());
+    templateCard->toFront (true);
+    if (isShowing()) templateCard->start();
 }
 
 void MainView::askInput (te::AudioTrack& t) { askNewTrack(); newTrack->askInput (t); }

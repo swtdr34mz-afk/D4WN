@@ -54,12 +54,22 @@ bool isPresetFolder (const String& n) { static const StringArray f { "Programs",
 bool Session::packSong (const File& to, bool presets)
 {
     edit->flushState();
-    auto tree = edit->state.createCopy();
+    const auto p = writePack (edit->state.createCopy(), to, presets, {});
+    if (! p.ok) { say ("PACK SONG failed - the file was not written (disk full or no rights?)"); return false; }
+    say ("Packed: " + (isUntitled() ? String ("My song") : file.getFileNameWithoutExtension()) + " with " + String (p.audio) + (p.audio == 1 ? " audio file" : " audio files") + (presets ? ", " + String (p.presets) + (p.presets == 1 ? " preset" : " presets") : String()) + ", "
+         + File::descriptionOfSizeInBytes (to.getSize()) + (p.gone > 0 ? ". " + String (p.gone) + " file(s) were missing already" : String()) + ". On the other computer: FILE > Open");
+    return true;
+}
+
+/* about: a few lines that can be read without unpacking (templates) */
+Session::Packed Session::writePack (ValueTree tree, const File& to, bool presets, const String& about)
+{
     ZipFile::Builder zip;
+    if (about.isNotEmpty()) zip.addEntry (new MemoryInputStream (about.toRawUTF8(), about.getNumBytesAsUTF8(), true), 0, "about.txt", Time::getCurrentTime());
     std::map<String, String> packed;          /* the file here -> its name in the pack */
     StringArray names;
     const File home = file.getParentDirectory();
-    int64 bytes = 0; int gone = 0;
+    int gone = 0;
     eachSongText (tree, [&] (String& t) {
         if (! isAudioName (t)) return false;
         const File f = File::isAbsolutePath (t) ? File (t) : home.getChildFile (t);
@@ -71,13 +81,11 @@ bool Session::packSong (const File& to, bool presets)
             for (int i = 2; names.contains (name, true); ++i) name = f.getFileNameWithoutExtension() + " " + String (i) + f.getFileExtension();
             names.add (name);
             zip.addFile (f, 3, "audio/" + name);
-            bytes += f.getSize();
         }
         t = packTag + ("audio/" + name);
         return true; });
-    const String song = isUntitled() ? String ("My song") : file.getFileNameWithoutExtension();
     auto xml = tree.createXml();
-    if (xml == nullptr) { say ("PACK SONG failed: the song could not be written"); return false; }
+    if (xml == nullptr) return {};
     const auto text = xml->toString();
     zip.addEntry (new MemoryInputStream (text.toRawUTF8(), text.getNumBytesAsUTF8(), true), 6, "song.d4wn", Time::getCurrentTime());
     int kept = 0;
@@ -113,20 +121,18 @@ bool Session::packSong (const File& to, bool presets)
         ok = ok && o.getStatus().wasOk();
     }
     ok = ok && (! to.existsAsFile() || to.deleteFile()) && tmp.moveFileTo (to);
-    if (! ok) { tmp.deleteFile(); say ("PACK SONG failed - the file was not written (disk full or no rights?)"); return false; }
-    say ("Packed: " + song + " with " + String (names.size()) + (names.size() == 1 ? " audio file" : " audio files") + (presets ? ", " + String (kept) + (kept == 1 ? " preset" : " presets") : String()) + ", "
-         + File::descriptionOfSizeInBytes (to.getSize()) + (gone > 0 ? ". " + String (gone) + " file(s) were missing already" : String()) + ". On the other computer: FILE > Open");
-    return true;
+    if (! ok) { tmp.deleteFile(); return {}; }
+    return { true, names.size(), kept, gone };
 }
 
 /* a pack becomes a song in a folder of its own; returns the song */
-File Session::unpackSong (const File& pack)
+File Session::unpackSong (const File& pack) { return unpackSong (pack, songsFolder(), pack.getFileNameWithoutExtension()); }
+File Session::unpackSong (const File& pack, const File& parent, const String& name)
 {
     ZipFile zip (pack);
     if (zip.getNumEntries() == 0 || zip.getIndexOfFileName ("song.d4wn") < 0) return {};
-    const String name = pack.getFileNameWithoutExtension();
-    File dir = songsFolder().getChildFile (name);
-    if (dir.exists()) dir = songsFolder().getNonexistentChildFile (name, {}, true);
+    File dir = parent.getChildFile (name);
+    if (dir.exists()) dir = parent.getNonexistentChildFile (name, {}, true);
     if (! dir.createDirectory()) return {};
     const File root = swtdRoot();
     for (int i = 0; i < zip.getNumEntries(); ++i)
@@ -157,6 +163,127 @@ File Session::unpackSong (const File& pack)
     if (raw != song) raw.deleteFile();
     return song;
 }
+
+/* ---------------------------------------------------------------------------------------------- MY TEMPLATES ---
+   A template is a pack with another ending, in Documents/D4WN/Templates: its samples are in it, so it still works when the
+   song it came from is gone. A new song from it gets copies of its own, the template itself is never opened. */
+static const Identifier templateID ("d4wnTemplate");      /* the template a song was started from */
+static const char* const templateEnd = ".d4wntemplate";
+
+File Session::templatesFolder() { return d4wnHome().getChildFile ("Templates"); }
+
+/* the tracks with all that is on them, without what was played: no clips, no automation, no sections, one tempo. A drum
+   track keeps one empty pattern with its lanes, as a new song has it */
+static void emptyTheTracks (ValueTree v)
+{
+    for (int i = v.getNumChildren(); --i >= 0;)
+    {
+        auto c = v.getChild (i);
+        const auto type = c.getType().toString();
+        if (c.hasType (te::IDs::AUTOMATIONCURVE)) { v.removeChild (i, nullptr); continue; }
+        if (! v.hasType (te::IDs::PLUGIN) && type.endsWith ("CLIP")) { v.removeChild (i, nullptr); continue; }
+        if (! v.hasType (te::IDs::PLUGIN)) emptyTheTracks (c);        /* (what a plugin calls a CLIP is its own) */
+    }
+    if (v.hasType (te::IDs::TEMPOSEQUENCE))
+        for (auto id : { te::IDs::TEMPO, te::IDs::TIMESIG })
+            for (int i = v.getNumChildren(), first = v.indexOf (v.getChildWithName (id)); --i > first;) if (v.getChild (i).hasType (id)) v.removeChild (i, nullptr);
+}
+
+static ValueTree firstOf (const ValueTree& v, const Identifier& type)
+{
+    for (auto c : v) { if (c.hasType (type)) return c; if (! c.hasType (te::IDs::TRACK)) if (auto f = firstOf (c, type); f.isValid()) return f; }
+    return {};
+}
+
+static void eachTrack (ValueTree v, const std::function<void (ValueTree)>& f)
+{
+    for (int i = 0; i < v.getNumChildren(); ++i) { auto c = v.getChild (i); if (c.hasType (te::IDs::TRACK) || c.hasType (te::IDs::FOLDERTRACK)) f (c); eachTrack (c, f); }
+}
+
+/* every setting of a step clip that belongs to the beat, not to the drums */
+static ValueTree emptyPattern (const ValueTree& from, int steps, double seconds)
+{
+    ValueTree clip (te::IDs::STEPCLIP);
+    for (auto id : { te::IDs::id, te::IDs::name, te::IDs::colour, te::IDs::type }) if (from.hasProperty (id)) clip.setProperty (id, from[id], nullptr);
+    clip.setProperty (te::IDs::start, 0.0, nullptr); clip.setProperty (te::IDs::length, seconds, nullptr); clip.setProperty (te::IDs::offset, 0.0, nullptr);
+    clip.setProperty (te::IDs::repeatSequence, true, nullptr); clip.setProperty (te::IDs::sequence, "0", nullptr); clip.setProperty ("d4wnOnce", true, nullptr);
+    clip.addChild (from.getChildWithName (te::IDs::CHANNELS).createCopy(), -1, nullptr);
+    ValueTree pattern (te::IDs::PATTERN), patterns (te::IDs::PATTERNS);
+    pattern.setProperty (te::IDs::numNotes, steps, nullptr); pattern.setProperty (te::IDs::noteLength, 0.25, nullptr);
+    for (int i = 0; i < from.getChildWithName (te::IDs::CHANNELS).getNumChildren(); ++i) pattern.addChild (ValueTree (te::IDs::CHANNEL), -1, nullptr);
+    patterns.addChild (pattern, -1, nullptr); clip.addChild (patterns, -1, nullptr);
+    return clip;
+}
+
+bool Session::saveTemplate (const String& name, bool withClips)
+{
+    const auto legal = File::createLegalFileName (name.trim());
+    if (legal.isEmpty()) { say ("The template needs a name"); return false; }
+    edit->flushState();
+    auto tree = edit->state.createCopy();
+    tree.removeProperty (templateID, nullptr);
+    eachTrack (tree, [] (ValueTree t) { t.removeProperty (te::IDs::solo, nullptr); });          /* a new song that opens on SOLO sounds broken */
+    if (auto tr = tree.getChildWithName (te::IDs::TRANSPORT); tr.isValid()) tr.setProperty (te::IDs::position, 0.0, nullptr);
+    if (! withClips)
+    {
+        const auto sig = bars::at (*edit, 0).sig;
+        const auto secs = [this] (double beat) { return edit->tempoSequence.toTime (te::BeatPosition::fromBeats (beat)).inSeconds(); };
+        const double four = secs (bars::span (*edit, 0, 4));          /* four bars, as in a new song */
+        std::vector<std::pair<ValueTree, ValueTree>> beats;
+        eachTrack (tree, [&] (ValueTree t) { if (auto c = firstOf (t, te::IDs::STEPCLIP); c.isValid()) beats.push_back ({ t, emptyPattern (c, sig.steps(), four) }); });
+        emptyTheTracks (tree);
+        for (auto& [t, c] : beats) t.addChild (c, -1, nullptr);
+        if (auto tr = tree.getChildWithName (te::IDs::TRANSPORT); tr.isValid()) { tr.setProperty (te::IDs::loopPoint1, 0.0, nullptr); tr.setProperty (te::IDs::loopPoint2, four, nullptr); }
+    }
+    /* what its tile shows */
+    StringArray colours;
+    for (auto* t : tracks()) colours.add (t->getColour().toString());
+    String about;
+    about << "tracks=" << tracks().size() << "\nbpm=" << String (bpm(), 2) << "\nsig=" << bars::at (*edit, 0).sig.text() << "\nclips=" << (int) withClips << "\ncolours=" << colours.joinIntoString (",") << "\n";
+    templatesFolder().createDirectory();
+    const auto to = templatesFolder().getChildFile (legal + templateEnd);
+    const auto p = writePack (tree, to, false, about);
+    if (! p.ok) { say ("The template was not written (disk full or no rights?)"); return false; }
+    say ("Template saved: " + legal + ". You find it on the start screen, under MINE");
+    return true;
+}
+
+std::vector<Session::Template> Session::templates()
+{
+    std::vector<Template> out;
+    auto files = templatesFolder().findChildFiles (File::findFiles, false, String ("*") + templateEnd);
+    std::sort (files.begin(), files.end(), [] (const File& a, const File& b) { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+    for (auto& f : files)
+    {
+        ZipFile zip (f);
+        if (zip.getIndexOfFileName ("song.d4wn") < 0) continue;       /* (not one of ours, or half a file) */
+        Template t; t.file = f; t.name = f.getFileNameWithoutExtension();
+        if (const int i = zip.getIndexOfFileName ("about.txt"); i >= 0)
+            if (std::unique_ptr<InputStream> in { zip.createStreamForEntry (i) })
+                for (auto& line : StringArray::fromLines (in->readEntireStreamAsString()))
+                {
+                    const auto key = line.upToFirstOccurrenceOf ("=", false, false), val = line.fromFirstOccurrenceOf ("=", false, false);
+                    if (key == "tracks") t.tracks = val.getIntValue(); else if (key == "bpm") t.bpm = val.getDoubleValue(); else if (key == "sig") t.sig = val;
+                    else if (key == "clips") t.clips = val.getIntValue() != 0;
+                    else if (key == "colours") for (auto& c : StringArray::fromTokens (val, ",", {})) t.colours.add (Colour::fromString (c));
+                }
+        out.push_back (std::move (t));
+    }
+    return out;
+}
+
+bool Session::songFromTemplate (const File& tpl, const File& parent, const String& name)
+{
+    const auto song = unpackSong (tpl, parent, name);
+    if (song == File() || ! load (song)) { say ("Could not open the template " + tpl.getFileNameWithoutExtension()); return false; }
+    edit->state.setProperty (templateID, tpl.getFileNameWithoutExtension(), nullptr);
+    edit->getUndoManager().clearUndoHistory();
+    edit->resetChangedStatus();
+    markFresh();                                                 /* gone again if you never save it ... */
+    freshAudio = song.getSiblingFile ("audio");                  /* ... with the samples it got */
+    return true;
+}
+String Session::templateOfSong() const { return edit->state[templateID].toString(); }
 
 StringArray Session::soloed() const
 {

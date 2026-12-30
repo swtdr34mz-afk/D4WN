@@ -25,6 +25,7 @@
 #include "PanelPics.h"
 #include "LiveStage.h"
 #include "NewTrack.h"
+#include "TemplateCard.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -197,7 +198,8 @@ private:
     CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, duckBtn { "DUCK", 30 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
     CapButton recMore { "", 29 };
     int chipsShown = 0;
-    int chipMask() const;                /* PRE, AUTO Q, AUTO, KEYS, DUCK: which ones are on */
+    int chipMask() const;                /* DUCK, PRE, AUTO Q, AUTO, KEYS: which ones are on */
+    int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and which are seen: DUCK stays, on or off */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
     friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
@@ -213,6 +215,7 @@ public:
     void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind, &duckBtn }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
     std::function<void()> onSaveAs;
     std::function<void (bool presets)> onPack;
+    std::function<void()> onTemplate;
     std::function<void (bool stems)> onExport;
     std::function<void (const File&)> onRestore;
 private:
@@ -232,7 +235,7 @@ private:
         if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
-        if (chipMask() != chipsShown) { resized(); recMore.repaint(); }
+        if (chipsHere() != chipsShown) { resized(); recMore.repaint(); }
         if (const bool d = VoiceDuck::down; d != duckLit) { duckLit = d; duckBtn.light = d ? theme::WARN : theme::GLOW; duckBtn.repaint(); }      /* it hears you */
         /* BEAT is a tab of TRACK: when the lit one changes (also from the DRUMS tab below), repaint all of them,
            or a button keeps half of its old glow */
@@ -1562,8 +1565,10 @@ public:
     void draw4am();
     void showEffectMenu (std::function<void (const PluginDescription&)>) override;
     void askNewTrack() override;
+    void askTemplate();                       /* FILE > Save as template (TemplateCard.h) */
     void askInput (te::AudioTrack&) override;
     std::unique_ptr<NewTrackCard> newTrack;
+    std::unique_ptr<TemplateCard> templateCard;
     std::unique_ptr<class GainWindow> gainWin;
     void openGainWindow();                     /* AUTO GAIN */
     void openAssist (te::AudioTrack&) override;
@@ -1628,6 +1633,7 @@ private:
     bool chordBarShown = false;
     friend class StartCard;
     friend bool startCardTest (MainView&, bool);
+    friend String mineTest (MainView&, const String&);
     std::unique_ptr<FileChooser> chooser;
     std::unique_ptr<Component> startCard, bugCard, palette;
     void scanPlugins();

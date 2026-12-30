@@ -128,7 +128,7 @@ TopBar::TopBar (Session& se) : s (se)
     duckBtn.isOn = [this] { return s.duck != nullptr && s.duck->isOn(); };
     duckBtn.onClick = [this] { s.setVoiceDuck (! duckBtn.isOn()); };
     duckBtn.onRightClick = [this] { duckMenu().showMenuAsync (PopupMenu::Options().withTargetComponent (duckBtn)); };
-    duckBtn.setTooltip ("VOICE DUCK: the music steps back while you talk. Orange: it hears you. Click: off, right-click: which microphone, how far down");
+    duckBtn.setTooltip ("VOICE DUCK: the music steps back while you talk. Orange: it hears you. Click: on / off, it stays here with what you have set. Right-click: which microphone, how far down");
     play.isOn = [this] { return s.edit->getTransport().isPlaying(); };
     play.onClick = [this] { s.togglePlay(); };
     stop.onClick = [this] { s.stop(); };
@@ -219,6 +219,7 @@ TopBar::TopBar (Session& se) : s (se)
         m.addItem ("Open ...", [this] { if (onOpen) onOpen(); });
         m.addItem ("Save  (Ctrl+S)", [this] { if (onSave) onSave(); });
         m.addItem ("Save as ...  (Ctrl+Shift+S)", [this] { if (onSaveAs) onSaveAs(); });
+        m.addItem ("Save as template ... (the start of your next songs)", [this] { if (onTemplate) onTemplate(); });
         {
             /* TIME MACHINE: every save keeps the version before (the last 10) */
             PopupMenu tm;
@@ -282,6 +283,11 @@ PopupMenu TopBar::duckMenu()
     const std::pair<int, const char*> ears[] = { { 0, "Normal (headphones)" }, { 8, "Less (speakers on, a loud room)" }, { 16, "Only when I am loud" } };
     for (auto& [db, what] : ears) ear.addItem (what, true, VoiceDuck::extra() == db, [this, db = db] { s.duck->setExtra (db); });
     m.addSubMenu ("How easily it hears you", ear);
+    if (VoiceDuck::isKept())
+    {
+        m.addSeparator();
+        m.addItem ("Take DUCK out of the top bar (it stays in REC's menu)", [this] { if (duckBtn.isOn()) duckBtn.onClick(); VoiceDuck::keep (false); });
+    }
     return m;
 }
 
@@ -289,7 +295,7 @@ PopupMenu TopBar::duckMenu()
 int TopBar::chipMask() const
 {
     int m = 0, k = 0;
-    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn, &duckBtn }) m |= (b->lit() ? 1 : 0) << k++;
+    for (auto* b : { &duckBtn, &pre, &autoQ, &autoW, &keysBtn }) m |= (b->lit() ? 1 : 0) << k++;
     return m;
 }
 
@@ -339,11 +345,11 @@ void TopBar::resized()
     const int pw = w < 1250 ? 26 : w < 1700 ? 34 : 38;
     for (auto* b : { &paneR, &paneB, &paneL }) { b->setBounds (r.removeFromRight (pw)); if (b != &paneL) r.removeFromRight (1); }
 
-    /* what is on: lit, in the room that is left. Too narrow for its name: REC's arrow is lit instead */
+    /* what is on: lit, in the room that is left. Too narrow for its name: REC's arrow is lit instead. DUCK first: it stays when it is off, always in the same place */
     r.removeFromRight (8);
-    chipsShown = chipMask();
+    chipsShown = chipsHere();
     int k = 0;
-    for (auto* b : { &pre, &autoQ, &autoW, &keysBtn, &duckBtn })
+    for (auto* b : { &duckBtn, &pre, &autoQ, &autoW, &keysBtn })
     {
         const bool on = (chipsShown >> k++) & 1, fits = r.getWidth() >= 52;
         b->setVisible (on && fits);
