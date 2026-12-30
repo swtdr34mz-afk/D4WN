@@ -23,6 +23,13 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
+## RECORDING MIDI
+- A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
+- The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.
+- With PRE the recording runs from the first count on (`countInTick`: its start can take a second on a busy screen, then the first hit was lost), `snapTake` cuts it back; with an audio track armed only a 16th before (the engine cuts looped takes from where the file began); engine patch "a hit just before the 1 is the 1".
+- MERGE: `Session::landTake()` puts what was played into the one clip, at every round and at the end; over a pattern with steps it becomes steps. `armForRecord()`: the track one is on, unless R was pressed (`autoArmed` = REC's own arming).
+- Self-test `miditake` plays keys while the song runs (Linux with ALSA's null card, see CMakeLists.txt): run it after every change to recording, count-in or loop. Clips from track to track: in `hands`, lines "clips:".
+
 ## PHOTOS of other makers' plugins (30.12.2026, asked for on YouTube)
 - src/ui/PluginPhotos.h: the card of the panel pictures (PanelPics.h) for plugins that are not ours; `pictureOf (desc)` says which. Own photo first (app folder, `photos`), else the maker's Snapshots in the VST3. Taken once, 1.2 s after its panel opened, when two looks are alike and not empty (src/PhotoJudge.h, test `photo`); a newer plugin file: again. Icons on the shelf stay icons: wanted.
 - The look itself, `grabPanel`: Windows from the screen (WinKeys.cpp; sees OpenGL, nothing may lie over it), Mac the view draws itself (MacGrab.mm; no screen recording right wanted, so panels on the graphics card stay without a photo), Linux XGrab.cpp.

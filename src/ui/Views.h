@@ -385,9 +385,11 @@ private:
     Rectangle<float> takeX (int i, int lane) const { auto a = takeArea (i); return { (float) headerW - 34.0f, (float) a.getY() + 2.0f + (float) lane * takeRowH + 1.0f, 20.0f, (float) takeRowH - 6.0f }; }
     void takeMenu (te::Clip&);
     bool dropNew = false;                             /* clips held under the last track: letting go makes a new one */
+    int patRow = -1;                                  /* a pattern held over this other track: there it becomes notes */
     bool lowerWasOpen = false;                        /* before the first of two clicks on a track's name */
 public:
     std::function<bool()> lowerOpen, synthShown; std::function<void (bool, te::AudioTrack*)> openLower;      /* TrackView: the panel below */
+    std::function<void (te::Clip&, bool open)> clipTouched;      /* clicked: an open NOTES shows this one; double-clicked: NOTES opens */
     std::function<bool (te::AudioTrack&)> soundOpen; std::function<void (te::AudioTrack&)> pressSound;
     Rectangle<float> soundChip (int row) const;      /* the small synth in the header, in front of the instrument's name: opens and closes its panel */
 private:

@@ -469,12 +469,22 @@ Rectangle<float> Arrange::clipRect (te::Clip& c, int row) const
     return { x0, (float) r.getY() + 3.0f, jmax (4.0f, x1 - x0), (float) jmax (0, r.getHeight() - 6) };
 }
 
+/* a track's clips from the bottom to the top: patterns lie under what was played over them, or a take on a drum track could not be seen */
+static Array<te::Clip*> upwards (te::AudioTrack& t)
+{
+    Array<te::Clip*> out;
+    for (int level = 0; level < 3; ++level)
+        for (auto* c : t.getClips())
+            if ((dynamic_cast<te::StepClip*> (c) == nullptr ? 2 : Session::isEmptyPattern (*c) ? 0 : 1) == level) out.add (c);
+    return out;
+}
+
 te::Clip* Arrange::clipAt (Point<int> p, te::AudioTrack* t) const
 {
     if (t == nullptr) return nullptr;
     const int row = s.tracks().indexOf (t);
-    for (auto* c : t->getClips())
-        if (clipRect (*c, row).contains (p.toFloat())) return c;
+    const auto cs = upwards (*t);
+    for (int i = cs.size(); --i >= 0;) if (clipRect (*cs[i], row).contains (p.toFloat())) return cs[i];      /* what one sees is what one takes */
     return nullptr;
 }
 
@@ -526,7 +536,7 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
         }
         for (int i = 0; i < ts.size(); ++i)
             if (! hidden (i))
-                for (auto* c : ts[i]->getClips())
+                for (auto* c : upwards (*ts[i]))
                     if (! c->isMuted() || takeH (i) == 0)   /* with takes shown, the row shows what plays */
                     {
                         const auto r = clipRect (*c, i);
@@ -611,6 +621,7 @@ void Arrange::paintLanes (Graphics& g, Rectangle<int> lane)
         }
     }
 
+    if (patRow >= 0 && patRow < s.tracks().size()) { g.setColour (GLOW.withAlpha (0.8f)); g.drawRect (rowOf (patRow).withTrimmedLeft (headerW).toFloat(), 1.6f); }      /* the pattern goes here, as notes */
     if (dropNew)      /* where the new track will be */
     {
         auto r = Rectangle<float> ((float) headerW, (float) rowTop (ts.size()) + 4.0f, (float) (getWidth() - headerW), 40.0f).reduced (6.0f, 0.0f);
@@ -1141,7 +1152,7 @@ void Arrange::mouseDown (const MouseEvent& e)
     grab = Grab::none;
     grabClips.clear();
     edgeRow = -1;
-    s.headPicked = {}; takePicked = {}; takeHand = {}; takeMoved = false; dropNew = false;
+    s.headPicked = {}; takePicked = {}; takeHand = {}; takeMoved = false; dropNew = false; patRow = -1;
     if (e.getNumberOfClicks() < 2 && lowerOpen) lowerWasOpen = lowerOpen();
     if (! e.mods.isPopupMenu() || e.mods.isCtrlDown())
         if (const int er = rowEdgeAt (e.position); er >= 0 && ! e.mods.isRightButtonDown()) { edgeRow = er; edgeH = rowH (er); return; }
@@ -1434,8 +1445,9 @@ void Arrange::mouseDown (const MouseEvent& e)
         if (e.mods.isShiftDown() && ! e.mods.isPopupMenu() && ! s.isClipSelected (c)) s.toggleClipSelected (c);
         if (! s.isClipSelected (c)) s.selectOnly (c);
         if (auto* mc = dynamic_cast<te::MidiClip*> (c)) s.selectClip (mc);
-        else s.selectTrack (t);
+        else { if (s.selectedClip() != nullptr) s.selectClip (nullptr); s.selectTrack (t); }      /* (else NOTES would go on showing the clip before) */
         if (e.mods.isPopupMenu()) { clipMenu(); return; }
+        if (clipTouched && ! geo) clipTouched (*c, false);
         grab = grabAt (e.position);
         if (grab == Grab::fadeIn || grab == Grab::fadeOut || grab == Grab::gain)
         {
@@ -1502,6 +1514,9 @@ void Arrange::clipMenu()
     m.addItem ("Mute / unmute\tShift+M", any, false, [this] { s.muteClips(); });
     m.addItem ("Delete\tDel", any, false, [this] { s.deleteClips(); });
     m.addItem ("Into the live slots", any, false, [this] { s.clipsToSlots(); });   /* each into its track's first free slot */
+    if (s.selectedClips().size() == 1) if (auto* sc = dynamic_cast<te::StepClip*> (s.selectedClips()[0]))
+        m.addItem ("Steps into notes (for the key editor)", ! Session::isEmptyPattern (*sc), false, [this, id = sc->itemID] {
+            if (auto* x = dynamic_cast<te::StepClip*> (te::findClipForID (*s.edit, id))) if (auto* on = dynamic_cast<te::AudioTrack*> (x->getTrack())) if (auto* n = s.patternToNotes (*x, *on)) if (clipTouched) clipTouched (*n, true); });
     if (midi)
     {
         m.addSeparator();
@@ -1804,18 +1819,23 @@ void Arrange::mouseDrag (const MouseEvent& e)
     if (! geo && e.y >= rowTop (s.tracks().size()))
         for (auto& [c, b] : dragStarts)
             if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack()); t != nullptr && ! s.isRack (*t) && c->getClipSlot() == nullptr) dropNew = true;
+    if (dropNew) { patRow = -1; repaint(); return; }
     const auto& all = s.tracks();
+    patRow = -1;
     if (auto* from = dynamic_cast<te::AudioTrack*> (dragClip->getTrack()); row >= 0 && from != nullptr && all.indexOf (from) >= 0 && row != all.indexOf (from))
     {
-        const int dr = row - all.indexOf (from);
-        bool ok = true;
+        int dr = row - all.indexOf (from);
+        for (auto& [c, b] : dragStarts)      /* several: as far as the first or last of them can go */
+            if (const int i = all.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack())); i >= 0) dr = jlimit (-i, all.size() - 1 - i, dr);
+        bool ok = dr != 0;
+        if (dragStarts.size() == 1 && dynamic_cast<te::StepClip*> (dragClip.get()) != nullptr) { patRow = row; ok = false; }      /* a pattern: on letting go */
         std::vector<std::pair<te::Clip*, te::AudioTrack*>> moves;
         for (auto& [c, b] : dragStarts)
         {
             auto* src = dynamic_cast<te::AudioTrack*> (c->getTrack());
             const int ti = src != nullptr ? all.indexOf (src) + dr : -1;
             auto* dst = ti >= 0 && ti < all.size() ? all[ti] : nullptr;
-            if (dst == nullptr || s.isRack (*src) || s.isRack (*dst) || c->getClipSlot() != nullptr) { ok = false; break; }
+            if (dst == nullptr || dynamic_cast<te::StepClip*> (c.get()) != nullptr || c->getClipSlot() != nullptr) { ok = false; break; }
             moves.push_back ({ c.get(), dst });
         }
         if (ok) for (auto& [c, dst] : moves) c->moveTo (*dst);
@@ -1902,6 +1922,16 @@ void Arrange::mouseUp (const MouseEvent& e)
     }
     headerDrag = headerDropAt = -1;
     autoRow = autoPoint = penRow = -1;
+    if (patRow >= 0 && grab == Grab::clips)
+        if (auto* sc = dynamic_cast<te::StepClip*> (dragClip.get())) if (auto* to = s.tracks()[patRow])
+        {
+            const String was = sc->getName();
+            if (s.patternToNotes (*sc, *to) != nullptr) { s.say (was + " is a clip with notes on " + to->getName() + " now"); if (dragStarts.size() == 1) dragClip = nullptr; }
+            dragStarts.clear();
+        }
+    patRow = -1;
+    /* a click on one of several: only this one from now on (held and dragged, they all moved) */
+    if (grab == Grab::clips && dragClip != nullptr && dragStarts.size() > 1 && e.getDistanceFromDragStart() < 3 && ! e.mods.isAnyModifierKeyDown() && ! e.mods.isPopupMenu()) s.selectOnly (dragClip.get());
     if (dropNew && grab == Grab::clips)
     {
         Array<te::Clip*> cs; for (auto& [c, b] : dragStarts) if (c->getTrack() != nullptr) cs.add (c.get());
@@ -2148,7 +2178,8 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
     if (e.x < headerW || e.y < rulerH()) return;
     if (const int r0 = rowAt (e.y); r0 >= 0 && laneH (r0) > 0 && e.y >= laneOf (r0).getY()) return;   /* automation lane: no new clip */
     auto* t = s.tracks()[rowAt (e.y)];
-    if (t == nullptr || t == s.beatTrack() || clipAt (e.getPosition(), t) != nullptr) return;
+    if (auto* c = clipAt (e.getPosition(), t); c != nullptr) { if (tool == select && clipTouched && ! geo && ! e.mods.isPopupMenu()) clipTouched (*c, true); return; }      /* its notes, its steps */
+    if (t == nullptr || s.isRack (*t)) return;
     const double bar = bars::floorTo (*s.edit, xToBeat ((float) e.x));
     if (auto* c = s.addClip (*t, te::BeatPosition::fromBeats (bar), te::BeatDuration::fromBeats (bars::span (*s.edit, bar, 4))))
         s.selectClip (c);
@@ -3648,6 +3679,10 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
         if (on && lower < 0 && t != nullptr && pluginsDocked()) if (auto* p = instrumentOf (*t)) { openPluginWindow (*p); if (lower >= 0) return; }      /* its synth */
         if (! on) setLower (-1);
         else if (lower < 0) setLower (lowerShut == pluginT && docked.shown() == nullptr ? (int) editT : lowerShut); };
+    arrange.clipTouched = [this] (te::Clip& c, bool open) {
+        const int want = dynamic_cast<te::StepClip*> (&c) != nullptr ? (int) drumsT : dynamic_cast<te::MidiClip*> (&c) != nullptr ? (int) editT : -1;
+        if (want < 0 || want == lower || ! (open || lower == editT || lower == drumsT)) return;
+        setLower (want); };
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };

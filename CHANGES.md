@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- Fixed: recorded MIDI notes landed late. With a count-in at the start of the song it was a whole 16th (audio too), everywhere else your sound card's delay, enough for AUTO Q to pull them onto the next 16th. They lie where you played them now. If you had moved them by hand in SETUP, set that back to 0
+- Fixed: a short hit right on the first beat could get lost when a recording began. Now it is always there
+- Recording in a LOOP: play as many rounds as you like, everything goes into the one clip, as long as the loop. Kick and snare first, hats in the next round, or stop, press REC again later and play on top: no second clip, nothing replaced. On a drum track with steps your hits become steps. (REPLACE and STACKED are still there: right-click REC)
+- Fixed: REC could write into the track you had recorded before. It is always the track you are on now, except you picked others with R
+- Drag clips from one track to another, drum tracks too, one or several at once. A drum pattern dropped on another track becomes notes
+- Click a clip and NOTES shows that clip: the notes of a MIDI clip, the steps of a pattern. A double-click opens it. Right-click a pattern > Steps into notes, for the key editor
 
 ## 15.5
 - Play several synths at once from one keyboard: right-click a track > Layer with track. It was there before, but hidden behind "Keyboard, notes from" <!-- no-announce -->
