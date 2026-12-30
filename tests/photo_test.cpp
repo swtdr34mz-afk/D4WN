@@ -19,6 +19,8 @@ int main()
     auto dot = flat (800, 450, 0xff000000); box (dot, 390, 220, 20, 10, 0xffffffff); ok (empty (dot), "a dot on black is empty");
     ok (! empty (small), "a panel is not");
     auto dark = flat (800, 450, 0xff0a0a0b); for (int i = 0; i < 10; ++i) box (dark, 40 + i * 70, 200, 30, 12, 0xff505458); ok (! empty (dark), "a very dark, plain panel is not");
+    auto strip = flat (636, 108, 0xff000000); box (strip, 616, 0, 20, 108, 0xff303030); ok (empty (strip), "a strip of a panel, the rest black: not drawn yet");
+    auto bars = flat (285, 285, 0xff000000); for (int i = 0; i < 9; ++i) box (bars, 66 + i * 18, 140 + i * 8, 8, 8, 0xff2060ff); ok (! empty (bars), "a few lights on black, spread out: a panel");
     auto meter = small; box (meter, 700, 100, 14, 250, 0xff20ff40); ok (alike (small, meter), "a meter moves: the same panel");
     auto loading = flat (800, 450, 0xff181a1c); ok (! alike (loading, small), "loading, then there: not the same");
     ok (! alike ({}, small) && ! alike (small, flat (640, 450, 0)), "none before, or another size: not the same");

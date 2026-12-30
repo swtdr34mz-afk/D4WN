@@ -27,7 +27,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/ui/PluginPhotos.h: the card of the panel pictures (PanelPics.h) for plugins that are not ours; `pictureOf (desc)` says which. Own photo first (app folder, `photos`), else the maker's Snapshots in the VST3. Taken once, 1.2 s after its panel opened, when two looks are alike and not empty (src/PhotoJudge.h, test `photo`); a newer plugin file: again. Icons on the shelf stay icons: wanted.
 - The look itself, `grabPanel`: Windows from the screen (WinKeys.cpp; sees OpenGL, nothing may lie over it), Mac the view draws itself (MacGrab.mm; no screen recording right wanted, so panels on the graphics card stay without a photo), Linux XGrab.cpp.
 - Seen on the way, not touched: `ExternalPlugin::createEditor` makes the ENGINE's AudioProcessorEditorContentComp, so ours in PluginWindow.h (`fitToScreen`, `restoreEditorSize`) is never used for a window of its own.
-- Self-test `photos plugins=/folder`, in every build with free plugins; the photos are in the build's files (shots/photos).
+- Self-test `photos plugins=/folder`, in every pull request's build with free plugins; the photos are in the build's files (shots/photos).
 
 ## STIMMBRUCH (built in, and a plugin of its own: github.com/swtdr34mz-afk/STIMMBRUCH)
 - The engine is third_party/stimmbruch (Tuner.h tunes, KeyEar.h hears keys): the same files as in the plugin's `dsp/`. Fix there, copy here. Tests: tests/voice_test.cpp, self-test `voicetune`.

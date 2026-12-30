@@ -84,6 +84,7 @@ jobs:
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --tunetest builtin mono
           ls -la
       - name: Photos of other makers' plugins (free ones, one draws with OpenGL)
+        if: github.event_name == 'pull_request'      # (a release must not wait for somebody else's downloads)
         shell: bash
         run: |
           # their panels are opened on the screen and D4WN takes its photo by itself (src/TestPhotos.h); the photos are in the build's files, shots/
@@ -93,10 +94,10 @@ jobs:
           case "$RUNNER_OS" in
             Windows) get a.zip $D/DPF-Plugins-v1.7-win64.zip; get b.zip $X/dexed-1.0.1-win.zip; B=build/SwtdDaw_artefacts/Release/D4WN.exe; RUN=""; BLANK=blank=3BandEQ ;;
             macOS)   get b.zip $X/dexed-1.0.1-macos.zip; B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN="" ;;
-            Linux)   get a.tar.xz $D/DPF-Plugins-v1.7-linux-x86_64.tar.xz; get b.zip $X/dexed-1.0.1-lnx.zip; B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a" ;;
+            Linux)   get b.zip $X/dexed-1.0.1-lnx.zip; B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a" ;;
           esac
-          for z in *.zip; do [ -f "$z" ] && 7z x -y "$z" > /dev/null || true; done; [ -f a.tar.xz ] && tar xf a.tar.xz
-          P="Dexed Nekobi glBars 3BandEQ"; [ "$RUNNER_OS" = Windows ] && P="Dexed 3BandEQ"      # (no OpenGL on that runner: 3BandEQ stays white there and must not become a photo)
+          for z in *.zip; do [ -f "$z" ] && 7z x -y "$z" > /dev/null || true; done
+          P=Dexed; [ "$RUNNER_OS" = Windows ] && P="Dexed 3BandEQ"      # (no OpenGL on the Windows runner: 3BandEQ stays white there and must not become a photo. On Linux the runner draws it only sometimes; try Nekobi, glBars, 3BandEQ by hand)
           for p in $P; do find . -type d -name $p.vst3 -exec cp -r {} ../plug/ \; ; done; ls ../plug
           cd ../../shots
           if [ "$RUNNER_OS" = Windows ]; then      # (the runner's screen is small), and what is really on it meanwhile

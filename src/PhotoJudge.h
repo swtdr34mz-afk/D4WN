@@ -52,7 +52,14 @@ inline bool empty (const Shot& s)
     const int mr = (int) (r / n), mg = (int) (g / n), mb = (int) (b / n);
     size_t other = 0;
     for (auto p : s.px) if (std::max ({ std::abs (part (p, 16) - mr), std::abs (part (p, 8) - mg), std::abs (part (p, 0) - mb) }) > 20) ++other;
-    return other * 200 < s.px.size();       /* less than half a percent */
+    if (other * 200 < s.px.size()) return true;       /* less than half a percent */
+    /* pure black or white, and all there is stands in a tenth of it: a strip, caught while it was drawing (seen with OpenGL on Linux) */
+    int x0 = s.w, x1 = -1, y0 = s.h, y1 = -1;
+    for (int y = 0; y < s.h; ++y)
+        for (int x = 0; x < s.w; ++x)
+            if (const auto p = s.px[(size_t) y * (size_t) s.w + (size_t) x] & 0xffffffu; p != 0 && p != 0xffffffu)
+                { x0 = std::min (x0, x); x1 = std::max (x1, x); y0 = std::min (y0, y); y1 = std::max (y1, y); }
+    return (size_t) std::max (0, x1 - x0 + 1) * (size_t) std::max (0, y1 - y0 + 1) * 10 < s.px.size();
 }
 
 /* the same picture, but for a meter or a lamp: the panel has finished loading */
