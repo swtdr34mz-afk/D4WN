@@ -1,9 +1,10 @@
 #pragma once
-/* A plugin in a window INSIDE D4WN: it floats over the song, can be dragged by its title and sized at its corner, and
-   never hides behind D4WN or lands on the wrong screen (a separate OS window still exists: right-click FLOAT).
+/* A plugin in a window of its own: it floats over the song, can be dragged by its title, onto another screen too, and sized at its corner. It never
+   hides behind D4WN, and opens where it was the last time. (In self-tests without a window it is a part of D4WN's picture.)
    It hosts the same DockedPlugin as the lower zone, so our own panels (4AM, K1T) and other plugins work alike. */
 
 #include "Views.h"
+void nativeOwner (void* window, void* owner);      /* WinKeys.cpp */
 
 class FloatPanel : public Component, private Timer
 {
@@ -30,6 +31,7 @@ public:
             auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
             const bool ours = hasOwnPanel (p);
             if (! ours && (inst == nullptr || ! inst->hasEditor())) { if (onClose) onClose(); return; }
+            limits.setMinimumSize (320, 200);
             plugin = &p;
             body.show (&p);
             repaint();
@@ -37,7 +39,47 @@ public:
         startTimer (400);
     }
 
-    ~FloatPanel() override { mover.stopTimer(); body.clear(); }
+    ~FloatPanel() override { keepPlace(); mover.stopTimer(); body.clear(); }
+
+    static PropertiesFile& places() { static PropertiesFile f (d4wnHome().getChildFile ("floats.txt"), {}); return f; }
+    String placeKey() const { return plugin != nullptr ? plugin->getName().removeCharacters (" =\t\n") : String(); }
+    void keepPlace()
+    {
+        if (! out || ! isOnDesktop() || getWidth() < 100 || placeKey().isEmpty()) return;
+        places().setValue (placeKey(), getBounds().toString()); places().saveIfNeeded();
+    }
+    /* is enough of its title on a screen that is there now? */
+    static bool reachable (Rectangle<int> r)
+    {
+        for (auto& d : Desktop::getInstance().getDisplays().displays)
+            if (const auto on = d.userBounds.toNearestInt().getIntersection (r.withHeight (titleH)); on.getWidth() >= 120 && on.getHeight() >= titleH / 2) return true;
+        return false;
+    }
+    /* onto the desktop, in front of D4WN's window: where it was the last time, else over D4WN in the size the plugin likes */
+    void goOut (ComponentPeer& main, Rectangle<int> room, int off)
+    {
+        body.onItsOwn = true;
+        setOpaque (true); setWantsKeyboardFocus (true);
+        setBounds (room.withSizeKeepingCentre (room.getWidth() * 8 / 10, room.getHeight() * 8 / 10));
+       #if ! JUCE_WINDOWS
+        setAlwaysOnTop (true);
+       #endif
+        addToDesktop (ComponentPeer::windowHasDropShadow);
+       #if JUCE_WINDOWS
+        nativeOwner (getWindowHandle(), main.getNativeHandle());
+       #else
+        ignoreUnused (main);
+       #endif
+        setVisible (true);
+        const auto last = Rectangle<int>::fromString (places().getValue (placeKey()));
+        const bool again = last.getWidth() >= 320 && last.getHeight() >= 200 && reachable (last);
+        if (again) setBounds (last);
+        open();
+        if (! again) { const auto w = wanted(); setBounds (room.withSizeKeepingCentre (jmin (w.x, room.getWidth()), jmin (w.y, room.getHeight())).translated (off, off)); }
+        out = true;
+        toFront (true);
+    }
+    bool keyPressed (const KeyPress& k) override { return isOnDesktop() && hostKeys() && hostKeys() (k); }      /* Space and all the others: D4WN's */
 
     /* after the bounds are set: the plugin comes in at the size the window has */
     void open()
@@ -64,6 +106,7 @@ public:
     void paint (Graphics& g) override
     {
         auto r = getLocalBounds().toFloat();
+        if (isOnDesktop()) g.fillAll (Colour (0xff15181c));
         g.setColour (Colours::black.withAlpha (0.55f));
         g.fillRoundedRectangle (r, 7.0f);
         g.setColour (Colour (0xff15181c));
@@ -87,6 +130,12 @@ public:
         t.removeFromRight (4);
         dockBtn.setBounds (t.removeFromRight (86));
         body.setBounds (r.reduced (edge, 0).withTrimmedBottom (edge));
+        if (const auto more = body.tooMuch(); isOnDesktop() && (more.x > 0 || more.y > 0))      /* the plugin does not get any smaller: then this is the smallest window */
+        {
+            const int w = getWidth() + more.x, h = getHeight() + more.y;
+            limits.setMinimumSize (jmin (w, 1600), jmin (h, 1000));
+            MessageManager::callAsync ([me = Component::SafePointer<FloatPanel> (this), w, h] { if (me != nullptr && (me->getWidth() < w || me->getHeight() < h)) me->setSize (jmax (w, me->getWidth()), jmax (h, me->getHeight())); });
+        }
         corner->setBounds (getWidth() - 16, getHeight() - 16, 16, 16);
         corner->toFront (false);
     }
@@ -105,7 +154,7 @@ public:
         }
     }
     void mouseDrag (const MouseEvent& e) override { if (e.mouseDownPosition.y < titleH) follow(); }
-    void mouseUp (const MouseEvent&) override { mover.stopTimer(); }
+    void mouseUp (const MouseEvent&) override { mover.stopTimer(); keepPlace(); }
     void mouseDoubleClick (const MouseEvent& e) override { if (e.y < titleH && onDock) onDock (plugin.get()); }
 
     void setFront (bool f) { if (f != front) { front = f; repaint(); } }
@@ -129,17 +178,19 @@ private:
     void follow()
     {
         auto* parent = getParentComponent();
-        if (parent == nullptr) return;
-        const auto topLeft = parent->getLocalPoint (nullptr, Desktop::getMousePosition() - grab);
+        const auto topLeft = parent != nullptr ? parent->getLocalPoint (nullptr, Desktop::getMousePosition() - grab) : Desktop::getMousePosition() - grab;
         if (topLeft == getPosition()) return;
         limits.setBoundsForComponent (this, getBounds().withPosition (topLeft), false, false, false, false);
     }
     ComponentBoundsConstrainer limits;
     std::unique_ptr<ResizableCornerComponent> corner;
-    bool front = true;
+    bool front = true, out = false;
 
     void timerCallback() override
     {
+       #if JUCE_MAC
+        if (isOnDesktop()) setAlwaysOnTop (Process::isForegroundProcess());      /* in front of D4WN, not of other programs */
+       #endif
         /* the song was closed or the plugin taken off its track: the window goes */
         if (plugin == nullptr || &plugin->edit != focusedEdit()
             || (plugin->getOwnerTrack() == nullptr && plugin->getOwnerList() == nullptr))

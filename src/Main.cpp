@@ -51,7 +51,7 @@ int d4wnColourOnScreen (void* window);
 #if D4WN_FILM
 int d4wnFilm (te::Engine&, const juce::StringArray&);   /* Film.cpp */
 #endif
-namespace tracktion { inline namespace engine { extern std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge; } }   /* tools/engine_patch.cmake */
+namespace tracktion { inline namespace engine { extern std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge; extern std::function<void (juce::AudioProcessor&)> d4wnUnloads; } }   /* tools/engine_patch.cmake */
 
 #if JUCE_WINDOWS
 std::string windowsCrashReport (void* exceptionPointers);   /* WinKeys.cpp */
@@ -336,6 +336,7 @@ public:
         engine->getPluginManager().createBuiltInType<VoiceTunePlugin>();
         match::install();
         te::d4wnHand = [] (te::AutomatableParameter& p, int what) { return Session::byHand (p, what); };
+        te::d4wnUnloads = [] (AudioProcessor& p) { DockedPlugin::letGo (p); };
         te::d4wnStateBridge = [] (const PluginDescription& d, MemoryBlock& chunk) { statebridge::translate (d.pluginFormatName, d.fileOrIdentifier, chunk); };
         engine->getPluginManager().createBuiltInType<NoteFxPlugin>();
         engine->getPluginManager().createBuiltInType<KitPlugin>();
@@ -4334,6 +4335,7 @@ private:
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
             if (args.contains ("photos")) selfTestFails += photosTest (v, args);      /* photos of somebody else's plugins: TestPhotos.h */
             if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
+            if (args.contains ("panelswap")) selfTestFails += testPanelSwap (v, args);
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);

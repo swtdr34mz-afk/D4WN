@@ -505,7 +505,23 @@ String Session::makeIdea (const IdeaChoice& ch)
     const Section sec = (Section) ch.section;
     const bool hasSec = ch.section >= 0 && ch.section < (int) sCount;
     const int bars = jlimit (1, 8, ch.bars);
-    const double start = bars::floorTo (*edit, beatsNow());
+    /* with LOOP on it starts where the loop does, and is heard at once; if your track has something there, behind its last clip. All parts begin together */
+    double start = bars::floorTo (*edit, beatsNow());
+    if (auto& tr = edit->getTransport(); tr.looping)
+    {
+        start = bars::floorTo (*edit, edit->tempoSequence.toBeats (tr.getLoopRange().getStart()).inBeats() + 0.01);
+        if (auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack)); t != nullptr && ideaOnto (ch) >= 0)
+        {
+            const double end = start + bars * bars::at (*edit, start).sig.beats(); double last = start; bool taken = false;
+            for (auto* c : t->getClips())
+            {
+                if (isEmptyPattern (*c)) continue;
+                const double a = edit->tempoSequence.toBeats (c->getPosition().getStart()).inBeats(), b = edit->tempoSequence.toBeats (c->getPosition().getEnd()).inBeats();
+                taken = taken || (a < end - 0.01 && b > start + 0.01); last = jmax (last, b);
+            }
+            if (taken) start = bars::ceilTo (*edit, last - 0.01);
+        }
+    }
     /* the genres think in bars of four; in another time signature a bar is cut short, or its beginning comes once more */
     const auto sig = bars::at (*edit, start).sig;
     const double BL = sig.beats(), len = bars * BL;
@@ -612,6 +628,8 @@ String Session::makeIdea (const IdeaChoice& ch)
             if (sc == nullptr) { rack = newDrumRack(); sc = stepClip(); }
         }
         else if (! own) sc = stepClip();
+        if (sc != nullptr && std::abs (edit->tempoSequence.toBeats (sc->getPosition().getStart()).inBeats() - drumsAt) > 0.01)      /* an empty one, or a new track's: to where the idea begins */
+            sc->setStart (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (drumsAt)), false, true);
         const bool made1 = rack != nullptr && rack != mine;
         if (rack != nullptr && (sc != nullptr || asNotes))
         {

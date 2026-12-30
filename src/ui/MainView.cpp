@@ -68,6 +68,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     /* plugins dock: the beat's instrument in BEAT's plugin view, every other one in TRACK's lower zone */
     installPluginSpaceHook ([this] { session.togglePlay(); top.repaint(); });
     floatPluginHook() = [this] (te::Plugin* p) { floatPlugin (p); };
+    floatFrontHook() = [this] (te::Plugin& p) { for (auto* f : floats) if (f->shown() == &p) { f->toFront (false); track.isElsewhere (p); return true; } return false; };
     session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
     session.openGain = [this] { openGainWindow(); };
     DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || palette != nullptr || startCard != nullptr; };
@@ -1116,7 +1117,7 @@ MainView::~MainView()
 {
     PanelPics::get().own ("4AM", nullptr);
     setupWin.reset();
-    floatPluginHook() = nullptr;
+    floatPluginHook() = nullptr; floatFrontHook() = nullptr;
     DockedPlugin::covered() = nullptr;
     session.beforeSongGoes = nullptr;
     session.openGain = nullptr;
@@ -1305,6 +1306,7 @@ void MainView::openPalette()
     palette->setBounds (getLocalBounds());
 }
 
+std::function<bool (te::Plugin&)>& floatFrontHook() { static std::function<bool (te::Plugin&)> f; return f; }
 std::function<void (te::Plugin*)>& floatPluginHook() { static std::function<void (te::Plugin*)> f; return f; }
 
 void MainView::floatPlugin (te::Plugin* p)
@@ -1320,6 +1322,7 @@ void MainView::floatPlugin (te::Plugin* p)
             if (pl != nullptr) openPluginWindow (*pl);
         });
     };
+    if (auto* peer = getPeer()) { f->goOut (*peer, getScreenBounds().reduced (40), 28 * ((floats.size() - 1) % 6)); return; }      /* a window of its own: to any screen */
     addAndMakeVisible (f);
     /* first as big as there is room, then the size the plugin likes */
     auto room = getLocalBounds().reduced (40);

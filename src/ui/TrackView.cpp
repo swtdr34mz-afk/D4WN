@@ -12,6 +12,7 @@
 
 void openPluginWindow (te::Plugin& p)
 {
+    if (floatFrontHook() && floatFrontHook() (p)) return;      /* (it has one panel only) */
     /* inside D4WN when the setting says so and someone docks it (the lower zone); else its own window */
     if (auto* fa = dynamic_cast<FourAmPlugin*> (&p))
     {   /* 4AM: docked down below if it can be, else its panel in a window of its own */
@@ -3744,7 +3745,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
     popOut.text = "FLOAT";
-    popOut.setTooltip ("Take this plugin into a window inside D4WN - drag it by its title, size it at its corner, DOCK puts it back. Right-click: a window of its own (e.g. for a second screen)");
+    popOut.setTooltip ("Take this plugin into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time. DOCK BACK brings it here");
     auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
@@ -3756,8 +3757,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     popOut.onClick = [takeOut] { takeOut (false); };
     popOut.onRightClick = [this, takeOut] {
         PopupMenu m;
-        m.addItem ("Float inside D4WN", [takeOut] { takeOut (false); });
-        m.addItem ("A window of its own (second screen)", ! docked.hasOwnPanel(), false, [takeOut] { takeOut (true); });
+        m.addItem ("Float (drag it to any screen)", [takeOut] { takeOut (false); });
+        m.addItem ("A plain window of the system", ! docked.hasOwnPanel(), false, [takeOut] { takeOut (true); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (popOut));
     };
     layout.setItemLayout (0, 120, -1.0, -0.55);
@@ -4043,12 +4044,33 @@ void TrackView::closePlugin()
     if (lower == 3) setLower (notesNow());
 }
 
+void TrackView::isElsewhere (te::Plugin& p)
+{
+    if (lower != pluginT) return;
+    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.repaint();
+    setLower (pluginT);
+}
+
+/* The panel's window takes the keyboard when it comes, on Windows into a frame where no key is heard: after a click on a track Space did nothing.
+   It goes back to who had it, and once more a moment later (some take it late) - unless somebody has clicked meanwhile */
+void TrackView::keysStayHere()
+{
+    auto* had = Component::getCurrentlyFocusedComponent();
+    if (had == nullptr || docked.isParentOf (had)) had = beatOn ? (Component*) &grid : (Component*) &arrange;
+    for (int ms : { 1, 150, 450 })
+        Timer::callAfterDelay (ms, [me = Component::SafePointer<TrackView> (this), to = Component::SafePointer<Component> (had), clicks = Desktop::getInstance().getMouseButtonClickCounter()] {
+            if (me == nullptr || to == nullptr || ! to->isShowing() || ! Process::isForegroundProcess() || Desktop::getInstance().getMouseButtonClickCounter() != clicks) return;
+            auto* now = Component::getCurrentlyFocusedComponent();
+            if (now == nullptr || now == to || me->docked.isParentOf (now)) to->grabKeyboardFocus(); });
+}
+
 bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     const bool ours = hasOwnPanel (p);
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
+    if (docked.shown() != &p) keysStayHere();
     docked.show (&p);
     setLower (3);
     if (docked.heightWanted() > 0) setLower (3);

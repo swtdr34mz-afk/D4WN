@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Fixed: changing between two tracks with the plugins open made the panels flicker, and it could take many clicks until one stood still. Panels stay ready now and are swapped at once
+- Fixed: after a click on a track's name with its plugin open, Space did nothing. It plays now, wherever you clicked
+- FLOAT: the plugin's window goes anywhere, onto your second screen too. Drag it by its title, size it at its corner, and it opens there again next time
+- IDEA with LOOP on lands on the first beat of the loop, wherever the playhead is. If your track has something there already, behind its last clip. All parts begin together
 
 ## 15.8
 - New program icon: the D and the neon 4 of the start screen

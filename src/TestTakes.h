@@ -7,6 +7,10 @@
 #include "MasterPlugin.h"
 #include "TestCard.h"
 #include "ui/Views.h"
+#include "ui/FloatPanel.h"
+#include "PhotoJudge.h"
+#include <atomic>
+#include <thread>
 bool voiceClick (juce::Component&, const juce::String&);   /* BeatView.cpp: presses a button of STIMMBRUCH by its name */
 
 struct TakesTest
@@ -15,6 +19,117 @@ struct TakesTest
     Session& se = v.session;
     static void wait (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); }
     bool ok (bool good, const String& what) { std::printf ("hands: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! good) ++fails; return good; }
+
+    /* `panelswap plugins=/folder` (two or more): the screen is filmed while one clicks from track to track. One picture goes, the next comes, nothing between them;
+       a second click on the same track changes nothing; and the keyboard stays with D4WN: Space plays */
+    struct Film
+    {
+        static constexpr int W = 48, H = 30;
+        struct Frame { double ms; std::vector<uint32_t> px; photo::Shot full; };
+        std::vector<Frame> frames; std::atomic<bool> stop { false }; std::thread t; double t0;
+        explicit Film (juce::Rectangle<int> r) : t0 (Time::getMillisecondCounterHiRes())
+        {
+            t = std::thread ([this, r] {
+                while (! stop)
+                {
+                    photo::Shot s; const double at = Time::getMillisecondCounterHiRes() - t0;
+                    if (! grabScreen (r.getX(), r.getY(), r.getWidth(), r.getHeight(), s)) { std::this_thread::sleep_for (std::chrono::milliseconds (20)); continue; }
+                    Frame f; f.ms = at; f.px.reserve (W * H);
+                    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) f.px.push_back (s.px[(size_t) ((y * 2 + 1) * s.h / (2 * H)) * (size_t) s.w + (size_t) ((x * 2 + 1) * s.w / (2 * W))]);
+                    if (frames.empty() || apart (frames.back().px, f.px) > 0.06) { if (frames.size() < 60) f.full = std::move (s); frames.push_back (std::move (f)); }
+                    std::this_thread::sleep_for (std::chrono::milliseconds (4));
+                } });
+        }
+        ~Film() { end(); }
+        void end() { stop = true; if (t.joinable()) t.join(); }
+        /* the share of points that are different */
+        static double apart (const std::vector<uint32_t>& a, const std::vector<uint32_t>& b)
+        {
+            size_t n = 0; for (size_t i = 0; i < a.size(); ++i) for (int k : { 0, 8, 16 }) if (std::abs ((int) (a[i] >> k & 255) - (int) (b[i] >> k & 255)) > 40) { ++n; break; }
+            return (double) n / (double) jmax ((size_t) 1, a.size());
+        }
+        void save (const String& name) const
+        {
+            int n = 0; for (auto& f : frames) { if (! f.full.ok()) continue; Image im (Image::RGB, f.full.w / 2, f.full.h / 2, false); for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) im.setPixelAt (x, y, Colour (f.full.px[(size_t) (y * 2) * (size_t) f.full.w + (size_t) (x * 2)]));
+                auto file = File::getCurrentWorkingDirectory().getChildFile (name + "-" + String (n++).paddedLeft ('0', 2) + "-" + String ((int) f.ms) + "ms.png"); file.deleteFile(); FileOutputStream o (file); PNGImageFormat().writeImageToStream (im, o); }
+        }
+    };
+    int panelSwap (const Array<PluginDescription>& all)
+    {
+        if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) v.setBounds (v.getLocalBounds().getIntersection (d->userBounds.toNearestIntEdges().withPosition (0, 0)));
+        v.setOpaque (true); v.addToDesktop (0); v.setVisible (true); v.toFront (true); wait (500);      /* a real window */
+        auto& tv = v.track; auto& arr = tv.arrange; se.newSong(); wait (300); v.setView (1); for (auto* t : se.tracks()) se.edit->deleteTrack (t); wait (100);
+        Array<te::AudioTrack*> ts; for (auto& d : all) { ts.add (se.addTrack (&d)); wait (1500); }
+        auto click = [&] (te::AudioTrack& t) { const int row = se.tracks().indexOf (&t); const auto r = arr.rowOf (row); const Point<float> p (70.0f, (float) r.getY() + 12.0f); arr.mouseDown (ev (arr, p, p)); arr.mouseUp (ev (arr, p, p)); };
+        auto editorNow = [&]() -> AudioProcessorEditor* { AudioProcessorEditor* e = nullptr; for (auto* c : tv.docked.getChildren()) if (auto* x = dynamic_cast<AudioProcessorEditor*> (c); x != nullptr && x->isVisible()) e = x; return e; };
+        auto who = [] { auto* f = Component::getCurrentlyFocusedComponent(); return f == nullptr ? String ("nobody") : String (typeid (*f).name()); };
+        se.selectTrack (ts[0]); if (auto* p = instrumentOf (*ts[0])) tv.showPlugin (*p); wait (1500);
+        tv.layout.setItemPosition (1, 130); tv.resized(); tv.bar.onMoved(); wait (1500);
+        const auto& ds = Desktop::getInstance().getDisplays(); const auto area = ds.logicalToPhysical (tv.docked.getScreenBounds());
+        photo::Shot test; const bool sees = grabScreen (area.getX(), area.getY(), area.getWidth(), area.getHeight(), test); if (! sees) std::printf ("panelswap: the screen cannot be filmed here\n");
+        for (int i = 1; i <= 7; ++i)
+        {
+            auto* t = ts[i % ts.size()]; const bool again = i == 7; if (again) t = ts[6 % ts.size()];
+            String s; int worst = 0; Rectangle<int> before = editorNow() != nullptr ? editorNow()->getBounds() : Rectangle<int>();
+            {
+                std::vector<uint32_t> old, now; int looks = 0; double broken = 0; Film f (area); wait (120); const double at = Time::getMillisecondCounterHiRes() - f.t0; click (*t); const double took = Time::getMillisecondCounterHiRes() - f.t0 - at; wait (1500); f.end();
+                if (f.frames.size() > 1)
+                {
+                    for (auto& x : f.frames) if (x.ms <= at) old = x.px;
+                    now = f.frames.back().px; double lastOld = at, firstNew = f.frames.back().ms;
+                    for (auto& x : f.frames) if (x.ms > at) { const bool o = Film::apart (x.px, old) < 0.12, n = Film::apart (x.px, now) < 0.12; s << (n ? "N" : o ? "o" : "?") << "@" << String ((int) (x.ms - at)) << " "; if (n) firstNew = jmin (firstNew, x.ms); if (! n && ! o) { ++looks; const auto* next = &x + 1; broken += (next <= &f.frames.back() ? next->ms : x.ms) - x.ms; } if (o && ! n) lastOld = x.ms; }
+                    ignoreUnused (lastOld, firstNew);
+                }
+                if (looks > 0) s << "- broken for " << String (broken, 1) << " ms";
+               #if JUCE_LINUX
+                if (broken < 45.0) looks = 0;      /* X11 shows a window for a moment before it is drawn; nobody can wait for that */
+               #endif
+                worst = looks; if (looks > 0 || i < 3) f.save ("swap" + String (i));
+                s << " (click took " << String ((int) took) << " ms)";
+            }
+            auto* e = editorNow(); const auto b = e != nullptr ? e->getBounds() : Rectangle<int>(); wait (300); const auto later = editorNow() != nullptr ? editorNow()->getBounds() : Rectangle<int>();
+            ok (e != nullptr && b == later, "swap " + String (i) + " to " + t->getName() + ": " + b.toString() + ", stays " + later.toString());
+            if (sees) ok (worst == 0, "swap " + String (i) + ": nothing between the two pictures: " + s);
+            if (again) ok (b == before, "a click on the same track leaves the panel as it is: " + before.toString() + " -> " + b.toString());
+            const bool ours = arr.hasKeyboardFocus (true); ok (ours, "swap " + String (i) + ": the keyboard is with the arrangement (" + who() + ")");
+            if (Process::isForegroundProcess())
+            {
+                const bool was = se.edit->getTransport().isPlaying();
+                if (pressRealSpace()) { wait (400); ok (se.edit->getTransport().isPlaying() != was, "swap " + String (i) + ": a real Space plays and stops"); if (se.edit->getTransport().isPlaying()) { se.stopPlay(); wait (100); } }
+            }
+            else std::printf ("panelswap: D4WN is not in front, no key was pressed\n");
+        }
+        /* and round and round: the panels never drift */
+        Array<String> sizes; for (int round = 0; round < 4; ++round) for (auto* t : ts) { click (*t); wait (350); sizes.add (t->getName() + " " + (editorNow() != nullptr ? editorNow()->getBounds().toString() : String ("-"))); }
+        bool same = true; for (int i = ts.size(); i < sizes.size(); ++i) same = same && sizes[i] == sizes[i - ts.size()];
+        ok (same, "round and round, always the same place: " + sizes[0] + ", " + sizes[sizes.size() - ts.size()]); if (! same) for (auto& x : sizes) std::printf ("   %s\n", x.toRawUTF8());
+        ok (tv.docked.keptPanels() == ts.size() - 1, "the other panels are kept (" + String (tv.docked.keptPanels()) + ")");
+        {   /* FLOAT: out of D4WN's window, smaller, closed and opened again */
+            auto* t = ts[1]; auto* p = instrumentOf (*t); FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey()); click (*t); wait (400);
+            auto sound = [&] (te::AudioTrack& x) { if (tv.lowerTab() != TrackView::pluginT) { se.selectTrack (&x); tv.openSound(); } else click (x); wait (500); };
+            auto panelIn = [&] (FloatPanel& f) { AudioProcessorEditor* ed = nullptr; std::function<void (Component&)> look = [&] (Component& c) { for (auto* k : c.getChildren()) { if (auto* x = dynamic_cast<AudioProcessorEditor*> (k)) ed = x; else look (*k); } }; look (f); return ed; };
+            tv.popOut.onClick(); wait (900);
+            auto* f = v.floats.getLast(); ok (f != nullptr && f->isOnDesktop() && f->isShowing() && v.floats.size() == 1, "FLOAT is a window of its own");
+            if (f != nullptr && f->isOnDesktop())
+            {
+                const auto main = v.getScreenBounds(); const Rectangle<int> there (main.getRight() - 300, 200, 640, 520);
+                auto whole = [&] { auto* ed = panelIn (*f); return ed != nullptr && ed->isVisible() && f->getLocalBounds().contains (f->getLocalArea (ed, ed->getLocalBounds())); };
+                f->setBounds (there); wait (500);
+                ok (f->getScreenBounds() == there && ! main.contains (there) && whole(), "it stands beyond D4WN's edge, its panel smaller with it: " + f->getScreenBounds().toString() + (panelIn (*f) != nullptr ? ", " + panelIn (*f)->getBounds().toString() : String()));
+                f->setSize (330, 210); wait (500); ok (whole(), "as small as the plugin gets, never cut off: " + f->getScreenBounds().toString()); f->setBounds (there); f->keepPlace(); wait (300);
+                sound (*ts[0]); ok (tv.docked.shown() == instrumentOf (*ts[0]) && editorNow() != nullptr, "another track shows its own below");
+                sound (*t); ok (v.floats.size() == 1 && tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty() && whole(), "its own track: it stays where it is, the zone says so (" + tv.docked.away + ")");
+                f->onClose(); wait (300); ok (v.floats.isEmpty(), "closed"); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "then its track shows it below again");
+                tv.popOut.onClick(); wait (700); f = v.floats.getLast(); ok (f != nullptr && f->getScreenBounds() == there, "FLOAT opens it where it was" + (f != nullptr ? " (" + f->getScreenBounds().toString() + ")" : String()));
+                if (f != nullptr) { f->onDock (p); wait (600); ok (v.floats.isEmpty() && tv.docked.shown() == p && editorNow() != nullptr, "DOCK BACK"); }
+                FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey());
+            }
+            /* a plugin goes while its panel is kept */
+            click (*ts[0]); wait (300); se.deleteTrack (ts[1]); wait (500); ok (tv.docked.keptPanels() == ts.size() - 2, "its track is deleted: its panel too"); se.edit->undo(); wait (500);
+        }
+        se.newSong(); wait (300); ok (tv.docked.keptPanels() == 0, "a new song keeps none"); v.removeFromDesktop();
+        return fails;
+    }
 
     /* `ideareal plugins=/folder`: the area at the bottom with real panels, each opened in turn after it was pulled up high */
     int panelsStay (const Array<PluginDescription>& all)
@@ -857,4 +972,10 @@ struct TakesTest
         return fails;
     }
 };
+inline int testPanelSwap (MainView& v, const StringArray& args)
+{
+    Array<PluginDescription> all; for (auto& x : args) if (x.startsWith ("plugins=")) for (auto& f : File (File::getCurrentWorkingDirectory().getChildFile (x.substring (8))).findChildFiles (File::findFilesAndDirectories, false, "*.vst3")) all.addArray (v.session.scanPluginFiles ({ f }));
+    if (all.size() < 2) { std::printf ("panelswap: FAIL two plugins are needed\n"); return 1; }
+    return TakesTest { v, args }.panelSwap (all);
+}
 inline int testHands (MainView& v, const StringArray& args) { return TakesTest { v, args }.run(); }

@@ -291,7 +291,7 @@ static int zonePlugins (MainView& v, const StringArray& args)
                 auto* e = tv.docked.editor.get();
                 const String at = p->getName() + " at " + String (w) + " x " + String (h) + ": ";
                 if (e == nullptr) { ok (false, at + "no panel in the zone"); continue; }
-                const float s = tv.docked.given; const bool inside = tv.docked.getScreenBounds().contains (e->getScreenBounds());
+                const float s = tv.docked.fit.given; const bool inside = tv.docked.getScreenBounds().contains (e->getScreenBounds());
                 ok (e->isVisible() == inside && inside != tv.docked.popBtn.isVisible(), at + String (e->getWidth()) + " x " + String (e->getHeight()) + ", scale " + String (s, 4) + ", zone " + String (tv.docked.getHeight()) + (inside ? "" : ": it does not fit, OWN WINDOW is offered"));
                 ok (s * 8.0f == std::round (s * 8.0f) || Session::isSwtdPlugin (*p), at + "an exact scale");
                 PNGImageFormat png; File f = File::getCurrentWorkingDirectory().getChildFile ("zoneplugins-" + String (++n) + ".png"); f.deleteFile(); if (auto os = f.createOutputStream()) png.writeImageToStream (v.createComponentSnapshot (v.getLocalBounds()), *os);

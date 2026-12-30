@@ -1,6 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* Linux: a photo of a plugin's own window (PhotoJudge.h). libX11 is looked for at run time, as JUCE does */
+#ifndef _WIN32
+#include "PhotoJudge.h"
+bool pressRealSpace() { return false; }
+void nativeOwner (void*, void*) {}
+#endif
+#ifdef __APPLE__
+bool grabScreen (int, int, int, int, photo::Shot&) { return false; }
+#endif
 #ifdef __linux__
 #include "PhotoJudge.h"
 #include <X11/Xlib.h>
@@ -36,5 +44,20 @@ bool grabPanel (void* window, photo::Shot& s)
     close (d);
     onError (was);
     return good;
+}
+
+bool grabScreen (int x, int y, int w, int h, photo::Shot& s)
+{
+    static void* lib = dlopen ("libX11.so.6", RTLD_LAZY);
+    if (lib == nullptr || w < 1 || h < 1) return false;
+    static auto open = (decltype (&XOpenDisplay)) dlsym (lib, "XOpenDisplay"); static auto image = (decltype (&XGetImage)) dlsym (lib, "XGetImage"); static auto root = (decltype (&XDefaultRootWindow)) dlsym (lib, "XDefaultRootWindow");
+    static auto* d = open != nullptr ? open (nullptr) : nullptr;      /* (one of its own, for one thread) */
+    if (d == nullptr || image == nullptr || root == nullptr) return false;
+    auto* i = image (d, root (d), x, y, (unsigned) w, (unsigned) h, AllPlanes, ZPixmap);
+    if (i == nullptr) return false;
+    s.w = w; s.h = h; s.px.resize ((size_t) w * (size_t) h);
+    for (int yy = 0; yy < h; ++yy) for (int xx = 0; xx < w; ++xx) s.px[(size_t) yy * (size_t) w + (size_t) xx] = 0xff000000u | *(const uint32_t*) (i->data + yy * i->bytes_per_line + xx * 4);
+    i->f.destroy_image (i);
+    return true;
 }
 #endif

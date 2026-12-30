@@ -108,6 +108,22 @@ jobs:
           grep -E "photos:|PHOTO" photos.txt || true
           grep -h PHOTO "$HOME/Documents/D4WN/d4wn.log" 2>/dev/null || true
           exit $code
+      - name: Two panels in turn, filmed (ours, as somebody clicks from track to track; not the Mac, its screen cannot be filmed)
+        if: github.event_name == 'pull_request' && runner.os != 'macOS'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # src/TestTakes.h, panelSwap: no broken picture between the two, the keyboard stays with D4WN (on Windows a real press of Space), FLOAT leaves the window
+          mkdir -p shots t/ours/zip t/ours/plug; cd t/ours/zip
+          case "$RUNNER_OS" in Windows) K=Windows.zip; B=build/SwtdDaw_artefacts/Release/D4WN.exe; RUN="" ;; *) K=Linux.tar.gz; B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a -s '-screen 0 1920x1080x24'" ;; esac
+          for r in BRUMMBAER BADUMTSSS; do gh release download -R swtdr34mz-afk/$r -p "*$K" || echo "not there: $r"; done
+          for z in *; do case "$z" in *.zip) 7z x -y "$z" > /dev/null ;; *.tar.gz) tar xzf "$z" ;; esac; done
+          find . -name '*.vst3' -prune -exec cp -r {} ../plug/ \; ; ls ../plug; [ "$(ls ../plug | wc -l)" -ge 2 ] || { echo "the plugins could not be fetched, nothing tried"; exit 0; }
+          cd ../../../shots
+          eval $RUN "../$B" --shot swap-window.png 1 1500 900 x panelswap plugins=../t/ours/plug > swap.txt 2>&1 && code=0 || code=$?
+          grep -E "hands:|panelswap|^   " swap.txt || true
+          exit $code
       - name: what the photos show
         if: failure()
         uses: actions/upload-artifact@v4

@@ -36,7 +36,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   them in. Right-click: presets, move, remove.
 - Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
-  plugin view). **OWN WINDOW** takes it out, for a second screen. SETUP > PLUGINS: "Open inside D4WN" off = windows.
+  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
@@ -123,7 +123,7 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
 **IDEA** (tool bar) writes parts to start from, free and offline, every note editable. Type what you want in the line on top, "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", and press Enter, or pick the tags below: genre, parts, section, mood, energy, length, key. Both go together: the tags light up while you type, and words it does not know are shown.
-It looks at the **track you are on**: a bass gets a bass line, drums a beat, a guitar or piano chords, a flute a melody. That part is written onto your track, behind what is there, for its own instrument; other parts get tracks of their own. No instrument picked: new tracks for all of it.
+It looks at the **track you are on**: a bass gets a bass line, drums a beat, a guitar or piano chords, a flute a melody. That part is written onto your track, behind what is there, for its own instrument; other parts get tracks of their own. No instrument picked: new tracks for all of it. With LOOP on the idea lands on the loop's first beat, or behind your last clip if something is there; without LOOP in the bar of the playhead.
 **Guitar music** (Rock, Hard Rock, Indie Rock, Punk, Grunge, Metal, Metalcore, Stoner Rock) has power chords, palm mutes and real drum beats, on LUFTGITARRE, BRUMMBÄR and BADUMTSSS if you have them. Bass, chords and melody follow your chord lane. Right-click IDEA: AGAIN, another one in its place.
 
 **Takes (comping):** right-click a track > Takes (comping lanes). Each take gets a lane under the track (TAKE 1,

@@ -1123,10 +1123,24 @@ void ChannelRack::filesDropped (const StringArray& files, int x, int y)
 }
 
 /* ============================================================================== BeatView === */
+void nativeToFront (void* window);      /* WinKeys.cpp: the panel's window over the one before it, painted before that one goes (Windows; nothing elsewhere) */
+static void panelInFront (AudioProcessorEditor& e)
+{
+   #if JUCE_WINDOWS
+    for (auto* c : e.getChildren()) if (auto* w = dynamic_cast<HWNDComponent*> (c)) nativeToFront (w->getHWND());
+   #else
+    ignoreUnused (e);
+   #endif
+}
+
 void DockedPlugin::show (te::Plugin* p)
 {
     if (p == plugin.get() && (editor != nullptr || own != nullptr)) return;
-    clear();
+    /* the one before stays on the screen until the new one is in its place */
+    struct Before { Component::SafePointer<Component> c; ~Before() { if (c != nullptr) c->setVisible (false); } } before { editor.get() };
+    park();
+    clearShown();
+    away = {};
     plugin = p;
     home = {};
     if (p != nullptr)
@@ -1141,9 +1155,66 @@ void DockedPlugin::show (te::Plugin* p)
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     if (inst == nullptr || ! inst->hasEditor()) return;
     if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();   /* one editor at a time */
+    letGo (*p, this);
+    for (size_t i = 0; i < kept.size(); ++i)
+        if (kept[i].plugin.get() == p && kept[i].of == inst)
+        {
+            editor = std::move (kept[i].editor); fit = kept[i].fit; editorOf = inst;
+            kept.erase (kept.begin() + (int) i);
+            resized();                                  /* (only if the room has changed meanwhile) */
+            const auto at = editor->getBounds();
+            editor->setVisible (true); editor->toFront (false);
+            if (std::abs (editor->getWidth() - at.getWidth()) <= 2 && std::abs (editor->getHeight() - at.getHeight()) <= 2) { fit.w = editor->getWidth(); fit.h = editor->getHeight(); } else { fit.area = {}; resized(); }
+            checkFit();
+            panelInFront (*editor);
+            repaint();
+            return;
+        }
     Logger::writeToLog ("PLUGIN: opening the panel of " + p->getName());
     editor.reset (inst->createEditorIfNeeded());
-    if (editor != nullptr) { editor->addKeyListener (&hostKeyListener()); addAndMakeVisible (*editor); resized(); PluginPhotos::get().opened (ext->desc, *editor); }
+    if (editor != nullptr)
+    {
+        editorOf = inst;
+        editor->addKeyListener (&hostKeyListener());
+        editor->setTopLeftPosition (20000, 0);          /* out of sight until it has its size */
+        addAndMakeVisible (*editor); resized(); panelInFront (*editor); PluginPhotos::get().opened (ext->desc, *editor);
+    }
+}
+
+/* the shown panel of a plugin goes to the kept ones. It is still visible: show() hides it when the next one stands */
+void DockedPlugin::park()
+{
+    if (editor == nullptr || plugin == nullptr || editorOf == nullptr || ! stillInSong (*plugin)) return;
+    kept.push_back ({ plugin, editorOf, std::move (editor), home, fit });
+    editorOf = nullptr;
+    while ((int) kept.size() > keepsAtMost) { drop (kept.front().editor, kept.front().of); kept.erase (kept.begin()); }
+}
+
+void DockedPlugin::drop (std::unique_ptr<AudioProcessorEditor>& e, AudioProcessor* of)
+{
+    if (e == nullptr) return;
+    if (of != nullptr) of->editorBeingDeleted (e.get());
+    e->removeKeyListener (&hostKeyListener());
+    e.reset();
+}
+
+void DockedPlugin::letGo (te::Plugin& p, DockedPlugin* but)
+{
+    for (auto* d : Array<DockedPlugin*> (everywhere()))
+    {
+        if (d == but) continue;
+        for (size_t i = d->kept.size(); i-- > 0;) if (d->kept[i].plugin.get() == &p) { drop (d->kept[i].editor, d->kept[i].of); d->kept.erase (d->kept.begin() + (int) i); }
+        if (d->plugin.get() == &p && d->editor != nullptr) { d->clearShown(); d->repaint(); }
+    }
+}
+
+void DockedPlugin::letGo (AudioProcessor& of)
+{
+    for (auto* d : Array<DockedPlugin*> (everywhere()))
+    {
+        for (size_t i = d->kept.size(); i-- > 0;) if (d->kept[i].of == &of) { drop (d->kept[i].editor, d->kept[i].of); d->kept.erase (d->kept.begin() + (int) i); }
+        if (d->editor != nullptr && d->editorOf == &of) { d->clearShown(); d->repaint(); }
+    }
 }
 
 /* SPACE (and R, C) on a docked plugin's panel: D4WN's transport, not swallowed by the plugin. The hosted editor
@@ -1178,16 +1249,19 @@ void DockedPlugin::leave()
 
 void DockedPlugin::clear()
 {
-    if (editor != nullptr && plugin != nullptr)
-        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
-            if (auto* inst = ext->getAudioPluginInstance()) inst->editorBeingDeleted (editor.get());
-    if (editor != nullptr) editor->removeKeyListener (&hostKeyListener());
-    editor.reset();
+    clearShown();
+    for (auto& k : kept) drop (k.editor, k.of);
+    kept.clear();
+}
+
+void DockedPlugin::clearShown()
+{
+    drop (editor, editorOf); editorOf = nullptr;
     ownView.setViewedComponent (nullptr, false);
     ownView.setVisible (false);
     own.reset();
     plugin = nullptr;
-    fullW = fullH = lastW = lastH = moreH = 0; given = 1.0f;
+    fit = {};
 }
 
 /* ------------------------------------------------------------ size of our own panels (K1T, 4AM) --- */
@@ -1251,10 +1325,15 @@ void DockedPlugin::resized()
     /* fill the space if the editor can be resized, keep its own size and centre it if not */
     if (editor->isResizable())
     {
-        const double ratio = (double) editor->getWidth() / jmax (1, editor->getHeight());
-        int w = area.getWidth(), h = (int) (w / ratio);
-        if (h > area.getHeight()) { h = area.getHeight(); w = (int) (h * ratio); }
-        editor->setSize (w, h);
+        const bool asLeft = std::abs (editor->getWidth() - fit.w) <= 2 && std::abs (editor->getHeight() - fit.h) <= 2;
+        if (! asLeft || fit.area.getWidth() != area.getWidth() || fit.area.getHeight() != area.getHeight())
+        {
+            if (! asLeft || fit.shape <= 0) fit.shape = (double) editor->getWidth() / jmax (1, editor->getHeight());      /* new, or it has taken another shape by itself */
+            int w = area.getWidth(), h = (int) (w / fit.shape);
+            if (h > area.getHeight()) { h = area.getHeight(); w = (int) (h * fit.shape); }
+            editor->setSize (w, h);
+            fit.area = area; fit.w = editor->getWidth(); fit.h = editor->getHeight();
+        }
     }
     else if (plugin != nullptr && ! Session::isSwtdPlugin (*plugin)) fitForeign (area);
     else
@@ -1273,21 +1352,21 @@ void DockedPlugin::fitForeign (Rectangle<int> area)
 {
     if (editor->getPeer() == nullptr || area.getWidth() < 60 || area.getHeight() < 60) return;
     const auto px = PanelPixels::of (*editor);
-    if (px.w != lastW || px.h != lastH)      /* new, or it has changed its size by itself */
+    if (px.w != fit.lastW || px.h != fit.lastH)      /* new, or it has changed its size by itself */
     {
-        lastW = px.w; lastH = px.h;
-        fullW = roundToInt ((float) px.w / given); fullH = roundToInt ((float) px.h / given);
+        fit.lastW = px.w; fit.lastH = px.h;
+        fit.fullW = roundToInt ((float) px.w / fit.given); fit.fullH = roundToInt ((float) px.h / fit.given);
     }
-    const auto fit = plugfit::into (fullW, fullH, px.native, (float) area.getWidth() * px.per, (float) area.getHeight() * px.per);
-    if (fit.user > 0.0f)
+    const auto to = plugfit::into (fit.fullW, fit.fullH, px.native, (float) area.getWidth() * px.per, (float) area.getHeight() * px.per);
+    if (to.user > 0.0f)
     {
-        if (fit.user == given) return;
-        given = fit.user;
-        editor->setScaleFactor (given);
-        const auto now = PanelPixels::of (*editor); lastW = now.w; lastH = now.h;
-        Logger::writeToLog ("PLUGIN: " + plugin->getName() + " is " + String (fullW) + " x " + String (fullH) + " pixels, drawn at " + String (px.native * given, 4) + ": " + String (lastW) + " x " + String (lastH));
+        if (to.user == fit.given) return;
+        fit.given = to.user;
+        editor->setScaleFactor (fit.given);
+        const auto now = PanelPixels::of (*editor); fit.lastW = now.w; fit.lastH = now.h;
+        Logger::writeToLog ("PLUGIN: " + plugin->getName() + " is " + String (fit.fullW) + " x " + String (fit.fullH) + " pixels, drawn at " + String (px.native * fit.given, 4) + ": " + String (fit.lastW) + " x " + String (fit.lastH));
     }
-    else if (fit.needH > 0.0f) moreH = jmax (moreH, (int) std::ceil (fit.needH / px.per) + 30);      /* (its margin, and the bar above the zone) */
+    else if (to.needH > 0.0f) fit.moreH = jmax (fit.moreH, (int) std::ceil (to.needH / px.per) + 30);      /* (its margin, and the bar above the zone) */
 }
 
 /* a plugin that cannot get smaller would hang over the arrangement (on Windows it is a window of its own and is not
@@ -1405,7 +1484,7 @@ void DockedPlugin::paint (Graphics& g)
     if (surface.getWidth() != getWidth() || surface.getHeight() != getHeight()) surface = deviceSurface (getWidth(), getHeight());
     g.drawImageAt (surface, 0, 0);
     if (own != nullptr) return;
-    if (editor == nullptr) theme::print (g, plugin == nullptr ? "Nothing on this track yet. Drag a plugin onto it from the right" : "This plugin has no panel of its own", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
+    if (editor == nullptr) theme::print (g, plugin == nullptr && away.isNotEmpty() ? (away + " has its own window (its DOCK BACK brings it here)").toRawUTF8() : plugin == nullptr ? "Nothing on this track yet. Drag a plugin onto it from the right" : "This plugin has no panel of its own", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)
         theme::print (g, (plugin != nullptr ? plugin->getName().toUpperCase() : String()) + " needs more room (" + String (editor->getWidth()) + " x " + String (editor->getHeight())
                          + ").\nMake D4WN bigger, hide the INSPECTOR (F7) - or give it its own window:",

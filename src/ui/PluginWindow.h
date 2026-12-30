@@ -19,6 +19,7 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
         {
             if (auto pi = plugin.getAudioPluginInstance())
             {
+                DockedPlugin::letGo (plug);
                 editor.reset (pi->createEditorAndMakeActive());
 
                 if (editor == nullptr)
