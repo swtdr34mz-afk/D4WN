@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.5
 - Play several synths at once from one keyboard: right-click a track > Layer with track. It was there before, but hidden behind "Keyboard, notes from" <!-- no-announce -->
 
 ## 15.4
