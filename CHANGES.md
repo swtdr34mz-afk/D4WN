@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.4
 - Fixed on the Mac: the Bluetooth MIDI button in SETUP closed D4WN. Now macOS asks once if D4WN may use Bluetooth, and the list opens
 
 ## 15.3
