@@ -1341,3 +1341,42 @@ d4wn_patch(plugins/internal/tracktion_VolumeAndPan.cpp
                 d4wnDuck (d4wnGlide, chans, std::min (2, numChansIn), fc.bufferNumSamples, sampleRate, d4wnSpared.load());
             }
 ]=])
+
+# A take that begins before the song does (REC with a count-in at bar 1 punches in a 16th early): its clip can only start at 0, but its notes were
+# counted from where it began, so all of them landed a 16th late. And a short hit a little ahead of the take (or of the loop) was over before it began and
+# got lost, the kick on the 1 first of all: up to a 16th early it belongs to the 1.
+d4wn_patch(playback/devices/tracktion_MidiInputDevice.cpp
+[=[        const bool createTakes = mi.recordingEnabled && ! (mi.mergeRecordings || mi.replaceExistingClips);
+]=]
+[=[        const bool createTakes = mi.recordingEnabled && ! (mi.mergeRecordings || mi.replaceExistingClips);
+
+        {   /* D4WN: a hit just before the 1 is the 1 */
+            const auto one = isLooping && recordingEnd > loopRange.getEnd() ? std::max (loopRange.getStart(), recordingStart) : std::max (recordingStart, TimePosition());
+            const double edge = one.inSeconds(), sixteenth = 15.0 / std::max (20.0, edit.tempoSequence.getBpmAt (one));
+            for (int i = 0; i < recorded.getNumEvents(); ++i)
+            {
+                auto* e = recorded.getEventPointer (i);
+                const double early = edge - e->message.getTimeStamp();
+                if (! e->message.isNoteOn() || early <= 0 || early > sixteenth) continue;
+                e->message.setTimeStamp (edge);
+                if (e->noteOffObject != nullptr) e->noteOffObject->message.addToTimeStamp (early);
+            }
+            recorded.sort();
+            recorded.updateMatchedPairs();
+        }
+]=]
+[=[            auto startPos  = recordingStart;]=]
+[=[            auto startPos  = std::max (recordingStart, TimePosition());      /* D4WN: no clip starts before the song */
+            if (recordingEnd <= startPos) return createdClips;]=])
+
+# The same for audio: recorded from before the song on, it was a 16th late. What lies before 0 stays in the file, hidden at the clip's left edge.
+d4wn_patch(playback/devices/tracktion_WaveInputDevice.cpp
+[=[        if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
+        {
+            if (extraTakes.size() > 0)]=]
+[=[        if (! isPunching && rc.punchTimes.getStart() < TimePosition() && endPos > TimePosition())      /* D4WN: no clip starts before the song */
+            newClip->setPosition ({ { TimePosition(), endPos }, TimePosition() - rc.punchTimes.getStart() });
+
+        if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
+        {
+            if (extraTakes.size() > 0)]=])

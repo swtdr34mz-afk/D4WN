@@ -18,6 +18,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestTakes.h"
 #include "TestPhotos.h"
 #include "TestTemplates.h"
+#include "TestMidiTake.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
@@ -4330,6 +4331,7 @@ private:
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
             if (args.contains ("photos")) selfTestFails += photosTest (v, args);      /* photos of somebody else's plugins: TestPhotos.h */
+            if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);

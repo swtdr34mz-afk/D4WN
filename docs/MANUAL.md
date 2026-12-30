@@ -118,6 +118,8 @@ opens (triangle or double-click) and shows where its tracks play when closed; M 
 In the mixer each group has its own channel - fader, pan, M/S and **+ FX** for an effect on the whole group.
 Right-click the group: rename, colour, ungroup (the tracks stay).
 
+**Clips from track to track:** drag a clip up or down onto another track, drum tracks too, one or all you have picked. A drum pattern dropped on another track becomes notes there; right-click it > **Steps into notes** does that in its place.
+
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
 **IDEA** (tool bar): type a genre and a part - "synthwave drums", "dnb bass", "house chords", "techno melody".
@@ -163,6 +165,8 @@ goes back to it - save to keep it, the newer one stays in the list.
 **Mixed meter.** Right-click a bar in the ruler (TRACK or BEAT): **Time signature from bar 5 on** changes it up to the next change, **Only bar 5** makes one odd bar and goes on as before. A small orange sign in the ruler shows every change. Your clips stay where they are; the loop and patterns that are still empty keep their number of bars. A drum pattern with steps in it keeps its length: 16 steps that repeat in 7/8 run against the bars, set it to 14 to follow them.
 
 **REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
+
+**Recording in a LOOP** goes round until you stop it, and all rounds land in the one clip, as long as the loop: kick and snare first, hats on top in the next round, or later with REC again. On a drum track with steps your hits become steps. That is **MERGE**, the usual way; right-click REC for REPLACE, STACKED (every round a take of its own) or ONE TAKE. It records on the track you are on; **R** on tracks picks others.
 
 **Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. Its button, DUCK, then stays beside the display: one click off, one click on again, with the same microphone. Lit is on, orange means it hears you, a right-click has the settings. Two ways to have your voice in it:
 - **Through D4WN:** + TRACK > your microphone, switch on the speaker in the track's header. EQ, compressor (VOX) and gate work on your voice as on any track, and this track stays up while the others go down. A recorder like OBS then needs only one source: what D4WN plays.
@@ -262,7 +266,7 @@ press, until you click, or 1 to 16 bars. **ALL OFF** lets everything go. Right-c
 a click on a name plays the effect. The field on the right is the hand of the block you chose: drag it, or SHIFT + drag for a second
 place, then it moves from A to B. **RUN** switches the grid on, **1 2 3 4** are four of them, 1 to 16 bars long. It is kept in the song and in the export.
 
-**KEYS** opens the KEY EDITOR for the chosen clip, a double-click on a clip does too.
+**KEYS** opens the KEY EDITOR for the chosen clip, a double-click on a clip does too (on a drum pattern: its steps).
 
 ## MIX
 Strips like Cubase's MixConsole: the EQ is grabbed on its curve, COMP with characters (GLUE, DRUMS, SYNTH, VOX/GTR),

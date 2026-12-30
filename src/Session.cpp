@@ -2026,12 +2026,14 @@ void Session::setUiSetting (const String& key, int value) { playSettings().setVa
 
 te::AudioTrack* Session::armForRecord()
 {
-    for (auto* t : tracks()) if (isArmed (*t)) return t;
     auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, selTrack));
-    if (t == nullptr || isRack (*t)) t = nullptr;
+    /* the last REC armed another track by itself: this one goes to the track you are on now (it went on into the first one: the drums landed on the bass) */
+    if (auto* last = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, autoArmed)); last != nullptr && last != t && t != nullptr) setArmed (*last, false);
+    for (auto* x : tracks()) if (isArmed (*x)) return x;
     if (t == nullptr) for (auto* c : tracks()) if (! isRack (*c) && isInstrumentTrack (*c)) { t = c; break; }
     if (t == nullptr) return nullptr;
     setArmed (*t, true);
+    autoArmed = t->itemID;
     return isArmed (*t) ? t : nullptr;
 }
 
@@ -2086,6 +2088,8 @@ void Session::recTick()
         /* the loop came round: what was played lands now and plays in the next round (Cubase: cycle record, MIX) */
         tr.stopRecording (false);
         chordTakeDone();         /* before it is heard again */
+        landTake();
+        if (autoQuantize()) quantizeLastTake (autoQuantizeGrid());
         applyRecMode();
         tr.record (false);
         recLastBeat = b;
@@ -2094,10 +2098,148 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); afterTake(); printTakes(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); landTake(); afterTake(); printTakes(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
+}
+
+/* a clip opens to the left, down to this beat: its notes stay where they sound */
+static void openLeft (te::MidiClip& c, double beat, UndoManager* um)
+{
+    const auto to = c.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (beat));
+    const double home = c.getStartBeat().inBeats() - c.getOffsetInBeats().inBeats();
+    if (home <= beat + 1.0e-6) { c.setStart (to, true, false); return; }
+    c.getSequence().moveAllBeatPositions (te::BeatDuration::fromBeats (home - beat), um);
+    c.setStart (to, false, false); c.setOffset ({});
+}
+
+bool Session::notesInto (te::MidiClip& from, te::MidiClip& to, UndoManager* um)
+{
+    if (&from == &to || to.isLooping()) return false;
+    auto& ts = from.edit.tempoSequence;
+    const double zero = from.getStartBeat().inBeats() - from.getOffsetInBeats().inBeats(), first = from.getStartBeat().inBeats(), last = first + from.getLengthInBeats().inBeats();
+    if (first < to.getStartBeat().inBeats() - 1.0e-6) openLeft (to, first, um);
+    const double home = to.getStartBeat().inBeats() - to.getOffsetInBeats().inBeats();
+    if (last > to.getStartBeat().inBeats() + to.getLengthInBeats().inBeats() + 1.0e-6) to.setEnd (ts.toTime (te::BeatPosition::fromBeats (last)), true);
+    for (auto* n : from.getSequence().getNotes())
+    {
+        const double at = zero + n->getStartBeat().inBeats(), end = at + n->getLengthBeats().inBeats();
+        if (end <= first + 1.0e-6 || at >= last - 1.0e-6) continue;      /* (cut off: not heard, not taken along) */
+        auto c = n->state.createCopy(); c.setProperty (te::IDs::b, jmax (at, first) - home, nullptr); c.setProperty (te::IDs::l, jmin (end, last) - jmax (at, first), nullptr);
+        to.getSequence().state.addChild (c, -1, um);
+    }
+    for (auto* e : from.getSequence().getControllerEvents())
+        if (const double at = zero + e->getBeatPosition().inBeats(); at >= first - 1.0e-6 && at < last) { auto c = e->state.createCopy(); c.setProperty (te::IDs::b, at - home, nullptr); to.getSequence().state.addChild (c, -1, um); }
+    from.removeFromParent();
+    return true;
+}
+
+bool Session::isEmptyPattern (te::Clip& c)
+{
+    auto* sc = dynamic_cast<te::StepClip*> (&c);
+    if (sc == nullptr) return false;
+    for (auto p : sc->getPatterns()) for (int ch = 0; ch < sc->getChannels().size(); ++ch) if (! p.getChannel (ch).isZero()) return false;
+    return true;
+}
+
+/* MERGE: a take plays over what is there, and stays one clip per track. All that was recorded since REC goes into the clip that lies there; with LOOP
+   that clip is as long as the loop, so the hats of the third round stand beside the kick of the first. Over a pattern with steps in it the notes become steps */
+void Session::landTake()
+{
+    if (edit == nullptr) return;
+    if (snapTo >= 0) { snapTake (snapTo); snapTo = -1; }
+    if (recMode() != recMerge) return;
+    auto* um = &edit->getUndoManager();
+    auto& tr = edit->getTransport(); auto& ts = edit->tempoSequence;
+    const bool round = tr.looping.get();
+    const auto lr = tr.getLoopRange();
+    for (auto* t : tracks())
+    {
+        Array<te::MidiClip*> fresh, old; bool other = false;
+        for (auto* c : t->getClips())
+            if (auto* mc = dynamic_cast<te::MidiClip*> (c)) (recBefore.contains (mc->itemID.toString()) ? old : fresh).add (mc);
+        if (fresh.isEmpty()) continue;
+        auto span = fresh[0]->getPosition().time;
+        for (auto* c : fresh) span = span.getUnionWith (c->getPosition().time);
+        if (round && span.overlaps (lr)) span = span.getUnionWith (lr);
+        Array<te::MidiClip*> under;
+        for (auto* c : old) if (c->getPosition().time.overlaps (span)) { if (c->isMuted() || c->isLooping()) other = true; else under.add (c); }
+        auto* sel = selectedClip();
+        te::MidiClip* host = under.size() == 1 && ! other ? under[0] : under.isEmpty() ? fresh[0] : nullptr;
+        if (host != nullptr)
+        {
+            const bool had = fresh.contains (sel);
+            for (auto* c : fresh) if (c != host) notesInto (*c, *host, um);
+            if (under.isEmpty() && round && ! other)      /* new: as long as the loop, if nothing else lies there */
+            {
+                const auto p = host->getPosition().time;
+                if (p.getStart() > lr.getStart() && p.getStart() < lr.getEnd()) openLeft (*host, ts.toBeats (lr.getStart()).inBeats(), um);
+                if (host->getPosition().getEnd() < lr.getEnd()) host->setEnd (lr.getEnd(), true);
+            }
+            if (had) selectClip (host);
+        }
+        else
+            for (auto* c : fresh)      /* several clips there: into the one that holds it all, else it keeps its own */
+                for (auto* o : under) if (o->getPosition().time.contains (c->getPosition().time)) { notesInto (*c, *o, um); break; }
+        if (! isRack (*t)) continue;
+        /* over steps: a pattern and a clip in one place would be two of everything */
+        for (int i = t->getClips().size(); --i >= 0;)
+        {
+            auto* mc = dynamic_cast<te::MidiClip*> (t->getClips()[i]);
+            if (mc == nullptr || recBefore.contains (mc->itemID.toString())) continue;
+            struct Hit { te::StepClip* sc; int ch, st, v; };
+            std::vector<Hit> hits; bool all = true; const double zero = mc->getStartBeat().inBeats() - mc->getOffsetInBeats().inBeats();
+            for (auto* n : mc->getSequence().getNotes())
+            {
+                const double at = zero + n->getStartBeat().inBeats(); bool found = false;
+                for (auto* c : t->getClips())
+                    if (auto* sc = dynamic_cast<te::StepClip*> (c); sc != nullptr && ! isEmptyPattern (*sc) && at >= sc->getStartBeat().inBeats() - 0.13 && at < sc->getEndBeat().inBeats() - 0.01)
+                    {
+                        const double nl = sc->getPattern (0).getNoteLength().inBeats(); const int len = repeats (*sc) ? sc->getPattern (0).getNumNotes() : 1 << 20;
+                        for (int ch = 0; ch < sc->getChannels().size() && ! found; ++ch)
+                            if (sc->getChannels()[ch]->noteNumber.get() == n->getNoteNumber() && nl > 0.001 && len > 0) { hits.push_back ({ sc, ch, jmax (0, roundToInt ((at - patternStart (*sc)) / nl)) % len, n->getVelocity() }); found = true; }
+                        if (found) break;
+                    }
+                all = all && found;
+            }
+            if (! all || hits.empty()) continue;
+            for (auto& h : hits)
+            {
+                if (h.st >= h.sc->getPattern (0).getNumNotes()) fitPatterns();
+                if (h.st < h.sc->getPattern (0).getNumNotes()) { h.sc->getPattern (0).setNote (h.ch, h.st, true); h.sc->getPattern (0).setVelocity (h.ch, h.st, (float) h.v / 127.0f); }
+            }
+            if (selClip == mc->itemID) selClip = {};
+            mc->removeFromParent();
+            say (String ((int) hits.size()) + " hits are steps of " + hits[0].sc->getName() + " now");
+        }
+    }
+    changed();
+}
+
+te::MidiClip* Session::patternToNotes (te::StepClip& sc, te::AudioTrack& to)
+{
+    const OneUndoStep one (*edit, "Pattern into notes");
+    auto* from = dynamic_cast<te::AudioTrack*> (sc.getTrack());
+    juce::MidiMessageSequence seq; sc.generateMidiSequence (seq, false, nullptr);      /* in beats of the song */
+    seq.updateMatchedPairs();
+    auto clip = to.insertMIDIClip (sc.getName(), sc.getPosition().time, nullptr);
+    if (clip == nullptr) return nullptr;
+    clip->setOffset ({});
+    auto* um = &edit->getUndoManager(); const double zero = clip->getStartBeat().inBeats();
+    for (auto* e : seq)
+        if (e->message.isNoteOn())
+        {
+            const double a = e->message.getTimeStamp() - zero, b = e->noteOffObject != nullptr ? e->noteOffObject->message.getTimeStamp() - zero : a + 0.25;
+            clip->getSequence().addNote (e->message.getNoteNumber(), te::BeatPosition::fromBeats (jmax (0.0, a)), te::BeatDuration::fromBeats (jmax (0.05, b - jmax (0.0, a))), e->message.getVelocity(), 0, um);
+        }
+    int patterns = 0; if (from != nullptr) for (auto* c : from->getClips()) patterns += dynamic_cast<te::StepClip*> (c) != nullptr ? 1 : 0;
+    if (patterns > 1) sc.removeFromParent();
+    else for (int ch = 0; ch < sc.getChannels().size(); ++ch) for (auto p : sc.getPatterns()) p.setChannel (ch, {});      /* BEAT's own: it stays for new steps */
+    if (from != nullptr) silence (from);
+    selectOnly (clip.get()); selectClip (clip.get());
+    changed();
+    return clip.get();
 }
 
 /* STACKED: the new clips of the take get their own lane, and they play where they overlap the older takes */
@@ -2171,11 +2313,12 @@ void Session::keysNote (int note, bool on, int velocity)
 void Session::toggleRecord()
 {
     auto& tr = edit->getTransport();
-    if (tr.isRecording()) { tr.stopRecording (false); say ("Recording stopped - the song plays on (STOP stops it)"); }   /* punch out: it keeps playing */
-    else if (countingIn()) { countInTo = -1; stopPlay(); say ("Count-in cancelled"); }
+    if (countingIn()) { countInTo = snapTo = -1; if (tr.isRecording()) tr.stopRecording (true); stopPlay(); say ("Count-in cancelled"); }
+    else if (tr.isRecording()) { tr.stopRecording (false); say ("Recording stopped - the song plays on (STOP stops it)"); }   /* punch out: it keeps playing */
     else
     {
         applyRecMode();
+        applyMidiTiming();      /* (the sound card may be another one by now, or its buffer) */
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
         if (auto* t = armForRecord()) say ("REC (" + recModeName (recMode()) + ") on " + t->getName() + " - R on a track picks where it goes, right-click REC for the mode");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
@@ -2209,6 +2352,7 @@ void Session::toggleRecord()
         }
         if (recWatch == nullptr) recWatch = std::make_unique<RecWatch> (*this);
         recWas = false;
+        snapTo = countInTo;                      /* (-1: no count-in) */
         recWatch->startTimer (10);
     }
     changed();
@@ -2312,7 +2456,7 @@ String Session::captureMidi()
 
 void Session::setArmed (te::AudioTrack& t, bool arm)
 {
-    const bool inst = isInstrumentTrack (t) || &t == beatTrack();
+    const bool inst = isInstrumentTrack (t) || isRack (t);
     if (arm && ! inst) openAudioInputs();
     const String input = inputOf (t);
     bool waveFound = false;
@@ -3498,29 +3642,6 @@ std::vector<int> Session::patternLengths (const te::Clip* c) const
 void Session::countInTick()
 {
     auto& tr = edit->getTransport();
-    if (snapTo >= 0 && ! countingIn())
-    {
-        /* after the count-in: wait for the take to end, then pull the early notes onto the 1 */
-        if (! tr.isRecording())
-        {
-            const double b = snapTo;
-            snapTo = -1;
-            countTimer->stopTimer();
-            Timer::callAfterDelay (400, [this, b, ed = edit.get()] {
-                if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its clips stay where they are */
-                /* the engine can file a take that started in the count-in (before 0) a whole count-in too late:
-                   every new clip of this take goes back to where REC really punched in, a 16th before the 1 */
-                const auto punch = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b - 0.25));
-                for (auto* t0 : tracks())
-                    for (auto* cl : t0->getClips())
-                        if (! clipsBefore.contains (cl->itemID.toString()) && std::abs ((cl->getPosition().getStart() - punch).inSeconds()) > 0.02)
-                            cl->setStart (punch, false, true);
-                clipsBefore.clear();
-                snapTake (b);
-            });
-        }
-        return;
-    }
     if (! countingIn()) { countTimer->stopTimer(); return; }
     if (! tr.isPlaying())   /* stopped during the count-in */
     {
@@ -3529,38 +3650,53 @@ void Session::countInTick()
         return;
     }
     const double now = edit->tempoSequence.toBeats (tr.getPosition()).inBeats();
-    if (now >= countInTo - 0.25)   /* a 16th before the 1: a note played a little early still lands in the take */
+    /* the recording runs from the first count on, not from the 1: its start can take a moment (many plugins, a busy screen), and what is played before it runs is
+       lost, the first hit of the song. snapTake() cuts off what is too much. Audio only a 16th before: the engine cuts its takes in a loop from where it began */
+    bool audio = false;
+    for (auto* t : tracks()) audio = audio || (! isInstrumentTrack (*t) && ! isRack (*t) && isArmed (*t));
+    if (! tr.isRecording() && (! audio || now >= countInTo - 0.25))
     {
-        snapTo = countInTo;
+        tr.looping = countInLoop;      /* (first the loop, then the take: switched while it records, the engine loses the notes) */
+        tr.record (false);
+    }
+    if (now >= countInTo - 0.25)      /* (after the last click of the count) */
+    {
         countInTo = -1;
-        tr.looping = countInLoop;
         edit->clickTrackEnabled = countInClick;
         edit->clickTrackRecordingOnly = countInRecOnly;
-        tr.record (false);
         changed();
     }
 }
 
-/* the take started a 16th early: notes played before the 1 move onto the 1, the clip starts on the 1 */
+/* the take started before the 1 (countInTick): notes up to a 16th early, or held into it, move onto the 1, others go, the clip starts on the 1. Audio keeps a
+   16th before it, for a breath or a pick */
 void Session::snapTake (double beat)
 {
     auto& ts = edit->tempoSequence;
     auto* um = &edit->getUndoManager();
+    const double lead = (edit->getNumCountInBeats() > 0 ? jmax (8.0, 2.0 * bars::at (*edit, beat - 0.01).len()) : 0.25) + 0.5;
     for (auto* t : tracks())
-        for (auto* cl : t->getClips())
+        for (auto* cl : [&] { Array<te::Clip*> all; all.addArray (t->getClips()); return all; }())
+        {
+            if (recBefore.contains (cl->itemID.toString())) continue;      /* (an older one, that only begins there) */
+            const double cs = cl->getStartBeat().inBeats();
+            if (cs < beat - lead || cs >= beat - 0.001) continue;
+            if (cs + cl->getLengthInBeats().inBeats() <= beat + 0.001) { if (dynamic_cast<te::StepClip*> (cl) == nullptr) cl->removeFromParent(); continue; }      /* stopped before the 1 */
+            if (dynamic_cast<te::WaveAudioClip*> (cl) != nullptr && cs < beat - 0.26) cl->setStart (ts.toTime (te::BeatPosition::fromBeats (beat - 0.25)), true, false);
             if (auto* mc = dynamic_cast<te::MidiClip*> (cl))
             {
-                const double cs = mc->getStartBeat().inBeats();
-                if (cs < beat - 0.4 || cs >= beat - 0.001) continue;
                 const double off = beat - cs + mc->getOffsetInBeats().inBeats();   /* the 1, in the clip's own beats */
-                for (auto* n : mc->getSequence().getNotes())
+                Array<te::MidiNote*> notes; notes.addArray (mc->getSequence().getNotes());
+                for (auto* n : notes)
                     if (n->getStartBeat().inBeats() < off)
                     {
                         const double end = n->getStartBeat().inBeats() + n->getLengthBeats().inBeats();
+                        if (n->getStartBeat().inBeats() < off - 0.25 && end < off + 0.05) { mc->getSequence().removeNote (*n, um); continue; }
                         n->setStartAndLength (te::BeatPosition::fromBeats (off), te::BeatDuration::fromBeats (jmax (0.05, end - off)), um);
                     }
                 mc->setStart (ts.toTime (te::BeatPosition::fromBeats (beat)), true, false);
             }
+        }
     changed();
 }
 
@@ -4766,22 +4902,31 @@ String Session::gridName (double b)
     return "1/" + String ((int) std::round (n * 2.0 / 3.0)) + "T";
 }
 
-/* the notes the last recording added (any clip: a new one, or notes merged into an old one) onto the grid */
+/* the notes the last recording added (any clip: a new one, or notes merged into an old one) onto the song's grid (not the clip's: one
+   that was started in the middle of a beat has a grid of its own). In a LOOP the end is its beginning: a hit just before the 1 is the 1 */
 void Session::quantizeLastTake (double grid)
 {
     if (edit == nullptr || grid <= 0) return;
     auto* um = &edit->getUndoManager();
+    auto& tr = edit->getTransport(); auto& ts = edit->tempoSequence;
+    const double from = ts.toBeats (tr.getLoopRange().getStart()).inBeats(), to = ts.toBeats (tr.getLoopRange().getEnd()).inBeats();
     int moved = 0;
     for (auto* t : tracks())
         for (auto* c : t->getClips())
             if (auto* m = dynamic_cast<te::MidiClip*> (c))
+            {
+                const double zero = m->getStartBeat().inBeats() - m->getOffsetInBeats().inBeats();
+                const double first = m->getStartBeat().inBeats(), last = first + m->getLengthInBeats().inBeats();
                 for (auto* n : m->getSequence().getNotes())
                 {
                     if (std::binary_search (recNotesBefore.begin(), recNotesBefore.end(), (const void*) n)) continue;
-                    const double b = std::round (n->getStartBeat().inBeats() / grid) * grid;
-                    n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, b)), n->getLengthBeats(), um);
+                    const double at = zero + n->getStartBeat().inBeats();
+                    double b = std::round (at / grid) * grid;
+                    if (tr.looping.get() && at < to && b >= to - 1.0e-6 && at > from && first <= from + 1.0e-6 && last >= to - 1.0e-6) b = from;
+                    n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, b - zero)), n->getLengthBeats(), um);
                     ++moved;
                 }
+            }
     if (moved > 0) { say ("AUTO Q: " + String (moved) + " notes onto " + gridName (grid)); changed(); }
 }
 
@@ -4799,7 +4944,10 @@ double Session::midiTimingMs() const
 }
 void Session::applyMidiTiming()
 {
-    const double ms = midiTimingMs();
+    /* the engine stamps a note with the time of its block PLUS the output's delay, and that time is one block behind the playhead: both have to go too, or
+       every note stays about one output delay late (with a big buffer and AUTO Q that is the next 16th). Measured by the self-test `miditake` */
+    auto& dm = engine.getDeviceManager();
+    const double ms = midiTimingMs() + jmax (0.0, 1000.0 * dm.getOutputLatencySeconds() - dm.getBlockSizeMs());
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
         if (d != nullptr) d->setManualAdjustmentMs (-ms);
 }

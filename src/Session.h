@@ -791,14 +791,21 @@ public:
     bool recWas = false;
     uint32 recGrace = 0;
     StringArray recBefore;
+    te::EditItemID autoArmed;      /* armed by REC, not by its R: the next REC goes where you are then */
     void recTick();
     void applyRecMode();
+    void landTake();               /* what was just played becomes part of what is there */
     void afterTake();
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;
     double countInLength (bool fromPlayhead) const;
-    void snapTake (double beat);   /* also for tests */
+    void snapTake (double beat);
+    /* the notes of one MIDI clip move into another one of the song, where they sound now; the first one is gone */
+    static bool notesInto (te::MidiClip& from, te::MidiClip& to, UndoManager*);
+    /* a pattern as notes, on this track: for the key editor, or for any other instrument. What was its only pattern stays, empty */
+    te::MidiClip* patternToNotes (te::StepClip&, te::AudioTrack&);
+    static bool isEmptyPattern (te::Clip&);   /* also for tests */
 private:
     struct LinkPoll : Timer { Session& s; explicit LinkPoll (Session& x) : s (x) {} void timerCallback() override { s.pollLink(); } };
     std::unique_ptr<LinkPoll> linkPoll;

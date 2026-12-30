@@ -331,6 +331,38 @@ struct TakesTest
                 for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == syn) { const auto c = bg.button (row, 5).getCentre(); bg.mouseDown (ev (bg, c, c)); bg.mouseUp (ev (bg, c, c)); break; }
                 wait (80); ok (tv.lowerTab() < 0, "small synth: and closed in BEAT"); v.setView (1); v.setBounds (shape); wait (100); tv.setLower (TrackView::mixT);
             }
+            {   /* clips from track to track with the mouse, drum tracks too; a pattern lands as notes; what one clicks is what NOTES shows */
+                const auto shape = v.getBounds(); v.setSize (1580, 900); wait (60);
+                auto time = [&] (double b) { return se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b)); };
+                auto* one = se.addTrack (nullptr); auto* two = se.addTrack (nullptr); auto* drums = se.newDrumRack(); one->setName ("ONE"); two->setName ("TWO"); drums->setName ("DRUMS");
+                auto mc = one->insertMIDIClip ("phrase", { time (0), time (4) }, nullptr); mc->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1), 100, 0, nullptr);
+                auto* sc = se.stepClip(); if (sc != nullptr) { sc->getPattern (0).clear(); sc->getPattern (0).setNote (0, 0, true); sc->getPattern (0).setNote (1, 4, true); }
+                auto count = [] (te::AudioTrack& t) { int n = 0; for (auto* c : t.getClips()) n += dynamic_cast<te::MidiClip*> (c) != nullptr ? 1 : 0; return n; };
+                auto at = [&] (te::Clip& c) { const int r = se.tracks().indexOf (dynamic_cast<te::AudioTrack*> (c.getTrack())); auto b = arr.clipRect (c, r); return Point<float> (b.getX() + jmin (60.0f, b.getWidth() * 0.4f), b.getCentreY()); };
+                auto drag = [&] (te::Clip& c, te::AudioTrack& to) { te::Clip::Ptr keep (&c); const auto p = at (c); const int r = se.tracks().indexOf (&to); const Point<float> q (p.x, (float) arr.rowOf (r).getCentreY());
+                    arr.mouseDown (ev (arr, p, p)); arr.mouseDrag (ev (arr, { p.x, (p.y + q.y) / 2 }, p)); arr.mouseDrag (ev (arr, q, p)); picture (v, "hands-dragclip.png"); arr.mouseUp (ev (arr, q, p)); wait (60); };
+                drag (*mc, *two); ok (count (*one) == 0 && count (*two) == 1 && mc->getTrack() == two, "clips: one track down");
+                drag (*mc, *one); ok (count (*one) == 1 && count (*two) == 0, "clips: and up again");
+                drag (*mc, *drums); ok (mc->getTrack() == drums, "clips: onto a drum track"); drag (*mc, *two); ok (mc->getTrack() == two && std::abs (mc->getStartBeat().inBeats()) < 0.01, "clips: and from there to another one, at the same time");
+                /* two picked, held at the lower one, pulled further up than the upper one can go: both go as far as they can */
+                auto m2 = drums->insertMIDIClip ("other", { time (8), time (12) }, nullptr); se.setClipSelection ({ mc.get(), m2.get() }); drag (*m2, *one);
+                ok (mc->getTrack() != two && m2->getTrack() != drums, "clips: two at once move together"); m2->removeFromParent(); se.selectOnly (nullptr); if (mc->getTrack() != one) drag (*mc, *one);
+                if (ok (sc != nullptr, "clips: a pattern to try"))
+                {
+                    /* the case from a picture: the drum track is picked already, NOTES shows the bass; a click on the pattern */
+                    se.selectClip (mc.get()); tv.setLower (TrackView::editT); se.selectTrack (drums); wait (60); tv.setLower (TrackView::editT); wait (30);
+                    auto p = at (*sc); arr.mouseDown (ev (arr, p, p)); arr.mouseUp (ev (arr, p, p)); wait (60); ok (tv.lowerTab() == TrackView::drumsT && se.selectedClip() == nullptr, "clips: a click on a pattern, and NOTES shows its steps");
+                    p = at (*mc); arr.mouseDown (ev (arr, p, p)); arr.mouseUp (ev (arr, p, p)); wait (60); ok (tv.lowerTab() == TrackView::editT && se.selectedClip() == mc.get(), "clips: a click on a clip, and NOTES shows its notes");
+                    tv.setLower (TrackView::mixT); p = at (*sc); arr.mouseDown (ev (arr, p, p)); arr.mouseUp (ev (arr, p, p)); wait (40); ok (tv.lowerTab() == TrackView::mixT, "clips: one click never opens anything");
+                    arr.mouseDoubleClick (ev (arr, p, p)); wait (60); ok (tv.lowerTab() == TrackView::drumsT, "clips: two clicks open a pattern's steps");
+                    tv.setLower (-1); p = at (*mc); arr.mouseDoubleClick (ev (arr, p, p)); wait (60); ok (tv.lowerTab() == TrackView::editT, "clips: two clicks open a clip's notes");
+                    const int had = count (*two); drag (*sc, *two); te::MidiClip* n = nullptr; for (auto* c : two->getClips()) if (auto* x = dynamic_cast<te::MidiClip*> (c)) n = x;
+                    ok (count (*two) == had + 1 && n != nullptr && n->getSequence().getNumNotes() >= 2 && n->getSequence().getNotes()[0]->getNoteNumber() == 36, "clips: a pattern on a synth's track is a clip with its notes");
+                    ok (se.stepClip() != nullptr && Session::isEmptyPattern (*se.stepClip()), "clips: BEAT keeps an empty pattern");
+                }
+                for (auto* x : { one, two, drums }) se.edit->deleteTrack (x);
+                se.selectOnly (nullptr); se.selectTrack (syn); v.setBounds (shape); tv.setLower (TrackView::mixT); wait (120);
+            }
             {   /* KEYBOARD: the piano for the mouse */
                 const auto shape = v.getBounds(); auto& pk = *tv.playKeys; const bool had = pk.isVisible(); if (had) tv.showPlayKeys (false);
                 se.selectOnly (nullptr); se.selectTrack (syn); tv.setLower (TrackView::pluginT); openPluginWindow (*instrumentOf (*syn));
