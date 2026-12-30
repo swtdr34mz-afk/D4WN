@@ -5,6 +5,7 @@
  * every key first: a Space meant for a plugin window (made by another module, not a text box) becomes PLAY. */
 #include <functional>
 #include "PhotoJudge.h"
+#include <cstdio>
 
 #ifdef _WIN32
  #ifndef NOMINMAX
@@ -244,6 +245,38 @@ bool pluginPixels (void* window, int& w, int& h)
 /* a photo of the plugin's window (PhotoJudge.h), from the screen: there a panel drawn by the graphics card is seen too, and the plugin
    is not asked for anything. So all of it has to be on a screen (beyond the edge is black) and nothing
    may lie over it: the points of a grid have to belong to this window */
+static void dumpPpm (const char* name, HDC dc, int cw, int ch, HBITMAP bmp, const uint32_t* bits)
+{
+    (void) dc; (void) bmp; GdiFlush();
+    if (FILE* f = std::fopen (name, "wb")) { std::fprintf (f, "P6 %d %d 255\n", cw, ch); for (int i = 0; i < cw * ch; ++i) { const auto p = bits[i]; std::fputc ((int) (p >> 16) & 255, f); std::fputc ((int) (p >> 8) & 255, f); std::fputc ((int) p & 255, f); } std::fclose (f); }
+}
+static BOOL CALLBACK tell (HWND h, LPARAM)
+{
+    wchar_t c[100] {}; GetClassNameW (h, c, 99); RECT r {}; GetWindowRect (h, &r);
+    std::printf ("diag:   %p parent %p class %ls  %ld %ld %ld %ld  visible %d style %lx ex %lx\n", (void*) h, (void*) GetParent (h), c, r.left, r.top, r.right, r.bottom, (int) IsWindowVisible (h), (long) GetWindowLongW (h, GWL_STYLE), (long) GetWindowLongW (h, GWL_EXSTYLE));
+    return TRUE;
+}
+void grabDiag (void* window, int nr)
+{
+    auto w = (HWND) window; auto root = GetAncestor (w, GA_ROOT);
+    std::printf ("diag: panel window %p, root %p\n", (void*) w, (void*) root); tell (root, 0); EnumChildWindows (root, tell, 0);
+    if (auto c = GetWindow (w, GW_CHILD)) w = c;
+    int k = 0;
+    for (HWND h : { w, root })
+    {
+        RECT r {}; GetWindowRect (h, &r); const int cw = r.right - r.left, ch = r.bottom - r.top; if (cw <= 0 || ch <= 0) continue;
+        BITMAPINFO bi {}; bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER); bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+        void* bits = nullptr; auto scr = GetDC (nullptr); auto dc = CreateCompatibleDC (scr); auto bmp = CreateDIBSection (scr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0); SelectObject (dc, bmp);
+        char n[100];
+        const auto a = BitBlt (dc, 0, 0, cw, ch, scr, r.left, r.top, SRCCOPY); std::snprintf (n, 99, "diag-%d-%d-screen.ppm", nr, k); dumpPpm (n, dc, cw, ch, bmp, (uint32_t*) bits);
+        const auto b = PrintWindow (h, dc, 2); std::snprintf (n, 99, "diag-%d-%d-print2.ppm", nr, k); dumpPpm (n, dc, cw, ch, bmp, (uint32_t*) bits);
+        const auto c = PrintWindow (h, dc, 0); std::snprintf (n, 99, "diag-%d-%d-print0.ppm", nr, k); dumpPpm (n, dc, cw, ch, bmp, (uint32_t*) bits);
+        auto wdc = GetDC (h); const auto d = BitBlt (dc, 0, 0, cw, ch, wdc, 0, 0, SRCCOPY); std::snprintf (n, 99, "diag-%d-%d-window.ppm", nr, k); dumpPpm (n, dc, cw, ch, bmp, (uint32_t*) bits); ReleaseDC (h, wdc);
+        std::printf ("diag: %d %d %d %d\n", a, b, c, d); ++k;
+        DeleteDC (dc); DeleteObject (bmp); ReleaseDC (nullptr, scr);
+    }
+}
+
 bool grabPanel (void* window, photo::Shot& s)
 {
     auto w = (HWND) window;

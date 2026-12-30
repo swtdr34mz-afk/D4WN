@@ -5,6 +5,9 @@
 #include "../RobotOn.h"
 #include "../Session.h"
 
+#if JUCE_WINDOWS
+void grabDiag (void*, int);
+#endif
 namespace
 {
 constexpr int photoW = 800, photoH = 540, kept = 16, looks = 10;      /* twice the size of the card */
@@ -154,6 +157,9 @@ void PluginPhotos::timerCallback()
             o.last = std::move (s);
             if (still) { keep (o); continue; }
         }
+       #if JUCE_WINDOWS
+        { static int nr = 0; if (o.tries == 4) grabDiag (nativeOf (*o.editor), ++nr); }
+       #endif
         if (++o.tries >= looks)      /* it never stands still: the last look. Always empty: none, and it is tried when it opens next */
         {
             if (o.last.ok()) keep (o); else { o.waits = false; Logger::writeToLog ("PHOTO: " + o.key.substring (6) + ": nothing to see (" + (o.w > 0 ? String (o.w) + "x" + String (o.h) + ", one colour)" : String ("no window of its own)"))); }
