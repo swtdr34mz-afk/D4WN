@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 15.6
 - Fixed: recorded MIDI notes landed late. With a count-in at the start of the song it was a whole 16th (audio too), everywhere else your sound card's delay, enough for AUTO Q to pull them onto the next 16th. They lie where you played them now. If you had moved them by hand in SETUP, set that back to 0
 - Fixed: a short hit right on the first beat could get lost when a recording began. Now it is always there
 - Recording in a LOOP: play as many rounds as you like, everything goes into the one clip, as long as the loop. Kick and snare first, hats in the next round, or stop, press REC again later and play on top: no second clip, nothing replaced. On a drum track with steps your hits become steps. (REPLACE and STACKED are still there: right-click REC)
