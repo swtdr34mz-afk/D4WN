@@ -51,6 +51,11 @@ juce_add_gui_app(SwtdDaw
     VERSION ${DAW_VERSION}
     MICROPHONE_PERMISSION_ENABLED TRUE
     MICROPHONE_PERMISSION_TEXT "Recording audio"
+    # the Mac ends a program that asks for one of these without a text (the Bluetooth MIDI button in SETUP; the camera: plugins of other makers)
+    BLUETOOTH_PERMISSION_ENABLED TRUE
+    BLUETOOTH_PERMISSION_TEXT "D4WN uses Bluetooth to connect Bluetooth MIDI keyboards and controllers."
+    CAMERA_PERMISSION_ENABLED TRUE
+    CAMERA_PERMISSION_TEXT "A plugin in your song wants to use the camera."
     NEEDS_CURL TRUE      # (only counts on Linux: without libcurl JUCE knows no https there; Windows and Mac bring their own)
     NEEDS_WEB_BROWSER FALSE
     PLUGINHOST_AU TRUE

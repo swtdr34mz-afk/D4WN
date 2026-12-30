@@ -197,6 +197,8 @@ jobs:
                      test -f "$T/D4WN.exe" && cmp "$T/$PACK" "$A/$PACK" && echo "installer: ok" ;;
             macOS)   # a real (ad-hoc) signature over the whole app, so macOS remembers "allow access" and the mic answer
                      # (the linker's signature does not cover the bundle: macOS asked again at every start and every scan)
+                     # (without these texts macOS ends D4WN when Bluetooth MIDI, the microphone or a camera is asked for)
+                     for k in NSBluetoothAlwaysUsageDescription NSMicrophoneUsageDescription NSCameraUsageDescription; do /usr/libexec/PlistBuddy -c "Print :$k" "$A/D4WN.app/Contents/Info.plist" || exit 1; done
                      codesign --force --deep --sign - --identifier io.github.swtdr34mz.d4wn "$A/D4WN.app"
                      codesign --verify --deep --strict "$A/D4WN.app" && echo "signature: ok"
                      pkgbuild --component "$A/D4WN.app" --install-location /Applications --identifier com.swtdr34mz.d4wn --version "$V" "dist/D4WN-$V-mac.pkg"

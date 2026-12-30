@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed on the Mac: the Bluetooth MIDI button in SETUP closed D4WN. Now macOS asks once if D4WN may use Bluetooth, and the list opens
 
 ## 15.3
 - See any plugin before you load it: rest the mouse on a plugin of another maker, in the INSTRUMENTS list or in a plugin menu, and a picture of its panel opens beside it, as you know it from mine. D4WN takes the picture by itself the first time you open the plugin, the icons stay as they are. You don't like the picture? Right-click the plugin > Take a new picture of it. The pictures stay on your computer
