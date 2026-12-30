@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New program icon: the D and the neon 4 of the start screen
 
 ## 15.7
 - The area at the bottom stays as tall as you pull it. Before, a panel pulled up high got smaller again when you clicked another track
