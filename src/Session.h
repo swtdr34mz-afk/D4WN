@@ -76,6 +76,7 @@ public:
         int variation = 0;
         String toText() const;
         static IdeaChoice fromText (const String&);
+        int bpm = 0;                   /* 0: somewhere in the genre's range */
     };
     enum IdeaPart { ipChords, ipPad, ipBass, ipLead, ipHook, ipCounter, ipArp, ipDrums, ipPerc, ipFill, ipRiser, ipCount };
     static const StringArray& ideaNames (int row);   /* 0 genres, 1 parts, 2 sections, 3 moods, 4 energy, 5 lengths, 6 keys */
@@ -83,6 +84,14 @@ public:
     String makeIdea (const IdeaChoice&);             /* returns what it made, for the status line */
     String makeIdea (const String& text, int variation);   /* words ("dnb bass") -> a choice; returns the first track's name */
     static String ideaGenreOf (const String& text);   /* the genre these words mean */
+    static StringArray ideaWords (const String& text, IdeaChoice&);      /* typed into IDEA: sets what it understands, returns the rest */
+    struct IdeaFit { int part = -1; bool drums = false; String name; te::EditItemID track; };      /* the picked track: BRUMMBAER is a bass, so a bass is suggested */
+    IdeaFit ideaFit();
+    static int ideaPartFor (const String& instrument);
+    static uint32 ideaParts (const IdeaChoice&);
+    int ideaOnto (const IdeaChoice&);                /* the part that goes onto the picked track, -1: none */
+    void applyRockKit (KitPlugin&, bool metal);
+    te::EditItemID ideaHome;                         /* where the last idea was asked for */
     void undoIdea();                                 /* AGAIN: the last idea's tracks and clips go */
     Array<te::EditItemID> ideaTracks, ideaClips;     /* what the last idea made: new tracks / clips on your own track */
     te::StepClip* stepClip() const;

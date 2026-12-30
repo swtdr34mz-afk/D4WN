@@ -23,6 +23,11 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
+## IDEA
+- src/Ideas.cpp: `Genre` table (new genres at the END, the saved choice is an index), `ideaWords` reads what is typed (words it does not know come back, never guess in silence), `ideaFit` / `ideaOnto` = the track one is on, `partFor` = what an instrument is for (its card, SynthTips, a table). Guitar music (`rock`): lane 2 is the ride, 7 the crash; LUFTGITARRE and MOLLOCH get key switches (24 open, 25 palm mute).
+- Self-tests: in `ideas` (TestIdea.h); `ideareal plugins=/folder` plays every guitar genre on the real plugins and writes WAVs.
+- The bottom area: a height pulled by hand is kept to the pixel (`byHand`, `heightOf`: NOTES is one tab). Tests: `hands`, "bottom:".
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.

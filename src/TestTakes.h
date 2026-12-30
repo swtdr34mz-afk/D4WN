@@ -16,6 +16,21 @@ struct TakesTest
     static void wait (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); }
     bool ok (bool good, const String& what) { std::printf ("hands: %s %s\n", good ? "ok  " : "FAIL", what.toRawUTF8()); std::fflush (stdout); if (! good) ++fails; return good; }
 
+    /* `ideareal plugins=/folder`: the area at the bottom with real panels, each opened in turn after it was pulled up high */
+    int panelsStay (const Array<PluginDescription>& all)
+    {
+        auto& tv = v.track; se.newSong(); wait (300); Array<te::AudioTrack*> ts;
+        for (auto& d : all) { ts.add (se.addTrack (&d)); wait (1200); }
+        auto open = [&] (te::AudioTrack& t) { se.selectTrack (&t); if (auto* p = instrumentOf (t)) tv.showPlugin (*p); wait (700); return tv.lowerComp (TrackView::pluginT)->getHeight(); };
+        for (int up : { 110, 300 })
+        {
+            open (*ts[0]); tv.layout.setItemPosition (1, up); tv.resized(); tv.bar.onMoved(); const int tall = tv.lowerComp (TrackView::pluginT)->getHeight(); String s; bool same = true;
+            for (int round = 0; round < 2; ++round) for (auto* t : ts) { const int h = open (*t); s << h << " "; same = same && h == tall; }
+            ok (same, "bottom, real panels: pulled to " + String (tall) + ", then " + s);
+        }
+        return fails;
+    }
+
     static MouseEvent ev (Component& c, Point<float> at, Point<float> down, int mods = ModifierKeys::leftButtonModifier, int clicks = 1)
     {
         return MouseEvent (Desktop::getInstance().getMainMouseSource(), at, ModifierKeys (mods), 0, 0, 0, 0, 0, &c, &c, Time::getCurrentTime(), down, Time::getCurrentTime(), clicks, at != down);
@@ -330,6 +345,22 @@ struct TakesTest
                 wait (120); ok (tv.beatShown() && tv.openPlugin() == instrumentOf (*syn), "small synth: in BEAT too"); picture (v, "hands-synth-beat.png");
                 for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == syn) { const auto c = bg.button (row, 5).getCentre(); bg.mouseDown (ev (bg, c, c)); bg.mouseUp (ev (bg, c, c)); break; }
                 wait (80); ok (tv.lowerTab() < 0, "small synth: and closed in BEAT"); v.setView (1); v.setBounds (shape); wait (100); tv.setLower (TrackView::mixT);
+            }
+            {   /* the area at the bottom, pulled up high: as tall as that with every track */
+                const auto shape = v.getBounds(); v.setSize (1580, 1000); wait (60);
+                auto* a = se.addTrack (nullptr); auto* b = se.addTrack (nullptr); auto* d = se.newDrumRack(); auto* lowNow = tv.lowerComp (TrackView::pluginT);
+                auto pull = [&] (int up) { tv.layout.setItemPosition (1, up); tv.resized(); tv.bar.onMoved(); };
+                auto open = [&] (te::AudioTrack& t) { se.selectTrack (&t); wait (30); if (auto* p = instrumentOf (t)) tv.showPlugin (*p); wait (60); return tv.lowerComp (TrackView::pluginT)->getHeight(); };
+                for (int up : { 104, 160, 420 })
+                {
+                    open (*a); pull (up); lowNow = tv.lowerComp (TrackView::pluginT); const int tall = lowNow->getHeight(); const int one = open (*b), two = open (*a), three = open (*b); v.setSize (1581, 1000); wait (30);
+                    ok (tall > 0 && one == tall && two == tall && three == tall && lowNow->getHeight() == tall, "bottom: a panel pulled up stays as tall with the next track (" + String (tall) + ": " + String (one) + " " + String (two) + " " + String (three) + ", " + String (lowNow->getHeight()) + ")");
+                }
+                se.selectTrack (b); tv.setLower (TrackView::editT); wait (60); pull (150); const int notes = tv.lowerComp (TrackView::editT)->getHeight(); se.selectTrack (d); wait (150);
+                ok (tv.lowerTab() == TrackView::drumsT && tv.lowerComp (TrackView::drumsT)->getHeight() == notes, "bottom: NOTES too, from notes to steps (" + String (notes) + ", " + String (tv.lowerComp (TrackView::drumsT)->getHeight()) + ")");
+                tv.setLower (TrackView::mixT); wait (60); ok (tv.lowerComp (TrackView::mixT)->getHeight() < notes, "bottom: MIX keeps its own height");
+                for (auto* x : { a, b, d }) se.edit->deleteTrack (x);
+                tv.byHand.clear(); tv.tabH.clear(); se.selectOnly (nullptr); se.selectTrack (syn); v.setBounds (shape); tv.setLower (TrackView::mixT); wait (120);
             }
             {   /* clips from track to track with the mouse, drum tracks too; a pattern lands as notes; what one clicks is what NOTES shows */
                 const auto shape = v.getBounds(); v.setSize (1580, 900); wait (60);
