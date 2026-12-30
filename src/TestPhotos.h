@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
-/* self-test `photos` [plugins=/folder with vst3s]: the photos of somebody else's plugins (ui/PluginPhotos.h). With real ones their panels
+/* self-test `photos` [plugins=/folder with vst3s] [blank=NAME,NAME]: the photos of somebody else's plugins (ui/PluginPhotos.h). With real ones their panels
  * are opened on the screen, D4WN has to take its photo by itself, and it lands in photos/ in the folder it was started from */
 #pragma once
 #include "Session.h"
@@ -42,13 +42,15 @@ static int run (MainView& v, const StringArray& args)
         if (auto* dock = dynamic_cast<DockedPlugin*> (&c); dock != nullptr && dock->isShowing())
             for (auto* k : dock->getChildren()) if (auto* b = dynamic_cast<CapButton*> (k); b != nullptr && b->isVisible() && b->text == "OWN WINDOW") { auto f = b->onClick; f(); return; }
         for (int i = c.getNumChildComponents(); --i >= 0;) ownWindow (*c.getChildComponent (i)); };
-    Array<File> found;
+    Array<File> found; StringArray blank;      /* blank=A,B: these show nothing on this machine (no OpenGL), so no photo may come of it */
+    for (auto& x : args) if (x.startsWith ("blank=")) blank = StringArray::fromTokens (x.substring (6), ",", {});
     for (auto& x : args) if (x.startsWith ("plugins=")) found = File::getCurrentWorkingDirectory().getChildFile (x.substring (8)).findChildFiles (File::findFilesAndDirectories, false, "*.vst3");
     if (! found.isEmpty())
     {
         const auto out = File::getCurrentWorkingDirectory().getChildFile ("photos"); out.createDirectory();
         if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) v.setBounds (v.getLocalBounds().getIntersection (d->userBounds.toNearestIntEdges().withPosition (0, 0)));      /* on the screen as a whole */
         std::printf ("photos: the window is %d x %d\n", v.getWidth(), v.getHeight());
+        v.setOpaque (true);      /* as in its real window: Windows shows no Direct2D panel inside a see-through one */
         v.addToDesktop (0); v.setVisible (true); v.toFront (true); v.setView (1); wait (400);
         auto* base = se.addTrack (nullptr);
         for (auto& f : found)
@@ -65,6 +67,7 @@ static int run (MainView& v, const StringArray& args)
             ownWindow (v); wait (300);      /* it does not fit into the zone: as somebody would */
             auto have = [&] { return PluginPhotos::get().of (key).isValid(); };
             for (int i = 0; i < 160 && ! have(); ++i) wait (100);
+            if (blank.contains (f.getFileNameWithoutExtension())) { ok (! have(), d.name + ": it shows nothing here, so no photo"); if (p->windowState != nullptr) p->windowState->closeWindowExplicitly(); continue; }
             if (! ok (have(), d.name + ": its photo after " + String (Time::getMillisecondCounter() - t0) + " ms")) continue;
             wait (400);
             const auto kept = PluginPhotos::folder().findChildFiles (File::findFiles, false, File::createLegalFileName (d.name) + "_*.jpg");
