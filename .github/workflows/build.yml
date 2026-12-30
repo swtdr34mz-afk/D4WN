@@ -83,6 +83,39 @@ jobs:
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --tunetest builtin
           timeout 180 xvfb-run -a ../build/SwtdDaw_artefacts/Release/D4WN --tunetest builtin mono
           ls -la
+      - name: Photos of other makers' plugins (free ones, one draws with OpenGL)
+        if: github.event_name == 'pull_request'      # (a release must not wait for somebody else's downloads)
+        shell: bash
+        run: |
+          # their panels are opened on the screen and D4WN takes its photo by itself (src/TestPhotos.h); the photos are in the build's files, shots/
+          D=https://github.com/DISTRHO/DPF-Plugins/releases/download/v1.7; X=https://github.com/asb2m10/dexed/releases/download/v1.0.1
+          mkdir -p shots t/zip t/plug; cd t/zip
+          get() { curl -sSfL --retry 3 -o "$1" "$2" || echo "not there: $2"; }
+          case "$RUNNER_OS" in
+            Windows) get a.zip $D/DPF-Plugins-v1.7-win64.zip; get b.zip $X/dexed-1.0.1-win.zip; B=build/SwtdDaw_artefacts/Release/D4WN.exe; RUN=""; BLANK=blank=3BandEQ ;;
+            macOS)   get b.zip $X/dexed-1.0.1-macos.zip; B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN="" ;;
+            Linux)   get b.zip $X/dexed-1.0.1-lnx.zip; B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a" ;;
+          esac
+          for z in *.zip; do [ -f "$z" ] && 7z x -y "$z" > /dev/null || true; done
+          P=Dexed; [ "$RUNNER_OS" = Windows ] && P="Dexed 3BandEQ"      # (no OpenGL on the Windows runner: 3BandEQ stays white there and must not become a photo. On Linux the runner draws it only sometimes; try Nekobi, glBars, 3BandEQ by hand)
+          for p in $P; do find . -type d -name $p.vst3 -exec cp -r {} ../plug/ \; ; done; ls ../plug
+          cd ../../shots
+          if [ "$RUNNER_OS" = Windows ]; then      # (the runner's screen is small), and what is really on it meanwhile
+            powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+            powershell -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; for (\$n = 1; \$n -le 24; \$n++) { Start-Sleep -Milliseconds 1700; \$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height; \$g = [System.Drawing.Graphics]::FromImage(\$i); \$g.CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size); \$i.Save(\"photos-screen-\$n.png\") }" > /dev/null 2>&1 &
+          fi
+          $RUN "../$B" --shot photos-window.png 1 1600 960 x photos plugins=../t/plug $BLANK > photos.txt 2>&1 && code=0 || code=$?
+          grep -E "photos:|PHOTO" photos.txt || true
+          grep -h PHOTO "$HOME/Documents/D4WN/d4wn.log" 2>/dev/null || true
+          exit $code
+      - name: what the photos show
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: photos-${{ runner.os }}
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Start test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

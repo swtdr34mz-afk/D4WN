@@ -4231,8 +4231,9 @@ void InstrumentZone::mouseMove (const MouseEvent& e)
 {
     const int h = tileAt (e.position);
     if (h != hover) { hover = h; repaint(); }
-    if (isPositiveAndBelow (h, items.size()) && (items[h].key == "builtin" || (items[h].desc && hasPanelPic (*items[h].desc))))   /* what it looks like, beside the shelf */
-        PanelCard::get().over (items[h].name, *this, getScreenBounds(), e.getScreenPosition().y, 450);
+    const auto pic = ! isPositiveAndBelow (h, items.size()) ? String() : items[h].key == "builtin" ? items[h].name : items[h].desc ? pictureOf (*items[h].desc) : String();
+    if (pic.isNotEmpty())   /* what it looks like, beside the shelf */
+        PanelCard::get().over (pic, *this, getScreenBounds(), e.getScreenPosition().y, 450);
     else PanelCard::gone (*this);
     setMouseCursor (h >= 0 || (e.position.y >= (float) topH - 4 && findRow.contains (e.position)) || chipAt (e.position) != -99 || tabAt (e.position) >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }
@@ -4322,6 +4323,10 @@ PopupMenu InstrumentZone::menuOf (int i)
     m.addSeparator();
     if (it.key != "builtin" && it.key != "external")
         m.addItem (lib.isHidden (it.key) ? "Show it again" : "Hide it (never used)", [k = it.key] { PluginLibrary::get().setHidden (k, ! PluginLibrary::get().isHidden (k)); });
+    if (it.desc.has_value() && PluginPhotos::keyOf (*it.desc).isNotEmpty())
+        m.addItem ("Take a new picture of it", [this, it] {
+            s.say (PluginPhotos::get().again (*it.desc) ? "One moment, leave its panel as you want it in the picture" : it.name.toUpperCase() + ": the picture is taken when you open its panel next");
+        });
     return m;
 }
 

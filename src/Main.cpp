@@ -16,6 +16,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestBars.h"
 #include "ui/MasterGate.h"
 #include "TestTakes.h"
+#include "TestPhotos.h"
 #include "TestTemplates.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
@@ -186,6 +187,7 @@ public:
             quit(); return;
         }
         if (args[0] == "--render" || args[0] == "--export") Session::starterContent = true;   /* tests: something to hear */
+        if (args[0].startsWith ("--")) PluginPhotos::on() = false;   /* tests: only the one that is about them */
         if (args[0].startsWith ("--")) PanelPics::source().clear();   /* tests and pictures: nothing from the web */
         if (args[0] == "--shot") { shot (args); return; }
        #if D4WN_FILM
@@ -4327,6 +4329,7 @@ private:
                 std::printf ("midiuse: %s\n", selfTestFails == 0 ? "PASSED" : "FAILED");
             }
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
+            if (args.contains ("photos")) selfTestFails += photosTest (v, args);      /* photos of somebody else's plugins: TestPhotos.h */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);

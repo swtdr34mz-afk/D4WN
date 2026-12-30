@@ -3,6 +3,9 @@
 ## Unreleased
 - Play several synths at once from one keyboard: right-click a track > Layer with track. It was there before, but hidden behind "Keyboard, notes from" <!-- no-announce -->
 
+## 15.3
+- See any plugin before you load it: rest the mouse on a plugin of another maker, in the INSTRUMENTS list or in a plugin menu, and a picture of its panel opens beside it, as you know it from mine. D4WN takes the picture by itself the first time you open the plugin, the icons stay as they are. You don't like the picture? Right-click the plugin > Take a new picture of it. The pictures stay on your computer
+
 ## 15.2
 - DUCK stays in the top bar once you have used it. One click off, one click on again, with the same microphone and everything as you left it. You don't want it there? Right-click it <!-- no-announce -->
 - Your own templates: FILE > Save as template keeps your song as the start of the next ones, with its tracks, synths, effects, sends, mixer and mastering. ONLY THE TRACKS leaves out what you played, THE CLIPS TOO keeps everything. On the start screen they wait under MINE: one click is a new song, the template stays as it is. Samples are kept inside it, so it still works when the old song is gone
