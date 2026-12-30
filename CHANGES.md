@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Play several synths at once from one keyboard: right-click a track > Layer with track. It was there before, but hidden behind "Keyboard, notes from" <!-- no-announce -->
 
 ## 15.2
 - DUCK stays in the top bar once you have used it. One click off, one click on again, with the same microphone and everything as you left it. You don't want it there? Right-click it <!-- no-announce -->
