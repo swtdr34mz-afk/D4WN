@@ -4,6 +4,7 @@
  * plugin's own DLL: the key goes straight to it and D4WN never hears it. A message hook on D4WN's own thread sees
  * every key first: a Space meant for a plugin window (made by another module, not a text box) becomes PLAY. */
 #include <functional>
+#include "PhotoJudge.h"
 
 #ifdef _WIN32
  #ifndef NOMINMAX
@@ -238,5 +239,51 @@ bool pluginPixels (void* window, int& w, int& h)
     if (child == nullptr || ! GetClientRect (child, &r)) return false;
     w = (int) (r.right - r.left); h = (int) (r.bottom - r.top);
     return w > 0 && h > 0;
+}
+
+/* a photo of the plugin's window (PhotoJudge.h), from the screen: there a panel drawn by the graphics card is seen too, and the plugin
+   is not asked for anything. So nothing may lie over it: the points of a grid have to belong to this window */
+bool grabPanel (void* window, photo::Shot& s)
+{
+    auto w = (HWND) window;
+    if (w == nullptr) return false;
+    if (auto child = GetWindow (w, GW_CHILD)) w = child;
+    RECT r {};
+    const auto root = GetAncestor (w, GA_ROOT);
+    if (! IsWindowVisible (w) || IsIconic (root) || ! GetWindowRect (w, &r)) return false;
+    const int cw = (int) (r.right - r.left), ch = (int) (r.bottom - r.top);
+    if (cw < 40 || ch < 24 || cw > 8000 || ch > 8000) return false;
+    for (int j = 0; j < 7; ++j)
+        for (int i = 0; i < 9; ++i)
+        {
+            const POINT at { r.left + 3 + (cw - 7) * i / 8, r.top + 3 + (ch - 7) * j / 6 };
+            const auto there = WindowFromPoint (at);
+            if (there == nullptr || GetAncestor (there, GA_ROOT) != root) return false;
+        }
+    BITMAPINFO bi {}; bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER); bi.bmiHeader.biWidth = cw; bi.bmiHeader.biHeight = -ch; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    bool good = false;
+    if (auto screen = GetDC (nullptr))
+    {
+        void* bits = nullptr;
+        auto dc = CreateCompatibleDC (screen);
+        auto bmp = CreateDIBSection (screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (dc != nullptr && bmp != nullptr && bits != nullptr)
+        {
+            auto old = SelectObject (dc, bmp);
+            if (BitBlt (dc, 0, 0, cw, ch, screen, r.left, r.top, SRCCOPY))
+            {
+                GdiFlush();
+                s.w = cw; s.h = ch;
+                s.px.assign ((const uint32_t*) bits, (const uint32_t*) bits + (size_t) cw * (size_t) ch);
+                for (auto& p : s.px) p |= 0xff000000u;
+                good = true;
+            }
+            SelectObject (dc, old);
+        }
+        if (bmp != nullptr) DeleteObject (bmp);
+        if (dc != nullptr) DeleteDC (dc);
+        ReleaseDC (nullptr, screen);
+    }
+    return good;
 }
 #endif

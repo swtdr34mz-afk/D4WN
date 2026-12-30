@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "PanelPics.h"
+#include "PluginPhotos.h"
 #include "../RobotOn.h"
 #include "../Session.h"
 
@@ -205,6 +206,7 @@ void PanelPics::own (const String& name, std::function<Image()> draw)
 
 Image PanelPics::of (const String& name)
 {
+    if (PluginPhotos::isKey (name)) return PluginPhotos::get().of (name);
     const auto k = keyOf (name);
     if (auto it = owns.find (k); it != owns.end())
     {
@@ -221,6 +223,7 @@ Image PanelPics::of (const String& name)
 
 /* ============================================================================ the window === */
 PanelCard& PanelCard::get() { if (theCard == nullptr) theCard = new PanelCard(); return *theCard; }
+bool PanelCard::covers (Rectangle<int> r) { return theCard != nullptr && theCard->isVisible() && theCard->getScreenBounds().intersects (r); }
 void PanelCard::gone (Component& by) { if (theCard != nullptr) theCard->leave (by); }
 
 PanelCard::PanelCard()
@@ -231,6 +234,7 @@ PanelCard::PanelCard()
     setAlwaysOnTop (true);
     setOpaque (true);   /* without it this window stayed empty on Windows up to 11.3: its frame was on the screen, the picture was not (JUCE + Direct2D; measured, see HANDOFF) */
     PanelPics::get().onNew = [] { if (theCard != nullptr && theCard->owner != nullptr) theCard->startTimer (1); };
+    PluginPhotos::get().onNew = PanelPics::get().onNew;
 }
 
 PanelCard::~PanelCard() { if (thePics != nullptr) thePics->onNew = nullptr; theCard = nullptr; }
@@ -332,8 +336,11 @@ void addPictureItem (PopupMenu& m, const String& text, const String& pictureOf, 
     m.addItem (std::move (it));
 }
 
-void addPluginItem (PopupMenu& m, const PluginDescription& d, std::function<void()> action)
+String pictureOf (const PluginDescription& d) { return hasPanelPic (d) ? d.name : PluginPhotos::keyOf (d); }
+
+void addPluginItem (PopupMenu& m, const PluginDescription& d, std::function<void()> action, const String& text)
 {
-    if (! hasPanelPic (d)) { m.addItem (d.name, std::move (action)); return; }
-    addPictureItem (m, d.name, d.name, std::move (action));
+    const auto& t = text.isEmpty() ? d.name : text;
+    if (const auto p = pictureOf (d); p.isNotEmpty()) addPictureItem (m, t, p, std::move (action));
+    else m.addItem (t, std::move (action));
 }

@@ -23,6 +23,7 @@
 #include "Glide.h"
 #include "SearchField.h"
 #include "PanelPics.h"
+#include "PluginPhotos.h"
 #include "LiveStage.h"
 #include "NewTrack.h"
 #include "TemplateCard.h"
@@ -202,7 +203,7 @@ private:
     int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and which are seen: DUCK stays, on or off */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     Array<double> taps;
 public:
     void tap();
@@ -1347,7 +1348,7 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
@@ -1377,7 +1378,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
     static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1523,7 +1524,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest;
+    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);

@@ -23,6 +23,12 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
+## PHOTOS of other makers' plugins (30.12.2026, asked for on YouTube)
+- src/ui/PluginPhotos.h: the card of the panel pictures (PanelPics.h) for plugins that are not ours; `pictureOf (desc)` says which. Own photo first (app folder, `photos`), else the maker's Snapshots in the VST3. Taken once, 1.2 s after its panel opened, when two looks are alike and not empty (src/PhotoJudge.h, test `photo`); a newer plugin file: again. Icons on the shelf stay icons: wanted.
+- The look itself, `grabPanel`: Windows from the screen (WinKeys.cpp; sees OpenGL, nothing may lie over it), Mac the view draws itself (MacGrab.mm; no screen recording right wanted, so panels on the graphics card stay without a photo), Linux XGrab.cpp.
+- Seen on the way, not touched: `ExternalPlugin::createEditor` makes the ENGINE's AudioProcessorEditorContentComp, so ours in PluginWindow.h (`fitToScreen`, `restoreEditorSize`) is never used for a window of its own.
+- Self-test `photos plugins=/folder`, in every build with free plugins; the photos are in the build's files (shots/photos).
+
 ## STIMMBRUCH (built in, and a plugin of its own: github.com/swtdr34mz-afk/STIMMBRUCH)
 - The engine is third_party/stimmbruch (Tuner.h tunes, KeyEar.h hears keys): the same files as in the plugin's `dsp/`. Fix there, copy here. Tests: tests/voice_test.cpp, self-test `voicetune`.
 - The key: `Session::feedVoices()` lays chords, MIDI notes and what src/SongEar.h heard in the audio files (background thread, once per file) along the beats, `voice::keysOf` finds the way through the keys. Tracks with STIMMBRUCH are left out, drum notes too. HEARS (state `hears`, `hearsTrack()`): one track alone, muted or not; gone track = the whole song. An export waits for the ear.

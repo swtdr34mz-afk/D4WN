@@ -135,7 +135,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
-    src/ui/PanelPics.cpp
+    src/ui/PanelPics.cpp src/ui/PluginPhotos.cpp src/XGrab.cpp $<$<PLATFORM_ID:Darwin>:src/MacGrab.mm>
     src/ui/RigView.cpp
     src/ui/LiveView.cpp
     src/ui/LiveStage.cpp src/ui/StageRows.cpp
@@ -213,6 +213,9 @@ add_test(NAME voiceduck COMMAND VoiceDuckTest)
 add_executable(PlugFitTest tests/plugfit_test.cpp)      # a plugin's panel in the zone: whole pixels only
 target_compile_features(PlugFitTest PRIVATE cxx_std_20)
 add_test(NAME plugfit COMMAND PlugFitTest)
+add_executable(PhotoTest tests/photo_test.cpp)      # the photo of a plugin's panel: smaller, empty, still loading?
+target_compile_features(PhotoTest PRIVATE cxx_std_20)
+add_test(NAME photo COMMAND PhotoTest)
 add_executable(MasterTest tests/master_test.cpp)
 target_compile_features(MasterTest PRIVATE cxx_std_20)
 add_test(NAME master COMMAND MasterTest)

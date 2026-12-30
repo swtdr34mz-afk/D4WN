@@ -183,7 +183,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         if (const auto other = s.otherInstruments(); ! other.isEmpty())   /* a drum library in a sampler: every lane can play any note of it */
         {
             PopupMenu o;
-            for (auto& d : other) o.addItem (d.name, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); s.say (d.name + " plays the beat. A drum on another key there? Right-click its lane > Note it plays"); });
+            for (auto& d : other) addPluginItem (o, d, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); s.say (d.name + " plays the beat. A drum on another key there? Right-click its lane > Note it plays"); });
             m.addSubMenu ("Other plugins", o);
         }
         if (s.linked())
@@ -1143,7 +1143,7 @@ void DockedPlugin::show (te::Plugin* p)
     if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();   /* one editor at a time */
     Logger::writeToLog ("PLUGIN: opening the panel of " + p->getName());
     editor.reset (inst->createEditorIfNeeded());
-    if (editor != nullptr) { editor->addKeyListener (&hostKeyListener()); addAndMakeVisible (*editor); resized(); }
+    if (editor != nullptr) { editor->addKeyListener (&hostKeyListener()); addAndMakeVisible (*editor); resized(); PluginPhotos::get().opened (ext->desc, *editor); }
 }
 
 /* SPACE (and R, C) on a docked plugin's panel: D4WN's transport, not swallowed by the plugin. The hosted editor

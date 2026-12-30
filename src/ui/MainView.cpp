@@ -1605,7 +1605,7 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (&d); });
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (&d); }, d.name + "  (" + d.manufacturerName + ")");
         m.addSubMenu ("Other instruments", sub);
     }
     m.showMenuAsync ({});
@@ -1640,7 +1640,7 @@ void MainView::showEffectMenu (std::function<void (const PluginDescription&)> pi
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) sub.addItem (d.name + "  (" + d.manufacturerName + ")", [picked, d] { picked (d); });
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (d); }, d.name + "  (" + d.manufacturerName + ")");
         m.addSubMenu ("Other effects", sub);
     }
     m.showMenuAsync ({});
