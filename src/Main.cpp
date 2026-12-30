@@ -19,6 +19,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestPhotos.h"
 #include "TestTemplates.h"
 #include "TestMidiTake.h"
+#include "TestIdea.h"
 #include "TestStart.h"
 #include "ui/ChannelRows.h"
 #include "ui/Light.h"
@@ -4053,7 +4054,8 @@ private:
                 expect (Session::IdeaChoice::fromText (Session::IdeaChoice().toText()).toText() == Session::IdeaChoice().toText(), "IDEA: the choice survives a restart");
                 expect (parts == G * Session::ipCount && empty == 0, "IDEA: every genre makes every part with notes");
                 std::printf ("ideas: %d words, %d genres x %d parts, %d empty\n", made, G, (int) Session::ipCount, empty);
-                auto im = TrackView::ideaMenuPicture();
+                selfTestFails += ideaTest (v);
+                auto im = TrackView::ideaMenuPicture (se);
                 expect (im.getWidth() > 500 && im.getHeight() > 300, "IDEA: the menu draws");
                 if (args.contains ("ideamenu")) { File ("/tmp/ideamenu.png").deleteFile(); FileOutputStream o (File ("/tmp/ideamenu.png")); PNGImageFormat().writeImageToStream (im, o); }
             }
@@ -4332,6 +4334,7 @@ private:
             if (args.contains ("startpic")) selfTestFails += testStart (args);   /* the start screen: TestStart.h */
             if (args.contains ("photos")) selfTestFails += photosTest (v, args);      /* photos of somebody else's plugins: TestPhotos.h */
             if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
+            if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);

@@ -1382,7 +1382,7 @@ class TrackView : public Component, public DragAndDropContainer, public FileDrag
 {
     friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
-    static Image ideaMenuPicture();   /* self-test: the IDEA menu as a picture */
+    static Image ideaMenuPicture (Session&, const String& typed = {}, Session::IdeaChoice* got = nullptr, String* told = nullptr);   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
     bool isInterestedInFileDrag (const StringArray& f) override { return f.size() > 0 && File (f[0]).hasFileExtension ("wav;aif;aiff;flac;ogg;mp3"); }
     void fileDragMove (const StringArray&, int x, int y) override { if (lower != drumsT && notesTab.getBounds().contains (x, y)) setLower (drumsT); }
@@ -1439,7 +1439,7 @@ private:
         Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour (both in the clip's menu now), 4 FOLLOW, 5 IDEA, 6 F1N1SH */
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
         void makeIdea (Session::IdeaChoice, bool again);
-        static Image ideaMenuPicture();
+        static Image ideaMenuPicture (Session&, const String&, Session::IdeaChoice*, String*);
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
@@ -1469,7 +1469,10 @@ private:
     void tabClick (int which);
     int lastTab = -1; uint32 lastTabAt = 0;
     bool maxed = false;                  /* double-click a tab: the lower zone almost fills the screen */
-    std::map<int, int> tabH;             /* the height you dragged each tab to (this session only) */
+    std::map<int, int> tabH;             /* the height each tab opens with (this session only) */
+    std::map<int, bool> byHand;          /* you dragged it there: it stays exactly there, whatever track or plugin comes */
+    static int heightOf (int tab) { return tab == drumsT ? (int) editT : tab; }      /* NOTES is one tab, notes or steps */
+    int roomBelow() const { return jmax (200, getHeight() - 64 - (playKeys != nullptr && playKeys->isVisible() ? PlayKeys::tall : 0)); }
     ModView mods;
     InstrumentZone zone;
     ChannelRoom desk;

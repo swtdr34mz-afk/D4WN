@@ -3765,7 +3765,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     /* dragging the bar sets one height for every tab (and leaves the big view) */
     /* every start: the lower zone at its small default (a third). A height you drag is kept per tab, for this session
        only - a big BEAT must never make the MIX start big the next time. */
-    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; tabH[lower] = lc->getHeight(); } };
+    bar.onMoved = [this] { if (auto* lc = lowerComp (lower)) { maxed = false; tabH[heightOf (lower)] = lc->getHeight(); byHand[heightOf (lower)] = true; } };
     layout.setItemLayout (2, 120, -1.0, -0.45);
 }
 
@@ -3920,7 +3920,7 @@ void TrackView::sizeMenu()
         if (r <= 0 || ! docked.hasOwnPanel()) return;
         const int pc = r == 1 ? 0 : r;
         docked.setOwnSize (pc);
-        maxed = false;
+        maxed = false; byHand[pluginT] = true;
         tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
         setLower (pluginT);
     });
@@ -3970,14 +3970,22 @@ void TrackView::setLower (int which)
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
     const double avail = jmax (200.0, (double) getHeight() - 64.0);
-    const int dragged = tabH.count (which) > 0 ? tabH[which] : 0;
+    const int own = heightOf (which), dragged = tabH.count (own) > 0 ? tabH[own] : 0;
+    const bool hand = ! maxed && dragged > 0 && byHand.count (own) > 0;
     const int wantH = which == pluginT && ! docked.hasOwnPanel() ? docked.heightWanted() : 0;      /* (its smallest sensible size: the zone opens as tall as that, if it can) */
     const double share = maxed ? 0.88 : wantH > 0 && wantH <= 0.75 * avail ? jlimit (0.15, 0.75, jmax ((double) wantH, dragged > 0 ? (double) dragged : 0.36 * avail) / avail) : dragged > 0 ? jlimit (0.15, 0.75, dragged / avail) : 0.36;   /* every tab opens at the bottom, a third of the height; only a double-click makes it big */
     layout.setItemLayout (0, maxed ? 70 : 100, -1.0, -(1.0 - share));
     /* the mixer at the bottom: never more than it needs (knob, M/S, fader) unless you drag it bigger or double-click */
     const double maxH = -1.0;
     const int wants = which == mixT ? 290 : which == drumsT ? 370 : which == po16T ? 380 : 120;
-    layout.setItemLayout (2, jmin (wants, jmax (120, (int) avail - 110)), maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
+    const int least = jmin (wants, jmax (120, (int) avail - 110));
+    layout.setItemLayout (2, least, maxH, -share);   /* the mixer needs its knob, M/S and fader; DRUMS shows 8 rows */
+    if (hand)      /* to the pixel, as far up as the bar goes: it was cut to three quarters, so a panel pulled up higher came back smaller with the next track */
+    {
+        const int room = roomBelow() - 10, h = jlimit (jmin (least, room - 100), jmax (120, room - 100), dragged);
+        layout.setItemLayout (0, 100, -1.0, room - h);
+        layout.setItemLayout (2, jmin (least, h), maxH, h);
+    }
     for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab }) b->repaint();
     resized();
 }
@@ -4805,7 +4813,7 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
     if (item (6).contains (e.position)) { finishSong(); return; }
 }
 
-/* IDEA: a menu of tags - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
+/* IDEA: a line to type in ("punk drums and bass, 8 bars"), and a menu of tags that goes along with it - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
    and the genre's tempo. It keeps your choice for next time; every MAKE IT is a new variation, AGAIN replaces the last one. */
 namespace
 {
@@ -4826,7 +4834,40 @@ struct IdeaPanel : Component
     }
     std::vector<Rectangle<float>> bands;   /* the segment behind every row */
 
-    IdeaPanel (Choice ch, bool again) : c (ch), canAgain (again) { setWantsKeyboardFocus (true); layout (660); }
+    Session& s; Session::IdeaFit fit;      /* the track you are on */
+    Choice base; StringArray lost;         /* before anything was typed; the words nobody understood */
+    TextEditor line;
+
+    IdeaPanel (Session& se, Choice ch, bool again) : c (ch), canAgain (again), s (se), fit (se.ideaFit())
+    {
+        if (fit.part >= 0) c.parts = 1u << fit.part;      /* a bass on the track: a bass is suggested */
+        base = c;
+        addAndMakeVisible (line);
+        line.setFont (theme::font (16.0f)); line.setJustification (Justification::centredLeft); line.setInputRestrictions (120); line.setIndents (12, 0);
+        line.setColour (TextEditor::backgroundColourId, theme::dark (0xff0b0c0f)); line.setColour (TextEditor::textColourId, theme::TEXT);
+        line.setColour (TextEditor::outlineColourId, theme::LINE_HI); line.setColour (TextEditor::focusedOutlineColourId, theme::GLOW);
+        line.setTextToShowWhenEmpty (String ("Type it:  ") + (fit.part == Session::ipBass ? "heavy punk bass, 8 bars" : fit.part == Session::ipDrums ? "metal drums, 160 bpm" : "sad grunge chords in e minor, 8 bars"), theme::DIM.withAlpha (0.75f));
+        line.onTextChange = [this] { typed(); };
+        line.onReturnKey = [this] { finish (1); };
+        line.onEscapeKey = [this] { if (auto* box = findParentComponentOfClass<CallOutBox>()) box->dismiss(); };
+        setWantsKeyboardFocus (true); layout (680);
+    }
+    void parentHierarchyChanged() override { if (isShowing()) MessageManager::callAsync ([sp = Component::SafePointer<IdeaPanel> (this)] { if (sp != nullptr && sp->isShowing()) sp->line.grabKeyboardFocus(); }); }
+    void typed()
+    {
+        c = base; lost = Session::ideaWords (line.getText(), c);
+        if (! line.getText().endsWithChar (' ') && lost.size() > 0 && line.hasKeyboardFocus (true) && line.getText().toLowerCase().endsWith (lost[lost.size() - 1])) lost.remove (lost.size() - 1);      /* (still being typed) */
+        layout (getWidth()); repaint();
+    }
+    /* what will happen, in one line under the field */
+    String told() const
+    {
+        if (! lost.isEmpty()) return "I don't know \"" + lost.joinIntoString ("\", \"") + "\". Take a tag below for it";
+        const int on = s.ideaOnto (c); const uint32 parts = Session::ideaParts (c), beat = (1u << Session::ipDrums) | (1u << Session::ipPerc) | (1u << Session::ipFill);
+        if (on < 0) return fit.part < 0 || fit.name.isEmpty() ? String ("New tracks for all of it") : "New tracks. " + fit.name + " stays as it is";
+        const uint32 rest = parts & ~(on == Session::ipDrums ? beat : 1u << on);
+        return (on == Session::ipDrums ? String ("DRUMS") : Session::ideaNames (1)[on].toUpperCase()) + " onto the track you are on: " + fit.name + (rest != 0 ? ", the rest gets new tracks" : "");
+    }
 
     static int barsIndex (int bars) { return bars == 1 ? 0 : bars == 2 ? 1 : bars == 8 ? 3 : 2; }
     bool on (int row, int i) const
@@ -4857,6 +4898,8 @@ struct IdeaPanel : Component
             case 6: c.key = i - 1; break;
             case 7: c.tempo = ! c.tempo; break;
         }
+        if (row == 0) c.bpm = 0;
+        base = c;                          /* (typing goes on from here) */
         layout (getWidth());
         repaint();
     }
@@ -4869,11 +4912,11 @@ struct IdeaPanel : Component
     {
         chips.clear(); bands.clear();
         const float x0 = 100.0f, right = (float) width - 18.0f, ch = 24.0f, gap = 6.0f;
-        float y = 16.0f;
+        float y = 82.0f;
         Font f (FontOptions (12.0f, Font::bold));
         for (int row = 0; row < rows; ++row)
         {
-            StringArray items = row < 7 ? Session::ideaNames (row) : StringArray { "Take the genre's tempo (" + Session::ideaGenreTempo (c.genre) + ")" };
+            StringArray items = row < 7 ? Session::ideaNames (row) : StringArray { c.bpm > 0 ? "Take this tempo (" + String (c.bpm) + " BPM)" : "Take the genre's tempo (" + Session::ideaGenreTempo (c.genre) + ")" };
             float x = x0;
             for (int i = 0; i < items.size(); ++i)
             {
@@ -4886,11 +4929,13 @@ struct IdeaPanel : Component
             bands.push_back ({ 8.0f, top - 7.0f, (float) width - 16.0f, y + ch - top + 14.0f });
             y += ch + 20.0f;
         }
+        line.setBounds (8, 12, width - 16, 34);
         setSize (width, (int) y + 64);
     }
     void paint (Graphics& g) override
     {
         g.fillAll (theme::COAT);
+        theme::print (g, told(), { 12.0f, 50.0f, (float) getWidth() - 24.0f, 18.0f }, Justification::centredLeft, 12.0f, lost.isEmpty() ? theme::DIM : theme::WARN);
         /* the segments: a tinted band, a stripe of the colour on the left, the name in the colour */
         for (int r = 0; r < (int) bands.size(); ++r)
         {
@@ -4977,9 +5022,10 @@ void TrackView::Tools::idea (bool again)
     }
     const bool canAgain = ! s.ideaTracks.isEmpty() || ! s.ideaClips.isEmpty();
     if (again && canAgain) { makeIdea (ideaChoice, true); return; }
-    auto panel = std::make_unique<IdeaPanel> (ideaChoice, canAgain);
+    auto panel = std::make_unique<IdeaPanel> (s, ideaChoice, canAgain);
+    const int fits = panel->fit.part;
     Component::SafePointer<Tools> safe (this);
-    panel->done = [safe] (Session::IdeaChoice ch, int action) {
+    panel->done = [safe, fits] (Session::IdeaChoice ch, int action) {
         if (safe == nullptr) return;
         if (action == 3)
         {
@@ -4992,7 +5038,8 @@ void TrackView::Tools::idea (bool again)
             ch.section = r.nextFloat() < 0.35f ? r.nextInt (5) : -1;
             ch.mood = r.nextInt (6);
             ch.energy = r.nextInt (3);
-            const int b[] = { 2, 4, 4, 8 }; ch.bars = b[r.nextInt (4)];
+            const int b[] = { 2, 4, 4, 8 }; ch.bars = b[r.nextInt (4)]; ch.bpm = 0;
+            if (fits >= 0) ch.parts = 1u << fits;                      /* what the track is for stays */
         }
         safe->makeIdea (ch, action == 2);
     };
@@ -5001,14 +5048,18 @@ void TrackView::Tools::idea (bool again)
     ignoreUnused (box);
 }
 
-Image TrackView::Tools::ideaMenuPicture()   /* self-test: the menu as a picture */
+Image TrackView::Tools::ideaMenuPicture (Session& se, const String& text, Session::IdeaChoice* got, String* told)   /* self-test: the menu as a picture, with this typed into it */
 {
     Session::IdeaChoice c; c.parts = (1u << Session::ipDrums) | (1u << Session::ipBass); c.section = 2; c.tempo = true;
-    IdeaPanel p (c, true);
+    IdeaPanel p (se, c, true);
+    if (text.isNotEmpty()) p.line.setText (text, true);
+    p.typed();
+    if (got != nullptr) *got = p.c;
+    if (told != nullptr) *told = p.told();
     return p.createComponentSnapshot (p.getLocalBounds(), true, 1.0f);
 }
 
-Image TrackView::ideaMenuPicture() { return Tools::ideaMenuPicture(); }
+Image TrackView::ideaMenuPicture (Session& se, const String& text, Session::IdeaChoice* got, String* told) { return Tools::ideaMenuPicture (se, text, got, told); }
 
 void TrackView::Tools::makeIdea (Session::IdeaChoice ch, bool again)
 {
@@ -5029,7 +5080,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
     if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
-    if (item (5).contains (e.position)) t = "IDEA: pick a genre and what you want - get parts to start from, free and offline (right-click: AGAIN)";
+    if (item (5).contains (e.position)) t = "IDEA: type what you want or pick it - parts to start from, for the track you are on, free and offline (right-click: AGAIN)";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
 }

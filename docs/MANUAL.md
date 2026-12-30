@@ -122,9 +122,9 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
-**IDEA** (tool bar): type a genre and a part - "synthwave drums", "dnb bass", "house chords", "techno melody".
-D4WN makes a new rack or track with that part, all notes editable. Bass, chords and melody follow your chord lane
-(A minor without one). AGAIN: the next variation. Genres: house, techno, synthwave, dnb, hip hop, trap, trance, edm.
+**IDEA** (tool bar) writes parts to start from, free and offline, every note editable. Type what you want in the line on top, "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", and press Enter, or pick the tags below: genre, parts, section, mood, energy, length, key. Both go together: the tags light up while you type, and words it does not know are shown.
+It looks at the **track you are on**: a bass gets a bass line, drums a beat, a guitar or piano chords, a flute a melody. That part is written onto your track, behind what is there, for its own instrument; other parts get tracks of their own. No instrument picked: new tracks for all of it.
+**Guitar music** (Rock, Hard Rock, Indie Rock, Punk, Grunge, Metal, Metalcore, Stoner Rock) has power chords, palm mutes and real drum beats, on LUFTGITARRE, BRUMMBÄR and BADUMTSSS if you have them. Bass, chords and melody follow your chord lane. Right-click IDEA: AGAIN, another one in its place.
 
 **Takes (comping):** right-click a track > Takes (comping lanes). Each take gets a lane under the track (TAKE 1,
 TAKE 2 ...), the newest plays. Drag over a part of a take: that part plays, the others at that time go quiet. Click a

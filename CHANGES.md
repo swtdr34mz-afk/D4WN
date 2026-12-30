@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- The area at the bottom stays as tall as you pull it. Before, a panel pulled up high got smaller again when you clicked another track
+- IDEA has a line to type in again: "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", in English or German. The tags light up while you type, and what it does not know it says
+- IDEA plays guitar music: Rock, Hard Rock, Indie Rock, Punk, Grunge, Metal, Metalcore and Stoner Rock, with power chords, palm mutes, gallops, breakdowns and real drum beats. If you have LUFTGITARRE, BRUMMBÄR and BADUMTSSS, it plays them
+- IDEA looks at the track you are on: a bass gets a bass line, drums get a beat, a guitar chords, a flute a melody, written right onto that track for its own instrument. More parts get tracks of their own
 
 ## 15.6
 - Fixed: recorded MIDI notes landed late. With a count-in at the start of the song it was a whole 16th (audio too), everywhere else your sound card's delay, enough for AUTO Q to pull them onto the next 16th. They lie where you played them now. If you had moved them by hand in SETUP, set that back to 0
