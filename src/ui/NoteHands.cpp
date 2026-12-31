@@ -136,6 +136,7 @@ void PianoRoll::keepRowH() { rowHChanged = Time::getMillisecondCounter() | 1u; }
 void PianoRoll::timerCallback()
 {
     if (stepInput) stepTick();
+    watchKeys();
     autoFit();
     if (isShowing()) syncBars();
     if (rowHChanged != 0 && Time::getMillisecondCounter() - rowHChanged > 700) { rowHChanged = 0; s.setUiSetting ("noteRowH", roundToInt (noteH * 10.0f)); }

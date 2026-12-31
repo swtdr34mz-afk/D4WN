@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- NOTES shows what you play: the keys at the left and their rows light up while you hold them, from the computer keyboard (KEYS), the on-screen KEYBOARD or any MIDI keyboard. With CHORD MODE you see the notes of the chord. Played above or below what you see: a small mark with the note's name at that edge
+- NOTES: with KEYS on, the letters of your computer keyboard stand on the piano keys, and move along with Z / X
 
 ## 16.4
 - Tips at the mouse: switch it on in SETUP > LOOK and what a button does pops up in a small balloon beside the mouse, instead of the line at the bottom

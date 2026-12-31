@@ -36,7 +36,7 @@ void PianoRoll::changeListenerCallback (ChangeBroadcaster*)
 {
     auto* c = s.selectedClip();
     auto id = c != nullptr ? c->itemID : te::EditItemID();
-    if (id != shownClip) { holdKey (-1); shownClip = id; sel.clear(); ptSel.clear(); mode = none; drag = nullptr; banding = false; lanesOf = {}; stepPos = span().from; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); needFit = true; autoFit(); }
+    if (id != shownClip) { holdKey (-1); played.forget(); shownClip = id; sel.clear(); ptSel.clear(); mode = none; drag = nullptr; banding = false; lanesOf = {}; stepPos = span().from; stepDone.clear(); stepChord.clear(); stepHeld.clear(); if (folded) refold(); needFit = true; autoFit(); }
     else if (folded) refold();
     loadLanes();
     repaint();
@@ -414,6 +414,7 @@ void PianoRoll::paint (Graphics& g)
             g.setColour (Colour (pc == 0 ? 0x30ffffff : 0x0cffffff));
             g.drawHorizontalLine ((int) (noteToY (n) + noteH), (float) a.getX(), (float) a.getRight());
         }
+        paintPlayedRows (g);
         /* the grid */
         const double song = sp.home;
         bars::lines (*s.edit, song + scrollBeats, song + xToBeat ((float) a.getRight()), pxPerBeat, grid, [&] (double b, int k)
@@ -498,14 +499,18 @@ void PianoRoll::paint (Graphics& g)
         {
             g.setColour (theme::dark (0xff1b1c1f));
             g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f);
-            if (n == lit) { g.setColour (theme::GLOW.withAlpha (0.85f)); g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f); }
+            if (n == lit || glows (n)) { g.setColour (theme::GLOW.withAlpha (0.85f)); g.fillRoundedRectangle (0.0f, y + 1, (float) keyW * 0.62f, noteH - 2, 2.0f); }
         }
         else
         {
-            if (n == lit) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.fillRect (0.0f, y + 1, (float) keyW - 1.0f, noteH - 1); }
+            if (n == lit || glows (n)) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.fillRect (0.0f, y + 1, (float) keyW - 1.0f, noteH - 1); }
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
         }
+        const bool sayName = ! folded && (n == named || glows (n));
+        if (noteH >= 10.0f && ! (black && sayName))
+            if (const auto l = letterOf (n); l.isNotEmpty())
+                theme::print (g, l, Rectangle<float> (4.0f, y, 14.0f, noteH), Justification::centredLeft, jmin (11.0f, noteH - 2.0f), black && ! glows (n) ? theme::TEXT : Colours::black.withAlpha (0.8f));
         if (folded)
         {
             /* folded: every row is named, the rows between are gone */
@@ -515,11 +520,11 @@ void PianoRoll::paint (Graphics& g)
             g.setColour (Colour (0x30000000));
             g.drawHorizontalLine ((int) (y + noteH), 0, (float) keyW);
         }
-        else if (n == named)
+        else if (sayName)
         {
             /* the row the mouse is at: a black key's name stands on the key */
             const auto box = black ? Rectangle<float> (0, y, (float) keyW * 0.62f, noteH) : Rectangle<float> ((float) keyW * 0.62f - 6.0f, y, (float) keyW * 0.38f + 2.0f, noteH);
-            theme::print (g, noteName (n), box, Justification::centred, 11.0f, black && n != lit ? theme::TEXT : Colours::black);
+            theme::print (g, noteName (n), box, Justification::centred, 11.0f, black && n != lit && ! glows (n) ? theme::TEXT : Colours::black);
         }
         else if (pc == 0)
         {
@@ -528,10 +533,70 @@ void PianoRoll::paint (Graphics& g)
             g.drawText ("C" + String (n / 12 - 2), keys.getX() + keyW - 26, (int) y, 22, (int) noteH, Justification::centredRight);
         }
     }
+    paintPlayedBeyond (g);
     }
     g.setColour (Colour (0xb0000000));
     g.drawVerticalLine (keyW - 1, (float) headH, (float) getHeight());
     g.setColour (theme::dark (0xff0c0d10)); g.fillRect (getWidth() - SongBar::thick, getHeight() - SongBar::thick, (int) SongBar::thick, (int) SongBar::thick); g.fillRect (getWidth() - SongBar::thick, (int) headH, (int) SongBar::thick, (int) rulerH);
+}
+
+/* ---- what is played right now ---- */
+void PianoRoll::watchKeys()
+{
+    /* another track gets the keyboard: the end of a held note goes there, or nowhere at all */
+    auto* t = s.selectedTrack();
+    if (const auto id = t != nullptr ? t->itemID : te::EditItemID(); id != playedOn) { playedOn = id; played.forget(); }
+    played.read();
+    auto now = played.down;
+    /* KEYS and KEYBOARD at once, also with no sound card running. With CHORD MODE the notes of its chord count, not the key that made it */
+    if (! s.chordModeOn()) for (size_t n = 0; n < 128; ++n) if (s.keysDown[n]) now.set (n);
+    if (now == glowing) return;
+    glowing = now;
+    repaint();
+}
+
+String PianoRoll::letterOf (int note) const
+{
+    static const char* map = "AWSEDFTGYHUJKOLP;'";      /* MainView's keysMap */
+    const int i = note - (s.keysOctave * 12 + 12);
+    return s.computerKeys && i >= 0 && i < 18 ? String::charToString ((juce_wchar) map[i]) : String();
+}
+
+/* its row, strongest at the keys. Folded and the clip has no such note: a line where its row would be */
+void PianoRoll::paintPlayedRows (Graphics& g)
+{
+    const auto a = area().toFloat();
+    for (int n = 0; n < 128; ++n)
+    {
+        if (! glows (n)) continue;
+        const auto row = shown (n) ? Rectangle<float> (a.getX(), noteToY (n), a.getWidth(), noteH) : Rectangle<float> (a.getX(), noteToY (n) + noteH - 1.0f, a.getWidth(), 2.0f);
+        g.setGradientFill (ColourGradient (theme::GLOW.withAlpha (shown (n) ? 0.42f : 0.8f), row.getX(), 0, theme::GLOW.withAlpha (shown (n) ? 0.12f : 0.2f), row.getX() + jmin (420.0f, row.getWidth()), 0, false));
+        g.fillRect (row);
+    }
+}
+
+/* played above or below what is in view: its name at that edge of the keys, with an arrow */
+void PianoRoll::paintPlayedBeyond (Graphics& g)
+{
+    int above = -1, below = -1;       /* of several, the ones nearest to the picture */
+    for (int n = 0; n < 128; ++n)
+        if (glows (n))
+        {
+            const float mid = noteToY (n) + noteH * 0.5f;
+            if (mid < (float) top()) { if (above < 0) above = n; }
+            else if (mid > (float) noteBottom()) below = n;
+        }
+    auto mark = [&] (int n, bool up)
+    {
+        if (n < 0) return;
+        const auto r = Rectangle<float> (0.0f, up ? (float) top() : (float) noteBottom() - 15.0f, (float) keyW - 1.0f, 15.0f);
+        g.setColour (theme::GLOW); g.fillRect (r);
+        Path p; const float x = 11.0f, y = r.getCentreY(), d = up ? -3.5f : 3.5f;
+        p.addTriangle (x - 4.5f, y - d, x + 4.5f, y - d, x, y + d);
+        g.setColour (Colours::black.withAlpha (0.85f)); g.fillPath (p);
+        theme::print (g, noteName (n), r.withTrimmedLeft (20.0f), Justification::centredLeft, 11.0f, Colours::black);
+    };
+    mark (above, true); mark (below, false);
 }
 
 /* the keys on the left: held, they play the clip's track, and slide from one to the next */
