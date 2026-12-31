@@ -133,6 +133,7 @@ public:
     std::function<void (float)> set;
     std::function<float (float)> scaleToPos;  /* dB -> 0..1, for the scale marks */
     float resetTo = 0.75f;
+    std::function<void()> onRightClick;
     Colour light = theme::GLOW;
     void paint (Graphics&) override;
     void mouseDown (const MouseEvent&) override;

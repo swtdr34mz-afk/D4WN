@@ -5653,8 +5653,11 @@ String Session::midiDeviceName (uint32 source) const
     return "?";
 }
 
+PropertiesFile& Session::controllerSettings() { return surfaceSettings(); }
+
 void Session::surfaceTick()
 {
+    mixTick();
     surface::Shared::get().autoWrite = edit != nullptr && edit->getAutomationRecordManager().isWritingAutomation();
     syncAutomationMode();
     if (const int lt = surface::Shared::get().learnedTransport.exchange (0); lt > 0)
@@ -5850,6 +5853,7 @@ void Session::refreshLiveInputs()
         if (d != nullptr && isDawPort (d->getName()) && j < sh.dawIds.size()) sh.dawIds[j++] = d->getMPESourceID();
     while (j < sh.dawIds.size()) sh.dawIds[j++] = 0;
     surfaceScan();
+    mixScan();
     placeChordMode();
     changed();
 }
@@ -6124,6 +6128,41 @@ te::Clip* Session::copyClipTo (te::Clip& src, te::ClipOwner& dst, double beat)
     const auto at = edit->tempoSequence.toTime (te::BeatPosition::fromBeats (jmax (0.0, beat)));
     return te::insertClipWithState (dst, src.state.createCopy(), src.getName(), src.type,
                                     { te::TimeRange (at, pos.getLength()), pos.getOffset() }, te::DeleteExistingClips::no, false);
+}
+
+double Session::slotsToArrangement (const Array<te::Clip*>& src, double fromBeat)
+{
+    auto& ts = edit->tempoSequence;
+    double longest = 0; Array<te::AudioTrack*> on;
+    for (auto* c : src) if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) { longest = jmax (longest, c->getLengthInBeats().inBeats()); on.add (t); }
+    if (on.isEmpty() || longest <= 0) return -1.0;
+    double at = bars::ceilTo (*edit, jmax (0.0, fromBeat));
+    for (bool moved = true; moved;)
+    {
+        moved = false;
+        for (auto* t : on) for (auto* c : t->getClips())
+            if (const double a = ts.toBeats (c->getPosition().getStart()).inBeats(), b = ts.toBeats (c->getPosition().getEnd()).inBeats(); a < at + longest - 1.0e-4 && b > at + 1.0e-4) { at = bars::ceilTo (*edit, b); moved = true; }
+    }
+    edit->getUndoManager().beginNewTransaction ("LIVE into the arrangement");
+    const auto time = [&ts] (double b) { return ts.toTime (te::BeatPosition::fromBeats (b)); };
+    int n = 0;
+    for (int i = 0; i < src.size(); ++i)
+    {
+        auto* c = src[i]; auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack());
+        if (t == nullptr) continue;
+        const double len = c->getLengthInBeats().inBeats();
+        /* a scene: the shorter loops go round until the longest one is over, as LIVE plays them */
+        if (c->isLooping())
+        {
+            if (auto* made = copyClipTo (*c, *t, at)) { made->setLength (time (at + longest) - time (at), true); ++n; }
+        }
+        else for (double b = at; b < at + longest - 0.01 && len > 0.01; b += len)
+            if (auto* made = copyClipTo (*c, *t, b)) { if (b + len > at + longest + 0.01) made->setLength (time (at + longest) - time (b), true); if (b == at) ++n; }
+    }
+    if (n == 0) return -1.0;
+    say ("IN THE ARRANGEMENT: " + (n == 1 ? src.getFirst()->getName() : String (n) + " clips") + " at bar " + String (bars::at (*edit, at).index + 1) + " (TRACK, F1)");
+    changed();
+    return at;
 }
 
 void Session::toLaunchkey (const MidiMessage& m)

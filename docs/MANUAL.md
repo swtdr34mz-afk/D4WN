@@ -38,6 +38,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
   plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
+**Faders for the mixer**: SETUP > CONTROLLERS > THE MIXER ON YOUR CONTROLLER. Click **FADERS** and move your faders once, from left to right: the first is channel 1, and so on. Wait a moment, done. The same for **PANS**, **MUTES**, **SOLOS** and **RECS**, and one each for the **MASTER** and **BANK < >** (on to the next channels). One channel alone: right-click its fader, pan, M or S in MIX. It is kept with the device, for every song; two controllers can stand side by side. A small number at a fader in MIX says which of yours moves it. A fader waits until it meets the channel's level, so nothing jumps (a switch in SETUP turns that off). A nanoKONTROL2 needs no teaching. Motor faders and lamps on the controller are not driven yet.
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.
 The controller's knobs go to the selected track's plugin as MIDI, so a plugin's own MIDI learn works too (right-click
@@ -262,6 +263,7 @@ The clip launcher. Right-click a **scene**: store its **mix** (faders, pans, sen
 **SCENE MORPH**: pick A and B, the fader blends their mixes; **GLIDE** lets a scene's mix arrive over bars.
 **REC SONG** writes what you play into the arrangement, sections included. **CAPTURE** keeps the last minutes you
 played. Right-click a clip: **MUTATE** makes a variation.
+**From LIVE into the arrangement**: right-click a clip or a scene > Into the arrangement: it goes to the next bar from the playhead on, behind what is there already. In a scene the short loops go round until the longest one ends. Or drag a clip over TRACK at the top and drop it where you want it. The clip in LIVE stays.
 
 **The STAGE** is under the clips: twelve effects for the whole song. **FIELDS**: press one and move. Left-right and up-down are two
 things of the effect, the line at the bottom says which. **PLAY**: it is there as long as you press. **HOLD**: it stays where you let
