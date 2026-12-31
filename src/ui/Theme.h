@@ -27,6 +27,8 @@ namespace theme
     /* CALM LIGHTS (SETUP): easier on the eyes for long nights. The lamps are dimmer, less saturated and lean from blue
        to a soft sea green, nothing flickers. Only what is drawn changes, a song keeps its own colours. Read once at start. */
     bool calm();
+    bool tipsAtMouse();                                   /* TIPS AT THE MOUSE (SETUP): what a thing does in a small balloon instead of the line at the bottom */
+    void setTipsAtMouse (bool);
     bool calmNext();                                      /* what it will be after a restart (the tick in SETUP) */
     void setCalm (bool);
     Colour lamp (Colour);
@@ -93,6 +95,8 @@ class D4wnLook : public LookAndFeel_V4
 public:
     D4wnLook();
     Font getPopupMenuFont() override { return theme::font (16.5f, false); }
+    Rectangle<int> getTooltipBounds (const String&, Point<int> mouse, Rectangle<int> screen) override;   /* TIPS AT THE MOUSE */
+    void drawTooltip (Graphics&, const String&, int w, int h) override;
     /* a menu's group heading: small cyan capitals with a line under it */
     void drawPopupMenuSectionHeader (Graphics&, const Rectangle<int>&, const String&) override;
     Font getTextButtonFont (TextButton&, int h) override { return theme::font (jmin (14.0f, h * 0.55f)); }

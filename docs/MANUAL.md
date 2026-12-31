@@ -355,7 +355,7 @@ The SETUP button opens a window with seven places, in BEGINNER and PRO. Every se
 - **PLUGINS**: find, hide, remove them; inside D4WN or in windows of their own.
 - **CONTROLLERS**: which keyboards were found, teach their knobs and buttons, the MIDI inputs with a switch each, the MIDI monitor.
 - **SONGS**: the folder new songs go to.
-- **LOOK**: the size of everything, GRAPHITE, CALM LIGHTS, LIGHT GRAPHICS.
+- **LOOK**: the size of everything, GRAPHITE, CALM LIGHTS, LIGHT GRAPHICS. TIPS AT THE MOUSE: what a button does pops up beside the mouse instead of in the line at the bottom.
 - **HOLOGRAM**: show her, let her dance, let her talk, take the tour again.
 
 The search on top finds every setting (Ctrl+F). Up / Down changes the place, Esc or a click beside the window closes it, Space still plays.

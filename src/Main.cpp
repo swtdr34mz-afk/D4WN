@@ -2285,6 +2285,37 @@ private:
                     wait (100);
                     expect (setupui::restartPending() == before, "setup: nothing stays changed");
                 }
+                {   /* TIPS AT THE MOUSE: the balloon has the words of the line at the bottom, only while it is switched on */
+                    struct Inner : Component {} inner;
+                    struct Outer : Component, SettableTooltipClient {} outer;
+                    outer.addAndMakeVisible (inner);
+                    outer.setTooltip ("MERGE: the selected clips become one  |  Ctrl+J");
+                    expect (MainView::tipOf (&inner) == outer.getTooltip() && MainView::tipOf (nullptr).isEmpty(), "tips: a part without words of its own says what its panel says");
+                    const bool was = theme::tipsAtMouse();
+                    theme::setTipsAtMouse (false);
+                    expect (v.balloonFor (inner).isEmpty(), "tips: switched off, no balloon");
+                    theme::setTipsAtMouse (true);
+                    expect (theme::tipsAtMouse(), "tips: switched on");
+                    theme::setTipsAtMouse (was);
+                    D4wnLook look;
+                    Image all (Image::RGB, 900, 420, true); Graphics g (all); g.fillAll (theme::BG);
+                    int y = 10;
+                    for (auto* t : { "MERGE: the selected clips become one clip (Ctrl+J)  |  Ctrl+Z brings them back", "Remove", "IDEA: type what you want or pick it - parts to start from, for the track you are on, free and offline (right-click: AGAIN)",
+                                     "Click a step: on/off  |  drag across: paint  |  right-click: clear  |  click a name: listen, right-click it: load a sample" })
+                    {
+                        const Rectangle<int> screen (0, 0, 1000, 700);
+                        for (auto m : { Point<int> (5, 5), Point<int> (995, 5), Point<int> (5, 695), Point<int> (995, 695), Point<int> (500, 350) })
+                        {
+                            const auto b = look.getTooltipBounds (t, m, screen);
+                            expect (screen.contains (b) && ! b.contains (m), "tips: the balloon is on the screen and never under the mouse");
+                        }
+                        const auto b = look.getTooltipBounds (t, { 500, 350 }, screen);
+                        Image one (Image::RGB, b.getWidth(), b.getHeight(), true); { Graphics o (one); look.drawTooltip (o, t, b.getWidth(), b.getHeight()); }
+                        g.drawImageAt (one, 10, y); y += b.getHeight() + 12;
+                    }
+                    PNGImageFormat png; FileOutputStream os (File ("/tmp/setup/tips.png"));
+                    if (os.openedOk()) { os.setPosition (0); os.truncate(); png.writeImageToStream (all, os); }
+                }
                 v.setup()->find ("buffer");
                 wait (100);
                 if (auto* d = v.session.engine.getDeviceManager().deviceManager.getCurrentAudioDevice())   /* the buffer really changes, and back */

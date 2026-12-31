@@ -1282,7 +1282,7 @@ void MainView::openPalette()
     for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
     {
         const char* what[] = { "AUDIO: sound card, buffer, panic", "RECORDING: MIDI timing, learned knobs", "PLUGINS: find them, their windows", "CONTROLLERS: keyboards, MIDI in and out",
-                               "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, graphics", "HOLOGRAM: dance, talk, the tour" };
+                               "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, tips at the mouse, graphics", "HOLOGRAM: dance, talk, the tour" };
         for (int i = 0; i < setupui::numPages; ++i) add ("SETUP", what[i], "", [this, i] { openSetup (i); });
     }
     add ("VIEW", session.pro() ? "BEGINNER: only what a first song needs" : "PRO: show everything", "", [this] { top.onMode(); });
@@ -1960,17 +1960,32 @@ void MainView::audioSettings()
     o.launchAsync();
 }
 
+/* what the thing under the mouse says about itself - or, if it says nothing, what the panel it sits on says */
+String MainView::tipOf (Component* c)
+{
+    for (auto* p = c; p != nullptr; p = p->getParentComponent())
+        if (auto* tc = dynamic_cast<TooltipClient*> (p)) if (const auto t = tc->getTooltip(); t.isNotEmpty()) return t;
+    return {};
+}
+
+String MainView::Balloon::getTipFor (Component& c)
+{
+    if (! theme::tipsAtMouse() || ModifierKeys::currentModifiers.isAnyMouseButtonDown()
+        || c.isCurrentlyBlockedByAnotherModalComponent() || ! Process::isForegroundProcess()) return {};
+    return tipOf (&c);
+}
+
 void MainView::HelpLine::timerCallback()
 {
     String t;
     int zooms = 0;
     auto& d = Desktop::getInstance();
     if (auto* c = d.findComponentAt (d.getMousePosition()))
-        for (auto* p = c; p != nullptr && t.isEmpty(); p = p->getParentComponent())
-        {
-            if (zooms == 0) zooms = dynamic_cast<PianoRoll*> (p) != nullptr ? 1 : dynamic_cast<Arrange*> (p) != nullptr || dynamic_cast<BeatGrid*> (p) != nullptr ? 2 : 0;
-            if (auto* tc = dynamic_cast<TooltipClient*> (p)) t = tc->getTooltip();
-        }
+    {
+        if (! theme::tipsAtMouse()) t = tipOf (c);
+        for (auto* p = c; p != nullptr && zooms == 0; p = p->getParentComponent())
+            zooms = dynamic_cast<PianoRoll*> (p) != nullptr ? 1 : dynamic_cast<Arrange*> (p) != nullptr || dynamic_cast<BeatGrid*> (p) != nullptr ? 2 : 0;
+    }
     if (hintForced > 0) zooms = hintForced;
     if (zooms != zoomHere) { zoomHere = zooms; repaint(); }
     /* the controller's last word (a knob turned, a controller found) for a few seconds */

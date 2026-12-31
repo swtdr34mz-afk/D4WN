@@ -917,6 +917,8 @@ Page SetupWindow::build (int id)
         c.rows.push_back ({ "GRAPHITE", "lighter, neutral grey - " + restart, "graphite grey night dark theme colour", ctl<Switch> (theme::graphiteNext(), std::function<void (bool)> ([] (bool o) { theme::setGraphite (o); })) });
         c.rows.push_back ({ "City in the mixer", "a window onto the city at night where the mixer is empty", "city window rain background mixer blade night", ctl<Switch> (CityWindow::wanted(), std::function<void (bool)> ([this] (bool o) { CityWindow::setWanted (o); s.changed(); })) });
         c.rows.push_back ({ "CALM LIGHTS", "softer, less blue, no flicker - " + restart, "calm lights blue flicker eyes neon", ctl<Switch> (theme::calmNext(), std::function<void (bool)> ([] (bool o) { theme::setCalm (o); })) });
+        auto& tip = card ("TIPS");
+        tip.rows.push_back ({ "Tips at the mouse", "what a button does pops up beside the mouse, not at the bottom", "tips tooltip balloon hover help mouse description hint info explain bottom line", ctl<Switch> (theme::tipsAtMouse(), std::function<void (bool)> ([] (bool o) { theme::setTipsAtMouse (o); })) });
         auto& b = card ("START");
         b.rows.push_back ({ "Loading screen", "the D4WN sign while it starts, a click skips it", "loading screen start splash intro logo skip", ctl<Switch> (StartScreen::wanted(), std::function<void (bool)> ([] (bool o) { StartScreen::setWanted (o); })) });
         auto& g = card ("GRAPHICS");
