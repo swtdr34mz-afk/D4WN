@@ -327,6 +327,8 @@ The voice tuner that is built in: FX on the right, on an audio track or a clip. 
 
 **HARMONY**: four voices, each counted in the key (click one or turn the wheel), NONE / DUO / TRIO / FULL set them for you, **FOLLOW CHORDS** puts them on the chord that is playing.
 
+**BEND** is circuit bending for the voice. A little: now and then a note leaps or hangs. All the way up: it stutters, jumps and drags like a broken speech chip. It keeps to the sixteenths of your song, every leap lands on a note of the key, and the same place sounds the same each time, in the export too. OFF is off.
+
 **STUDIO** looks ahead and tunes best; the delay is always made good. **LIVE** is under a millisecond late, for singing along. A track you hear yourself on (its speaker, or R) is LIVE by itself, an export is always STUDIO unless you pick LIVE. One voice at a time, as dry as you can record it.
 
 ## MASTERING

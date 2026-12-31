@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- STIMMBRUCH has a new knob, BEND: circuit bending for your voice. A little of it and now and then a note leaps or hangs, all the way up it stutters, jumps and drags like a broken speech chip. It goes in time with your song and every leap lands on a note of its key. The same place always sounds the same, in the export too. It starts at OFF, so your songs sound as before
 
 ## 16.5
 - NOTES shows what you play: the keys at the left and their rows light up while you hold them, from the computer keyboard (KEYS), the on-screen KEYBOARD or any MIDI keyboard. With CHORD MODE you see the notes of the chord. Played above or below what you see: a small mark with the note's name at that edge

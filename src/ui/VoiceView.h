@@ -146,10 +146,11 @@ private:
         static const char* rt[2] = { "Looks ahead and knows the note before you are there: the best sound. D4WN makes the delay good, and a track you hear yourself on is LIVE by itself: switch its speaker and R off, and it is STUDIO again", "Under a millisecond late, always. THROAT rests, the harmony comes a little after you" };
         for (int i = 0; i < 2; ++i) add (Mode, { 765.2f + (float) i * 119.6f, 564, 112, 36 }, i, rn[i], rt[i]);
         knob (0, 1146, 196, 58, false, "RETUNE", "How fast it goes to the note. Down: slow, slides and vibrato stay. All the way up: HARD, at once");
-        knob (7, 1272, 184, 32, true, "VIBRATO", "Your own vibrato: down to none it is a robot, 100 % is as you sang it, even with HARD, 200 % twice as wide");
-        knob (1, 1356, 184, 32, false, "AMOUNT", "How far it goes to the note. Less than 100 % leaves a bit of you in it");
-        knob (2, 1440, 184, 32, true, "THROAT", "The size of the singer: down is a bigger body, up a smaller one. The note stays (STUDIO)");
-        knob (3, 1524, 184, 32, false, "LEAD", "The level of your own voice. All the way down: only the harmony");
+        knob (7, 1290, 146, 27, true, "VIBRATO", "Your own vibrato: down to none it is a robot, 100 % is as you sang it, even with HARD, 200 % twice as wide");
+        knob (1, 1400, 146, 27, false, "AMOUNT", "How far it goes to the note. Less than 100 % leaves a bit of you in it");
+        knob (2, 1510, 146, 27, true, "THROAT", "The size of the singer: down is a bigger body, up a smaller one. The note stays (STUDIO)");
+        knob (3, 1345, 248, 27, false, "LEAD", "The level of your own voice. All the way down: only the harmony");
+        knob (8, 1455, 248, 27, true, "BEND", "Circuit bending: the voice leaps to other notes of the key, stutters and hangs in time with the song, up to a broken speech chip. OFF: nothing of it");
         for (int i = 0; i < voice::numHarm; ++i) add (Voice, { 1064.0f + (float) i * 124.0f, 372, 116, 62 }, i, "VOICE " + String (i + 1), "What this voice sings, counted in the key. Click to choose, or turn the mouse wheel");
         static const char* cn[4] = { "NONE", "DUO", "TRIO", "FULL" };
         for (int i = 0; i < 4; ++i) add (Choir, { 1064.0f + (float) i * 81.0f, 448, 73, 30 }, i, cn[i], i == 0 ? "Only you" : "Sets the voices for you");

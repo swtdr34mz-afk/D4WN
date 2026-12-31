@@ -71,6 +71,35 @@ int main()
         ok (voice::keyOf (h) == 21, "A minor is heard as A minor", voice::keyOf (h));
         ok (voice::keyOf ({}) == -1, "nothing sung, no key");
     }
+    {   /* BEND: nothing at zero, always the same in the same place, only notes of the key, no clicks, STUDIO and LIVE */
+        for (const bool live : { false, true })
+        {
+            auto bend = [&] (float amt, int block, double from, std::vector<float> x) {
+                e.prepare (sr, live); e.set = {}; e.set.live = live; e.set.retune = 1; e.set.key = 0; e.set.scale = voice::MAJOR; e.set.bend = amt; e.set.bpm = 120;
+                const size_t n = x.size(); x.resize (n + (size_t) e.latencySamples() + (size_t) block, 0.0f); auto r = x;
+                for (size_t i = 0; i + (size_t) block <= x.size(); i += (size_t) block) { e.set.beat = from + (double) i / sr * 2.0; e.process (&x[i], &r[i], block); }
+                x.erase (x.begin(), x.begin() + e.latencySamples()); x.resize (n); return x; };
+            const auto in = sing (sr, 6, 60.3);
+            const auto none = bend (0, 256, 0, in), full = bend (1, 256, 0, in), other = bend (1, 64, 0, in);
+            double d = 0, diff = 0, lift = 0, a = 0, b = 0; for (size_t i = 0; i < in.size(); ++i) { d = std::max (d, (double) std::abs (full[i] - other[i])); diff += std::abs (full[i] - none[i]); lift += std::abs (none[i]); if (i > 24000) { a += none[i] * none[i]; b += full[i] * full[i]; } }
+            ok (d < 0.03, live ? "BEND, LIVE: the block size changes nothing" : "BEND, STUDIO: the block size changes nothing", d);
+            ok (diff > 0.3 * lift, "BEND does something", diff / lift);
+            ok (std::abs (10 * std::log10 (b / a)) < 2.5, "BEND is as loud as the voice", 10 * std::log10 (b / a));
+            int leaps = 0, wrong = 0; const uint32_t at = e.dotAt.load();
+            for (uint32_t q = 200; q < 5900; ++q) { const float n = e.dots[(at - q) % voice::Engine::numDots].note.load(); if (n <= 0) continue; static const bool key[12] = { 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1 }; leaps += std::abs (n - 60) > 0.5f; wrong += ! key[((int) std::lround (n)) % 12]; }
+            ok (leaps > 200, "BEND leaps", leaps); ok (wrong == 0, "and stays in the key", wrong);
+            /* the same bar again from another start: the same things happen */
+            int same = 0; for (int i = 0; i < 64; ++i) { const auto x1 = voice::Bend::at (i * 0.25 + 0.01, 0.8f), x2 = voice::Bend::at (i * 0.25 + 0.2, 0.8f); same += x1.kind == x2.kind && x1.from == x2.from; }
+            ok (same == 64, "BEND: one place, one thing", same);
+            /* the song jumps about (a loop), and stops: no click. What is steep is held against the same song without jumps */
+            auto steepest = [&] (double loop) {
+                e.prepare (sr, live); e.set.bend = 0.9f; auto x = sing (sr, 12, 50); float last = 0, step = 0;
+                for (size_t i = 0; i + 128 <= x.size(); i += 128) { const double bt = std::fmod ((double) i / sr * 2.0, loop); e.set.beat = loop < 100 && i > x.size() * 3 / 4 ? -1 : bt; e.process (&x[i], nullptr, 128); for (size_t k = i; k < i + 128; ++k) { step = std::max (step, std::abs (x[k] - last)); last = x[k]; } }
+                return step; };
+            const float calm = steepest (1000); float most = 0; for (double l : { 0.37, 1.37, 2.11, 3.3, 5.19 }) most = std::max (most, steepest (l));
+            ok (most < 1.35f * calm, "BEND: no click when the song jumps", most / calm);
+        }
+    }
     {   /* noise, silence, jumps, broken numbers, everything on: finite, not loud, and quiet again */
         e.prepare (sr, false); e.set = {}; e.set.retune = 1; e.set.harmony = 1; for (int i = 0; i < 4; ++i) e.set.steps[i] = i * 3 - 7;
         unsigned rng = 7; float pk = 0; bool fin = true; double q = 0;
@@ -80,7 +109,7 @@ int main()
             for (int i = 0; i < 128; ++i) { rng = rng * 1664525u + 1013904223u; const float n = (float) ((double) (rng >> 8) / 8388608.0 - 1.0); const int part = b / 300; l[i] = part > 7 ? 0.0f : part % 3 == 0 ? 0.5f * n : part % 3 == 1 ? 0.0f : 0.5f * (float) std::sin (0.02 * (1 + b % 7) * (b * 128 + i)); r[i] = l[i] * 0.5f; }
             if (b == 400) l[3] = NAN;
             if (b == 401) r[5] = INFINITY;
-            if (b % 97 == 0) { e.set.steps[b % 4] = b % 5 ? (b / 97) % 15 - 7 : voice::OFF; e.set.throat = (float) (b % 13) - 6; e.set.key = b % 12; e.set.scale = b % 3; }
+            if (b % 97 == 0) { e.set.steps[b % 4] = b % 5 ? (b / 97) % 15 - 7 : voice::OFF; e.set.bend = (float) (b % 5) * 0.25f; e.set.beat = b % 7 ? b * 0.01 : -1; e.set.throat = (float) (b % 13) - 6; e.set.key = b % 12; e.set.scale = b % 3; }
             e.process (l, r, 128);
             for (int i = 0; i < 128; ++i) { fin = fin && std::isfinite (l[i]) && std::isfinite (r[i]); if (b != 401 && b != 402 && b < 380) pk = std::max (pk, std::abs (l[i])); if (b > 2900) q += std::abs (l[i]); }
         }
