@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fixed: in the K1T drum synth the LFO always began again with every hit, even with RETRIG off. It runs on between the hits now, as on the hardware, so every hit catches it somewhere else. RETRIG on starts it anew, as before
+- Fixed: LFO SYNC in the K1T drum synth follows the tempo of your song. It was stuck at 120 BPM
 
 ## 16.2
 - MERGE: select two or more clips on a track and a MERGE button appears above the song. One click (or Ctrl+J, or right-click) makes them one clip, audio clips too now. Fades, gain and clip effects go in, gaps stay silent, and it sounds exactly as before. The track's plugins and fader stay adjustable, and undo brings the clips back

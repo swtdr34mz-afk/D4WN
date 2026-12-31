@@ -169,7 +169,7 @@ public:
             /* ERROR KIT voices are mono per lane, like the hardware: a new hit restarts the one that rings */
             if (p.choke > 0)
                 for (auto& x : voices) if (x.active && x.choke == p.choke && x.pad != pad) x.choking = true;
-            Voice* ev = nullptr;
+            Voice* ev = nullptr; bool fresh = false;
             for (auto& x : voices) if (x.active && x.err && x.pad == pad && x.errType == errorType (p.machine) && ! x.choking) { ev = &x; break; }
             if (ev == nullptr)
             {
@@ -180,12 +180,16 @@ public:
                 for (auto& h : ev->hist) h = 0;
                 ev->frac = 1.0; ev->bi = LXR_BLOCK; ev->lxrDead = false;
                 ev->skSet = ev->gSet = false;
+                fresh = true;
             }
             if (numLocks > 0 || ev->numLocks > 0) ev->skSet = false;   /* other knobs than the last hit: at once, not gliding */
             keepLocks (*ev, locks, numLocks);
             int prm[LP_NPARAM];
             errorParams (ek, p.machine, prm);
             for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (ev->lxr(), i, prm[i]);
+            /* the lane's LFO has run on since its last hit (RETRIG on: lxr_trigger sets it back) */
+            lxr_setBpm (ev->lxr(), bpmNow);
+            if (const auto& l = lfos[(size_t) pad]; fresh) lxr_lfoResume (ev->lxr(), l.phase, l.rnd, (now - l.at) * (double) LXR_RATE / (double) LXR_BLOCK);
             const int noteNr = juce::jlimit (0, 127, 60 + semis (ek[TUNE]) + (int) std::lround (tuneSemis));
             lxr_trigger (ev->lxr(), juce::jlimit (1, 127, (int) std::lround (velocity * 127.0f)), noteNr);
             ev->lxrDead = false;
@@ -236,6 +240,8 @@ public:
     /* adds into L, R; songBpm for FIT */
     void render (float* L, float* R, int n, double songBpm)
     {
+        if (songBpm > 1) bpmNow = (float) songBpm;      /* LFO SYNC */
+        const struct Clock { double& t; double by; ~Clock() { t += by; } } clock { now, n / sr };
         for (auto& v : voices)
         {
             if (! v.active) continue;
@@ -246,7 +252,7 @@ public:
                 {
                     const int len = std::min (smoothBlock, n - off);
                     glide (v, p, len);
-                    if (v.err) renderError (v, p, L + off, R + off, len);
+                    if (v.err) renderError (v, p, L + off, R + off, len, off);
                     else renderMachine (v, p, L + off, R + off, len);
                 }
                 ++v.age;
@@ -345,6 +351,11 @@ private:
     static void keepLocks (Voice& v, const StepLock* l, int n) { v.numLocks = std::min (n, 16); for (int i = 0; i < v.numLocks; ++i) v.lk[i] = l[i]; }
     std::array<Voice, maxVoices> voices;
     double sr = 48000.0;
+    /* ERROR KIT: every lane's LFO as it was when its voice last sounded. The voice goes when it has died away, the LFO does not */
+    struct Lfo { uint32_t phase = 0; float rnd = 0; double at = 0; };
+    std::array<Lfo, maxPads> lfos;
+    double now = 0;                          /* seconds this engine has run */
+    float bpmNow = 120.0f;
 
     static constexpr int smoothBlock = 32;
     /* the voice's knobs glide to the lane's (about 10 ms); choices (waves, filter types, clicks) switch at once */
@@ -365,11 +376,12 @@ private:
 
     /* an ERROR KIT voice: the LXR engine at 44.1 kHz in blocks of 64, resampled (4-point Hermite) to the host rate,
      * then the lane's GAIN and PAN; it has its own filter and drive */
-    void renderError (Voice& v, const Pad& p, float* L, float* R, int n)
+    void renderError (Voice& v, const Pad& p, float* L, float* R, int n, int off)
     {
         if (! isError (p.machine) || errorType (p.machine) != v.errType) { v.active = false; return; }   /* the lane was switched */
         int prm[LP_NPARAM];
         errorParams (v.sk, p.machine, prm);
+        lxr_setBpm (v.lxr(), bpmNow);
         for (int i = 0; i < LP_NPARAM; ++i) if (prm[i] >= 0) lxr_set (v.lxr(), i, prm[i]);
         const float g = juce::Decibels::decibelsToGain (gainDb (v.sk[GAIN]), -80.0f) * errorMakeup;
         const float pan = juce::jlimit (0.0f, 1.0f, v.sk[PAN] + v.panOff) * juce::MathConstants<float>::halfPi;
@@ -386,6 +398,7 @@ private:
                 {
                     if (v.lxrDead) std::fill (std::begin (v.blk), std::end (v.blk), 0.0f);
                     else if (! lxr_render (v.lxr(), v.blk)) v.lxrDead = true;
+                    if (! v.choking) { auto& l = lfos[(size_t) v.pad]; lxr_lfoState (v.lxr(), &l.phase, &l.rnd); l.at = now + (double) (off + i) / sr; }
                     v.bi = 0;
                 }
                 v.hist[0] = v.hist[1]; v.hist[1] = v.hist[2]; v.hist[2] = v.hist[3]; v.hist[3] = v.blk[v.bi++];
