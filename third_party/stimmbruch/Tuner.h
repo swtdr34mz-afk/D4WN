@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "Bend.h"
 
 namespace voice
 {
@@ -90,6 +91,8 @@ struct Settings
     unsigned mute = 0;        /* notes left out: bit 0 = C .. bit 11 = B */
     bool useChord = false; std::array<bool, 12> chord {};   /* the chord that sounds now: the harmony takes its notes */
     bool live = false;        /* LIVE: at once. STUDIO: looks ahead */
+    float bend = 0;           /* 0 none .. 1: leaps, stutters, hangs, an old speech chip (Bend.h) */
+    double beat = -1, bpm = 120;      /* where the song is at the block's first sample; -1: it stands still, BEND counts on by itself */
     enum { NoKeys, KeysLead, KeysHarmony }; int keys = NoKeys;          /* what the held MIDI keys do */
     int held[numHarm] = { -1, -1, -1, -1 };                             /* the held keys, -1 = none */
 };
@@ -113,6 +116,7 @@ struct Engine
         buildSinc(); buildWaves();
         aSlow = pole (2300); aMid = pole (5200); aEdge = pole (700); aHiss = pole (60);
         soft = pole (5200); slew = (float) (1.0 / (0.02 * sr));
+        bender.prepare (sr);
         setLive (live);
     }
     /* another way of working: another delay, everything starts anew (no allocation) */
@@ -143,6 +147,7 @@ struct Engine
         for (int v = 0; v <= numHarm; ++v) { auto& x = vc[(size_t) v]; x = {}; x.ts = (double) done; x.rng = 0x1234567u * (uint32_t) (v + 3) + 77u; }
         lv = {}; lv.at = -(double) near - 1; listFor = ~0ull;
         for (auto& c : cost) c = 0;
+        bender.reset(); place.fill (0); bent.fill (0); jump = lv.jumpBy = 0;
     }
     int latencySamples() const { return latency; }
     /* how much later than the lead the harmony comes in LIVE */
@@ -154,10 +159,14 @@ struct Engine
     void process (float* L, float* R, int n)
     {
         if (set.live != isLive) setLive (set.live);
+        if (set.beat >= 0) beat = set.beat;
+        const double perBeat = sr * 60.0 / std::clamp (set.bpm, 10.0, 999.0), perSample = 1.0 / perBeat;
         for (int i = 0; i < n; ++i)
         {
             const float l = clean (L[i]), r = R != nullptr ? clean (R[i]) : l;
             const int64_t w = now + fill;
+            if (w % hop == 0) { place[(size_t) ((w / hop) & (S - 1))] = beat; bent[(size_t) ((w / hop) & (S - 1))] = std::clamp (set.bend, 0.0f, 1.0f); }
+            beat += perSample;
             in[0][ix (w)] = l; in[1][ix (w)] = r;
             stereo = stereo || std::abs (l - r) > 1.0e-6f;
             const float m = 0.5f * (l + r);
@@ -174,7 +183,13 @@ struct Engine
             if (isLive) { liveSample (w, a, b); }
             else { a = outL[ix (o)] * set.lead; b = outR[ix (o)] * set.lead; outL[ix (o)] = outR[ix (o)] = 0; }
             choir (o, a, b);
-            if (R != nullptr) { L[i] = a; R[i] = b; } else L[i] = 0.5f * (a + b);
+            {
+                const int64_t at = isLive ? w : std::max<int64_t> (0, o); const size_t k = (size_t) ((at / hop) & (S - 1));
+                const float now = isLive ? lv.voiced ? lv.m + 12.0f * std::log2 (std::max (0.1f, lv.ratio)) : 0.0f : slots[k].voiced ? slots[k].m + slots[k].corr : 0.0f;
+                if (R == nullptr) { a = b = 0.5f * (a + b); }
+                bender.run (a, b, place[k] + (double) (at % hop) * perSample, perBeat, o < 0 && ! isLive ? 0.0f : bent[k], now > 20 ? periodOf (now) : 0.0);
+            }
+            if (R != nullptr) { L[i] = a; R[i] = b; } else L[i] = a;
             if (++fill == hop) { fill = 0; now += hop; done += hop; step(); }
         }
     }
@@ -219,6 +234,7 @@ private:
     static constexpr int S = 1024;
     std::array<Slot, S> slots {};
     Slot& slot (int64_t k) { return slots[(size_t) (std::max<int64_t> (0, k) & (S - 1))]; }
+    std::array<double, S> place {}; std::array<float, S> bent {}; double beat = 0; float jump = 0; Bend bender;      /* BEND: the song's beat and the knob, for every millisecond */
     int64_t kFound = -1, kPath = -1, kNote = -1, kCtl = -1;
 
     /* how alike the voice is to itself one lag later, for all lags, symmetrical round a moment */
@@ -474,8 +490,11 @@ private:
         }
         corr += (want - corr) * c; corrH += (want - corrH) * cH;
         const float amount = std::clamp (set.amount, 0.0f, 1.0f);
-        s.note = n; cur = n;
+        const float by = leapAt (k, n);
+        if (by == 0 && std::abs (jump) < 0.01f) jump = 0; else jump += (by - jump) * std::min (1.0f, dt / 0.003f);
+        cur = n; s.note = by != 0 ? n + by : n;
         s.corr = corr * amount + (std::clamp (set.vibrato, 0.0f, 2.0f) - 1.0f) * vib;
+        s.corr += jump;
         if (std::abs (s.corr) < 1.0e-6f) s.corr = 0;
         /* the harmony */
         const float human = std::clamp (set.human, 0.0f, 1.0f), keep = std::clamp (set.vibrato, 0.0f, 2.0f);
@@ -497,8 +516,17 @@ private:
         const float hold = heard[(size_t) ((((int) std::lround (s.m)) % 12 + 12) % 12)];
         for (auto& h : heard) h *= 1.0f - dt / 40.0f;
         heard[(size_t) ((((int) std::lround (s.m)) % 12 + 12) % 12)] = hold + dt;
-        show (s, s.m, s.m + s.corr, n, vib);
+        show (s, s.m, s.m + s.corr, s.note, vib);
         wasVoiced = true;
+    }
+    /* BEND: how far the voice leaps at this moment, always onto a note of the key */
+    float leapAt (int64_t k, float n) const
+    {
+        const size_t q = (size_t) (k & (S - 1)); if (bent[q] <= 0.001f) return 0;
+        int st = Bend::at (place[q], bent[q]).steps; if (st == 0 || n <= 0) return 0;
+        if (kScales[useScale].n == 12) st = std::abs (st) == 7 ? st : st > 0 ? 4 : -4;        /* no key known: a fifth or an octave fits nearly everywhere */
+        const float to = n + interval (n, st);
+        return (nPitch > 0 && kScales[useScale].n != 7 ? pitch[nearest (to)] : to) - n;
     }
     /* so many steps up or down the scale; on the chord if one is known */
     float interval (float n, int steps) const
@@ -770,7 +798,7 @@ private:
     struct Live
     {
         double at = 0, jump = 0, per = 0; float mixTo = 0, dMix = 0; bool jumping = false;
-        bool voiced = false, was = false; float m = 0, cur = -1, corr = 0, ratio = 1, want = 1, rate = 0;
+        bool voiced = false, was = false; float m = 0, cur = -1, corr = 0, ratio = 1, want = 1, rate = 0, jumpBy = 0;
         static constexpr int H = 256; float hist[H] {}; int64_t t[H] {}; int n = 0;
     } lv;
 
@@ -811,7 +839,8 @@ private:
         if (! lv.was) lv.corr = want * std::max (k, 1 - std::exp (-0.020f / std::max (0.001f, tauOf())));
         lv.corr += (want - lv.corr) * k; lv.was = true;
         const float semis = std::clamp (lv.corr * std::clamp (set.amount, 0.0f, 1.0f) + (std::clamp (set.vibrato, 0.0f, 2.0f) - 1) * vib, -12.0f, 12.0f);
-        lv.want = std::exp2 (semis / 12.0f);
+        lv.jumpBy = leapAt (now / hop - 1, note);
+        lv.want = std::exp2 (std::clamp (semis + lv.jumpBy, -14.0f, 14.0f) / 12.0f);
     }
     /* the exact period for a leap: what lies there must fit what lies here */
     double leap (double at, double per, int dir)

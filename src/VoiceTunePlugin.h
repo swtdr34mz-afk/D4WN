@@ -25,6 +25,7 @@ public:
         /* songs from before it was a knob: HARD had none, softer ones kept it */
         const bool older = state.hasProperty ("range") && ! state.hasProperty ("vibrato");
         add (7, "vibrato", "VIBRATO", { 0.0f, 2.0f }, 1.0f, pc);
+        add (8, "bend", "BEND", { 0.0f, 1.0f }, 0.0f, [] (float v) { return v < 0.002f ? String ("OFF") : String (roundToInt (v * 100)) + " %"; });
         if (older) { value[7] = value[0].get() > 0.9f ? 0.0f : 1.0f; par[7]->updateFromAttachedValue(); }
         keyValue.referTo (state, "key", getUndoManager(), -1);
         scaleValue.referTo (state, "scale", getUndoManager(), (int) voice::MAJOR);
@@ -66,8 +67,10 @@ public:
         auto& s = engine.set;
         s.retune = par[0]->getCurrentValue(); s.amount = par[1]->getCurrentValue(); s.throat = par[2]->getCurrentValue(); s.lead = par[3]->getCurrentValue();
         s.harmony = par[4]->getCurrentValue(); s.human = par[5]->getCurrentValue(); s.width = par[6]->getCurrentValue(); s.vibrato = par[7]->getCurrentValue(); s.live = liveNow;
+        s.bend = par[8]->getCurrentValue();
         for (int i = 0; i < voice::numHarm; ++i) s.steps[i] = stepNow[i].load();
         const double beat = songBeatAt (fc.editTime.getStart().inSeconds());
+        s.beat = fc.isPlaying && beat >= 0 ? beat : -1.0; s.bpm = jmax (10.0, (double) songBpm().load());      /* BEND goes by the song, and on by itself when it stands still */
         if (! keys.empty()) mapNow = keys[(size_t) jlimit (0.0, (double) keys.size() - 1, beat)];
         /* the key: yours, the song's at this beat, or what the voice itself sings; until something is known every note is allowed */
         int from = 0; const int k = usedKey (&from);
@@ -80,9 +83,9 @@ public:
     }
 
     /* ------------------------------------------------------------------------------ settings --- */
-    static constexpr int numPar = 8;
+    static constexpr int numPar = 9;
     te::AutomatableParameter::Ptr par[numPar];
-    static float defaultOf (int i) { static const float d[numPar] = { 0.45f, 1.0f, 0.0f, 1.0f, 0.5f, 0.5f, 0.7f, 1.0f }; return d[jlimit (0, numPar - 1, i)]; }
+    static float defaultOf (int i) { static const float d[numPar] = { 0.45f, 1.0f, 0.0f, 1.0f, 0.5f, 0.5f, 0.7f, 1.0f, 0.0f }; return d[jlimit (0, numPar - 1, i)]; }
     /* -1 AUTO, 0..11 */
     int getKey() const { return jlimit (-1, 11, keyValue.get()); }
     void setKey (int k) { keyValue = jlimit (-1, 11, k); }

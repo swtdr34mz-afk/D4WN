@@ -1916,6 +1916,25 @@ private:
                 std::printf ("voicetune: begins at %.1f ms, tuned %.1f dB over flat\n", first / sr * 1000.0, 10.0 * std::log10 (power (220.0) / (power (f0) + 1.0e-9)));
                 expect (std::abs (first / sr - 0.5) < 0.02, "voicetune: in time, its delay is made good");
                 expect (power (220.0) > power (f0) * 10.0, "voicetune: A3 is A3");
+                {   /* BEND: heard in the export, saved with the song, and the same every time */
+                    p->par[8]->setParameter (0.9f, sendNotification); wait (100); se.saveTo (song); wait (100);
+                    expect (se.load (song), "voicetune: opened with BEND"); wait (300); p = find();
+                    expect (p != nullptr && std::abs (p->par[8]->getCurrentValue() - 0.9f) < 0.01f, "voicetune: BEND is in the song");
+                    AudioBuffer<float> take[2];
+                    for (int n = 0; n < 2; ++n)
+                    {
+                        const File f = wav.getSiblingFile ("d4wn-voice-bend" + String (n) + ".wav"); f.deleteFile();
+                        auto rp = se.renderParamsFor (f, false, dynamic_cast<te::AudioTrack*> (p->getOwnerTrack())); std::atomic<bool> done { false }; te::Edit::ScopedRenderStatus rs (*se.edit, true);
+                        auto h = te::EditRenderer::render (rp, [&done] (tl::expected<File, std::string>) { done = true; });
+                        for (int i = 0; i < 200 && ! done; ++i) wait (50);
+                        if (std::unique_ptr<AudioFormatReader> q (fm.createReaderFor (f)); q != nullptr) { take[n].setSize (2, (int) q->lengthInSamples); q->read (&take[n], 0, (int) q->lengthInSamples, 0, true, true); }
+                        f.deleteFile();
+                    }
+                    double all = 0, bent = 0, apart = 0;
+                    for (int i = 0; i < jmin (o.getNumSamples(), take[0].getNumSamples(), take[1].getNumSamples()); ++i) { all += std::abs (o.getSample (0, i)); bent += std::abs (o.getSample (0, i) - take[0].getSample (0, i)); apart += std::abs (take[1].getSample (0, i) - take[0].getSample (0, i)); }
+                    std::printf ("voicetune: BEND changes %.2f of the voice, two exports differ by %.5f\n", bent / (all + 1.0e-9), apart / (all + 1.0e-9));
+                    expect (all > 1 && bent > 0.3 * all && apart < 0.001 * all, "voicetune: BEND in the export, twice the same");
+                }
                 wav.deleteFile(); out.deleteFile(); song.deleteFile();
                 /* a loop that goes from C major to E flat major after eight bars: nobody plays it once first, the change comes on its beat */
                 {
