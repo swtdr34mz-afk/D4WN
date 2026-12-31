@@ -342,7 +342,7 @@ void LiveView::paint (Graphics& g)
     g.setFont (f);
     g.drawText ("LIVE", head.removeFromLeft (90), Justification::centredLeft);
     if (const auto hint = head.withTrimmedRight (1146); hint.getWidth() > 300)
-        print (g, "right-click a scene: mix, chords, FLOW  |  a clip: MUTATE", hint, Justification::centredLeft, 11.0f, DIM);
+        print (g, "right-click a scene: mix, chords, FLOW  |  a clip: MUTATE, into the arrangement", hint, Justification::centredLeft, 11.0f, DIM);
 
     auto ts = s.tracks();
     const uint32 now = Time::getMillisecondCounter();
@@ -730,6 +730,10 @@ void LiveView::sceneMenu (int sc)
     m.addItem ("Store the CHORD MODE set here (it switches with the scene)", [this, sc] { s.storeSceneChords (sc); });
     m.addItem ("Morph: as A", s.sceneMix (sc).has_value(), sceneA == sc, [this, sc] { sceneA = sc; morphA.text = "A: " + String (sc + 1); morph.setValue (0.0); });
     m.addItem ("Morph: as B", s.sceneMix (sc).has_value(), sceneB == sc, [this, sc] { sceneB = sc; morphB.text = "B: " + String (sc + 1); morph.setValue (1.0); });
+    Array<te::Clip*> row; for (auto* t : s.tracks()) if (auto* sl = slot (*t, sc); sl != nullptr && sl->getClip() != nullptr) row.add (sl->getClip());
+    m.addItem ("This scene into the arrangement (from the playhead on)", ! row.isEmpty(), false, [this, sc] {
+        Array<te::Clip*> now; for (auto* t : s.tracks()) if (auto* sl = slot (*t, sc); sl != nullptr && sl->getClip() != nullptr) now.add (sl->getClip());
+        s.slotsToArrangement (now, s.beatsNow()); });
     m.addSeparator();
     const auto f = s.sceneFlow (sc);
     bars.addItem ("Stays (no flow)", true, f.bars == 0, [this, sc, f] { s.setSceneFlow (sc, { 0, f.then }); });
@@ -770,6 +774,9 @@ void LiveView::mouseDown (const MouseEvent& e)
                                 if (auto* free = slot (*tsl[ti], o); free != nullptr && free->getClip() == nullptr) { s.mutateClip (*c, o); break; }
                         repaint();
                     });
+                    m.addItem ("Into the arrangement (from the playhead on)", [this, sl] { if (auto* c = sl->getClip()) s.slotsToArrangement ({ c }, s.beatsNow()); });
+                    m.addItem ("Or drag it over TRACK at the top and drop it there", false, false, [] {});
+                    m.addSeparator();
                     m.addItem ("Delete clip", [this, sl] { if (auto* c = sl->getClip()) { auto* ct = c->getTrack(); c->removeFromParent(); s.silence (ct); } s.changed(); });
                     m.showMenuAsync ({});
                     return;

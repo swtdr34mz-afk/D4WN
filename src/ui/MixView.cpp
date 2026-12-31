@@ -5,6 +5,7 @@
  * beside the meter, level and peak readouts, the name in the track colour. The master carries the MASTERING chain
  * (EQ, GLUE, STR34M1X). Compact strips for the lower zone of the TRACK view. */
 #include "../MasterPlugin.h"
+#include "../MixMap.h"
 #include "BlindWindow.h"
 #include "Views.h"
 #include "ChannelButtons.h"
@@ -291,7 +292,12 @@ public:
         fader.set = [this] (float x) { if (auto* v = vol()) v->setVolumeDb (te::volumeFaderPositionToDB (x)); };
         fader.scaleToPos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
         fader.resetTo = te::decibelsToVolumeFaderPosition (0.0f);
-        fader.setTooltip ("Volume (double-click: 0 dB, shift: fine, wheel)");
+        fader.setTooltip ("Volume (double-click: 0 dB, shift: fine, wheel, right-click: a fader of your controller)");
+        if (t == nullptr || ! Session::isReturnTrack (*t))      /* the FX channels stand apart, no fader of a row belongs to them */
+        {
+            fader.onRightClick = pan.onRightClick = [this] { PopupMenu m; teachMenu (m); m.showMenuAsync ({}); };
+            if (t != nullptr) mute.onRightClick = solo.onRightClick = fader.onRightClick;
+        }
         pan.bipolar = true;
         pan.get = [this] { auto* v = vol(); return v != nullptr ? (v->getPan() + 1.0f) * 0.5f : 0.5f; };
         pan.set = [this] (float x) { if (auto* v = vol()) v->setPan (x * 2.0f - 1.0f); };
@@ -747,6 +753,12 @@ public:
             g.fillRect (getLocalBounds().toFloat().withTrimmedBottom ((float) footH() + 2.0f).removeFromBottom ((float) nameH() - (float) footH() - 2.0f).reduced (2.0f, 0));
             return;
         }
+        if (t != nullptr && ! folded()) if (const int n = s.mixFaderOf (*t); n > 0)      /* this fader of the controller moves it now */
+        {
+            const auto b = Rectangle<float> ((float) fader.getX() + 3.0f, (float) fader.getY() + 1.0f, n > 9 ? 16.0f : 12.0f, 12.0f);
+            g.setColour (GLOW.withAlpha (0.16f)); g.fillRoundedRectangle (b, 2.5f); g.setColour (GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (b, 2.5f, 1.0f);
+            print (g, String (n), b, Justification::centred, 9.0f, GLOW);
+        }
         auto ro = readouts();
         auto* v = vol();
         const float db = v != nullptr ? v->getVolumeDb() : 0.0f;
@@ -848,6 +860,29 @@ public:
         g.drawLine (x, 0, x, (float) getHeight(), 3.0f);
     }
 
+    /* right-click a fader, pan, M or S: move or press it on the controller, and it is this channel's (MixMap.h) */
+    void teachMenu (PopupMenu& m)
+    {
+        auto* se = &s;
+        m.addSectionHeader ("YOUR CONTROLLER");
+        if (t == nullptr)
+        {
+            m.addItem ("Teach: a fader for the MASTER", [se] { se->mixTeach (mixmap::master); });
+            m.addItem ("Forget it", se->mixCount (mixmap::master) > 0, false, [se] { se->mixForget (mixmap::master); });
+        }
+        else
+        {
+            const auto id = t->itemID;
+            auto at = [se, id] { const auto all = se->mixChannels(); for (int i = 0; i < all.size(); ++i) if (all[i]->itemID == id) return i % se->mixBankSize() == se->mixFaderOf (*all[i]) - 1 ? se->mixFaderOf (*all[i]) - 1 : i; return -1; };
+            for (auto [name, kind] : { std::pair<const char*, int> { "Teach: a fader for the volume", mixmap::volume }, { "Teach: a knob for the pan", mixmap::pan }, { "Teach: a button for MUTE", mixmap::mute }, { "Teach: a button for SOLO", mixmap::solo }, { "Teach: a button for REC", mixmap::arm } })
+                m.addItem (name, [se, at, k = kind] { if (const int i = at(); i >= 0) se->mixTeach (k, i); });
+            m.addSeparator();
+            m.addItem ("Forget this channel's", se->mixFaderOf (*t) > 0, false, [se, at] { if (const int i = at(); i >= 0) for (int k = mixmap::volume; k <= mixmap::arm; ++k) se->mixForget (k, i); });
+        }
+        m.addSeparator();
+        m.addItem ("Teach all faders, from left to right", [se] { se->mixTeach (mixmap::volume, 0, true); });
+    }
+
     void mouseDown (const MouseEvent& e) override
     {
         /* (from a message of its own: the mixer may build its channels anew, and this one is gone then) */
@@ -880,6 +915,7 @@ public:
                 v.addSeparator();
                 v.addItem ("New VCA", [this] { s.assignVca (*t, s.addVca()); });
                 m.addSubMenu ("VCA", v);
+                if (! Session::isReturnTrack (*t)) { PopupMenu c; teachMenu (c); m.addSubMenu ("Your controller", c); }
                 m.addItem ("AUTO GAIN: all channels at the right level ...", [se = &s] { if (se->openGain) se->openGain(); });
                 if (Session::isReturnTrack (*t))
                 {

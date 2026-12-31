@@ -44,6 +44,10 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Beats in there are the clip's own: `span()` says where they lie in the song (a clip cut on its left, a looped clip). Never use the clip's start for that.
 - Lanes are kept with the track (`d4wnNoteLanes`); a knob's lane IS the track's automation curve. Self-test `notetools` (TestNotes.h), in the app tests as app_notes; `D4WN_MENU=1` opens a real window for a picture of the menu.
 
+## THE MIXER ON ANY CONTROLLER (asked for on Discord)
+- src/MixMap.h: the table the MIDI threads read (ClockIn.h `take`, every message of a real port, whatever track is selected). src/MixMap.cpp: teaching, settings (`mixer` in the controller settings, by the device's name, not in the song), pick-up, banks. Launchkey 49 / 61 faders still come through Surface.h.
+- Known layouts only when they are documented: nanoKONTROL2. Not driven: motor faders, lamps. Not tried with real hardware. Self-test `mixfaders` (app_faders), also `Session::slotsToArrangement` (LIVE's clips and scenes into the arrangement).
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.

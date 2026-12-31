@@ -204,7 +204,7 @@ private:
     int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and which are seen: DUCK stays, on or off */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
-    friend struct TakesTest; friend struct NotesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     Array<double> taps;
 public:
     void tap();
@@ -252,7 +252,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend struct NotesTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -600,7 +600,7 @@ void addKnobs (PopupMenu&, te::AudioTrack&, te::AutomatableParameter* shown, con
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
-    friend struct NotesTest;             /* src/TestNotes.h */
+    friend struct NotesTest; friend struct FadersTest;             /* src/TestNotes.h */
     bool ghosts() const { return (bool) s.edit->state.getProperty ("d4wnGhosts", false); }      /* in the song */
     void toggleGhosts();
     void eachGhost (const std::function<void (double, te::MidiNote&, Colour)>&) const;
@@ -1301,7 +1301,7 @@ private:
    (up to 15.8) they jumped into place before one's eyes. */
 class DockedPlugin : public Component, public FileDragAndDropTarget, private Timer
 {
-    friend struct CrackleTest; friend struct TakesTest; friend struct NotesTest;
+    friend struct CrackleTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest;
 public:
     DockedPlugin()
     {
@@ -1461,7 +1461,7 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
-    friend struct TakesTest; friend struct NotesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
@@ -1491,7 +1491,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest; friend struct NotesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
     static Image ideaMenuPicture (Session&, const String& typed = {}, Session::IdeaChoice* got = nullptr, String* told = nullptr);   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1645,7 +1645,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
-    friend struct TakesTest; friend struct NotesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);
