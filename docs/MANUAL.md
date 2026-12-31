@@ -95,7 +95,11 @@ make a chord clip with smooth voicings, or fit MIDI clips to the chords).
 
 Editing like Cubase: Ctrl+click or drag a frame to select more, Alt+drag copies, right-click a clip for cut / copy /
 paste / duplicate / repeat / split / glue / mute / quantize / transpose / legato / rename / colour.
-Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (glue), G / H / Z (zoom).
+Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (merge), G / H / Z (zoom).
+
+**MERGE:** select two or more clips on a track and a MERGE button appears in the bar above the song (or Ctrl+J, or right-click). They become
+one clip. MIDI keeps every note; audio is written into one new file with its gain, fades and clip effects, gaps stay silent. The track's
+plugins and fader stay adjustable. Ctrl+Z brings the clips back.
 
 **The tool bar** above the arrangement, keys **1-8** like Cubase (Esc or 1: back to the arrow):
 
@@ -104,7 +108,7 @@ Ctrl+C, X, V, **D**, Del, Alt+X (split), Shift+M (mute), Ctrl+J (glue), G / H / 
 | 1 | Arrow | select, move, edges. Alt+click: cut there. Alt + right edge: **time stretch** (MIDI notes scale, audio keeps its pitch) |
 | 2 | Range | drag over time and tracks. Del: delete, Shift+Del: delete and close the gap, Ctrl+C / X, right-click: split at the edges, loop it |
 | 3 | Scissors | click a clip: cut it there (on the grid). Selected clips are cut together |
-| 4 | Glue | click a clip: joins it with the next one. Two halves of a cut heal back into one |
+| 4 | Glue | click a clip: joins it with the next one. Two halves of a cut heal back into one, others are merged |
 | 5 | Eraser | click or sweep over clips: gone |
 | 6 | Zoom | click: in, Alt-click or right-click: out |
 | 7 | Mute | click or sweep over clips: muted (grey) |

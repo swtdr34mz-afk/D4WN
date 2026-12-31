@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- MERGE: select two or more clips on a track and a MERGE button appears above the song. One click (or Ctrl+J, or right-click) makes them one clip, audio clips too now. Fades, gain and clip effects go in, gaps stay silent, and it sounds exactly as before. The track's plugins and fader stay adjustable, and undo brings the clips back
+- The GLUE tool joins any two audio clips now, not only the two halves of a cut
 
 ## 16.1
 - The mixer on any controller with faders: SETUP > CONTROLLERS, click FADERS and move them once from left to right. Pans, mutes, solos, REC, the MASTER and BANK buttons for more channels too, or right-click a fader in MIX for that channel alone. It is kept for every song, a small number shows which fader moves which channel, and nothing jumps: a fader waits until it meets the channel. The nanoKONTROL2 works at once

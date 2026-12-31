@@ -1592,6 +1592,117 @@ private:
                 for (auto& f : { bass, hiss, bassOut, hissOut, second, still }) f.deleteFile();
                 se.selectTrack (t);
             }
+            if (args.contains ("merge"))   /* MERGE: audio clips of a track become one that sounds the same; the button, UNDO, two tracks at once */
+            {
+                auto& se = v.session;
+                auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                auto here = File::getCurrentWorkingDirectory();
+                auto write = [&] (const char* name, double sr, int ch, double hz) {
+                    auto f = here.getChildFile (name); f.deleteFile();
+                    AudioBuffer<float> b (ch, (int) (sr * 3));
+                    for (int c = 0; c < ch; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, 0.25f * (float) std::sin (i * MathConstants<double>::twoPi * hz * (1 + c) / sr));
+                    if (std::unique_ptr<AudioFormatWriter> w (WavAudioFormat().createWriterFor (f.createOutputStream().release(), sr, (unsigned) ch, 24, {}, 0)); w != nullptr) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                    return f; };
+                const auto fa = write ("merge-a.wav", 48000, 2, 220.0), fb = write ("merge-b.wav", 48000, 1, 500.0), fc = write ("merge-c.wav", 44100, 1, 500.0);
+                auto* t = se.addAudioTrack(); t->setName ("GUITAR");
+                if (auto* vp = t->getVolumePlugin()) { vp->setVolumeDb (-4.0f); vp->setPan (0.4f); }
+                auto sec = [] (double x) { return te::TimePosition::fromSeconds (x); };
+                auto len = [] (double x) { return te::TimeDuration::fromSeconds (x); };
+                auto put = [&] (te::AudioTrack& on, const File& f, double at, double l, double off) { return on.insertWaveClip (f.getFileNameWithoutExtension(), f, { { sec (at), len (l) }, len (off) }, false); };
+                auto done = [&] { for (int i = 0; i < 800 && se.exporting(); ++i) wait (25); wait (50); };
+                auto heard = [&] (te::AudioTrack& tr, const char* name) {      /* the track with its channel, 0 to 8 s */
+                    auto p = se.renderParamsFor (here.getChildFile (name), false, &tr);
+                    p.time = { sec (0), sec (8) }; p.endAllowance = {}; p.destFile.deleteFile();
+                    {
+                        te::Edit::ScopedRenderStatus hold (*se.edit, true);
+                        std::atomic<bool> over { false };
+                        auto h = te::EditRenderer::render (p, [&over] (auto r) { if (! r.has_value()) std::fprintf (stderr, "heard: %s\n", r.error().c_str()); over = true; });
+                        for (int i = 0; i < 800 && ! over; ++i) wait (25);
+                        h.reset(); wait (50);
+                    }
+                    AudioBuffer<float> x (2, 0); AudioFormatManager fm; fm.registerBasicFormats();
+                    if (std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (p.destFile)); r != nullptr) { x.setSize (2, (int) r->lengthInSamples); r->read (&x, 0, x.getNumSamples(), 0, true, true); }
+                    return x; };
+                auto apart = [] (const AudioBuffer<float>& x, const AudioBuffer<float>& y) {   /* the difference, loudest tenth of a second (the engine starts a clip up to one sample early or late for its first block), and how loud it is at all */
+                    float d = 0; const int n = jmin (x.getNumSamples(), y.getNumSamples(), (int) (4.99 * 44100));
+                    AudioBuffer<float> z (2, n); for (int c = 0; c < 2; ++c) { z.copyFrom (c, 0, x, c, 0, n); z.addFrom (c, 0, y, c, 0, n, -1.0f); }
+                    for (int c = 0; c < 2; ++c) for (int i = 0; i + 4410 <= n; i += 4410) d = jmax (d, z.getRMSLevel (c, i, 4410));
+                    return std::pair (d, x.getMagnitude (0, x.getNumSamples())); };
+
+                /* fades and gain, a gap, two that overlap, one with an effect of its own, one muted */
+                auto c1 = put (*t, fa, 1.0, 1.5, 0.3), c2 = put (*t, fb, 3.0, 1.2, 0.0), c3 = put (*t, fa, 4.0, 1.0, 1.0), quiet = put (*t, fb, 2.6, 0.3, 0.0);
+                c1->setFadeIn (len (0.2)); c1->setFadeOut (len (0.4)); c1->setGainDB (-5.0f);
+                c2->setGainDB (3.0f); quiet->setMuted (true);
+                if (auto* list = c3->getPluginList()) if (auto fx = se.edit->getPluginCache().createNewPlugin (te::LowPassPlugin::xmlTypeName, {})) { list->insertPlugin (fx, 0, nullptr); if (auto* lp = dynamic_cast<te::LowPassPlugin*> (fx.get())) lp->frequency->setParameter (300.0f, sendNotification); }
+                expect (c3->getPluginList() != nullptr && c3->getPluginList()->size() == 1, "MERGE: a clip with an effect on it");
+                const auto before = heard (*t, "merge-before.wav");
+                se.selectOnly (c1.get());
+                expect (se.mergeable() == 0, "MERGE: one clip, no button");
+                se.setClipSelection ({ c1.get(), c2.get(), c3.get(), quiet.get() });
+                expect (se.mergeable() == 3, "MERGE: three clips, the button is there");
+                wait (100);
+                { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os (here.getChildFile ("merge1.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                se.glueClips(); done();
+                auto clips = [&] (te::AudioTrack& tr) { int n = 0; for (auto* c : tr.getClips()) n += ! c->isMuted(); return n; };
+                expect (clips (*t) == 1 && t->getClips().size() == 2, "MERGE: one clip, the muted one is left alone");
+                auto* one = se.selectedClips().getFirst();
+                expect (one != nullptr && std::abs (one->getPosition().getStart().inSeconds() - 1.0) < 1.0e-6 && std::abs (one->getPosition().getEnd().inSeconds() - 5.0) < 1.0e-6, "MERGE: from the first start to the last end");
+                expect (one != nullptr && one->getName() == "merge-a" && one->getSourceFileReference().getFile().getParentDirectory().getFileName() == "Bounces", "MERGE: it keeps the name, its file is in the song's folder");
+                const auto after = heard (*t, "merge-after.wav");
+                const auto [diff, loud] = apart (before, after);
+                std::printf ("merge: loudest %.3f, difference %.5f\n", loud, diff);
+                expect (loud > 0.1f && diff < 0.01f, "MERGE: it sounds exactly as before");
+                { auto img = v.createComponentSnapshot (v.getLocalBounds(), true, 1.0f); FileOutputStream os (here.getChildFile ("merge2.png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os); }
+                se.edit->getUndoManager().undo(); wait (50);
+                expect (clips (*t) == 3, "MERGE: one UNDO brings the three back");
+                expect (apart (before, heard (*t, "merge-undo.wav")).first < 1.0e-4f, "MERGE: and they sound as before");
+
+                /* a cut heals without a new file; two tracks at once: one clip on each; the glue tool; the song plays on */
+                for (int i = t->getClips().size(); --i >= 0;) t->getClips()[i]->removeFromParent();
+                auto* u = se.addAudioTrack();
+                auto w1 = put (*t, fa, 1.0, 2.0, 0.0); se.splitClipsAt (se.edit->tempoSequence.toBeats (sec (2.0)).inBeats(), w1.get());
+                put (*u, fa, 1.0, 1.0, 0.0); put (*u, fb, 2.5, 1.0, 0.0);
+                Array<te::Clip*> all; for (auto* tr : { t, u }) for (auto* c : tr->getClips()) all.add (c);
+                se.setClipSelection (all);
+                expect (all.size() == 4 && se.mergeable() == 4, "MERGE: two tracks at once");
+                /* (the sound card may still be starting: wait until the song plays by itself for a second and a half) */
+                auto& tr = se.edit->getTransport();
+                for (int i = 0; i < 4; ++i) { tr.play (false); wait (1500); if (tr.isPlaying()) break; }
+                const bool plays = tr.isPlaying();
+                se.glueClips();
+                done();
+                expect (tr.isPlaying() == plays, "MERGE: the song plays on meanwhile");
+                std::printf ("merge: %s\n", plays ? "it played" : "no playback on this machine");
+                se.edit->getTransport().stop (false, false);
+                expect (clips (*t) == 1 && clips (*u) == 1, "MERGE: one clip on each track");
+                expect (t->getClips()[0]->getSourceFileReference().getFile() == fa, "MERGE: two halves of one cut need no new file");
+                put (*u, fa, 4.0, 1.0, 0.0);
+                expect (se.glueToNext (*u->getClips()[0]), "GLUE tool: two audio clips"); done();
+                expect (clips (*u) == 1 && std::abs (u->getClips()[0]->getPosition().getEnd().inSeconds() - 5.0) < 1.0e-6, "GLUE tool: they are one");
+
+                /* stretched clips, and clips moved while it works: they stay */
+                for (int i = u->getClips().size(); --i >= 0;) u->getClips()[i]->removeFromParent();
+                auto s1 = put (*u, fa, 0.5, 1.0, 0.0), s2 = put (*u, fb, 2.0, 1.0, 0.0);
+                se.stretchClip (*s1, s1->getLengthInBeats().inBeats() * 1.25); wait (1500);
+                const auto sBefore = heard (*u, "merge-s1.wav");
+                se.setClipSelection ({ s1.get(), s2.get() }); se.glueClips(); s2->setStart (sec (3.0), false, true); done();
+                expect (clips (*u) == 2 && ! se.exporting(), "MERGE: a clip moved meanwhile, both stay");
+                s2->setStart (sec (2.0), false, true);
+                se.setClipSelection ({ s1.get(), s2.get() }); se.glueClips(); done();
+                const auto [sd, sl] = apart (sBefore, heard (*u, "merge-s2.wav"));
+                std::printf ("merge, stretched: loudest %.3f, difference %.5f\n", sl, sd);
+                expect (clips (*u) == 1 && sl > 0.1f && sd < 0.01f, "MERGE: a stretched clip sounds as before");
+
+                /* files of different sample rates: the better one wins, the loudness stays */
+                for (int i = u->getClips().size(); --i >= 0;) u->getClips()[i]->removeFromParent();
+                auto m1 = put (*u, fa, 0.5, 1.0, 0.0), m2 = put (*u, fc, 2.0, 1.0, 0.0);
+                const auto mBefore = heard (*u, "merge-m1.wav");
+                se.setClipSelection ({ m1.get(), m2.get() }); se.glueClips(); done();
+                const auto mAfter = heard (*u, "merge-m2.wav");
+                bool same = clips (*u) == 1 && te::AudioFile (se.engine, u->getClips()[0]->getSourceFileReference().getFile()).getSampleRate() == 48000.0;
+                for (int k = 0; k < 35; ++k) same = same && mAfter.getNumSamples() > (k + 1) * 4410 && std::abs (mBefore.getRMSLevel (0, k * 4410, 4410) - mAfter.getRMSLevel (0, k * 4410, 4410)) < 0.003f;
+                expect (same, "MERGE: files of two sample rates, as loud as before");
+            }
             if (args.contains ("print"))   /* LOW CUT and PRINT: a take with a rumble is printed without it, the dry one stays */
             {
                 auto& se = v.session;
