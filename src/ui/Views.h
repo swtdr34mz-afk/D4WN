@@ -1466,7 +1466,8 @@ private:
         /* BEGINNER: arrow, scissors, eraser and pencil (another one only while it is in the hand) */
         bool toolShown (int t) const { return s.pro() || t == 1 || t == 3 || t == 5 || t == 8 || arr.tool == t; }
         Rectangle<float> toolRect (int t) const { if (! toolShown (t)) return {}; int at = 0; for (int k = 1; k < t; ++k) at += toolShown (k) ? 1 : 0; return { 10.0f + (float) at * 38.0f, 4.0f, 34.0f, 26.0f }; }
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour (both in the clip's menu now), 4 FOLLOW, 5 IDEA, 6 F1N1SH */
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour (both in the clip's menu now), 4 FOLLOW, 5 IDEA, 6 F1N1SH, 7 MERGE (while there is something to merge) */
+        int mergeShown = 0;
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
         void makeIdea (Session::IdeaChoice, bool again);
         static Image ideaMenuPicture (Session&, const String&, Session::IdeaChoice*, String*);

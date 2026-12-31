@@ -1245,7 +1245,7 @@ void MainView::openPalette()
     add ("EDIT", "Redo", "Ctrl+Shift+Z", [this] { session.stepBack (true); });
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
-    add ("EDIT", "Glue clips", "Ctrl+J", [this] { session.glueClips(); });
+    add ("EDIT", "Merge clips", "Ctrl+J", [this] { session.glueClips(); });
     add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
     for (auto& p : session.externalPorts()) add ("TRACK", "External synth on " + p, "", [this, d = Session::externalDesc (p)] { openNew (session.addTrack (&d)); });
     add ("TRACK", "RECORD A SYNTH, so that it can become a plugin (C0PYC4T)", "", [this] { recordSynth(); });

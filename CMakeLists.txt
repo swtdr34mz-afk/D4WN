@@ -121,6 +121,7 @@ target_sources(SwtdDaw PRIVATE
     src/GainStager.cpp
     src/Match.cpp
     src/Print.cpp
+    src/Merge.cpp
     src/SongFinish.cpp
     third_party/h4nd/src/LinkServer.cpp
     src/Ideas.cpp

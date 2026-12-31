@@ -4424,17 +4424,6 @@ void Session::splitClipsAtPlayhead()
     changed();
 }
 
-void Session::glueClips()
-{
-    Array<te::MidiClip*> mcs;
-    for (auto* c : selectedClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) mcs.add (m);
-    if (mcs.size() < 2) return;
-    auto r = te::mergeMidiClips (mcs);
-    if (! r.wasOk()) Logger::writeToLog ("glue: " + r.getErrorMessage());
-    clipSel.clear();
-    changed();
-}
-
 void Session::muteClips()
 {
     auto cs = selectedClips();
@@ -4500,6 +4489,7 @@ bool Session::glueToNext (te::Clip& c)
     if (healHalves (c, *next)) { clipSel.clear(); changed(); return true; }
     auto* m1 = dynamic_cast<te::MidiClip*> (&c);
     auto* m2 = dynamic_cast<te::MidiClip*> (next);
+    if (m1 == nullptr && m2 == nullptr) return mergeAudio ({ &c, next });
     if (m1 == nullptr || m2 == nullptr) return false;
     Array<te::MidiClip*> both; both.add (m1); both.add (m2);
     auto r = te::mergeMidiClips (both);
@@ -5323,8 +5313,9 @@ te::Renderer::Parameters Session::renderParams (const File& f, bool master)
 void Session::nextRender()
 {
     if (renderHandle != nullptr) return;
-    if (renderQueue.empty()) { restoreSolo(); renderHold.reset(); return; }
-    if (renderHold == nullptr) renderHold = std::make_unique<te::Edit::ScopedRenderStatus> (*edit, true);
+    if (renderQueue.empty()) { restoreSolo(); renderHold.reset(); mergeEdits.clear(); return; }
+    const bool merge = renderQueue.front().p.edit != edit.get();   /* MERGE has an edit of its own: the song plays on */
+    if (renderHold == nullptr && ! merge) renderHold = std::make_unique<te::Edit::ScopedRenderStatus> (*edit, true);
     auto job = std::move (renderQueue.front());
     renderQueue.pop_front();
     renderLabel = job.label;
@@ -5333,15 +5324,15 @@ void Session::nextRender()
     auto done = job.done;
     const auto dest = renderFile = job.p.destFile;
     if (job.solo.isValid()) soloOnly (job.solo); else restoreSolo();
-    renderHandle = te::EditRenderer::render (job.p, [this, done, dest, song = renderSong] (tl::expected<File, std::string> r) {
+    renderHandle = te::EditRenderer::render (job.p, [this, done, dest, merge, song = renderSong] (tl::expected<File, std::string> r) {
         const bool ok = r.has_value();
         if (! ok) std::fprintf (stderr, "render failed: %s\n", r.error().c_str());
-        MessageManager::callAsync ([this, done, dest, ok, song] {
+        MessageManager::callAsync ([this, done, dest, ok, merge, song] {
             if (song != renderSong) return;   /* its song is gone, and so is this export */
             renderHandle.reset();
             if (ok && done) done (dest);
-            if (! ok) say ("Export failed: " + dest.getFileName());
-            if (renderQueue.empty() && ok) say ("Done: " + dest.getFileName());
+            if (! ok) say (merge ? String ("MERGE did not work this time - your clips are as they were") : "Export failed: " + dest.getFileName());
+            if (renderQueue.empty() && ok && ! merge) say ("Done: " + dest.getFileName());
             /* the finished render lets go of the plugins on the message thread: the next one starts after that */
             Timer::callAfterDelay (250, [this] { nextRender(); });
         });
@@ -5385,6 +5376,7 @@ void Session::dropRenders()
     if (renderHandle != nullptr) { renderHandle->cancel(); renderHandle.reset(); }
     restoreSolo();
     renderHold.reset();
+    mergeEdits.clear();
     if (running && renderFile != File()) renderFile.deleteFile();
     renderFile = File();
     say ("The export was stopped: its song was closed");

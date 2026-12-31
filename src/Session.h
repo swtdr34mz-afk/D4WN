@@ -625,6 +625,7 @@ public:
     bool soloSaved = false;
     void soloOnly (te::EditItemID);
     void restoreSolo();
+    std::vector<std::unique_ptr<te::Edit>> mergeEdits;   /* the small edits MERGE renders from; they go when the queue is done */
     std::deque<RenderJob> renderQueue;
     std::shared_ptr<te::EditRenderer::Handle> renderHandle;
     std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
@@ -698,7 +699,9 @@ public:
     void duplicateClips (int times = 1);               /* right after the selection */
     void deleteClips();
     void splitClipsAtPlayhead();
-    void glueClips();                                  /* MIDI clips on one track become one */
+    void glueClips();                                  /* MERGE: the selected clips become one per track - MIDI keeps every note, audio is written into one new file */
+    int mergeable() const;                             /* how many of the selected clips glueClips() would merge (0: nothing to do) */
+    bool mergeAudio (Array<te::Clip*>);                /* audio clips of one track (Merge.cpp) */
     void muteClips();
     /* TAKES / COMPING: lanes for a track's overlapping clips (loop recordings are unpacked into them) */
     void showTakes (te::AudioTrack&, bool on);
@@ -712,7 +715,7 @@ public:
     bool deletePickedTrack();
     /* the tools 1-8 (Cubase): one clip at a time, where the mouse is */
     void splitClipsAt (double beat, te::Clip* clicked);          /* clicked one selected: every selected clip under that beat */
-    bool glueToNext (te::Clip&);                                 /* with the next clip on its track: MIDI merges, split audio heals */
+    bool glueToNext (te::Clip&);                                 /* with the next clip on its track: two halves of one cut heal, others merge */
     void eraseClip (te::Clip&);
     static bool healHalves (te::Clip& left, te::Clip& right);    /* two halves of one cut, nothing moved in between: one clip again */
     void colourClips (Colour);                                   /* transparent: back to the track's colour */

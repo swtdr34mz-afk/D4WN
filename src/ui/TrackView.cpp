@@ -1426,7 +1426,7 @@ void Arrange::mouseDown (const MouseEvent& e)
             {
                 case range: rangeAnchor = rangeA = rangeB = b; rangeR0 = rangeR1 = row; ranging = true; repaint(); return;
                 case split: if (hit != nullptr) s.splitClipsAt (b, hit); return;
-                case glue:  if (hit != nullptr && ! s.glueToNext (*hit)) say ("GLUE: no clip to join after this one (audio: only two halves of one cut)"); return;
+                case glue:  if (hit != nullptr && ! s.glueToNext (*hit)) say ("GLUE: no clip to join after this one"); return;
                 case erase: swept.clear(); sweeping = true; sweep (e.getPosition()); return;
                 case mute:  swept.clear(); sweeping = true; sweepMute = hit == nullptr || ! hit->isMuted(); sweep (e.getPosition()); return;
                 case zoom:  zoomAt ((float) e.x, e.mods.isAltDown() ? 0.5f : 2.0f); return;
@@ -1511,7 +1511,7 @@ void Arrange::clipMenu()
     m.addSubMenu ("Repeat", rep, any);
     m.addSeparator();
     m.addItem ("Split at playhead\tAlt+X", [this] { s.splitClipsAtPlayhead(); });
-    m.addItem ("Glue together\tCtrl+J", midi && s.selectedClips().size() > 1, false, [this] { s.glueClips(); });
+    m.addItem ("Merge into one clip\tCtrl+J", s.mergeable() > 1, false, [this] { s.glueClips(); });
     m.addItem ("Mute / unmute\tShift+M", any, false, [this] { s.muteClips(); });
     m.addItem ("Delete\tDel", any, false, [this] { s.deleteClips(); });
     m.addItem ("Into the live slots", any, false, [this] { s.clipsToSlots(); });   /* each into its track's first free slot */
@@ -3900,6 +3900,7 @@ void TrackView::pressSound (te::AudioTrack& t)
 /* NOTES is open and another track is picked: its notes, or its steps */
 void TrackView::changeListenerCallback (ChangeBroadcaster*)
 {
+    if (const int n = s_.mergeable(); n != tools.mergeShown) { tools.mergeShown = n; tools.repaint(); }
     auto* t = s_.selectedTrack();
     const auto id = t != nullptr ? t->itemID : te::EditItemID();
     if (id == trackSeen) return;
@@ -4803,10 +4804,13 @@ Rectangle<float> TrackView::Tools::item (int i) const
     float x0 = 0; for (int t = 1; t <= 8; ++t) x0 = jmax (x0, toolRect (t).getRight());
     x0 += 22.0f;
     const bool pro = s.pro();
-    const float ws[] = { 66, pro ? 72.0f : 0.0f, 0, 0, pro ? 80.0f : 0.0f, 74, 82 };
+    const float wm = s.mergeable() > 1 ? 84.0f : 0.0f;
+    const float all = 66 + (pro ? 72.0f + 80.0f + 48.0f : 18.0f) + 74 + 6 + 82 + 18 + wm;
+    const bool tight = wm > 0 && x0 + all > (float) getWidth() - 6.0f;   /* a small window: MERGE stands where IDEA and F1N1SH are, as long as the clips are selected */
+    const float ws[] = { 66, pro ? 72.0f : 0.0f, 0, 0, pro ? 80.0f : 0.0f, tight ? 0.0f : 74.0f, tight ? 0.0f : 82.0f, wm };
     if (ws[i] <= 0) return {};
     float x = x0;
-    for (int k = 0; k < i; ++k) if (ws[k] > 0) x += ws[k] + (k == 1 || k == 4 || (! pro && k == 0) ? 18.0f : 6.0f);
+    for (int k = 0; k < i; ++k) if (ws[k] > 0) x += ws[k] + (k == 1 || k == 4 || k == 6 || (! pro && k == 0) ? 18.0f : 6.0f);
     return { x, 5.0f, ws[i], 24.0f };
 }
 
@@ -4838,11 +4842,12 @@ void TrackView::Tools::paint (Graphics& g)
     chip (item (0), "SNAP", on);
     if (! item (1).isEmpty()) chip (item (1), gn + "  v", on);
     if (! item (4).isEmpty()) chip (item (4), "FOLLOW", s.follow());
-    cap (g, item (5), 0.0f, 0, WARN);
-    print (g, "IDEA", item (5), Justification::centred, 11.5f, WARN);
-    cap (g, item (6), 0.0f, 0, WARN);
-    print (g, "F1N1SH", item (6), Justification::centred, 11.5f, WARN);
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (item (6).getRight() + 16, 0, (float) getWidth() - item (6).getRight() - 24, (float) getHeight()),
+    for (auto [i, name] : { std::pair (5, "IDEA"), std::pair (6, "F1N1SH") })
+        if (const auto r = item (i); ! r.isEmpty()) { cap (g, r, 0.0f, 0, WARN); print (g, name, r, Justification::centred, 11.5f, WARN); }
+    const auto merge = item (7);                       /* only while two or more clips are selected that can become one */
+    if (! merge.isEmpty()) { cap (g, merge, 0.0f, 0, GLOW); print (g, "MERGE " + String (s.mergeable()), merge, Justification::centred, 11.5f, GLOW.interpolatedWith (TEXT, 0.35f)); }
+    const float after = (merge.isEmpty() ? item (6) : merge).getRight();
+    print (g, Arrange::toolName (arr.tool), Rectangle<float> (after + 16, 0, (float) getWidth() - after - 24, (float) getHeight()),
            Justification::centredLeft, 11.0f, DIM);
 }
 
@@ -4866,6 +4871,7 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
     if (item (5).contains (e.position)) { idea (e.mods.isPopupMenu()); return; }
     if (item (6).contains (e.position)) { finishSong(); return; }
+    if (item (7).contains (e.position)) { s.glueClips(); return; }
 }
 
 /* IDEA: a line to type in ("punk drums and bass, 8 bars"), and a menu of tags that goes along with it - the genre, what you want (more than one), the section, the mood, the energy, the length, the key
@@ -5135,6 +5141,7 @@ void TrackView::Tools::mouseMove (const MouseEvent& e)
     if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
     if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
+    if (item (7).contains (e.position)) t = "MERGE: the selected clips of a track become one clip (Ctrl+J). Gain, fades and CLIP FX go in, the channel's sound stays adjustable";
     if (item (5).contains (e.position)) t = "IDEA: type what you want or pick it - parts to start from, for the track you are on, free and offline (right-click: AGAIN)";
     tip = t;
     setMouseCursor (t.isNotEmpty() ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
