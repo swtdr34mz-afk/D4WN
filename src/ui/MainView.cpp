@@ -1992,12 +1992,12 @@ void MainView::HelpLine::paint (Graphics& g)
    #else
     const String key ("Ctrl");
    #endif
-    String hint = zoomHere == 0 ? String() : key + " + mouse wheel: zoom" + (zoomHere == 2 ? "  |  " + key + " + Shift + wheel: track heights" : String());
+    String hint = zoomHere == 0 ? String() : key + " + mouse wheel: zoom" + ("  |  " + key + (zoomHere == 2 ? " + Shift + wheel: track heights" : " + Shift + wheel: note heights"));
     const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Shift+F: the whole song  |  Ctrl+K: find anything");
     /* the zoom on the right while the mouse is over the song or the notes - as long as the line itself leaves room */
     auto wide = [] (const String& t) { return 7.0f * (float) t.length() * 0.92f; };
     auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + 14);
-    if (zoomHere == 2 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
+    if (zoomHere != 0 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
     if (wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = {};
     if (hint.isNotEmpty()) theme::print (g, hint, area.removeFromRight (wide (hint)), Justification::centredRight, 11.5f, theme::GLOW.withAlpha (0.9f));
     theme::print (g, line, area, Justification::centredLeft, 11.5f, text.isNotEmpty() ? theme::TEXT.withAlpha (0.85f) : theme::DIM);
@@ -2090,7 +2090,7 @@ void MainView::buildTour()
                     [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
     st.push_back ({ "Right-click any clip: copy, split, quantize, colour - and CLIP FX. That puts effects on this one clip only. Click a spot in the ruler and the playhead jumps there; with SNAP on it lands right on the beat.", {},
                     [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
-    st.push_back ({ "Double-click a clip and its notes open down here in the KEY EDITOR. Draw, drag, stretch. Ctrl + mouse wheel zooms right where your mouse is. And STEP up top: with the song stopped, every chord you play on your keyboard lands on the next beat - VEL decides if it keeps how hard you hit.", {},
+    st.push_back ({ "Double-click a clip and its notes open down here in NOTES, with tools like in Cubase: drag, stretch, double-click for a note, or take the pencil. Ctrl + mouse wheel zooms right where your mouse is. And STEP up top: with the song stopped, every chord you play on your keyboard lands on the next beat - VEL decides if it keeps how hard you hit.", {},
                     [this] { return areaOf (*this, findShowing<PianoRoll> (track)); }, {}, false,
                     [this] {
                         setView (1);

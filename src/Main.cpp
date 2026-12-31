@@ -18,6 +18,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestTakes.h"
 #include "TestPhotos.h"
 #include "TestTemplates.h"
+#include "TestNotes.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
 #include "TestStart.h"
@@ -4337,6 +4338,7 @@ private:
             if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
             if (args.contains ("panelswap")) selfTestFails += testPanelSwap (v, args);
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
+            if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);

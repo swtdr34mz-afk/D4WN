@@ -101,6 +101,36 @@ void SongBar::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
     if (onScroll != nullptr) onScroll (jlimit (0.0, jmax (0.0, all - len), from - d * len * 0.5));
 }
 
+/* ----------------------------------------------------------------------- the zoom slider --- */
+void ZoomSlide::paint (Graphics& g)
+{
+    using namespace theme;
+    g.fillAll (theme::dark (0xff0c0d10));
+    const float w = (float) getWidth(), h = (float) getHeight(), mid = (vertical ? w : h) * 0.5f;
+    const Colour c = GLOW.withAlpha (held ? 1.0f : hot ? 0.85f : 0.55f);
+    g.setColour (GLOW.withAlpha (0.22f));
+    if (vertical) g.fillRoundedRectangle (mid - 1.0f, ends, 2.0f, h - 2.0f * ends, 1.0f); else g.fillRoundedRectangle (ends, mid - 1.0f, w - 2.0f * ends, 2.0f, 1.0f);
+    g.setColour (c);
+    const Point<float> minus = vertical ? Point<float> (mid, h - 8.0f) : Point<float> (8.0f, mid), plus = vertical ? Point<float> (mid, 8.0f) : Point<float> (w - 8.0f, mid);
+    g.fillRect (Rectangle<float> (7.0f, 1.4f).withCentre (minus));
+    g.fillRect (Rectangle<float> (7.0f, 1.4f).withCentre (plus)); g.fillRect (Rectangle<float> (1.4f, 7.0f).withCentre (plus));
+    g.fillRoundedRectangle ((vertical ? Rectangle<float> (w - 4.0f, 6.0f) : Rectangle<float> (6.0f, h - 4.0f)).withCentre (knob()), 2.0f);
+}
+
+void ZoomSlide::mouseDown (const MouseEvent& e)
+{
+    const float len = (float) (vertical ? getHeight() : getWidth()), p = vertical ? len - e.position.y : e.position.x;
+    if (p < ends) { move (at - 0.08); return; }
+    if (p > len - ends) { move (at + 0.08); return; }
+    held = true; move ((p - ends) / travel());
+}
+
+void ZoomSlide::mouseDrag (const MouseEvent& e)
+{
+    if (! held) return;
+    move ((vertical ? (float) getHeight() - e.position.y - ends : e.position.x - ends) / travel());
+}
+
 /* --------------------------------------------------------------------- the arrangement's --- */
 void Arrange::setupBars()
 {
