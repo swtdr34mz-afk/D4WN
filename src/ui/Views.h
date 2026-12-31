@@ -252,7 +252,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend struct CrackleTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -297,6 +297,7 @@ private:
     std::optional<Borrowed> geo;
     static constexpr int arrH = 22;
     int headerW = 232;
+    int coveredBelow = 0;                /* a plugin's panel stands on the song: so much room under the last track, that every one can be pulled out from behind it */
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
     int timeH() const { return geo ? geo->timeH : compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
@@ -1240,6 +1241,8 @@ public:
     bool onItsOwn = false;               /* in a window of its own: a card in D4WN does not lie over it */
     String away;                         /* nothing here, because this plugin has a window of its own */
     int keptPanels() const { return (int) kept.size(); }
+    bool bare = false;                   /* it stands beside the song: no surface around it, only an edge */
+    int widthAt (int height) const;      /* how wide the zone has to be for this panel at this height (0: nothing here) */
     /* how much the panel is bigger than its room: some do not get any smaller */
     Point<int> tooMuch() const { return editor == nullptr ? Point<int>() : Point<int> (jmax (0, editor->getWidth() + 16 - getWidth()), jmax (0, editor->getHeight() + 16 - getHeight())); }
     static std::function<bool()>& covered() { static std::function<bool()> f; return f; }      /* is a card in front of everything? */
@@ -1251,6 +1254,8 @@ public:
     void show (te::Plugin*);
     void clear();
     void resized() override;
+    void moved() override { followWindow(); }
+    void followWindow();                 /* Linux: the plugin's window goes along when only its place changes (JUCE moves it with a new size only) */
     void paint (Graphics&) override;
     te::Plugin* shown() const { return plugin.get(); }
     /* our own panels (K1T, 4AM): FIT (0) fills the zone, or a fixed size in % (100 = 1600 x 640) with scroll bars */
@@ -1468,7 +1473,10 @@ private:
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, sideBtn { "MIDDLE", 87 };
+    int panelSide() const { return jlimit (0, 2, s_.uiSetting ("panelSide", 0)); }      /* 0 in the middle, 1 left, 2 right: then the song goes on beside it */
+    void setPanelSide (int);
+    bool placeBeside (Rectangle<int>);   /* false: no room beside it */
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;

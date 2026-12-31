@@ -36,7 +36,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Keys: `TrackView::keysStayHere` gives the keyboard back after a panel opened; WinKeys.cpp `isDeaf` = windows where JUCE hears nothing (also the frame it makes for a VST3).
 - FLOAT = `FloatPanel::goOut`, a desktop window owned by D4WN's (floats.txt keeps its place). `openPluginWindow` asks `floatFrontHook` first.
 - Self-test `panelswap plugins=/folder` films the screen while tracks are clicked; it runs in every pull request on Windows and Linux with BRUMMBAER and BADUMTSSS.
-- Next: the panel LEFT or RIGHT with the song beside it instead of the surface (a user's idea, agreed 31.12.): LEFT / MIDDLE / RIGHT next to FLOAT; if only a narrow strip is left, the whole width.
+- LEFT / RIGHT (`placeBeside`): the arrangement keeps its whole height and the panel stands on it; `coveredBelow` gives the rows room to be pulled out from behind it. Less than 180 px beside it: the whole width. Not in BEAT.
 
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.

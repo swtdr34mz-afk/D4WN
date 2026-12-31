@@ -103,6 +103,30 @@ struct TakesTest
         Array<String> sizes; for (int round = 0; round < 4; ++round) for (auto* t : ts) { click (*t); wait (350); sizes.add (t->getName() + " " + (editorNow() != nullptr ? editorNow()->getBounds().toString() : String ("-"))); }
         bool same = true; for (int i = ts.size(); i < sizes.size(); ++i) same = same && sizes[i] == sizes[i - ts.size()];
         ok (same, "round and round, always the same place: " + sizes[0] + ", " + sizes[sizes.size() - ts.size()]); if (! same) for (auto& x : sizes) std::printf ("   %s\n", x.toRawUTF8());
+        {   /* LEFT, RIGHT: the song goes on beside the panel, and is worked in there */
+            const auto pic = [&] (const char* name) { auto a = ds.logicalToPhysical (v.getScreenBounds()); photo::Shot s; if (! grabScreen (a.getX(), a.getY(), a.getWidth(), a.getHeight(), s)) return; Image im (Image::RGB, s.w, s.h, false); for (int y = 0; y < s.h; ++y) for (int x = 0; x < s.w; ++x) im.setPixelAt (x, y, Colour (s.px[(size_t) y * (size_t) s.w + (size_t) x]));
+                auto file = File::getCurrentWorkingDirectory().getChildFile (name); file.deleteFile(); FileOutputStream o (file); PNGImageFormat().writeImageToStream (im, o); };
+            for (int i = 0; i < 6; ++i) se.addTrack (nullptr);
+            tv.showZone (false); click (*ts[0]); wait (300); tv.layout.setItemPosition (1, 215); tv.resized(); tv.bar.onMoved(); wait (500);
+            const int full = tv.docked.getWidth(), tall = tv.docked.getHeight(); const auto was = editorNow() != nullptr ? Point<int> (editorNow()->getWidth(), editorNow()->getHeight()) : Point<int>();
+            auto look = [&] { std::vector<uint32_t> px; auto* e = editorNow(); if (e == nullptr) return px; const auto r = ds.logicalToPhysical (e->getScreenBounds()); photo::Shot s; if (! grabScreen (r.getX(), r.getY(), r.getWidth(), r.getHeight(), s)) return px;
+                for (int y = 0; y < Film::H; ++y) for (int x = 0; x < Film::W; ++x) px.push_back (s.px[(size_t) ((y * 2 + 1) * s.h / (2 * Film::H)) * (size_t) s.w + (size_t) ((x * 2 + 1) * s.w / (2 * Film::W))]); return px; };
+            const auto middle = look();
+            for (int side : { 1, 2 })
+            {
+                tv.setPanelSide (side); wait (400); const auto d = tv.docked.getBounds(), a = arr.getBounds(); const String n = side == 1 ? "LEFT" : "RIGHT"; auto* e = editorNow();
+                ok (d.getHeight() == tall && d.getWidth() < full - 180 && a.getBottom() == d.getBottom() && (side == 1 ? d.getX() == a.getX() + arr.headerW : d.getRight() == a.getRight() - SongBar::thick), n + ": as wide as the panel, the song beside it: " + d.toString() + " on " + a.toString());
+                ok (e != nullptr && std::abs (e->getWidth() - was.x) <= 2 && std::abs (e->getHeight() - was.y) <= 2 && tv.docked.getLocalBounds().contains (e->getBounds()), n + ": the panel is as big as in the middle");
+                if (const auto now = look(); ! middle.empty() && now.size() == middle.size()) ok (Film::apart (now, middle) < 0.25, n + ": its window has gone there too, the same picture (" + String (Film::apart (now, middle), 2) + ")");
+                const Point<int> beside (side == 1 ? d.getRight() + 60 : d.getX() - 60, d.getCentreY()); ok (tv.getComponentAt (beside) == &arr && tv.getComponentAt (d.getCentre()) != &arr, n + ": beside it is the song");
+                arr.scrollY = 100000; arr.clampScroll(); const auto last = arr.rowOf (se.tracks().size() - 1); ok (last.getBottom() <= tv.bar.getY() - a.getY() + 4, n + ": the last track can be pulled out from behind it (" + String (last.getBottom()) + ", " + String (tv.bar.getY() - a.getY()) + ")"); arr.scrollY = 0; arr.clampScroll(); arr.repaint(); wait (300);
+                pic (side == 1 ? "side-left.png" : "side-right.png");
+            }
+            click (*ts[1]); wait (500); { auto* e = editorNow(); ok (e != nullptr && tv.docked.getLocalBounds().contains (e->getBounds()) && tv.docked.getRight() == arr.getRight() - SongBar::thick, "RIGHT: the next track's panel stands there too, " + tv.docked.getBounds().toString()); }
+            tv.layout.setItemPosition (1, 104); tv.resized(); tv.bar.onMoved(); wait (300); const bool wide = tv.docked.getWidth() == tv.getWidth(); ok (wide || arr.getWidth() - arr.headerW - tv.docked.getWidth() >= 180, "pulled up high: the whole width, or room enough beside it (" + String (tv.docked.getWidth()) + ")");
+            tv.setPanelSide (0); wait (300); ok (tv.docked.getWidth() == full && arr.getBottom() <= tv.bar.getY() && arr.coveredBelow == 0, "MIDDLE: as before");
+            tv.showZone (true); click (*ts[0]); wait (400);
+        }
         ok (tv.docked.keptPanels() == ts.size() - 1, "the other panels are kept (" + String (tv.docked.keptPanels()) + ")");
         {   /* FLOAT: out of D4WN's window, smaller, closed and opened again */
             auto* t = ts[1]; auto* p = instrumentOf (*t); FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey()); click (*t); wait (400);

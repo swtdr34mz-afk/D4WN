@@ -36,7 +36,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   them in. Right-click: presets, move, remove.
 - Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
-  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. SETUP > PLUGINS: "Open inside D4WN" off = windows.
+  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
 knob on your controller. From then on that controller knob turns it - saved with the track, for any plugin.

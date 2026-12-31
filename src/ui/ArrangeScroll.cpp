@@ -140,7 +140,11 @@ double Arrange::songEnd() const
 }
 
 /* all rows, with the + TRACK button under them */
-int Arrange::contentH() const { return blockTop (s.tracks().size()) + scrollY - rulerH() + 50; }
+int Arrange::contentH() const
+{
+    const int rows = blockTop (s.tracks().size()) + scrollY - rulerH() + 50;
+    return coveredBelow > 0 && rows > viewH() - coveredBelow ? rows + coveredBelow : rows;
+}
 
 void Arrange::clampScroll()
 {

@@ -1344,7 +1344,25 @@ void DockedPlugin::resized()
         if (sc < 0.999f) editor->setScaleFactor (jmax (0.4f, sc));
     }
     editor->setCentrePosition (area.getCentre());
+    followWindow();
     checkFit();
+}
+
+void DockedPlugin::followWindow()
+{
+   #if JUCE_LINUX
+    if (editor != nullptr) for (auto* c : editor->getChildren()) if (auto* x = dynamic_cast<XEmbedComponent*> (c)) x->updateEmbeddedBounds();
+   #endif
+}
+
+int DockedPlugin::widthAt (int height) const
+{
+    const double inside = jmax (1, height - 16);
+    if (own != nullptr) return ownView.isVisible() ? own->getWidth() + (own->getHeight() > height ? 10 : 0) : roundToInt (height * 2.5);
+    if (editor == nullptr) return 0;
+    if (! editor->isResizable()) return editor->getWidth() + 22;
+    const double shape = fit.shape > 0 ? fit.shape : (double) editor->getWidth() / jmax (1, editor->getHeight());
+    return (int) std::ceil (inside * shape) + 18;
 }
 
 /* it hears of a new scale only when there is one, never of two in a row, and only of one that gives it whole pixels (PluginFit.h) */
@@ -1481,8 +1499,10 @@ void DockedPlugin::paintOverChildren (Graphics& g)
 
 void DockedPlugin::paint (Graphics& g)
 {
+    if (bare) { g.fillAll (theme::dark (0xff0b0d10)); g.setColour (theme::GLOW.withAlpha (0.22f)); g.drawRect (getLocalBounds(), 1); }
+    else {
     if (surface.getWidth() != getWidth() || surface.getHeight() != getHeight()) surface = deviceSurface (getWidth(), getHeight());
-    g.drawImageAt (surface, 0, 0);
+    g.drawImageAt (surface, 0, 0); }
     if (own != nullptr) return;
     if (editor == nullptr) theme::print (g, plugin == nullptr && away.isNotEmpty() ? (away + " has its own window (its DOCK BACK brings it here)").toRawUTF8() : plugin == nullptr ? "Nothing on this track yet. Drag a plugin onto it from the right" : "This plugin has no panel of its own", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)
