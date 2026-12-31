@@ -175,8 +175,21 @@ d4wn_patch(plugins/external/tracktion_ExternalPlugin.cpp
             callBlockingCatching]=]
 [=[class ExternalPlugin::ProcessorChangedManager ]=]
 [=[std::function<void (const juce::PluginDescription&, juce::MemoryBlock&)> d4wnStateBridge;
+std::function<void (juce::AudioProcessor&)> d4wnUnloads;      /* D4WN: a plugin is about to be unloaded, whoever holds its panel lets go of it */
 
-class ExternalPlugin::ProcessorChangedManager ]=])
+class ExternalPlugin::ProcessorChangedManager ]=]
+[=[void ExternalPlugin::deletePluginInstance()
+{
+    TRACKTION_ASSERT_MESSAGE_THREAD
+]=]
+[=[void ExternalPlugin::deletePluginInstance()
+{
+    TRACKTION_ASSERT_MESSAGE_THREAD
+
+    if (auto* goes = getAudioPluginInstance(); goes != nullptr && d4wnUnloads)
+        d4wnUnloads (*goes);
+
+]=])
 
 # A knob that a plugin moves by itself (its sequencer, a pattern or kit change) is not a hand on the knob: it must not write
 # automation, not switch the knob's automation off, and the automation that is there wins. D4WN says which one it was.

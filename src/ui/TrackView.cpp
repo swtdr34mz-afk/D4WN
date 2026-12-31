@@ -12,6 +12,7 @@
 
 void openPluginWindow (te::Plugin& p)
 {
+    if (floatFrontHook() && floatFrontHook() (p)) return;      /* (it has one panel only) */
     /* inside D4WN when the setting says so and someone docks it (the lower zone); else its own window */
     if (auto* fa = dynamic_cast<FourAmPlugin*> (&p))
     {   /* 4AM: docked down below if it can be, else its panel in a window of its own */
@@ -3740,11 +3741,13 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     docked.onGone = [this] { closePlugin(); };
     /* only where the old panel was open: another tab stays in front */
     docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
-    for (auto* b : { &popOut, &sizeBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    for (auto* b : { &popOut, &sizeBtn, &sideBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
+    sideBtn.onClick = [this] { setPanelSide ((panelSide() + 1) % 3); };
+    sideBtn.setTooltip ("Where the panel stands: in the MIDDLE, LEFT or RIGHT. Left and right the song goes on beside it, to work there too. Pull it up and it gets wider; when only a strip is left it takes the whole width");
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
     popOut.text = "FLOAT";
-    popOut.setTooltip ("Take this plugin into a window inside D4WN - drag it by its title, size it at its corner, DOCK puts it back. Right-click: a window of its own (e.g. for a second screen)");
+    popOut.setTooltip ("Take this plugin into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time. DOCK BACK brings it here");
     auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
@@ -3756,8 +3759,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     popOut.onClick = [takeOut] { takeOut (false); };
     popOut.onRightClick = [this, takeOut] {
         PopupMenu m;
-        m.addItem ("Float inside D4WN", [takeOut] { takeOut (false); });
-        m.addItem ("A window of its own (second screen)", ! docked.hasOwnPanel(), false, [takeOut] { takeOut (true); });
+        m.addItem ("Float (drag it to any screen)", [takeOut] { takeOut (false); });
+        m.addItem ("A plain window of the system", ! docked.hasOwnPanel(), false, [takeOut] { takeOut (true); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (popOut));
     };
     layout.setItemLayout (0, 120, -1.0, -0.55);
@@ -3955,6 +3958,8 @@ void TrackView::setLower (int which)
     for (int w = editT; w <= po16T; ++w)
         if (auto* c = lowerComp (w); c != nullptr && c->getParentComponent() == this) c->setVisible (w == which);   /* the mixer may be up in the MIX room */
     popOut.setVisible (which == pluginT && docked.shown() != nullptr);
+    sideBtn.setVisible (popOut.isVisible() && ! beatOn);
+    { static const char* names[] = { "MIDDLE", "LEFT", "RIGHT" }; sideBtn.text = names[panelSide()]; }
     sizeBtn.setVisible (which == pluginT && docked.hasOwnPanel());
     if (docked.hasOwnPanel())
     {
@@ -4020,21 +4025,50 @@ void TrackView::resized()
     if (playKeys->isVisible()) playKeys->setBounds (r.removeFromBottom (PlayKeys::tall));
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
     const bool more = s_.pro() || moreName (lower) != nullptr;      /* (BEGINNER: only while one of them is open, by its key) */
-    const int need = 5 * 112 + (more ? 112 : 0) + 12 + (popOut.isVisible() ? 100 : 0) + (sizeBtn.isVisible() ? 110 : 0);
+    const int need = 5 * 112 + (more ? 112 : 0) + 12 + (popOut.isVisible() ? 100 : 0) + (sideBtn.isVisible() ? 90 : 0) + (sizeBtn.isVisible() ? 110 : 0);
     const float give = jlimit (0.55f, 1.0f, (float) tabs.getWidth() / (float) need);
     auto wide = [give] (int w) { return roundToInt ((float) w * give); };
     moreTab.setVisible (more);
     for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab })
         if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (108))); tabs.removeFromLeft (wide (4)); }
     tabs.removeFromLeft (wide (12));
-    for (auto* b : { &popOut, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : 106))); tabs.removeFromLeft (wide (4)); }
+    for (auto* b : { &popOut, &sideBtn, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : b == &sideBtn ? 80 : 106))); tabs.removeFromLeft (wide (4)); }
     if (deskShown()) desk.setBounds (r.removeFromRight (jlimit (272, 320, getWidth() / 5)));
     else if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
-    if (lower < 0) { upper.setBounds (r); return; }
+    auto alone = [this] { docked.bare = false; if (arrange.coveredBelow != 0) { arrange.coveredBelow = 0; arrange.repaint(); } };
+    if (lower < 0) { alone(); upper.setBounds (r); return; }
     auto* lc = lowerComp (lower);
-    if (lc == nullptr) { upper.setBounds (r); return; }
+    if (lc == nullptr) { alone(); upper.setBounds (r); return; }
+    if (placeBeside (r)) return;
+    alone();
     Component* comps[] = { &upper, &bar, lc };
     layout.layOutComponents (comps, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);
+}
+
+/* LEFT, RIGHT: the panel stands on the song, as wide as it is itself, and the song goes on beside it down to the tabs. LEFT leaves the names of the
+   tracks free: a click on one brings its panel */
+bool TrackView::placeBeside (Rectangle<int> r)
+{
+    const int side = panelSide();
+    if (side == 0 || lower != pluginT || beatOn || maxed || docked.shown() == nullptr) return false;
+    Component* none[] = { nullptr, nullptr, nullptr };
+    layout.layOutComponents (none, 3, r.getX(), r.getY(), r.getWidth(), r.getHeight(), true, true);      /* (only the heights) */
+    const int barAt = r.getY() + layout.getItemCurrentPosition (1), barH = layout.getItemCurrentAbsoluteSize (1), h = r.getBottom() - barAt - barH;
+    const int w = docked.widthAt (h), left = r.getX() + arrange.headerW, right = r.getRight() - SongBar::thick;
+    if (w <= 0 || right - left - w < 180) return false;      /* a strip of a bar or two is no use to anybody */
+    const int x = side == 1 ? left : right - w;
+    docked.bare = true;
+    if (arrange.coveredBelow != h + barH) { arrange.coveredBelow = h + barH; arrange.repaint(); }
+    arrange.setBounds (r); arrange.resized();
+    bar.setBounds (x, barAt, w, barH); docked.setBounds (x, barAt + barH, w, h);
+    docked.toFront (false); bar.toFront (false);
+    return true;
+}
+
+void TrackView::setPanelSide (int side)
+{
+    s_.setUiSetting ("panelSide", side);
+    setLower (lower); docked.repaint(); repaint();
 }
 
 void TrackView::closePlugin()
@@ -4043,12 +4077,33 @@ void TrackView::closePlugin()
     if (lower == 3) setLower (notesNow());
 }
 
+void TrackView::isElsewhere (te::Plugin& p)
+{
+    if (lower != pluginT) return;
+    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.repaint();
+    setLower (pluginT);
+}
+
+/* The panel's window takes the keyboard when it comes, on Windows into a frame where no key is heard: after a click on a track Space did nothing.
+   It goes back to who had it, and once more a moment later (some take it late) - unless somebody has clicked meanwhile */
+void TrackView::keysStayHere()
+{
+    auto* had = Component::getCurrentlyFocusedComponent();
+    if (had == nullptr || docked.isParentOf (had)) had = beatOn ? (Component*) &grid : (Component*) &arrange;
+    for (int ms : { 1, 150, 450 })
+        Timer::callAfterDelay (ms, [me = Component::SafePointer<TrackView> (this), to = Component::SafePointer<Component> (had), clicks = Desktop::getInstance().getMouseButtonClickCounter()] {
+            if (me == nullptr || to == nullptr || ! to->isShowing() || ! Process::isForegroundProcess() || Desktop::getInstance().getMouseButtonClickCounter() != clicks) return;
+            auto* now = Component::getCurrentlyFocusedComponent();
+            if (now == nullptr || now == to || me->docked.isParentOf (now)) to->grabKeyboardFocus(); });
+}
+
 bool TrackView::showPlugin (te::Plugin& p)
 {
     auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
     auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
     const bool ours = hasOwnPanel (p);
     if (! ours && (inst == nullptr || ! inst->hasEditor())) return false;   /* nothing to dock: its own window */
+    if (docked.shown() != &p) keysStayHere();
     docked.show (&p);
     setLower (3);
     if (docked.heightWanted() > 0) setLower (3);

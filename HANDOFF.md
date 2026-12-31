@@ -31,6 +31,13 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Self-tests: in `ideas` (TestIdea.h); `ideareal plugins=/folder` plays every guitar genre on the real plugins and writes WAVs.
 - The bottom area: a height pulled by hand is kept to the pixel (`byHand`, `heightOf`: NOTES is one tab). Tests: `hands`, "bottom:".
 
+## PANELS OF PLUGINS BELOW
+- `DockedPlugin` keeps up to 6 panels hidden (`kept`) and swaps them; the one before goes only when the next one stands. A plugin has ONE panel: whoever opens it elsewhere calls `DockedPlugin::letGo`; the engine calls it before it unloads a plugin (engine patch `d4wnUnloads`). A panel is sized again only when its room changed (`Fit`): never ask it for its shape again, a pixel is lost each time.
+- Keys: `TrackView::keysStayHere` gives the keyboard back after a panel opened; WinKeys.cpp `isDeaf` = windows where JUCE hears nothing (also the frame it makes for a VST3).
+- FLOAT = `FloatPanel::goOut`, a desktop window owned by D4WN's (floats.txt keeps its place). `openPluginWindow` asks `floatFrontHook` first.
+- Self-test `panelswap plugins=/folder` films the screen while tracks are clicked; it runs in every pull request on Windows and Linux with BRUMMBAER and BADUMTSSS.
+- LEFT / RIGHT (`placeBeside`): the arrangement keeps its whole height and the panel stands on it; `coveredBelow` gives the rows room to be pulled out from behind it. Less than 180 px beside it: the whole width. Not in BEAT.
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.

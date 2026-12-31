@@ -76,3 +76,7 @@ inline bool alike (const Shot& a, const Shot& b)
 /* what is on the screen of the plugin's own window (a HWND, an NSView, an X11 window). False: hidden, or something lies over it.
    WinKeys.cpp, MacGrab.mm, XGrab.cpp */
 bool grabPanel (void* window, photo::Shot&);
+/* any piece of the screen, in its true pixels, whatever is on it: for the self-tests, from any thread. Not on a Mac */
+bool grabScreen (int x, int y, int w, int h, photo::Shot&);
+/* Windows: a real press of Space, as from the keyboard (self-tests). False: not here */
+bool pressRealSpace();

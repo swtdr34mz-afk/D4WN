@@ -55,6 +55,24 @@ inline int ideaTest (MainView& v)
     const int one = steps (*rack); se.makeIdea (c); ok (se.tracks().size() == before && steps (*rack) > one + 20, "a second one stands behind it"); se.undoIdea(); ok (steps (*rack) == one, "AGAIN: only the second goes");
     se.selectTrack (rack); c.parts = dr | bs; before = se.tracks().size(); se.undoIdea(); se.makeIdea (c); ok (se.tracks().size() == before + 1, "drums and bass on a drum track: the bass gets a track of its own");
 
+    /* with LOOP on: on its 1, and if there is something, behind the last clip */
+    {
+        auto& tr = se.edit->getTransport(); auto beat = [&] (te::Clip& cl) { return se.edit->tempoSequence.toBeats (cl.getPosition().getStart()).inBeats(); };
+        auto* lt = se.addTrack (nullptr); lt->setName ("LOOP BASS"); se.selectTrack (lt); Session::IdeaChoice l; l.genre = G.indexOf ("Rock"); l.parts = bs; l.bars = 2;
+        tr.setLoopRange ({ se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (8)), se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (24)) }); tr.looping = true; tr.setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (17.3)));
+        se.makeIdea (l); ok (lt->getClips().size() == 1 && std::abs (beat (*lt->getClips()[0]) - 8.0) < 0.01, "LOOP: the idea is on the loop's 1, wherever the playhead is");
+        if (auto* mc = dynamic_cast<te::MidiClip*> (lt->getClips().getFirst())) { auto* far = se.addClip (*lt, te::BeatPosition::fromBeats (28), te::BeatDuration::fromBeats (4)); ignoreUnused (mc, far); }
+        for (auto* pl : lt->pluginList) if (auto* fa = dynamic_cast<FourAmPlugin*> (pl)) { ignoreUnused (fa); }
+        auto* lr = se.newDrumRack(); if (auto* sc = se.stepClip()) sc->getPattern (0).clear(); se.selectTrack (lr); l.parts = dr; const int had = lr->getClips().size(); se.makeIdea (l);
+        double first = 1.0e9; for (auto* cl : lr->getClips()) if (! Session::isEmptyPattern (*cl)) first = jmin (first, beat (*cl));
+        ok (std::abs (first - 8.0) < 0.01, "LOOP: drums too, an empty pattern does not count (" + String (first, 2) + ", " + String (had) + " before)");
+        se.selectTrack (lr); se.makeIdea (l); double end = 0, last = 0; for (auto* cl : lr->getClips()) last = jmax (last, beat (*cl)); for (auto* cl : lr->getClips()) if (beat (*cl) < last) end = se.edit->tempoSequence.toBeats (cl->getPosition().getEnd()).inBeats(); ok (last > 8.0 && std::abs (last - end) < 0.01, "LOOP: the 1 is taken: behind the last clip (" + String (last, 2) + ")");
+        se.selectTrack (lt); l.parts = dr | bs; const int all = se.tracks().size(); se.makeIdea (l); String at; bool together = se.tracks().size() == all + 2;
+        for (int i = all; i < se.tracks().size(); ++i) for (auto* cl : se.tracks()[i]->getClips()) { at << String (beat (*cl), 2) << " "; together = together && std::abs (beat (*cl) - 8.0) < 0.01; }
+        ok (together, "LOOP: new tracks for drums and bass, both on the 1 (" + at + ")");
+        tr.looping = false;
+    }
+
     /* the window says so */
     se.selectTrack (rack); String told; Session::IdeaChoice got;
     TrackView::ideaMenuPicture (se, "", &got, &told); ok (got.parts == dr && told.contains ("onto the track you are on"), "the window suggests drums: " + told);

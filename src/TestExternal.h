@@ -62,8 +62,9 @@ inline int testExternal (MainView& v, const StringArray& args)
     for (int i = 0; i < 4; ++i) c->getSequence().addNote (60 + i, te::BeatPosition::fromBeats (i), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr);
     auto& tr = se.edit->getTransport(); auto& ts = se.edit->tempoSequence;
     tr.setLoopRange (ts.toTime (te::BeatRange (te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (4)))); tr.looping = true;
-    synth.clear(); tr.setPosition ({}); se.startPlay(); wait (6600); se.stopPlay(); wait (400);
+    for (int go = 1; go <= 3; ++go)      /* real time: a build machine that stood still for 400 ms once held back a whole release. A fault of D4WN is there every time */
     {
+        synth.clear(); tr.setPosition ({}); se.startPlay(); wait (6600); se.stopPlay(); wait (400);
         const auto a = on(), b = off();
         double shortest = 1.0e9, worst = 0;
         for (size_t i = 0; i < a.size(); ++i)
@@ -71,11 +72,13 @@ inline int testExternal (MainView& v, const StringArray& args)
             for (auto& x : b) if (x.first >= a[i].first && x.second.getNoteNumber() == a[i].second.getNoteNumber()) { if (i + 1 < a.size()) shortest = jmin (shortest, x.first - a[i].first); break; }
             if (i > 0) worst = jmax (worst, std::abs (a[i].first - a[i - 1].first - 500.0));
         }
+        if (go < 3 && ! (a.size() >= 12 && a.size() <= 14 && shortest > 200.0 && shortest < 300.0 && worst < 25.0)) { std::printf ("external: once more, a note was %.1f ms off (%d notes)\n", worst, (int) a.size()); continue; }
         ok (a.size() >= 12 && a.size() <= 14, "three rounds of a loop: " + String (a.size()) + " notes");
         ok (shortest > 200.0 && shortest < 300.0, "the first note of a round is not cut off: the shortest is " + String (shortest, 0) + " ms of 250");
         ok (worst < 25.0, "a note every 500 ms, never more than " + String (worst, 1) + " ms off");
         if (b.size() < a.size()) { const ScopedLock l (synth.lock); for (size_t i = synth.got.size() > 8 ? synth.got.size() - 8 : 0; i < synth.got.size(); ++i) std::printf ("external:      %.1f ms  %s\n", synth.got[i].first - a[0].first, synth.got[i].second.getDescription().toRawUTF8()); }
         ok (b.size() >= a.size(), "STOP: nothing hangs (" + String (a.size()) + " on, " + String (b.size()) + " off)");
+        break;
     }
     /* a key that is down while something happens: it always ends, on the channel it began on */
     {

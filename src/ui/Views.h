@@ -104,7 +104,8 @@ inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.
 void installPluginSpaceHook (std::function<void()>);
 void keysToD4wnOnly (bool);
 class FloatPanel;
-std::function<void (te::Plugin*)>& floatPluginHook();   /* MainView: open a plugin in a window inside D4WN */   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
+std::function<void (te::Plugin*)>& floatPluginHook();   /* MainView: open a plugin in a floating window */
+std::function<bool (te::Plugin&)>& floatFrontHook();    /* MainView: it floats already: to the front with it (false: it does not) */   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
 void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the focus */   /* Windows: Space is PLAY even inside a plugin's panel */
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
@@ -251,7 +252,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend struct CrackleTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -296,6 +297,7 @@ private:
     std::optional<Borrowed> geo;
     static constexpr int arrH = 22;
     int headerW = 232;
+    int coveredBelow = 0;                /* a plugin's panel stands on the song: so much room under the last track, that every one can be pulled out from behind it */
     /* from the top: the scroll bar (not in the small one in BEAT), the ruler down to timeH, the arranger lane, the chord lane */
     int timeH() const { return geo ? geo->timeH : compact ? 26 : barW() + 44; }   /* room to click above the loop */
     int chordY() const { return timeH() + arrH; }
@@ -1212,12 +1214,15 @@ private:
 
 /* ------------------------------------------------------------------------ the workspaces --- */
 /* hosts a plugin's own editor inside a workspace instead of a floating window (our drum machines dock into BEAT) */
+/* Panels of plugins are kept when another one is shown: the next click on their track brings them back as they were, at once. Made anew each time
+   (up to 15.8) they jumped into place before one's eyes. */
 class DockedPlugin : public Component, public FileDragAndDropTarget, private Timer
 {
-    friend struct CrackleTest;
+    friend struct CrackleTest; friend struct TakesTest;
 public:
     DockedPlugin()
     {
+        everywhere().add (this);
         startTimer (150);
         addChildComponent (popBtn);
         popBtn.onClick = [this] {
@@ -1229,7 +1234,17 @@ public:
             if (p != nullptr) p->showWindowExplicitly();
         };
     }
-    ~DockedPlugin() override { clear(); }
+    ~DockedPlugin() override { everywhere().removeFirstMatchingValue (this); clear(); }
+    /* somebody else shows this plugin's panel now, or it is unloaded: a plugin has only one. (nullptr: everybody lets go) */
+    static void letGo (te::Plugin&, DockedPlugin* but = nullptr);
+    static void letGo (AudioProcessor&);
+    bool onItsOwn = false;               /* in a window of its own: a card in D4WN does not lie over it */
+    String away;                         /* nothing here, because this plugin has a window of its own */
+    int keptPanels() const { return (int) kept.size(); }
+    bool bare = false;                   /* it stands beside the song: no surface around it, only an edge */
+    int widthAt (int height) const;      /* how wide the zone has to be for this panel at this height (0: nothing here) */
+    /* how much the panel is bigger than its room: some do not get any smaller */
+    Point<int> tooMuch() const { return editor == nullptr ? Point<int>() : Point<int> (jmax (0, editor->getWidth() + 16 - getWidth()), jmax (0, editor->getHeight() + 16 - getHeight())); }
     static std::function<bool()>& covered() { static std::function<bool()> f; return f; }      /* is a card in front of everything? */
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
     std::function<void (te::Plugin&)> onSwapped;   /* the track got another instrument: this one */
@@ -1239,13 +1254,15 @@ public:
     void show (te::Plugin*);
     void clear();
     void resized() override;
+    void moved() override { followWindow(); }
+    void followWindow();                 /* Linux: the plugin's window goes along when only its place changes (JUCE moves it with a new size only) */
     void paint (Graphics&) override;
     te::Plugin* shown() const { return plugin.get(); }
     /* our own panels (K1T, 4AM): FIT (0) fills the zone, or a fixed size in % (100 = 1600 x 640) with scroll bars */
     bool hasOwnPanel() const { return own != nullptr; }
     int ownSize() const;
     void setOwnSize (int percent);
-    int heightWanted() const { return moreH; }      /* somebody else's plugin that has no sensible smaller size: the zone's height that would do (0: it is fine) */
+    int heightWanted() const { return fit.moreH; }      /* somebody else's plugin that has no sensible smaller size: the zone's height that would do (0: it is fine) */
     int ownHeightFor (int percent) const { return percent <= 0 ? 0 : (int) std::ceil (640.0f * (float) percent / 100.0f) + 20; }
     /* a sample from the SAMPLES browser (or the file browser) onto a machine that takes samples (SWTD Link) */
     bool isInterestedInFileDrag (const StringArray&) override;
@@ -1261,21 +1278,32 @@ private:
     static bool stillInSong (te::Plugin& p) { return p.state.getRoot() == p.edit.state; }
     void leave();
     std::unique_ptr<AudioProcessorEditor> editor;
+    AudioProcessor* editorOf = nullptr;
+    /* where the panel was put, for which room, and its true shape: it is touched again only when the room is another one. (Asked for its shape after
+       every rounding it lost a pixel with each click, and a plugin draws itself anew for a pixel) */
+    struct Fit { Rectangle<int> area; int w = 0, h = 0; double shape = 0; int fullW = 0, fullH = 0, lastW = 0, lastH = 0, moreH = 0; float given = 1.0f; } fit;
+    struct Kept { te::Plugin::Ptr plugin; AudioProcessor* of; std::unique_ptr<AudioProcessorEditor> editor; te::EditItemID home; Fit fit; };
+    std::vector<Kept> kept;              /* hidden, the last one shown is the last here */
+    static constexpr int keepsAtMost = 6;
+    static Array<DockedPlugin*>& everywhere() { static Array<DockedPlugin*> a; return a; }
+    void park();
+    static void drop (std::unique_ptr<AudioProcessorEditor>&, AudioProcessor*);
+    void clearShown();
     std::unique_ptr<Component> own;      /* our own instruments' panels (4AM) */
     Viewport ownView;                    /* holds the panel at a fixed size */
     String ownKey() const;               /* the size is kept per instrument (k1t / 4am) */
     void placeOwn();
     Image surface;                       /* the device surface behind (drawn once per size) */
     bool tooBig = false;
-    /* a fixed panel of somebody else: its full size in pixels, the scale it was given, what it measured then */
-    int fullW = 0, fullH = 0, lastW = 0, lastH = 0, moreH = 0; float given = 1.0f;
+    /* a fixed panel of somebody else (Fit): its full size in pixels, the scale it was given, what it measured then */
     void fitForeign (Rectangle<int>);
     CapButton popBtn { "OWN WINDOW", 88 };
     void timerCallback() override
     {
         if (plugin != nullptr && ! stillInSong (*plugin)) { leave(); return; }
         /* a plugin's editor is a window of the system and lies above everything D4WN draws: while a card is open it steps aside */
-        if (editor != nullptr && covered() && covered()()) { editor->setVisible (false); return; }
+        for (size_t i = kept.size(); i-- > 0;) if (! stillInSong (*kept[i].plugin)) { drop (kept[i].editor, kept[i].of); kept.erase (kept.begin() + (int) i); }
+        if (editor != nullptr && ! onItsOwn && covered() && covered()()) { editor->setVisible (false); return; }
         checkFit();   /* some plugins change their size later */
     }
 };
@@ -1411,6 +1439,8 @@ public:
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
     void closePlugin();
+    void isElsewhere (te::Plugin&);      /* its panel floats: the zone says so instead of showing another track's */
+    void keysStayHere();                 /* a plugin's panel takes the keyboard as it opens: back to where it was */
     void setTool (int t) { arrange.setTool (t); }
     Arrange& arrangement() { return arrange; }
     int editorSelfTest() { setLower (editT); return keys.selfTest(); }
@@ -1443,7 +1473,10 @@ private:
         Session::IdeaChoice ideaChoice; bool ideaLoaded = false;
     } tools { s_, arrange };
     DockedPlugin docked;
-    CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 };
+    CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, sideBtn { "MIDDLE", 87 };
+    int panelSide() const { return jlimit (0, 2, s_.uiSetting ("panelSide", 0)); }      /* 0 in the middle, 1 left, 2 right: then the song goes on beside it */
+    void setPanelSide (int);
+    bool placeBeside (Rectangle<int>);   /* false: no room beside it */
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
     Component* drumsC = nullptr;

@@ -35,14 +35,20 @@ static bool isTextBox (HWND w)
     return _wcsicmp (cls, L"Edit") == 0 || _wcsnicmp (cls, L"RichEdit", 8) == 0 || _wcsnicmp (cls, L"RICHEDIT", 8) == 0;
 }
 
+/* a window where D4WN hears no key: a plugin's, or the frame D4WN gives a plugin's panel (JUCE makes it, so it looks like one of D4WN's own; when a panel
+   opened there was the keyboard, and Space was lost) */
+static bool isDeaf (HWND w)
+{
+    return (HINSTANCE) GetWindowLongPtrW (w, GWLP_HINSTANCE) != GetModuleHandleW (nullptr) || (GetWindowLongPtrW (w, GWL_STYLE) & WS_CHILD) != 0;
+}
+
 static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
 {
     if (code >= 0 && wp == PM_REMOVE)
     {
         auto* m = reinterpret_cast<MSG*> (lp);
         if (m != nullptr && m->message == WM_KEYDOWN && m->wParam == VK_SPACE && (m->lParam & (1 << 30)) == 0
-            && m->hwnd != nullptr && ! isTextBox (m->hwnd)
-            && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr)
+            && m->hwnd != nullptr && ! isTextBox (m->hwnd) && isDeaf (m->hwnd)
             && (GetKeyState (VK_CONTROL) & 0x8000) == 0 && (GetKeyState (VK_MENU) & 0x8000) == 0)
         {
             m->message = WM_NULL;   /* the plugin does not get it ... */
@@ -54,8 +60,7 @@ static LRESULT CALLBACK getMsg (int code, WPARAM wp, LPARAM lp)
                  && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr)
                  && (GetKeyState (VK_CONTROL) & 0x8000) == 0 && (GetKeyState (VK_MENU) & 0x8000) == 0)
             m->message = WM_NULL;   /* D4WN plays the note itself (it reads the keys), the plugin's shortcut stays quiet */
-        else if (m != nullptr && m->message == WM_KEYUP && m->wParam == VK_SPACE && m->hwnd != nullptr && ! isTextBox (m->hwnd)
-                 && (HINSTANCE) GetWindowLongPtrW (m->hwnd, GWLP_HINSTANCE) != GetModuleHandleW (nullptr))
+        else if (m != nullptr && m->message == WM_KEYUP && m->wParam == VK_SPACE && m->hwnd != nullptr && ! isTextBox (m->hwnd) && isDeaf (m->hwnd))
             m->message = WM_NULL;
     }
     return CallNextHookEx (hook, code, wp, lp);
@@ -78,8 +83,8 @@ void pollPluginSpace()
     if (pid != GetCurrentProcessId()) return;
     GUITHREADINFO gi { sizeof (GUITHREADINFO) };
     HWND focus = GetGUIThreadInfo (0, &gi) ? gi.hwndFocus : GetFocus();
-    if (focus == nullptr || isTextBox (focus)) return;
-    if ((HINSTANCE) GetWindowLongPtrW (focus, GWLP_HINSTANCE) == GetModuleHandleW (nullptr)) return;   /* D4WN's own: JUCE has it */
+    if (focus == nullptr) { if (isDeaf (fg)) return; }      /* D4WN is in front and nobody has the keyboard: a panel took it along when it went */
+    else if (isTextBox (focus) || ! isDeaf (focus)) return;   /* D4WN's own: JUCE has it */
     if ((GetKeyState (VK_CONTROL) & 0x8000) != 0 || (GetKeyState (VK_MENU) & 0x8000) != 0) return;
     if (GetTickCount64() - lastHookSpace < 250) return;   /* the hook had it already */
     lastHookSpace = GetTickCount64();
@@ -286,5 +291,43 @@ bool grabPanel (void* window, photo::Shot& s)
         ReleaseDC (nullptr, screen);
     }
     return good;
+}
+
+bool grabScreen (int x, int y, int w, int h, photo::Shot& s)
+{
+    if (w < 1 || h < 1) return false;
+    BITMAPINFO bi {}; bi.bmiHeader.biSize = sizeof (BITMAPINFOHEADER); bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    bool good = false;
+    if (auto screen = GetDC (nullptr))
+    {
+        void* bits = nullptr; auto dc = CreateCompatibleDC (screen); auto bmp = CreateDIBSection (screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        if (dc != nullptr && bmp != nullptr && bits != nullptr)
+        {
+            auto old = SelectObject (dc, bmp);
+            if (BitBlt (dc, 0, 0, w, h, screen, x, y, SRCCOPY)) { GdiFlush(); s.w = w; s.h = h; s.px.assign ((const uint32_t*) bits, (const uint32_t*) bits + (size_t) w * (size_t) h); for (auto& p : s.px) p |= 0xff000000u; good = true; }
+            SelectObject (dc, old);
+        }
+        if (bmp != nullptr) DeleteObject (bmp);
+        if (dc != nullptr) DeleteDC (dc);
+        ReleaseDC (nullptr, screen);
+    }
+    return good;
+}
+
+void nativeToFront (void* window)
+{
+    auto w = (HWND) window; if (w == nullptr) return;
+    SetWindowPos (w, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    RedrawWindow (w, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
+/* a window that belongs to another one: always in front of it, wherever it stands, minimised with it, no button of its own in the taskbar */
+void nativeOwner (void* window, void* owner) { SetWindowLongPtrW ((HWND) window, GWLP_HWNDPARENT, (LONG_PTR) owner); }
+
+bool pressRealSpace()
+{
+    INPUT in[2] {}; for (auto& i : in) { i.type = INPUT_KEYBOARD; i.ki.wVk = VK_SPACE; i.ki.wScan = 0x39; } in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+    if (SendInput (1, in, sizeof (INPUT)) != 1) return false;
+    Sleep (40); return SendInput (1, in + 1, sizeof (INPUT)) == 1;
 }
 #endif
