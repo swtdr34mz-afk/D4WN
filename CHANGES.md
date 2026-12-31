@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.0
 - NOTES works like the Key Editor in Cubase now. A click on nothing sets no note any more: the arrow selects, moves and drags lengths, a frame picks several notes, a double-click sets one. Tools of its own, on the keys 1 and 3 to 9: arrow, scissors, glue, eraser, zoom, mute, pencil and line. Alt makes the arrow a pencil, alt and drag copies
 - NOTES: right-click opens the toolbox and the menu. Deleting is alt + right-click now, held and dragged every note on the way
 - NOTES zooms in height too: scroll bars on the right and below, small zoom sliders in the corner, ctrl + shift + mouse wheel, shift + G / H. And a ruler with the song's bars: click it and the playhead goes there
