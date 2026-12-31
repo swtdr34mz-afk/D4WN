@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.4
 - Tips at the mouse: switch it on in SETUP > LOOK and what a button does pops up in a small balloon beside the mouse, instead of the line at the bottom
 
 ## 16.3
