@@ -1646,6 +1646,8 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
+    static String tipOf (Component*);                                   /* what the thing under the mouse says about itself */
+    String balloonFor (Component& c) { return balloon.getTipFor (c); }   /* self-test */
     friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
@@ -1752,6 +1754,8 @@ private:
     CapButton bugBtn { "BUG ?", 39 };
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; int zoomHere = 0; /* 1 the key editor, 2 TRACK / BEAT */ };
     HelpLine help;
+    /* TIPS AT THE MOUSE (SETUP > LOOK): the same words as in the line at the bottom, in a balloon beside the mouse */
+    struct Balloon : TooltipWindow { Balloon() : TooltipWindow (nullptr, 600) {} String getTipFor (Component&) override; } balloon;
     ChordBar chordBar { session };
     bool chordBarShown = false;
     friend class StartCard;

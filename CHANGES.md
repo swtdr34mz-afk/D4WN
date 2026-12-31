@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Tips at the mouse: switch it on in SETUP > LOOK and what a button does pops up in a small balloon beside the mouse, instead of the line at the bottom
 
 ## 16.3
 - Fixed: in the K1T drum synth the LFO always began again with every hit, even with RETRIG off. It runs on between the hits now, as on the hardware, so every hit catches it somewhere else. RETRIG on starts it anew, as before

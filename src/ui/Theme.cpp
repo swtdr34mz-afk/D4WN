@@ -12,6 +12,10 @@ bool graphiteNext() { return lookFile().loadFileAsString().trim() == "graphite";
 void setGraphite (bool on) { lookFile().getParentDirectory().createDirectory(); lookFile().replaceWithText (on ? "graphite" : "night"); }
 static File lightsFile() { return d4wnHome().getChildFile ("lights.txt"); }
 bool calm() { static const bool on = lightsFile().loadFileAsString().trim() == "calm"; return on; }
+static File tipsFile() { return d4wnHome().getChildFile ("tips.txt"); }
+static bool& tipsNow() { static bool on = tipsFile().loadFileAsString().trim() == "mouse"; return on; }
+bool tipsAtMouse() { return tipsNow(); }
+void setTipsAtMouse (bool on) { tipsNow() = on; tipsFile().getParentDirectory().createDirectory(); tipsFile().replaceWithText (on ? "mouse" : "bottom"); }
 bool calmNext() { return lightsFile().loadFileAsString().trim() == "calm"; }
 void setCalm (bool on) { lightsFile().getParentDirectory().createDirectory(); lightsFile().replaceWithText (on ? "calm" : "neon"); }
 Colour calmed (Colour c)
@@ -302,6 +306,40 @@ void D4wnLook::drawPopupMenuSectionHeader (Graphics& g, const Rectangle<int>& ar
     g.drawText (name, r.withTrimmedTop (6), Justification::centredLeft, true);
     g.setColour (theme::GLOW.withAlpha (0.22f));
     g.fillRect (r.getX(), r.getBottom() - 2, r.getWidth(), 1);
+}
+
+/* TIPS AT THE MOUSE: the name in the light colour, then one line for each "  |  " of the text */
+static TextLayout tipLayout (const String& text)
+{
+    AttributedString a;
+    a.setJustification (Justification::topLeft);
+    a.setLineSpacing (2.0f);
+    const String t = theme::keys (text).replace ("  |  ", "\n");
+    const String head = t.upToFirstOccurrenceOf (":", true, false);
+    const bool named = head.endsWithChar (':') && head.length() < 30 && head == head.toUpperCase();
+    if (named) a.append (head, theme::font (13.5f), theme::GLOW);
+    a.append (named ? t.substring (head.length()) : t, theme::font (13.5f), theme::TEXT);
+    TextLayout l;
+    l.createLayout (a, 340.0f);
+    return l;
+}
+
+Rectangle<int> D4wnLook::getTooltipBounds (const String& text, Point<int> mouse, Rectangle<int> screen)
+{
+    const auto l = tipLayout (text);
+    const int w = (int) std::ceil (l.getWidth()) + 24, h = (int) std::ceil (l.getHeight()) + 16;
+    /* below and right of the mouse; where the screen ends, on its other side. Never under the mouse itself */
+    return Rectangle<int> (mouse.x + 14 + w > screen.getRight() ? mouse.x - w - 8 : mouse.x + 14,
+                           mouse.y + 20 + h > screen.getBottom() ? mouse.y - h - 8 : mouse.y + 20, w, h).constrainedWithin (screen);
+}
+
+void D4wnLook::drawTooltip (Graphics& g, const String& text, int w, int h)
+{
+    const auto r = Rectangle<int> (w, h).toFloat();
+    g.fillAll (theme::dark (0xff14171b));
+    g.setColour (theme::GLOW.withAlpha (0.45f));
+    g.drawRect (r, 1.0f);
+    tipLayout (text).draw (g, r.reduced (12, 8));
 }
 
 void D4wnLook::drawPopupMenuBackground (Graphics& g, int w, int h)
