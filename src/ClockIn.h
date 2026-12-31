@@ -9,6 +9,7 @@
 #pragma once
 #include "Common.h"
 #include "OneChannel.h"
+#include "MixMap.h"
 
 namespace midiuse
 {
@@ -117,6 +118,7 @@ inline bool take (int use, juce::MidiMessage& m)
         return true;
     }
     if (kind != 0 && (use & kind) == 0) return true;
+    if (const int c = (use >> 8) - 1; c >= 0 && mixmap::Table::get().take (c, d, n)) return true;      /* the mixer's: a taught fader or button */
     if (const int c = (use >> 8) - 1; c >= 0)
         if (const int ch = channels (c).map (d, n, juce::Time::getMillisecondCounterHiRes()); ch > 0 && ch != m.getChannel()) m.setChannel (ch);
     return false;

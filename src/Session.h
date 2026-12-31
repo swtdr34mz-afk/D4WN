@@ -601,6 +601,23 @@ public:
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
+    /* THE MIXER ON ANY CONTROLLER (MixMap.h, MixMap.cpp): kinds are mixmap::Kind, index 0 is the first channel of the bank */
+    Array<te::AudioTrack*> mixChannels() const;
+    void mixTeach (int kind, int index = 0, bool row = false);
+    void mixTeachStop();
+    bool mixTeaching() const;
+    void mixForget (int kind = 0, int index = -1);      /* 0: everything */
+    int mixCount (int kind = 0) const;
+    String mixSummary() const;                          /* "8 faders, 8 mutes, master", or nothing */
+    int mixFaderOf (const te::AudioTrack&) const;       /* 1 ... or 0: no fader moves it now */
+    int mixBankSize() const; void mixGoBank (int by);
+    bool mixPickUp() const; void setMixPickUp (bool);
+    void mixScan(); void mixTick();
+    void mixReadAgainForTest() { mixState.reset(); mixScan(); }
+    void mixForgetAllForTest() { mixState.reset(); }
+    static PropertiesFile& controllerSettings();
+    /* LIVE's clips into the arrangement, all from one bar on: the first from here where their tracks have room. Returns that beat, -1: nothing */
+    double slotsToArrangement (const Array<te::Clip*>&, double fromBeat);
     int onStopMode() const;            /* 0: back to the start (default), 1: back to where PLAY began, 2: stay */
     void setOnStopMode (int);
     int onPlayMode() const;            /* PLAY (or space) while it plays: the same three, -1: as STOP does (default) */
@@ -648,6 +665,7 @@ public:
     void releaseSongPointers();                                                     /* every note off, everywhere, now */
     bool knobLearning() const { return knobLearn; }
 private:
+    struct MixState; mutable std::shared_ptr<MixState> mixState; MixState& mix() const; void mixWrite(); void mixPublish(); void mixAsk();
     bool knobLearn = false;
     std::vector<std::pair<te::AutomatableParameter::Ptr, float>> learnSnap;
     te::AutomatableParameter::Ptr learnParam;

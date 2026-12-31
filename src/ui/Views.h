@@ -204,7 +204,7 @@ private:
     int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and which are seen: DUCK stays, on or off */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     Array<double> taps;
 public:
     void tap();
@@ -252,7 +252,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -485,8 +485,8 @@ private:
 public:
     void say (const String& m) { note = m; noteUntil = Time::getMillisecondCounter() + 3500; repaint(); }
 private:
-    static MouseCursor toolCursor (int tool);
 public:
+    static MouseCursor toolCursor (int tool);
     void paintOverChildren (Graphics& g) override
     {
         if (dropRow > -2)
@@ -589,10 +589,18 @@ private:
     void valueTreeChildOrderChanged (ValueTree& v, int, int) override { touched (v); }
 };
 
-/* ---------------------------------------------------------------------------- piano roll --- */
+inline double beatOf (te::Edit& e, te::TimePosition t) { return e.tempoSequence.toBeats (t).inBeats(); }
+
+/* the knobs of a track as a menu (the automation lanes of TRACK and of the note editor) */
+void addKnobs (PopupMenu&, te::AudioTrack&, te::AutomatableParameter* shown, const std::function<std::function<void()> (te::Plugin*, te::AutomatableParameter*)>& pick);
+
+/* ---------------------------------------------------------------------------- piano roll ---
+   NoteEditor.cpp: the picture and editing the selected notes. NoteHands.cpp: the tools, the mouse, scrolling and zoom.
+   NoteLanes.cpp: velocity, controllers and automation under the notes. It behaves like Cubase's Key Editor. */
 class PianoRoll : public Component, public TooltipClient, private Timer, private ChangeListener
 {
 public:
+    friend struct NotesTest; friend struct FadersTest;             /* src/TestNotes.h */
     bool ghosts() const { return (bool) s.edit->state.getProperty ("d4wnGhosts", false); }      /* in the song */
     void toggleGhosts();
     void eachGhost (const std::function<void (double, te::MidiNote&, Colour)>&) const;
@@ -605,7 +613,7 @@ public:
     static String noteName (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); }
     String getTooltip() override { if (ghostBtn.contains (getMouseXYRelative())) return "GHOSTS: the notes of the other tracks, faint, each in its track's colour. Only to look at, your clicks go to this clip";
                                    if (keyAt (getMouseXYRelative().toFloat()) >= 0) return "Hold a key to hear it, slide to the next one";
-                                   return "Click: note  |  drag: move  |  drag either end: longer / shorter  |  right-click: delete (hold and drag: delete more)  |  ctrl+right-click: edit menu  |  ctrl+drag: select a frame  |  arrows: transpose / nudge"; }
+                                   return tipHere(); }
     explicit PianoRoll (Session&);
     ~PianoRoll() override;
     void paint (Graphics&) override;
@@ -614,6 +622,35 @@ public:
     void mouseUp (const MouseEvent&) override;
     void mouseMove (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
+    void modifierKeysChanged (const ModifierKeys&) override { hand (getMouseXYRelative().toFloat()); }
+    void resized() override;
+    /* the tools, with the numbers they have in TRACK: 1 arrow, 3 scissors, 4 glue, 5 eraser, 6 zoom, 7 mute, 8 pencil, and 9 line */
+    static constexpr int lineTool = 9;
+    int tool = Arrange::select;
+    void setTool (int);
+    bool toolShown (int t) const { return t == Arrange::select || (t >= Arrange::split && t <= lineTool && (s.pro() || t == Arrange::split || t == Arrange::erase || t == Arrange::draw || t == tool)); }
+    Rectangle<int> toolButton (int t) const { if (! toolShown (t)) return {}; int at = 0; for (int k = 1; k < t; ++k) at += toolShown (k) ? 1 : 0; return { 8 + at * 28, 3, 26, headH - 5 }; }
+    int toolsEnd() const { int x = 8; for (int k = 1; k <= lineTool; ++k) x = jmax (x, toolButton (k).getRight()); return x + 14; }
+    static String toolName (int t);
+    /* what stands under the notes: velocity, a MIDI controller of the clip, or a knob of the track with its automation */
+    struct Lane { enum { velocity, midi, knob }; int kind = velocity; int cc = 0; String plug, pid;
+                  bool operator== (const Lane& o) const { return kind == o.kind && cc == o.cc && plug == o.plug && pid == o.pid; } };
+    struct Pt { double beat; float v; };                 /* a point of a lane: beats as the notes count them, 0..1 */
+    std::vector<Lane> lanes { Lane() };
+    static constexpr int mostLanes = 4;
+    void addLane (const Lane&); void setLane (int i, const Lane&); void removeLane (int i);
+    std::vector<Pt> pointsOf (const Lane&) const;
+    Rectangle<int> laneRect (int i) const;
+    static String laneName (const Lane&, te::AutomatableParameter*);
+    te::AutomatableParameter* knobOf (const Lane&) const;
+    te::AudioTrack* myTrack() const;
+    void laneMenu (int i);                               /* -1: a new one */
+    SongBar hBar { false }, vBar { true };
+    ZoomSlide hZoom { false }, vZoom { true };
+    float beatWidth() const { return pxPerBeat; } float rowHeight() const { return noteH; }      /* (tests) */
+    Point<float> spot (double beat, int note) const { return { beatToX (beat), noteToY (note) + noteH * 0.5f }; }
+    Array<te::MidiNote*> selected() const { return sel; }
+    void fitAll();                                       /* the whole clip, all its notes */
     void fitToScale();
     /* for the self-test: fold, then two chords by step input (C-E-G, then F-A-C), velocity off */
     int selfTest()
@@ -637,19 +674,65 @@ public:
     double stepAt() const { return stepPos; }
     void humanize();
     String stepTest();                   /* STEP with CHORD MODE and with chords tied together */
-    void tool (int id);
+    void change (int id);                /* Tools in the menu: chop, strum, legato ... */
 private:
     Session& s;
-    static constexpr int keyW = 64, headH = 28;
-    float noteH = 13.0f, pxPerBeat = 64.0f, scrollBeats = 0;
+    static constexpr int keyW = 64, headH = 28, rulerH = 20;
+    static constexpr float minPx = 2.0f, maxPx = 800.0f, minRow = 5.0f, maxRow = 44.0f;
+    float noteH = 13.0f, pxPerBeat = 64.0f; double scrollBeats = 0;
+    static constexpr int top() { return headH + rulerH; }
+    float viewW() const { return (float) jmax (20, getWidth() - keyW - SongBar::thick); }
+    int noteBottom() const { return jmax (top() + 1, getHeight() - SongBar::thick - lanesH()); }
+    float viewH() const { return (float) jmax (1, noteBottom() - top()); }
+    int rowCount() const { return folded ? (int) rows.size() : 128; }
+    void clampView(); void syncBars(); void moved() { clampView(); syncBars(); repaint(); }
+    void zoomX (float x, float to); void zoomY (float y, float to);       /* to this width of a beat / height of a row, the place under x / y stays */
+    float headOrMiddle() const;
+    void keepRowH(); uint32 rowHChanged = 0;
+    /* the clip in its own beats: home is where its beat 0 lies in the song (a clip cut on its left begins later than that), a loop goes round */
+    struct Span { double home = 0, from = 0, to = 0, loop = 0; };
+    Span span() const;
+    double headHere() const;             /* the playhead in the clip's beats, -1: not in it */
     float topNote = 84.0f;               /* the pitch at the top edge */
     double grid = 0.25;                  /* in beats: follows the song's SNAP / GRID (free: 1/64) */
     void followGrid() { grid = s.snapOn() ? jmin (1.0, s.gridBeats()) : 0.0625; }
-    static constexpr int velH = 70;      /* the velocity lane under the notes */
-    Rectangle<int> area() const { return getLocalBounds().withTrimmedLeft (keyW).withTrimmedTop (headH).withTrimmedBottom (velH); }
-    Rectangle<int> velLane() const { return getLocalBounds().withTrimmedLeft (keyW).removeFromBottom (velH); }
-    bool painting = false;               /* dragging in the velocity lane */
-    void paintVelocity (Point<float>);
+    int laneSize = 70;                   /* a lane under the notes: drag its upper edge */
+    int laneH() const { const int n = (int) lanes.size(), room = getHeight() - SongBar::thick - top(); return n == 0 ? 0 : jmin (laneSize, jmax (24, (room - 60) / n)); }
+    int lanesH() const { return laneH() * (int) lanes.size(); }
+    Rectangle<int> area() const { return { keyW, top(), jmax (0, getWidth() - keyW - SongBar::thick), noteBottom() - top() }; }
+    Rectangle<int> laneAddBtn() const { return { 0, getHeight() - SongBar::thick, keyW, SongBar::thick }; }
+    Rectangle<int> laneShutBtn (int i) const { auto r = laneRect (i); return { keyW - 17, r.getBottom() - 16, 14, 13 }; }
+    int laneAt (Point<int> p) const { for (int i = 0; i < (int) lanes.size(); ++i) if (laneRect (i).contains (p)) return i; return -1; }
+    void paintLanes (Graphics&); void paintRuler (Graphics&, const Span&); void paintTools (Graphics&);
+    /* NoteLanes.cpp */
+    static constexpr double fine = 1.0 / 16.0;                                   /* a drawn curve has a point every 64th at most */
+    te::EditItemID lanesOf;                                                      /* the track whose lanes these are */
+    void loadLanes(); void saveLanes();
+    Array<te::MidiControllerEvent*> eventsOf (int cc) const;
+    float valueAt (Point<float> p, int lane) const { auto r = laneRect (lane).toFloat().reduced (0, 6); return jlimit (0.0f, 1.0f, (r.getBottom() - p.y) / jmax (1.0f, r.getHeight())); }
+    float yOf (float v, int lane) const { auto r = laneRect (lane).toFloat().reduced (0, 6); return r.getBottom() - r.getHeight() * v; }
+    String valueText (const Lane&, float v) const;
+    void putPoint (const Lane&, double beat, float v); void clearBetween (const Lane&, double a, double b);
+    int pointAt (int lane, Point<float>) const; void deletePoints();
+    void penLane (int lane, Point<float>, bool first); void lineLane (int lane, Point<float> from, Point<float> to);
+    void laneDown (int lane, const MouseEvent&, int how); void laneDrag (const MouseEvent&);
+    void paintVelocity (Point<float> from, Point<float> to, int lane);
+    void grabPoints (int lane, Point<float>);
+    int laneIn = -1, ptLane = -1; std::vector<int> ptSel; std::vector<Pt> ptStart; Array<te::MidiControllerEvent*> ptEvents; size_t ptCount = 0;
+    Array<int> velStart; double penBeat = 0; float penV = 0; Point<float> lineA, lineB;
+    /* NoteHands.cpp */
+    String tipHere();
+    int handOver (Point<float>, const ModifierKeys&) const;   /* the tool that works here now: alt makes the arrow a pencil */
+    void hand (Point<float>);            /* its cursor */
+    int edgeAt (te::MidiNote&, float x) const;                                   /* -1 its start, 1 its end, 0 neither */
+    te::MidiNote* newNote (Point<float>);
+    void splitAt (te::MidiNote&, float x, bool free); void glueNext (te::MidiNote&); void lineOfNotes (Point<float>, Point<float>);
+    void eraseAt (Point<float>); void muteAt (Point<float>);
+    void takeStarts(); void walk (int dir, bool extend); void show (te::MidiNote&);
+    double free (const MouseEvent& e, double b) const { return e.mods.isShiftDown() ? b : bars::snap (*s.edit, b + songOf(), grid) - songOf(); }
+    bool wasMoved = false, copyDrag = false, togglePending = false, onePending = false, muteTo = true, axisX = false, axisSet = false;
+    Point<float> downAt; int sizeFrom = 0; double rulerBeat = 0; float rulerPx = 0;
+    std::vector<te::MidiNote*> swept;
     float beatToX (double b) const { return (float) keyW + (float) (b - scrollBeats) * pxPerBeat; }
     double xToBeat (float x) const { return scrollBeats + (x - (float) keyW) / pxPerBeat; }
     /* FOLD (Cubase): only the pitches the clip uses get a row; topNote then counts rows, not pitches */
@@ -658,10 +741,10 @@ private:
     void refold();
     bool shown (int n) const { return ! folded || std::binary_search (rows.begin(), rows.end(), n); }
     float rowOfPitch (int n) const { return (float) (std::lower_bound (rows.begin(), rows.end(), n) - rows.begin()); }
-    float noteToY (int n) const { return (float) headH + (topNote - (folded ? rowOfPitch (n) : (float) n)) * noteH; }
+    float noteToY (int n) const { return (float) top() + (topNote - (folded ? rowOfPitch (n) : (float) n)) * noteH; }
     int yToNote (float y) const
     {
-        const int v = (int) std::ceil (topNote - (y - (float) headH) / noteH);
+        const int v = (int) std::ceil (topNote - (y - (float) top()) / noteH);
         if (! folded || rows.empty()) return v;
         return rows[(size_t) jlimit (0, (int) rows.size() - 1, v)];
     }
@@ -682,7 +765,7 @@ private:
     void loadStepPrefs();
     void saveStepPrefs() const;
     void stepLengthMenu();
-    void toggleFold() { folded = ! folded; if (folded) { refold(); topNote = (float) rows.size() - 0.5f; } else fitToClip(); repaint(); }
+    void toggleFold() { folded = ! folded; if (folded) { refold(); topNote = (float) rows.size() - 0.5f; } else fitToClip(); moved(); }
     void toggleStepInput()
     {
         stepInput = ! stepInput;
@@ -693,11 +776,11 @@ private:
         repaint();
     }
     te::MidiNote* noteAt (Point<float>) const;
-    double songOf() const { auto* c = s.selectedClip(); return c != nullptr ? c->getStartBeat().inBeats() : 0.0; }   /* where the clip starts in the song: its bars are the song's */
+    double songOf() const { return span().home; }   /* where the clip starts in the song: its bars are the song's */
     double snap (double b) const { return bars::snap (*s.edit, b + songOf(), grid, true) - songOf(); }
 
     te::MidiNote* drag = nullptr;
-    enum { none, move, resize, resizeL, erase } mode = none;
+    enum { none, move, resize, resizeL, erase, insert, endHere, mute, line, ruler, laneEdge, velHeights, velPaint, pen, points } mode = none;
     int lastHeard = -1;
     void audition (int note);   /* you hear the note you touch, set or move */
     int keyDown = -1; te::EditItemID keyTrack;      /* the key on the left that is held with the mouse */
@@ -713,7 +796,7 @@ private:
     Array<Start> starts;
     struct Copied { double start, len; int note, vel; };
     Array<Copied> noteClip;
-    bool banding = false;
+    bool banding = false, bandZoom = false; int bandLane = -1;
     Point<float> bandStart;
     Rectangle<float> band;
     te::MidiNote* bandToggle = nullptr;
@@ -739,7 +822,7 @@ private:
     int grabNote = 0, startNote = 0;
     te::EditItemID shownClip;
     double shownBeat = -1;
-    void timerCallback() override { if (stepInput) stepTick(); autoFit(); auto b = s.beatsNow(); if (b != shownBeat) { shownBeat = b; repaint(); } }
+    void timerCallback() override;
     void changeListenerCallback (ChangeBroadcaster*) override;
     void fitToClip();
     /* the notes of the clip are on screen at once, however high or low they were played: a new clip is fitted as soon as
@@ -1218,7 +1301,7 @@ private:
    (up to 15.8) they jumped into place before one's eyes. */
 class DockedPlugin : public Component, public FileDragAndDropTarget, private Timer
 {
-    friend struct CrackleTest; friend struct TakesTest;
+    friend struct CrackleTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest;
 public:
     DockedPlugin()
     {
@@ -1378,7 +1461,7 @@ private:
     int tileAt (Point<float>) const;
     int chipAt (Point<float>) const;
     void tileMenu (int);
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     PopupMenu menuOf (int);
     void chipMenu (int);
     void newFolder (std::function<void (int)>);
@@ -1408,7 +1491,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
     static Image ideaMenuPicture (Session&, const String& typed = {}, Session::IdeaChoice* got = nullptr, String* told = nullptr);   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1563,7 +1646,7 @@ class StartCard;
 class MainView : public Component, public DragAndDropContainer, public Host, public ApplicationCommandTarget, public FileDragAndDropTarget
 {
 public:
-    friend struct TakesTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     void showShelfTab (int t);   /* (pictures) */
     void closeCardsForRobot();   /* Robot.h */
     void sayForRobot (int n);

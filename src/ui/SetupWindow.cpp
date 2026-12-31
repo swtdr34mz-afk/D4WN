@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "../MixMap.h"
 #include "../ClockIn.h"
 #include "CityWindow.h"
 #include "Views.h"
@@ -847,6 +848,19 @@ Page SetupWindow::build (int id)
         }
         if (s.surfaceName.startsWith ("Launchkey")) c.rows.push_back ({ "Launchkey: DAW mode", "switch it on again", "launchkey daw", ctl<Push> (String ("SWITCH ON"), std::function<void()> ([this] { s.launchkeyHandshake(); })) });
         c.rows.push_back ({ "MIDI monitor", "shows what arrives, in the help line", "midi monitor debug", ctl<Switch> (s.midiMonitor, std::function<void (bool)> ([this] (bool on) { s.midiMonitor = on; s.say (on ? "MIDI monitor on: play something" : "MIDI monitor off"); })) });
+        {
+            auto& mx = card ("THE MIXER ON YOUR CONTROLLER");
+            const auto now = s.mixSummary();
+            mx.rows.push_back ({ "Faders and buttons", now.isNotEmpty() ? "they move the mixer's channels, in every song" : "any controller with faders, taught in a moment", "mixer faders volume controller midi learn map nanokontrol", ctl<Info> (now.isNotEmpty() ? now.toUpperCase() : String ("NONE YET"), now.isNotEmpty()) });
+            std::vector<std::pair<String, std::function<void()>>> rows, ones;
+            for (auto [n, k] : { std::pair<const char*, int> { "FADERS", mixmap::volume }, { "PANS", mixmap::pan }, { "MUTES", mixmap::mute }, { "SOLOS", mixmap::solo } }) rows.push_back ({ n, [this, k = k] { leaveFor ([x = &s, k] { x->mixTeach (k, 0, true); }); } });
+            for (auto [n, k] : { std::pair<const char*, int> { "MASTER", mixmap::master }, { "BANK <", mixmap::bankDown }, { "BANK >", mixmap::bankUp } }) ones.push_back ({ n, [this, k = k] { leaveFor ([x = &s, k] { x->mixTeach (k); }); } });
+            ones.push_back ({ "RECS", [this] { leaveFor ([x = &s] { x->mixTeach (mixmap::arm, 0, true); }); } });
+            mx.rows.push_back ({ "Teach a row", "click, then move them from left to right", "teach learn faders pans mutes solos", ctl<Pushes> (rows) });
+            mx.rows.push_back ({ "And these", "BANK: on to the next channels", "teach learn master bank rec arm", ctl<Pushes> (ones) });
+            mx.rows.push_back ({ "A fader waits until it meets the channel", "off: the volume jumps to the fader", "pick up pickup takeover jump soft", ctl<Switch> (s.mixPickUp(), std::function<void (bool)> ([this] (bool on) { s.setMixPickUp (on); })) });
+            if (now.isNotEmpty()) mx.rows.push_back ({ "Start over", "one channel alone: right-click its fader in MIX", "forget reset clear mixer faders", ctl<Push> (String ("FORGET ALL"), std::function<void()> ([this] { leaveFor ([x = &s] { x->mixForget(); x->say ("The mixer's faders are forgotten"); }); })) });
+        }
         const std::vector<std::pair<String, bool>> none { { "none found", false } };
         auto& mi = card ("MIDI INPUTS");
         if (s.midiPorts().empty()) mi.rows.push_back ({ "MIDI inputs", "", "midi in ports keyboards", ctl<Names> (none), true });

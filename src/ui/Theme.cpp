@@ -472,10 +472,10 @@ void ArtFader::paint (Graphics& g)
     g.fillRect (capR.getX() + 4.0f, cy - 0.75f, capR.getWidth() - 8.0f, 1.5f);
 }
 
-void ArtFader::mouseDown (const MouseEvent&) { start = get ? get() : 0.0f; }
+void ArtFader::mouseDown (const MouseEvent& e) { if (e.mods.isPopupMenu() && onRightClick) { onRightClick(); return; } start = get ? get() : 0.0f; }
 void ArtFader::mouseDrag (const MouseEvent& e)
 {
-    if (! set) return;
+    if (! set || (e.mods.isPopupMenu() && onRightClick)) return;
     const float sens = e.mods.isShiftDown() ? travel() * 4 : travel();
     set (jlimit (0.0f, 1.0f, start - (float) e.getDistanceFromDragStartY() / sens));
     repaint();

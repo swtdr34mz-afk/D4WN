@@ -4,6 +4,17 @@
 - MERGE: select two or more clips on a track and a MERGE button appears above the song. One click (or Ctrl+J, or right-click) makes them one clip, audio clips too now. Fades, gain and clip effects go in, gaps stay silent, and it sounds exactly as before. The track's plugins and fader stay adjustable, and undo brings the clips back
 - The GLUE tool joins any two audio clips now, not only the two halves of a cut
 
+## 16.1
+- The mixer on any controller with faders: SETUP > CONTROLLERS, click FADERS and move them once from left to right. Pans, mutes, solos, REC, the MASTER and BANK buttons for more channels too, or right-click a fader in MIX for that channel alone. It is kept for every song, a small number shows which fader moves which channel, and nothing jumps: a fader waits until it meets the channel. The nanoKONTROL2 works at once
+- LIVE: right-click a clip or a scene to put it into the arrangement, from the playhead on, behind what is there already
+
+## 16.0
+- NOTES works like the Key Editor in Cubase now. A click on nothing sets no note any more: the arrow selects, moves and drags lengths, a frame picks several notes, a double-click sets one. Tools of its own, on the keys 1 and 3 to 9: arrow, scissors, glue, eraser, zoom, mute, pencil and line. Alt makes the arrow a pencil, alt and drag copies
+- NOTES: right-click opens the toolbox and the menu. Deleting is alt + right-click now, held and dragged every note on the way
+- NOTES zooms in height too: scroll bars on the right and below, small zoom sliders in the corner, ctrl + shift + mouse wheel, shift + G / H. And a ruler with the song's bars: click it and the playhead goes there
+- Automation under the notes: + LANE shows volume, pan or any knob of the track's plugins, the same curve as in TRACK, and pitch bend, mod wheel, sustain and every other controller. Up to four lanes, draw with the pencil or pull a straight ramp with the line
+- Fixed: in NOTES, the bars and the playhead were wrong for a clip whose left end had been cut off
+
 ## 15.9
 - Fixed: changing between two tracks with the plugins open made the panels flicker, and it could take many clicks until one stood still. Panels stay ready now and are swapped at once
 - Fixed: after a click on a track's name with its plugin open, Space did nothing. It plays now, wherever you clicked

@@ -116,7 +116,7 @@ target_sources(SwtdDaw PRIVATE
     src/External.cpp
     src/Copycat.cpp
     src/Card.cpp
-    src/SongPack.cpp
+    src/SongPack.cpp src/MixMap.cpp
     src/Assist.cpp
     src/GainStager.cpp
     src/Match.cpp
@@ -138,7 +138,7 @@ target_sources(SwtdDaw PRIVATE
     src/ui/BeatView.cpp
     src/ui/BeatGrid.cpp
     src/ui/BeatHands.cpp
-    src/ui/TrackView.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
+    src/ui/TrackView.cpp src/ui/NoteEditor.cpp src/ui/NoteHands.cpp src/ui/NoteLanes.cpp src/ui/ArrangeScroll.cpp src/ui/ArrangeGlow.cpp
     src/ui/MixView.cpp
     src/ui/MainView.cpp
     src/ui/PanelPics.cpp src/ui/PluginPhotos.cpp src/XGrab.cpp $<$<PLATFORM_ID:Darwin>:src/MacGrab.mm>
@@ -357,6 +357,8 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_hands COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 900 x hands holostand WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_crackle COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1580 900 x crackle WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_templates COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x templates WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_notes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x notetools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # notes lie where they were played. Linux only: ALSA's null device is a sound card that runs without one
     if (UNIX AND NOT APPLE)
         file(WRITE ${CMAKE_BINARY_DIR}/nullcard/.asoundrc "pcm.!default { type null }\nctl.!default { type null }\n")
