@@ -142,7 +142,10 @@ inline int midiTakeTest (MainView& v)
         se.newSong(); wait (400); se.setBpm (150.0); auto* t = se.addAudioTrack(); se.selectTrack (t); se.edit->setCountInMode (te::Edit::CountIn::oneBar); auto& tr = se.edit->getTransport(); tr.looping = false; tr.setPosition ({}); wait (600);
         se.toggleRecord(); wait (4500); const bool ran = tr.isRecording(); se.stopPlay(); wait (2000);
         String s; bool good = false;
-        for (auto* c : t->getClips()) if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr) { const double a = c->getPosition().getStart().inSeconds(), o = c->getPosition().getOffset().inSeconds(); s << "clip at " << String (a, 3) << " offset " << String (o, 3) << " "; good = (a < 0.001 && o > 0.0 && o < 0.11) || (a > 0.0 && o < 0.001); }
+        for (auto* c : t->getClips()) if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr) { const double a = c->getPosition().getStart().inSeconds(), o = c->getPosition().getOffset().inSeconds(); 
+            /* the file's end is the clip's end: nothing was moved. It may also begin exactly on the 1, then nothing is hidden */
+            const double e = c->getPosition().getEnd().inSeconds(), l = te::AudioFile (se.engine, c->getSourceFileReference().getFile()).getLength();
+            s << "clip at " << String (a, 3) << " to " << String (e, 3) << " offset " << String (o, 3) << " file " << String (l, 3) << " "; good = (a < 0.001 && o >= 0.0 && o < 0.11 && std::abs (e + o - l) < 0.02) || (a > 0.0 && o < 0.001); }
         if (! ran) std::printf ("miditake: no audio input here, not tried\n"); else ok (good, "audio with PRE at bar 1: " + s);
     }
     se.setAutoQuantize (false); se.setComputerKeys (false); se.edit->setCountInMode (te::Edit::CountIn::none);
