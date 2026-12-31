@@ -38,3 +38,27 @@ private:
     int grab = 0, hot = 0;
     double grabFrom = 0, grabLen = 1, grabAll = 1;
 };
+
+/* the small zoom slider in the corner of an editor (Cubase): out at the left or the bottom, in at the right or the top */
+class ZoomSlide : public Component, public SettableTooltipClient
+{
+public:
+    explicit ZoomSlide (bool isVertical) : vertical (isVertical) {}
+    std::function<void (double)> onMove;                     /* 0 all the way out ... 1 all the way in */
+    void set (double v) { v = jlimit (0.0, 1.0, v); if (std::abs (v - at) > 1.0e-4) { at = v; repaint(); } }
+    double value() const { return at; }
+    Point<float> knob() const { const float r = travel(); return vertical ? Point<float> ((float) getWidth() * 0.5f, (float) getHeight() - ends - r * (float) at) : Point<float> (ends + r * (float) at, (float) getHeight() * 0.5f); }
+    void paint (Graphics&) override;
+    void mouseDown (const MouseEvent&) override;
+    void mouseDrag (const MouseEvent&) override;
+    void mouseUp (const MouseEvent&) override { held = false; repaint(); }
+    void mouseEnter (const MouseEvent&) override { hot = true; repaint(); }
+    void mouseExit (const MouseEvent&) override { hot = false; repaint(); }
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w) override { move (at + (w.deltaY > 0 ? 0.04 : -0.04)); }
+private:
+    static constexpr float ends = 16.0f;                     /* the - and the + */
+    float travel() const { return jmax (1.0f, (float) (vertical ? getHeight() : getWidth()) - 2.0f * ends); }
+    void move (double v) { set (v); if (onMove != nullptr) onMove (at); }
+    bool vertical, held = false, hot = false;
+    double at = 0.5;
+};

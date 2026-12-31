@@ -38,6 +38,12 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Self-test `panelswap plugins=/folder` films the screen while tracks are clicked; it runs in every pull request on Windows and Linux with BRUMMBAER and BADUMTSSS.
 - LEFT / RIGHT (`placeBeside`): the arrangement keeps its whole height and the panel stands on it; `coveredBelow` gives the rows room to be pulled out from behind it. Less than 180 px beside it: the whole width. Not in BEAT.
 
+## NOTES, the note editor (`PianoRoll`; asked for: behave like Cubase's Key Editor)
+- src/ui/NoteEditor.cpp (picture, selected notes), NoteHands.cpp (tools, mouse, keys, bars, zoom, ruler), NoteLanes.cpp (velocity, controllers, automation). Tool numbers are TRACK's, 9 is LINE.
+- Decided: the arrow never draws by a click (double-click or alt does), right-click = toolbox and menu, **alt + right-click deletes**, held and dragged too.
+- Beats in there are the clip's own: `span()` says where they lie in the song (a clip cut on its left, a looped clip). Never use the clip's start for that.
+- Lanes are kept with the track (`d4wnNoteLanes`); a knob's lane IS the track's automation curve. Self-test `notetools` (TestNotes.h), in the app tests as app_notes; `D4WN_MENU=1` opens a real window for a picture of the menu.
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.
