@@ -149,6 +149,30 @@ struct NotesTest
         se.edit->getTransport().setPosition (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (9))); ok (std::abs (kr.headHere() - 5.0) < 0.01, "and the playhead stands on the note it plays");
         { const int was = count(); click (kr.spot (3.1, mid + 5), 0, 2); juce::MidiMessageSequence out = seq.exportToPlaybackMidiSequence (*c, te::MidiList::TimeBase::beats, false); bool there = false; for (int i = 0; i < out.getNumEvents(); ++i) { auto& m = out.getEventPointer (i)->message; there = there || (m.isNoteOn() && m.getNoteNumber() == mid + 5 && std::abs (m.getTimeStamp() - 1.0) < 0.02); } ok (count() == was + 1 && there, "a note set there sounds there"); }
 
+        /* what is played lights up: KEYS / KEYBOARD, a MIDI keyboard (the ring of live notes), CHORD MODE's chords */
+        {
+            c->setStart (se.edit->tempoSequence.toTime (te::BeatPosition::fromBeats (4)), true, false); empty(); wait (60);
+            const bool keysWas = se.computerKeys, chordsWas = chordmode::Shared::get().on.load(); chordmode::Shared::get().on = false;
+            auto& ring = surface::Shared::get(); const int hi = kr.yToNote ((float) kr.top()) + 9, lo = kr.yToNote ((float) kr.noteBottom()) - 9;
+            int white = mid; while (white % 12 != 4) ++white; const int dark = white - 1;
+            auto shot = [&] { return kr.createComponentSnapshot (kr.getLocalBounds(), false, 1.0f); };
+            auto same = [] (Colour x, Colour y) { return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue()) < 24; };
+            auto at = [&] (const Image& im, int n, int x) { return im.getPixelAt (x, (int) (kr.noteToY (n) + kr.noteH * 0.5f)); };
+            wait (60); const auto quiet = shot();
+            se.keysNote (white, true); se.keysNote (dark, true); wait (120); const auto loud = shot();
+            ok (kr.glows (white) && kr.glows (dark) && ! kr.glows (white + 1), "played with KEYS: these keys are on, their neighbour is not");
+            ok (! same (at (quiet, white, 22), at (loud, white, 22)) && ! same (at (quiet, dark, 3), at (loud, dark, 3)), "played: the white and the black key are lit");
+            ok (! same (at (quiet, white, 90), at (loud, white, 90)) && same (at (quiet, white + 1, 90), at (loud, white + 1, 90)), "played: the row beside the key too, and only that one");
+            se.setComputerKeys (true); wait (60); pic ("notes-played.png"); ok (kr.letterOf (se.keysOctave * 12 + 12) == "A" && kr.letterOf (se.keysOctave * 12 + 13) == "W" && kr.letterOf (se.keysOctave * 12 + 11).isEmpty(), "KEYS on: the letters stand on the keys"); se.setComputerKeys (keysWas); if (! keysWas) ok (kr.letterOf (60).isEmpty(), "KEYS off: no letters");
+            se.keysNote (white, false); se.keysNote (dark, false); wait (120); ok (kr.glowing.none() && same (at (quiet, white, 22), at (shot(), white, 22)), "let go: dark again");
+            ring.note (0x90, white, 90); ring.note (0x90, white, 90); ring.note (0x90, white + 3, 90); wait (100); ok (kr.glows (white) && kr.glows (white + 3), "a MIDI keyboard: lit"); ring.note (0x80, white, 0); ring.note (0x90, white + 3, 0); wait (100); ok (kr.glowing.none(), "a MIDI keyboard: let go, dark (heard by two tracks, or a note-on with velocity 0)");
+            for (int i = 0; i < 400; ++i) ring.note (i % 2 == 0 ? 0x90 : 0x80, 40 + i % 7, 90); wait (100); ring.note (0x90, white, 90); wait (100); ok (kr.glowing.count() == 1 && kr.glows (white), "hundreds of notes at once: nothing stays lit"); ring.note (0x80, white, 0); wait (100);
+            se.keysNote (hi, true); se.keysNote (lo, true); wait (120); { const auto im = shot(); ok (same (im.getPixelAt (58, kr.top() + 3), theme::GLOW) && same (im.getPixelAt (58, kr.noteBottom() - 4), theme::GLOW), "played above and below the picture: a mark at both edges"); pic ("notes-beyond.png"); } se.keysNote (hi, false); se.keysNote (lo, false);
+            chordmode::Shared::get().on = true; se.keysNote (white, true); wait (60); const bool chordKey = kr.glows (white) && ! kr.played.down[(size_t) white]; ring.note (0x90, white + 1, 90); wait (100); ok (! chordKey && kr.glows (white + 1), "CHORD MODE: the chord's notes, not the key that made it"); se.keysNote (white, false); ring.note (0x80, white + 1, 0); chordmode::Shared::get().on = chordsWas; wait (100);
+            ring.note (0x90, white, 90); wait (100); se.selectTrack (other); se.selectOnly (c2); wait (150); ok (! kr.glows (white), "another clip: nothing stays lit from before"); se.selectTrack (t); se.selectOnly (c); wait (100); ring.note (0x80, white, 0); wait (60);
+            put (1, white); put (2, white + 5); kr.toggleFold(); se.keysNote (white + 5, true); se.keysNote (white + 2, true); wait (100); { const auto im = shot(); const int y = (int) (kr.noteToY (white + 2) + kr.noteH); int hit = 0; for (int d = -2; d <= 1; ++d) hit += im.getPixelAt (70, y + d).getBrightness() > 0.45f ? 1 : 0; ok (kr.glows (white + 5) && hit > 0, "FOLD: a note the clip does not have is a line between the rows"); } se.keysNote (white + 5, false); se.keysNote (white + 2, false); kr.toggleFold(); wait (60);
+        }
+
         { PianoRoll flat (se); flat.setSize (900, 130); flat.fitNow(); ok (flat.viewH() >= 36.0f && flat.laneH() >= 24, "a flat one (LIVE on a small screen): notes and lane both have room (" + String (flat.viewH()) + ", " + String (flat.laneH()) + ")"); se.noteSelection = &kr.sel; }
         se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); { int n = 0; for (int k = 1; k <= 9; ++k) n += kr.toolShown (k) ? 1 : 0; ok (n == 4, "BEGINNER: arrow, scissors, eraser, pencil (" + String (n) + ")"); } se.setMode (Session::Mode::pro); v.applyMode();
         kr.noteH = rowWas; kr.laneSize = laneWas; se.setUiSetting ("noteLaneH", laneWas); kr.keepRowH(); kr.moved();

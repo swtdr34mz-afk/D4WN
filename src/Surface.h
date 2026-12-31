@@ -8,6 +8,7 @@
  * controller learns by itself: pads are the notes on MIDI channel 10, and the first 8 knobs turned become knobs 1-8
  * (kept per controller name). The audio side (in ChordModePlugin) only reads these atomics. */
 #pragma once
+#include <bitset>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -219,6 +220,29 @@ struct Shared
         }
         if (! anyFixed && pc != 0 && note >= 36 && note < 52) { const_cast<Shared*> (this)->lastPad = note - 36; return padTarget[(size_t) (note - 36)].load(); }
         return -1;
+    }
+};
+
+/* which notes are held right now, read from the ring above by whoever shows them (message thread). A set, no counting: two
+   tracks that hear the same key send it twice */
+struct Played
+{
+    std::bitset<128> down;
+    int seen = Shared::get().noteHead.load();
+    void forget() { down.reset(); seen = Shared::get().noteHead.load(); }
+    void read()
+    {
+        auto& sf = Shared::get();
+        const int head = sf.noteHead.load();
+        if (head - seen > (int) sf.notes.size()) { forget(); return; }      /* fell behind a whole ring */
+        while (seen < head)
+        {
+            const int64_t v = sf.notes[(size_t) (seen & 255)].load();
+            if ((int) (v >> 32) != seen + 1) return;                        /* not written yet: next time */
+            ++seen;
+            const int status = (int) (v >> 16) & 0xf0, vel = (int) v & 0x7f; const auto note = (size_t) ((v >> 8) & 0x7f);
+            if (status == 0x90 || status == 0x80) down.set (note, status == 0x90 && vel > 0);
+        }
     }
 };
 } // namespace surface

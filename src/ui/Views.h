@@ -608,6 +608,7 @@ public:
     Rectangle<int> ghostButton() const { return ghostBtn; }
     int heldKey() const { return keyDown; }
     int shownKey() const { return litKey(); }      /* (tests) */
+    bool glows (int note) const { return note >= 0 && note < 128 && glowing[(size_t) note]; }
     Rectangle<float> placeOf (te::MidiNote& n) const { return { beatToX (n.getStartBeat().inBeats()), noteToY (n.getNoteNumber()), (float) n.getLengthBeats().inBeats() * pxPerBeat, noteH }; }
     void mouseExit (const MouseEvent&) override { overNote = false; if (overRow >= 0) { overRow = -1; repaint (0, 0, keyW, getHeight()); } }
     static String noteName (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); }
@@ -790,6 +791,10 @@ private:
     int overRow = -1; bool overNote = false;
     int litKey() const { return keyDown >= 0 ? keyDown : drag != nullptr ? drag->getNoteNumber() : overNote ? overRow : -1; }
     void lookAt (Point<float>);
+    /* what is played right now, on a MIDI keyboard, with KEYS or on the KEYBOARD: its keys and rows light up */
+    surface::Played played; std::bitset<128> glowing; te::EditItemID playedOn;
+    void watchKeys(); void paintPlayedRows (Graphics&); void paintPlayedBeyond (Graphics&);
+    String letterOf (int note) const;    /* the letter that plays it while KEYS is on */
     /* the selection: the notes the next edit acts on */
     Array<te::MidiNote*> sel, bandBase;
     struct Start { double start, len; int note; };
