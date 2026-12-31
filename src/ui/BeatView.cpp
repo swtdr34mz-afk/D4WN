@@ -12,6 +12,7 @@
 using namespace theme;
 
 /* =========================================================================== ChannelRack === */
+static PopupMenu allNotes (Session&);
 static File soundFile() { return d4wnHome().getChildFile ("rack-sound.txt"); }
 
 ChannelRack::ChannelRack (Session& se) : s (se)
@@ -74,7 +75,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         pageBtn[i].textHeight = 11.0f;
         pageBtn[i].isOn = [this, i] { return viewPage == i; };
         pageBtn[i].onClick = [this, i] { viewPage = i; repaint(); };
-        pageBtn[i].setTooltip ("Page " + String (i + 1) + " of the pattern (the page that plays has a *)");
+        pageBtn[i].setTooltip ("Page " + String (i + 1) + " of the pattern, a bar each (the page that plays has a *)");
     }
     clear.onClick  = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).clear(); repaint(); } };
     random.onClick = [this] { if (auto* c = s.stepClip()) { c->getPattern (0).randomiseSteps(); repaint(); } };
@@ -88,7 +89,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         c->insertNewChannel (i);
         if (auto* ch = c->getChannels()[i])
         {
-            ch->noteNumber = s.freeLaneNote();
+            ch->noteNumber = s.freeLaneNote (i);
             ch->name = "Channel " + String (i + 1);
         }
         s.changed();
@@ -183,7 +184,7 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         if (const auto other = s.otherInstruments(); ! other.isEmpty())   /* a drum library in a sampler: every lane can play any note of it */
         {
             PopupMenu o;
-            for (auto& d : other) addPluginItem (o, d, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); s.say (d.name + " plays the beat. A drum on another key there? Right-click its lane > Note it plays"); });
+            for (auto& d : other) addPluginItem (o, d, [this, d] { s.setBeatInstrument (&d); lockPage = 0; resized(); repaint(); s.say (d.name + " plays the beat. Its drums on other keys? NOTES moves them all, right-click a lane for one"); });
             m.addSubMenu ("Other plugins", o);
         }
         if (s.linked())
@@ -230,6 +231,12 @@ ChannelRack::ChannelRack (Session& se) : s (se)
         m.addItem ("Every drum to its own channel (in a group)", s.stepClip() != nullptr && s.stepClip()->getChannels().size() > 1, false, [this] { s.rackToChannels(); });
         m.showMenuAsync (PopupMenu::Options().withTargetComponent (racksBtn));
     };
+    /* the notes of all drums at once (another plugin's drums may lie on other keys): the arrows an octave, the wheel a semitone */
+    for (auto* b : { &noteDown, &noteBtn, &noteUp }) { addChildComponent (b); b->textHeight = 11.0f; b->light = racksBtn.light; }
+    noteDown.onClick = [this] { moveNotes (-12); }; noteUp.onClick = [this] { moveNotes (12); };
+    noteBtn.onClick = [this] { if (s.ownNotes()) allNotes (s).showMenuAsync (PopupMenu::Options().withTargetComponent (noteBtn)); };
+    noteDown.setTooltip ("Every drum an octave lower"); noteUp.setTooltip ("Every drum an octave higher");
+    noteBtn.setTooltip ("NOTES: where the drums lie on the keyboard (the first one's note). Wheel: all of them a semitone up or down  |  click: more. D4WN remembers it for this instrument");
     const char* tabTips[4] = { "STEP: velocity, chance, length and sound locks of the selected step",
                                "SAMPLE: the selected lane's sample - region, reverse, tune, slicer",
                                "SHAPE: envelope, filter and drive of the selected lane",
@@ -303,14 +310,19 @@ void ChannelRack::resized()
     makeBeat.setBounds (getLocalBounds().withSizeKeepingCentre (160, 44).withY (headH + 130));
     /* the view buttons sit on the SEQ row, right */
     auto row2 = Rectangle<int> (0, 46, getWidth() - (panelOpen ? panelW : 0) - 12, 28);
-    soundBtn.setBounds (row2.removeFromRight (84));
+    const bool tight = row2.getWidth() - nameW - 14 < 620;      /* a small window: everything closer together */
+    soundBtn.setBounds (row2.removeFromRight (tight ? 62 : 84));
     playlistBtn.setBounds (soundBtn.getBounds().translated (0, -400));   /* DRUMS sits under the arrangement: no playlist of its own */
     row2.removeFromRight (4);
-    panelBtn.setBounds (row2.removeFromRight (96));
+    panelBtn.setBounds (row2.removeFromRight (tight ? 78 : 96));
     row2.removeFromRight (4);
-    addCh.setBounds (row2.removeFromRight (110));
+    addCh.setBounds (row2.removeFromRight (tight ? 94 : 110));
     row2.removeFromRight (4);
-    racksBtn.setBounds (row2.removeFromRight (76));
+    racksBtn.setBounds (row2.removeFromRight (tight ? 58 : 76));
+    row2.removeFromRight (4);
+    /* the pages end before RACKS and leave room for NOTES: narrow ones show only their number */
+    { const int np = numPages(), room = row2.getRight() - nameW - 14 - (s.ownNotes() ? 148 : 0); pageW = jlimit (24, 66, room / np - 4); }
+    placeNotes (row2);
 
     fitRows();
     for (auto* k : knobs) k->setVisible (false);   /* the channel velocity lives in the bars now (VEL) */
@@ -319,14 +331,14 @@ void ChannelRack::resized()
         const int x0 = nameW + 14, room = stepsRight() - x0;
         const auto sig = s.sigAt (s.stepClip());
         stepW = jlimit (sig.steps() > 16 ? 12 : 18, 110, (room - (sig.groups() - 1) * groupGap) / sig.steps());
-        pageNames (-1);
+        pageNames (lastStep);
     }
     {
         /* second header row: SEQ and the pages 1-16, 17-32 ... */
         const int np = numPages();
         viewPage = jlimit (0, np - 1, viewPage);
         auto pr = Rectangle<int> (nameW + 14, 46, 70 * 8, 28);
-        for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && s.stepClip() != nullptr); pageBtn[i].setBounds (pr.removeFromLeft (66)); pr.removeFromLeft (4); }
+        for (int i = 0; i < 8; ++i) { pageBtn[i].setVisible (i < np && s.stepClip() != nullptr); pageBtn[i].setBounds (pr.removeFromLeft (pageW)); pr.removeFromLeft (4); }
     }
     firstRow = jlimit (0, jmax (0, knobs.size() - visRows()), firstRow);
     auto p = panelArea().reduced (18, 0);
@@ -375,6 +387,26 @@ void ChannelRack::resized()
     lockSearch.setVisible (stepPage && s.beatInstrument() != nullptr && s.beatInstrument()->getNumAutomatableParameters() > 0);
 }
 
+/* NOTES beside RACKS, where the pages of a long pattern leave room; the arrows go first */
+void ChannelRack::placeNotes (Rectangle<int> row)
+{
+    const int left = nameW + 14 + (s.stepClip() != nullptr ? numPages() * (pageW + 4) : 0), room = row.getRight() - left;
+    const bool on = s.ownNotes() && room >= 84, arrows = on && room >= 84 + 60;
+    if (on) noteBtn.text = "NOTES " + MidiMessage::getMidiNoteName (s.laneNote (0), true, true, 3);
+    if (arrows) { noteUp.setBounds (row.removeFromRight (28)); row.removeFromRight (2); }
+    noteBtn.setBounds (row.removeFromRight (84)); row.removeFromRight (2); noteDown.setBounds (row.removeFromRight (28));
+    noteBtn.setVisible (on); noteUp.setVisible (arrows); noteDown.setVisible (arrows);
+    noteBtn.repaint();
+}
+
+void ChannelRack::moveNotes (int by)
+{
+    const int went = s.moveLaneNotes (by);
+    if (went == 0) { s.say ("NOTES: the drums are at the end of the keyboard"); return; }
+    s.previewLane (0);
+    s.say ("NOTES: the first drum plays " + MidiMessage::getMidiNoteName (s.laneNote (0), true, true, 3) + ", the others move along. D4WN remembers it for " + s.beatInstrument()->getName());
+}
+
 Rectangle<float> ChannelRack::nameRect (int ch) const
 {
     if (! rowShown (ch)) return {};
@@ -389,7 +421,7 @@ void ChannelRack::pageNames (int playing)
     const int pp = perPage(), n = s.stepClip() != nullptr ? s.stepClip()->getPattern (0).getNumNotes() : pp;
     for (int i = 0; i < 8; ++i)
     {
-        const String t = String (i * pp + 1) + "-" + String (i * pp + pp) + (n > pp && playing >= 0 && playing / pp == i ? String (" *") : String());
+        const String t = (pageW < 52 ? String (i + 1) : String (i * pp + 1) + "-" + String (i * pp + pp)) + (n > pp && playing >= 0 && playing / pp == i ? String (pageW < 52 ? "*" : " *") : String());
         if (pageBtn[i].text != t) { pageBtn[i].text = t; pageBtn[i].repaint(); }
     }
 }
@@ -509,6 +541,7 @@ void ChannelRack::setBarValue (int ch, int i, float v)
 
 void ChannelRack::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
 {
+    if (noteBtn.isVisible() && noteBtn.getBounds().contains (e.getPosition())) { noteWheel += w.deltaY; if (std::abs (noteWheel) >= 0.08f) { moveNotes (noteWheel > 0 ? 1 : -1); noteWheel = 0; } return; }
     auto* c = s.stepClip();
     if (c == nullptr || c->getChannels().size() <= visRows()) { Component::mouseWheelMove (e, w); return; }
     firstRow = jlimit (0, c->getChannels().size() - visRows(), firstRow + (w.deltaY < 0 ? 1 : -1));
@@ -1025,6 +1058,31 @@ void laneNoteMenu (PopupMenu& m, Session& s, int ch)
     m.addSubMenu ("Note it plays: " + MidiMessage::getMidiNoteName (now, true, true, 3) + " (" + String (now) + ")", notes);
 }
 
+/* all of them at once: a drum machine whose sounds begin on C3 */
+static PopupMenu allNotes (Session& s)
+{
+    const auto now = s.laneNotes();
+    auto name = [] (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); };
+    auto move = [&s] (int by) { return [&s, by] { if (s.moveLaneNotes (by) != 0) s.previewLane (0); }; };
+    PopupMenu first, all;
+    const auto usual = Session::usualNotes();
+    for (int n = 12; n < 121; n += 12) first.addItem (name (n), true, n == now[0], move (n - now[0]));
+    all.addItem ("An octave up", move (12));
+    all.addItem ("An octave down", move (-12));
+    all.addItem ("A semitone up", move (1));
+    all.addItem ("A semitone down", move (-1));
+    all.addSubMenu ("The first drum on", first);
+    all.addSeparator();
+    Array<int> row, k1t;
+    for (int i = 0; i < now.size(); ++i) { row.add (jmin (127, now[0] + i)); k1t.add (i < usual.size() ? usual[i] : now[i]); }
+    all.addItem ("One key after the other from " + name (now[0]), true, now == row, [&s, row] { s.setLaneNotes (row); });
+    all.addItem ("As on the K1T (" + name (k1t[0]) + ", " + name (k1t[1]) + " ...)", true, now == k1t, [&s, k1t] { s.setLaneNotes (k1t); });
+    all.addSeparator();
+    all.addItem ("D4WN remembers them for " + s.beatInstrument()->getName(), false, false, [] {});
+    return all;
+}
+void allNotesMenu (PopupMenu& m, Session& s) { if (s.ownNotes()) m.addSubMenu ("Notes of all drums", allNotes (s)); }
+
 void ChannelRack::channelMenu (int ch)
 {
     PopupMenu m;
@@ -1045,7 +1103,7 @@ void ChannelRack::channelMenu (int ch)
     m.addItem ("Shift right", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, true); repaint(); } });
     m.addItem ("Shift left", [this, ch] { if (auto* c = s.stepClip()) { c->getPattern (0).shiftChannel (ch, false); repaint(); } });
     m.addSeparator();
-    laneNoteMenu (m, s, ch);
+    laneNoteMenu (m, s, ch); allNotesMenu (m, s);
     m.addItem ("Rename...", [this, ch] {
         auto* c = s.stepClip();
         if (c == nullptr || c->getChannels()[ch] == nullptr) return;
@@ -1117,7 +1175,7 @@ void ChannelRack::filesDropped (const StringArray& files, int x, int y)
         if (c->getChannels().size() >= 16) return;
         ch = c->getChannels().size();
         c->insertNewChannel (ch);
-        if (auto* chan = c->getChannels()[ch]) chan->noteNumber = s.freeLaneNote();
+        if (auto* chan = c->getChannels()[ch]) chan->noteNumber = s.freeLaneNote (ch);
     }
     loadSampleTo (ch, f);
 }

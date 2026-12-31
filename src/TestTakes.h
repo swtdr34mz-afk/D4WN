@@ -343,6 +343,34 @@ struct TakesTest
             se.setLaneMuted (1, true); se.setLaneNote (1, 62); se.setLaneMuted (1, false);
             ok (se.laneNote (1) == 62, "drums: also while it is muted"); se.setLaneNote (1, was);
         }
+        /* ---- the notes of all drums at once: another plugin plays the beat */
+        {
+            const auto keep = se.selectedTrack() != nullptr ? se.selectedTrack()->itemID : te::EditItemID(); auto* bt = se.newDrumRack(); v.setView (1); v.track.setLower (TrackView::drumsT); wait (150);
+            auto& rk = v.beat.rack; const File kept = d4wnHome().getChildFile ("drum-notes.txt"); const auto before = kept.loadFileAsString(); kept.deleteFile();
+            ok (! se.ownNotes() && ! rk.noteBtn.isVisible() && se.moveLaneNotes (12) == 0 && se.laneNotes() == Session::usualNotes(), "NOTES: the K1T keeps its own, no buttons");
+            PluginDescription d; d.name = "TEST DRUMS"; d.pluginFormatName = "VST3"; d.fileOrIdentifier = "/nowhere/test.vst3"; d.isInstrument = true; PluginDescription d2 = d; d2.name = "OTHER DRUMS"; d2.fileOrIdentifier = "/nowhere/other.vst3"; d.uniqueId = d.deprecatedUid = 0x7e57; d2.uniqueId = d2.deprecatedUid = 0x7e58; auto& known = se.engine.getPluginManager().knownPluginList; known.addType (d); known.addType (d2);
+            se.setBeatInstrument (&d); wait (150); const auto usual = Session::usualNotes();
+            ok (se.ownNotes() && rk.noteBtn.isVisible() && rk.noteUp.isVisible() && rk.noteDown.isVisible() && rk.noteBtn.text == "NOTES C1", "NOTES: another plugin, and there it is (" + rk.noteBtn.text + ")");
+            ok (! rk.noteDown.getBounds().intersects (rk.noteBtn.getBounds()) && ! rk.noteUp.getBounds().intersects (rk.noteBtn.getBounds()) && ! rk.noteUp.getBounds().intersects (rk.racksBtn.getBounds()) && rk.noteUp.getRight() < rk.racksBtn.getX(), "NOTES: beside RACKS, nothing on top of it"); picture (v, "hands-drumnotes.png");
+            { rk.steps128.onClick(); wait (80); bool free = true; for (auto& b : rk.pageBtn) for (auto* q : { &rk.noteDown, &rk.noteBtn, &rk.noteUp }) free = free && ! (b.isVisible() && q->isVisible() && b.getBounds().intersects (q->getBounds())); ok (rk.pageBtn[7].isVisible() && rk.pageBtn[7].getRight() <= rk.racksBtn.getX(), "128 steps: the eighth page is not under RACKS (" + rk.pageBtn[7].getBounds().toString() + ")"); ok (free, "NOTES: eight pages, nothing on top of them (" + String ((int) rk.noteBtn.isVisible()) + ", " + String ((int) rk.noteUp.isVisible()) + ")"); picture (v, "hands-drumnotes-8.png"); rk.steps16.onClick(); wait (80); }
+            auto by = [&] (int n) { auto x = usual; for (auto& k : x) k += n; return x; };
+            rk.noteUp.onClick(); rk.noteUp.onClick(); wait (60); ok (se.laneNotes() == by (24) && rk.noteBtn.text == "NOTES C3", "NOTES >: twice, all drums from C1 to C3");
+            { const auto p = rk.noteBtn.getBounds().getCentre().toFloat(); MouseWheelDetails w; w.deltaX = 0; w.deltaY = 0.2f; w.isReversed = w.isSmooth = w.isInertial = false; rk.mouseWheelMove (ev (rk, p, p), w); } ok (se.laneNotes() == by (25), "NOTES: the wheel, a semitone");
+            se.edit->getUndoManager().undo(); wait (30); ok (se.laneNotes() == by (24), "NOTES: UNDO");
+            se.setLaneMuted (2, true); rk.noteDown.onClick(); ok (se.laneNote (2) == usual[2] + 12 && se.stepClip()->getChannels()[2]->noteNumber.get() == 0, "NOTES <: a muted lane goes along, and stays mute"); se.setLaneMuted (2, false); ok (se.laneNotes() == by (12), "NOTES: and sounds on its new note");
+            for (int i = 0; i < 12; ++i) se.moveLaneNotes (12); { const auto top = se.laneNotes(); int hi = 0; for (int n : top) hi = jmax (hi, n); ok (hi == 127 && top[1] - top[0] == 2 && top[7] - top[0] == 20, "NOTES: at the end of the keyboard they keep their distances"); }
+            se.setLaneNotes (by (24)); se.setLaneNote (3, 99);
+            /* the pattern really plays them, and one in LIVE goes along */
+            bt->getClipSlotList().ensureNumberOfSlots (1); auto* live = dynamic_cast<te::StepClip*> (te::insertNewClip (*bt->getClipSlotList().getClipSlots()[0], te::TrackItem::Type::step, "L", te::EditTimeRange (te::BeatPosition(), te::BeatDuration::fromBeats (4))));
+            se.setLaneNotes (se.laneNotes()); ok (live != nullptr && live->getChannels()[0]->noteNumber.get() == 60 && live->getChannels()[3]->noteNumber.get() == 99, "NOTES: the patterns in LIVE too");
+            /* remembered: a new BEAT track with the same plugin; another plugin and the K1T are left alone */
+            auto* second = se.newDrumRack(); ok (se.laneNotes() == usual, "NOTES: a new BEAT track has the K1T's");
+            se.setBeatInstrument (&d); auto want = by (24); want.set (3, 99); ok (se.laneNotes() == want, "NOTES: the same plugin on a new BEAT track, and its notes are there");
+            { auto* sc = se.stepClip(); sc->removeChannel (7); sc->insertNewChannel (7); sc->getChannels()[7]->noteNumber = se.freeLaneNote (7); ok (se.laneNote (7) == want[7], "NOTES: a lane that comes back, too (" + String (se.laneNote (7)) + ")"); sc->insertNewChannel (8); sc->getChannels()[8]->noteNumber = se.freeLaneNote (8); ok (se.laneNote (8) == 64, "NOTES: one more lane, the next free one, beside the others (" + String (se.laneNote (8)) + ")"); }
+            auto* third = se.newDrumRack(); se.setBeatInstrument (&d2); ok (se.laneNotes() == usual, "NOTES: another plugin does not get them"); se.setBeatInstrument (nullptr); ok (se.laneNotes() == usual && ! se.ownNotes(), "NOTES: back to the K1T");
+            for (auto* x : { third, second, bt }) se.deleteTrack (x); known.removeType (d); known.removeType (d2);
+            if (before.isNotEmpty()) kept.replaceWithText (before); else kept.deleteFile(); if (auto* k = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, keep))) se.selectTrack (k); wait (60);
+        }
 
         /* ---- a clip under the last track, Del on a track, the panel below */
         v.setView (1); wait (150);

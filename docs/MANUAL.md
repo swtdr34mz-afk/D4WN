@@ -88,6 +88,8 @@ its SEQ view) or D4WN's rack.
 
 **Several drum machines at once**: drag the next one from DRUM on the right under the tracks (or right-click it: ADD NEW TRACK) - it gets a BEAT track of its own with its own pattern, the first one stays. An empty BEAT track is used first. To swap a machine, drag the new one onto its track. DRUMS shows the BEAT track that is selected; RACKS switches there.
 
+**Drums on other keys**: another plugin's drums may begin on C3 instead of C1. **NOTES** beside RACKS moves all of them at once: the arrows an octave, the mouse wheel a semitone, a click for more (the first drum on any C, one key after the other, back to the usual notes). Right-click a lane: **Note it plays** sets a single one, **Notes of all drums** has the same as NOTES. D4WN remembers the notes for each plugin: a new BEAT track with it starts with them. The K1T and the linked SWTD machines keep their own.
+
 ## TRACK
 The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:
 duplicate, move, rename, delete with everything in it) and the **CHORDS** lane (double-click: a chord; right-click:

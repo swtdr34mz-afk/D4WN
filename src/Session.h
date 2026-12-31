@@ -195,6 +195,14 @@ public:
     te::AudioTrack* notesFrom (te::AudioTrack&) const;           /* this track plays the notes of that one as well */
     bool setNotesFrom (te::AudioTrack&, te::AudioTrack* giver);  /* false: it would go round in a circle */
     void setLaneNote (int ch, int note);                         /* the note a drum lane plays, in every pattern */
+    /* all of them at once. Only where the notes are yours to choose: the K1T and a linked machine keep their own */
+    bool ownNotes() const;
+    Array<int> laneNotes() const;
+    void setLaneNotes (const Array<int>&);                       /* lane by lane; 0, or a shorter list: that one stays */
+    int moveLaneNotes (int semitones);                           /* the whole set, its distances stay; how far it went */
+    Array<int> notesRemembered (const String& instrument) const; /* what this instrument had last, in any song */
+    static Array<int> usualNotes();                              /* the K1T's: C1, D1, D#1 ... */
+    Array<te::StepClip*> rackPatterns() const;                   /* the rack's patterns in the song and in LIVE */
     te::MidiClip* addClip (te::AudioTrack&, te::BeatPosition start, te::BeatDuration length);
 
     /* plugins: our own (swtdr34mz) first */
@@ -398,7 +406,7 @@ public:
     std::vector<std::function<void()>> beforeSongChange;             /* let go of the old song's plugins (docked editors) */                                                 /* the rack lane the inspector shows */
     KitPlugin* ensureKit();                                           /* an old song's sampler becomes a kit */
     te::Plugin::Ptr newKit (bool withDrums);
-    int freeLaneNote() const;
+    int freeLaneNote (int lane = -1) const;
     bool sliceLoop (const File&, const std::vector<double>& startsSeconds, double loopSeconds, double bpm, bool replace);
     void duplicateLane (int ch);
     void laneToOwnTrack (int ch);

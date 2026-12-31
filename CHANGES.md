@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- BEAT with another drum plugin: NOTES in the drum rack moves the notes of all drums at once. The arrows go up or down an octave (C1 to C3 in two clicks), the mouse wheel a semitone, a click opens more: the first drum on any C, one key after the other, or back to the usual notes
+- D4WN remembers these notes for each drum plugin, single lanes you set by hand too. A new BEAT track with the same plugin starts with them, in every song
+- Fixed: with 128 steps the button of the last page (113-128) was hidden under RACKS on smaller screens. The buttons move closer together now when there is little room
 
 ## 16.6
 - STIMMBRUCH has a new knob, BEND: circuit bending for your voice. A little of it and now and then a note leaps or hangs, all the way up it stutters, jumps and drags like a broken speech chip. It goes in time with your song and every leap lands on a note of its key. The same place always sounds the same, in the export too. It starts at OFF, so your songs sound as before
