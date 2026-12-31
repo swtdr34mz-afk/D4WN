@@ -1351,7 +1351,8 @@ void DockedPlugin::resized()
 void DockedPlugin::followWindow()
 {
    #if JUCE_LINUX
-    if (editor != nullptr) for (auto* c : editor->getChildren()) if (auto* x = dynamic_cast<XEmbedComponent*> (c)) x->updateEmbeddedBounds();
+    if (editor == nullptr || ! getLocalBounds().expanded (2).contains (editor->getBounds())) return;      /* its room has moved and got smaller: it goes along when it has its new size, or it would lie over the bar at the bottom */
+    for (auto* c : editor->getChildren()) if (auto* x = dynamic_cast<XEmbedComponent*> (c)) x->updateEmbeddedBounds();
    #endif
 }
 
