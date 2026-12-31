@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.3
 - Fixed: in the K1T drum synth the LFO always began again with every hit, even with RETRIG off. It runs on between the hits now, as on the hardware, so every hit catches it somewhere else. RETRIG on starts it anew, as before
 - Fixed: LFO SYNC in the K1T drum synth follows the tempo of your song. It was stuck at 120 BPM
 
