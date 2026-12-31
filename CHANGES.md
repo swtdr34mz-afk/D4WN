@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.1
 - The mixer on any controller with faders: SETUP > CONTROLLERS, click FADERS and move them once from left to right. Pans, mutes, solos, REC, the MASTER and BANK buttons for more channels too, or right-click a fader in MIX for that channel alone. It is kept for every song, a small number shows which fader moves which channel, and nothing jumps: a fader waits until it meets the channel. The nanoKONTROL2 works at once
 - LIVE: right-click a clip or a scene to put it into the arrangement, from the playhead on, behind what is there already
 
