@@ -234,6 +234,15 @@ static float lfoCalc (LxrVoice* v)   /* lfo.c lfo_calc */
 	}
 }
 
+void lxr_lfoState (const LxrVoice* v, uint32_t* phase, float* rnd) { *phase = v->lfoPhase; *rnd = v->lfoRnd; }
+
+void lxr_lfoResume (LxrVoice* v, uint32_t phase, float rnd, double blocks)
+{
+	const double rounds = phase / 4294967296.0 + (blocks > 0 ? blocks : 0) * (v->lfoInc / 4294967296.0);
+	v->lfoPhase = (uint32_t) ((rounds - floor (rounds)) * 4294967295.0);
+	v->lfoRnd = rounds >= 1.0 ? GetRngValue() / 4294967295.f : rnd;      /* the random wave: a new value in every round */
+}
+
 /* the firmware's start phases: sine from its peak region, the wavetables at a quarter (offset mode moves them) */
 static void startPhase (OscInfo* o, float offset, int sinePlus)
 {

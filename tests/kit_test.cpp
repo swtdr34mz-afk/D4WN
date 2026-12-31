@@ -393,6 +393,38 @@ int main()
             CHECK (std::abs (level (b, 2) - level (a, 2)) < 2.0, "the hit after it is the lane's own again");
         }
     }
+    /* the LFO between hits (reported: RETRIG off behaved like on, a voice that had died away began at 0 again). On VOLUME, a
+       rising saw, short hits that are long over before the next: their level IS the LFO */
+    for (int m : { (int) kit::M_EDRUM, (int) kit::M_ESNARE, (int) kit::M_ECYMBAL, (int) kit::M_EHAT })
+    {
+        auto choice = [] (int c, int of) { return ((float) c + 0.5f) / (float) of; };
+        auto levels = [&] (bool retrig, int sync, double bpm, int hits)
+        {
+            kit::Engine e; e.prepare (sr); e.numPads = 1; e.pads[0].note = 36; e.pads[0].machine = m;
+            auto* k = e.pads[0].k;
+            k[kit::MDECAY] = 0.08f; k[kit::EVOL] = 1.0f; k[kit::ELFOWAVE] = choice (2, 8); k[kit::ELFOSYNC] = choice (sync, 12); k[kit::ELFOFREQ] = 0.136f;      /* about 0.5 Hz */
+            k[kit::ELFOAMT] = 1.0f; k[kit::ELFODEST] = choice (LP_VOL + 1, LP_LFOFREQ + 1); k[kit::ELFORETRIG] = retrig ? 1.0f : 0.0f; k[kit::ELFOOFF] = 0.5f;
+            std::vector<float> out, l (4800), r (4800);
+            for (int h = 0; h < hits; ++h)
+            {
+                e.noteOn (0, 1.0f);
+                float peak = 0;
+                for (int b = 0; b < 5; ++b) { std::fill (l.begin(), l.end(), 0.0f); std::fill (r.begin(), r.end(), 0.0f); e.render (l.data(), r.data(), 4800, bpm); for (float x : l) peak = std::max (peak, std::abs (x)); }      /* 0.5 s at 48 kHz */
+                CHECK (e.activeVoices() == 0, "LFO test: the hit is over before the next one");
+                out.push_back (peak);
+            }
+            return out;
+        };
+        auto spread = [] (const std::vector<float>& x) { return (*std::max_element (x.begin(), x.end()) - *std::min_element (x.begin(), x.end())) / (*std::max_element (x.begin(), x.end()) + 1e-9f); };
+        auto apart = [] (const std::vector<float>& x, size_t by) { float d = 0; for (size_t i = 0; i + by < x.size(); ++i) d = std::max (d, std::abs (x[i] - x[i + by])); return d / (*std::max_element (x.begin(), x.end()) + 1e-9f); };
+        auto show = [] (const char* n, const std::vector<float>& x) { std::printf ("  %-22s", n); for (float v : x) std::printf (" %.2f", v); std::printf ("\n"); };
+        const auto on = levels (true, 0, 120, 8), off = levels (false, 0, 120, 8), s120 = levels (false, 3, 120, 16), s60 = levels (false, 3, 60, 16);
+        std::printf ("LFO on %s\n", kit::machineName (m)); show ("RETRIG on", on); show ("RETRIG off", off); show ("SYNC 1 bar, 120 BPM", s120); show ("SYNC 1 bar, 60 BPM", s60);
+        CHECK (spread (on) < 0.2f, "RETRIG on: every hit the same");
+        CHECK (spread (off) > 0.5f, "RETRIG off: the LFO runs on, the hits differ");
+        CHECK (apart (s120, 4) < 0.2f && apart (s120, 2) > 0.3f, "SYNC at 120 BPM: round after four hits");
+        CHECK (apart (s60, 8) < 0.2f && apart (s60, 4) > 0.3f, "SYNC follows the song: at 60 BPM round after eight");
+    }
     std::printf (fails == 0 ? "kit: all good\n" : "kit: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }

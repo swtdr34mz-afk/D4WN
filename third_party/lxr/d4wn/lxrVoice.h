@@ -37,6 +37,10 @@ void lxr_init (LxrVoice* v, int type);
 void lxr_set (LxrVoice* v, int param, int value);   /* only does work when the value changes */
 void lxr_trigger (LxrVoice* v, int velocity, int note);
 void lxr_setBpm (LxrVoice* v, float bpm);          /* for synced LFOs */
+/* On the hardware the LFO runs on while the voice is silent. Here a voice is thrown away when it has died, so its LFO is
+ * read before that (state) and handed to the next hit (resume, `blocks` of LXR_BLOCK samples later, before lxr_trigger). */
+void lxr_lfoState (const LxrVoice* v, uint32_t* phase, float* rnd);
+void lxr_lfoResume (LxrVoice* v, uint32_t phase, float rnd, double blocks);
 /* the next LXR_BLOCK samples at LXR_RATE, as floats; returns 0 once the voice has died away */
 int  lxr_render (LxrVoice* v, float* out);
 const char* lxr_transientName (int w);
