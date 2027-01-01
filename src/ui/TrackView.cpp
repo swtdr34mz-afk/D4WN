@@ -2645,7 +2645,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     docked.onSwapped = [this] (te::Plugin& p) { if (lower != pluginT || ! showPlugin (p)) closePlugin(); };
     for (auto* b : { &popOut, &sizeBtn, &sideBtn }) { addChildComponent (b); b->textHeight = 11.0f; }
     sideBtn.onClick = [this] { setPanelSide ((panelSide() + 1) % 3); };
-    sideBtn.setTooltip ("Where the panel stands: in the MIDDLE, LEFT or RIGHT. Left and right the song goes on beside it, to work there too. Pull it up and it gets wider; when only a strip is left it takes the whole width");
+    sideBtn.onRightClick = [this] { sideMenu(); };
+    sideBtn.setTooltip ("Where this plugin's panel stands: in the MIDDLE, LEFT or RIGHT. Each plugin keeps its own place, right-click: all of them. Left and right the song goes on beside it, to work there too. Pull it up and it gets wider; when only a strip is left it takes the whole width");
     sizeBtn.setTooltip ("The size of this panel: FIT fills the zone, a fixed size stays readable (scroll if the zone is smaller)");
     sizeBtn.onClick = [this] { sizeMenu(); };
     popOut.text = "FLOAT";
@@ -2970,8 +2971,32 @@ bool TrackView::placeBeside (Rectangle<int> r)
 
 void TrackView::setPanelSide (int side)
 {
-    s_.setUiSetting ("panelSide", side);
+    if (docked.shown() == nullptr) return;
+    s_.setUiSetting (sideKey (docked.shown()), side);
     setLower (lower); docked.repaint(); repaint();
+}
+
+void TrackView::setAllPanelSides (int side)
+{
+    s_.forgetUiSettings ("panelSide.");
+    s_.setUiSetting ("panelSideAll", side);
+    setLower (lower); docked.repaint(); repaint();
+}
+
+void TrackView::sideMenu()
+{
+    if (docked.shown() == nullptr) return;
+    static const char* names[] = { "MIDDLE", "LEFT", "RIGHT" };
+    PopupMenu m, all;
+    m.addSectionHeader (docked.shown()->getName());
+    for (int i = 0; i < 3; ++i)
+    {
+        m.addItem (names[i], true, panelSide() == i, [this, i] { setPanelSide (i); });
+        all.addItem (names[i], [this, i] { setAllPanelSides (i); });
+    }
+    m.addSeparator();
+    m.addSubMenu ("Every plugin", all);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (sideBtn));
 }
 
 void TrackView::closePlugin()

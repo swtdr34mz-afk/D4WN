@@ -120,7 +120,7 @@ struct TakesTest
             const auto middle = look();
             for (int side : { 1, 2 })
             {
-                tv.setPanelSide (side); wait (400); const auto d = tv.docked.getBounds(), a = arr.getBounds(); const String n = side == 1 ? "LEFT" : "RIGHT"; auto* e = editorNow();
+                tv.setAllPanelSides (side); wait (400); const auto d = tv.docked.getBounds(), a = arr.getBounds(); const String n = side == 1 ? "LEFT" : "RIGHT"; auto* e = editorNow();
                 ok (d.getHeight() == tall && d.getWidth() < full - 180 && a.getBottom() == d.getBottom() && (side == 1 ? d.getX() == a.getX() + arr.headerW : d.getRight() == a.getRight() - SongBar::thick), n + ": as wide as the panel, the song beside it: " + d.toString() + " on " + a.toString());
                 ok (e != nullptr && std::abs (e->getWidth() - was.x) <= 2 && std::abs (e->getHeight() - was.y) <= 2 && tv.docked.getLocalBounds().contains (e->getBounds()), n + ": the panel is as big as in the middle");
                 if (const auto now = look(); ! middle.empty() && now.size() == middle.size()) ok (Film::apart (now, middle) < 0.25, n + ": its window has gone there too, the same picture (" + String (Film::apart (now, middle), 2) + ")");
@@ -131,7 +131,7 @@ struct TakesTest
             }
             click (*ts[1]); wait (500); { auto* e = editorNow(); ok (e != nullptr && tv.docked.getLocalBounds().contains (e->getBounds()) && tv.docked.getRight() == arr.getRight() - SongBar::thick, "RIGHT: the next track's panel stands there too, " + tv.docked.getBounds().toString()); }
             tv.layout.setItemPosition (1, 104); tv.resized(); tv.bar.onMoved(); wait (300); const bool wide = tv.docked.getWidth() == tv.getWidth(); ok (wide || arr.getWidth() - arr.headerW - tv.docked.getWidth() >= 180, "pulled up high: the whole width, or room enough beside it (" + String (tv.docked.getWidth()) + ")");
-            tv.setPanelSide (0); wait (300); ok (tv.docked.getWidth() == full && arr.getBottom() <= tv.bar.getY() && arr.coveredBelow == 0, "MIDDLE: as before");
+            tv.setAllPanelSides (0); wait (300); ok (tv.docked.getWidth() == full && arr.getBottom() <= tv.bar.getY() && arr.coveredBelow == 0, "MIDDLE: as before");
             clean ("MIDDLE");
             tv.showZone (true); click (*ts[0]); wait (400);
         }
@@ -343,6 +343,25 @@ struct TakesTest
             se.setLaneMuted (1, true); se.setLaneNote (1, 62); se.setLaneMuted (1, false);
             ok (se.laneNote (1) == 62, "drums: also while it is muted"); se.setLaneNote (1, was);
         }
+        /* ---- where a plugin's panel stands: every one starts in the middle and keeps its own place */
+        {
+            auto& tv = v.track; const auto keep = se.selectedTrack() != nullptr ? se.selectedTrack()->itemID : te::EditItemID(); const int allWas = se.uiSetting ("panelSideAll", 0);
+            v.setView (1); se.forgetUiSettings ("panelSide."); se.setUiSetting ("panelSideAll", 0); se.setUiSetting ("panelSide", 2);      /* (what 16.6 had written) */
+            te::Plugin *one = nullptr, *two = nullptr;
+            for (auto* t : se.tracks()) for (auto* p : t->pluginList) if (dynamic_cast<FourAmPlugin*> (p) != nullptr && one == nullptr) one = p; else if (dynamic_cast<KitPlugin*> (p) != nullptr && two == nullptr) two = p;
+            if (one == nullptr || two == nullptr) ok (false, "panel place: a 4AM and a K1T in the song");
+            else
+            {
+                auto show = [&] (te::Plugin& p) { const bool there = tv.showPlugin (p); wait (80); return there; };
+                ok (show (*one) && tv.panelSide() == 0 && tv.sideBtn.text == "MIDDLE", "panel place: a plugin starts in the MIDDLE (" + tv.sideBtn.text + ")");
+                tv.sideBtn.onClick(); wait (60); ok (tv.sideBtn.text == "LEFT", "panel place: a click, LEFT");
+                ok (show (*two) && tv.sideBtn.text == "MIDDLE", "panel place: another plugin still starts in the MIDDLE (" + tv.sideBtn.text + ")");
+                ok (show (*one) && tv.sideBtn.text == "LEFT", "panel place: the first one is where you put it");
+                tv.setAllPanelSides (2); wait (60); const bool r1 = tv.sideBtn.text == "RIGHT"; show (*two); ok (r1 && tv.sideBtn.text == "RIGHT", "panel place: every plugin RIGHT");
+                tv.setAllPanelSides (0); wait (60); const bool m2 = tv.sideBtn.text == "MIDDLE"; show (*one); ok (m2 && tv.sideBtn.text == "MIDDLE", "panel place: and all of them back in the MIDDLE");
+            }
+            se.forgetUiSettings ("panelSide"); se.setUiSetting ("panelSideAll", allWas); tv.closePlugin(); if (auto* k = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, keep))) se.selectTrack (k); wait (60);
+        }
         /* ---- the notes of all drums at once: another plugin plays the beat */
         {
             const auto keep = se.selectedTrack() != nullptr ? se.selectedTrack()->itemID : te::EditItemID(); auto* bt = se.newDrumRack(); v.setView (1); v.track.setLower (TrackView::drumsT); wait (150);
@@ -352,7 +371,9 @@ struct TakesTest
             se.setBeatInstrument (&d); wait (150); const auto usual = Session::usualNotes();
             ok (se.ownNotes() && rk.noteBtn.isVisible() && rk.noteUp.isVisible() && rk.noteDown.isVisible() && rk.noteBtn.text == "NOTES C1", "NOTES: another plugin, and there it is (" + rk.noteBtn.text + ")");
             ok (! rk.noteDown.getBounds().intersects (rk.noteBtn.getBounds()) && ! rk.noteUp.getBounds().intersects (rk.noteBtn.getBounds()) && ! rk.noteUp.getBounds().intersects (rk.racksBtn.getBounds()) && rk.noteUp.getRight() < rk.racksBtn.getX(), "NOTES: beside RACKS, nothing on top of it"); picture (v, "hands-drumnotes.png");
-            { rk.steps128.onClick(); wait (80); bool free = true; for (auto& b : rk.pageBtn) for (auto* q : { &rk.noteDown, &rk.noteBtn, &rk.noteUp }) free = free && ! (b.isVisible() && q->isVisible() && b.getBounds().intersects (q->getBounds())); ok (rk.pageBtn[7].isVisible() && rk.pageBtn[7].getRight() <= rk.racksBtn.getX(), "128 steps: the eighth page is not under RACKS (" + rk.pageBtn[7].getBounds().toString() + ")"); ok (free, "NOTES: eight pages, nothing on top of them (" + String ((int) rk.noteBtn.isVisible()) + ", " + String ((int) rk.noteUp.isVisible()) + ")"); picture (v, "hands-drumnotes-8.png"); rk.steps16.onClick(); wait (80); }
+            { rk.steps128.onClick(); wait (80); bool free = true; for (auto& b : rk.pageBtn) for (auto* q : { &rk.noteDown, &rk.noteBtn, &rk.noteUp }) free = free && ! (b.isVisible() && q->isVisible() && b.getBounds().intersects (q->getBounds())); ok (rk.pageBtn[7].isVisible() && rk.pageBtn[7].getRight() <= rk.racksBtn.getX(), "128 steps: the eighth page is not under RACKS (" + rk.pageBtn[7].getBounds().toString() + ")"); ok (free, "NOTES: eight pages, nothing on top of them (" + String ((int) rk.noteBtn.isVisible()) + ", " + String ((int) rk.noteUp.isVisible()) + ")"); picture (v, "hands-drumnotes-8.png");
+              v.demoDesk(); wait (150); ok (v.track.deskShown() && rk.pageBtn[7].isVisible() && rk.pageBtn[7].getRight() <= rk.racksBtn.getX(), "128 steps: nor with the control room open (" + rk.pageBtn[7].getBounds().toString() + ", RACKS at " + String (rk.racksBtn.getX()) + ")"); picture (v, "hands-drumnotes-desk.png"); v.showInstruments(); wait (150);
+              rk.steps16.onClick(); wait (80); }
             auto by = [&] (int n) { auto x = usual; for (auto& k : x) k += n; return x; };
             rk.noteUp.onClick(); rk.noteUp.onClick(); wait (60); ok (se.laneNotes() == by (24) && rk.noteBtn.text == "NOTES C3", "NOTES >: twice, all drums from C1 to C3");
             { const auto p = rk.noteBtn.getBounds().getCentre().toFloat(); MouseWheelDetails w; w.deltaX = 0; w.deltaY = 0.2f; w.isReversed = w.isSmooth = w.isInertial = false; rk.mouseWheelMove (ev (rk, p, p), w); } ok (se.laneNotes() == by (25), "NOTES: the wheel, a semitone");

@@ -2022,6 +2022,12 @@ void Session::stop()
 }
 
 int Session::uiSetting (const String& key, int fallback) const { return playSettings().getIntValue ("ui." + key, fallback); }
+void Session::forgetUiSettings (const String& beginning)
+{
+    auto& f = playSettings();
+    for (auto& k : StringArray (f.getAllProperties().getAllKeys())) if (k.startsWith ("ui." + beginning)) f.removeValue (k);
+    f.saveIfNeeded();
+}
 void Session::setUiSetting (const String& key, int value) { playSettings().setValue ("ui." + key, value); playSettings().saveIfNeeded(); }
 
 te::AudioTrack* Session::armForRecord()

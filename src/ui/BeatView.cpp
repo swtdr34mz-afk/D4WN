@@ -321,7 +321,12 @@ void ChannelRack::resized()
     racksBtn.setBounds (row2.removeFromRight (tight ? 58 : 76));
     row2.removeFromRight (4);
     /* the pages end before RACKS and leave room for NOTES: narrow ones show only their number */
-    { const int np = numPages(), room = row2.getRight() - nameW - 14 - (s.ownNotes() ? 148 : 0); pageW = jlimit (24, 66, room / np - 4); }
+    {
+        const int np = numPages(), room = row2.getRight() - nameW - 14;
+        pageW = (room - (s.ownNotes() ? 148 : 0)) / np - 4;
+        if (pageW < 24) pageW = room / np - 4;      /* no room for NOTES then: the pages take it all (right-click a lane has the same) */
+        pageW = jlimit (16, 66, pageW);
+    }
     placeNotes (row2);
 
     fitRows();
