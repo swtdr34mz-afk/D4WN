@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 17.0
 - BEAT: with a synth open below, a click on a track's name brings that track's synth, as in TRACK. A click on one of the drums brings the drum machine. The next click on the same name folds the track, as before
 - MIX: the word WAVE is there on laptop screens too, and a click on it shows the wave of every channel. The EQ and the inserts make room for it. Up to now it came only on tall screens, and a click on the word could do nothing at all
 - Mac: my plugins are listed once now, also after you scanned the Audio Units. D4WN takes the VST3, or the Audio Unit if that is the only one you have. Songs open as they are. Plugins of other makers that are there in both formats say AU or VST3
