@@ -561,7 +561,23 @@ struct TakesTest
                 for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == syn) { const auto c = bg.button (row, 5).getCentre(); bg.mouseDown (ev (bg, c, c)); bg.mouseUp (ev (bg, c, c)); break; }
                 wait (120); ok (tv.beatShown() && tv.openPlugin() == instrumentOf (*syn), "small synth: in BEAT too"); picture (v, "hands-synth-beat.png");
                 for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == syn) { const auto c = bg.button (row, 5).getCentre(); bg.mouseDown (ev (bg, c, c)); bg.mouseUp (ev (bg, c, c)); break; }
-                wait (80); ok (tv.lowerTab() < 0, "small synth: and closed in BEAT"); v.setView (1); v.setBounds (shape); wait (100); tv.setLower (TrackView::mixT);
+                wait (80); ok (tv.lowerTab() < 0, "small synth: and closed in BEAT");
+                {   /* a user's report: in TRACK a click on a track's name brings its synth into the area below, in BEAT each had to be opened by hand */
+                    auto* two = se.addTrack (nullptr); wait (80); bg.ensure();
+                    auto clickHead = [&] (te::AudioTrack* t) { bg.ensure(); for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == t) { const Point<float> p (60.0f, (float) bg.yOf (row) + 8.0f); bg.mouseDown (ev (bg, p, p)); bg.mouseUp (ev (bg, p, p)); break; } wait (80); };
+                    const bool f1 = BeatGrid::folded (*syn), f2 = BeatGrid::folded (*two);
+                    clickHead (two); ok (tv.lowerTab() < 0 && BeatGrid::folded (*two) != f2, "BEAT: nothing open below, a click on a name only folds"); clickHead (two);
+                    tv.pressSound (*syn); wait (80); clickHead (two); ok (tv.openPlugin() == instrumentOf (*two) && se.selectedTrack() == two && BeatGrid::folded (*two) == f2, "BEAT: a synth is open, a click on another track's name brings that one's");
+                    clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) == f1, "BEAT: and back"); clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) != f1, "BEAT: the next click on it folds, as ever"); clickHead (syn);
+                    if (auto* bt = se.beatTrack())
+                    {
+                        const bool f3 = BeatGrid::folded (*bt); clickHead (bt); ok (dynamic_cast<KitPlugin*> (tv.openPlugin()) != nullptr && BeatGrid::folded (*bt) == f3, "BEAT: the drum machine's too"); clickHead (syn); bg.ensure();
+                        for (auto row : bg.rows) if (row.kind == BeatGrid::Row::lane && row.t == bt) { const Point<float> p (60.0f, (float) bg.yOf (row) + 6.0f); bg.mouseDown (ev (bg, p, p)); bg.mouseUp (ev (bg, p, p)); break; }
+                        wait (80); ok (dynamic_cast<KitPlugin*> (tv.openPlugin()) != nullptr, "BEAT: a click on one of its drums as well"); picture (v, "hands-beat-follows.png");
+                    }
+                    tv.setLower (TrackView::editT); clickHead (two); ok (tv.lowerTab() == TrackView::editT, "BEAT: NOTES stays NOTES"); tv.setLower (-1); se.edit->deleteTrack (two); se.selectTrack (syn); wait (80);
+                }
+                v.setView (1); v.setBounds (shape); wait (100); tv.setLower (TrackView::mixT);
             }
             {   /* the area at the bottom, pulled up high: as tall as that with every track */
                 const auto shape = v.getBounds(); v.setSize (1580, 1000); wait (60);
@@ -796,7 +812,12 @@ struct TakesTest
                     se.setMode (full ? Session::Mode::pro : Session::Mode::beginner); v.applyMode(); v.setSize (h == 700 ? 1200 : 1580, h); wait (120);
                     ok (dr.overlaps().isEmpty(), "CONTROL ROOM: nothing overlaps, " + String (full ? "PRO " : "BEGINNER ") + String (h) + " " + dr.overlaps());
                     if (h != 1200 || full) { dr.demoMeters(); picture (v, "hands-desk-" + String (full ? "pro-" : "beginner-") + String (h) + ".png"); }
-                    if (h == 1200 && full) { ok (dr.foldTest(), "CONTROL ROOM: PRE opens and closes with a click"); v.setView (2); wait (100); ok (v.mixer().foldTest(), "MIX: PRE opens and closes with a click"); v.setView (1); wait (60); }
+                    if (h == 1200 && full) { ok (dr.foldTest(), "CONTROL ROOM: PRE opens and closes with a click"); v.setView (2); wait (100); ok (v.mixer().foldTest(), "MIX: PRE opens and closes with a click");
+                        {   /* a user's report: no way to switch the waves on. On a laptop's screen the word was not there, or a click did nothing */
+                            const auto was = v.getBounds(); for (int tall : { 1200, 1000, 900, 860, 820, 780, 740 }) { v.setSize (1440, tall); wait (80); const auto bad = v.mixer().waveTest(); ok (bad.isEmpty(), "MIX: WAVE at 1440 x " + String (tall) + (bad.isEmpty() ? String (" opens and closes") : ": " + bad)); }
+                            v.setBounds (was); wait (80);
+                        }
+                        v.setView (1); wait (60); }
                     ok (! dr.masteringButton() && ! v.mixer().masterShown(), "CONTROL ROOM: one MASTER, no OPEN MASTERING");
                     tk.showSide (false); wait (60); ok (v.mixer().masterShown() && v.mixer().pressMaster().isEmpty(), "MIX under the song: its MASTER again, without OPEN MASTERING");
                     v.setView (2); wait (60); tk.showSide (true); wait (60); ok (v.mixer().masterShown() && v.mixer().masterGate()->isVisible(), "the big MIX: MASTER and OPEN MASTERING"); v.setView (1); wait (60); ok (! v.mixer().masterShown(), "back in TRACK: one MASTER");

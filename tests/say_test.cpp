@@ -218,7 +218,67 @@ int main()
     c ("write house chords", "IDEA writes CHORDS in the style of HOUSE");
     c ("erstelle Techno Schlagzeug", "IDEA writes DRUMS in the style of TECHNO");
 
+    /* the way people talk (1.1.2027, two blind rounds of sentences nobody had seen while the rules were written) */
+    c ("lösch das Cello", "! No track is called \"Cello\"");
+    c ("schmeiß die Percussion raus", "! There is no track for \"Percussion\" in this song");
+    c ("delete silence", "-");
+    c ("get rid of the hats", "Deletes HATS");
+    c ("delete the hats foobar", "! I don't know \"foobar\"");
+    c ("solo grad kick und bass", "Solos KICK, BASS");
+    c ("group kick, snare n hats pls", "Groups KICK, SNARE, HATS as DRUMS");
+    c ("group both vocal tracks", "Groups LEAD VOX, BACKING VOX as VOCALS");
+    c ("TIMEZONE auf die lead vox legen", "Puts TIMEZONE on LEAD VOX   (I don't know \"legen\")");
+    c ("TIMEZONE lecker auf lead vox legen", "! I don't know \"lecker\", \"legen\"");
+    c ("mute foobar and kick", "! No track is called \"foobar\"");
+    c ("nur drums und bass hören", "Solos KICK, SNARE, HATS, BASS");
+    c ("I just want to hear drums and bass for a moment", "Solos KICK, SNARE, HATS, BASS");
+    c ("i dont wanna hear the guitar right now", "Mutes Gitarre links");
+    c ("I can't hear the singer over the guitar", "Turns up LEAD VOX by 3 dB (0 dB to +3 dB)");
+    c ("the guitar gets buried", "Turns up Gitarre links by 3 dB (0 dB to +3 dB)");
+    c ("mach den Bass weg", "Mutes BASS");
+    c ("mach den Bass fetter", "-");      /* the bass that is there, not a new one */
+    c ("hats zu laut", "Turns down HATS by 2 dB (0 dB to -2 dB)");
+    c ("snare too quiet", "Turns up SNARE by 2 dB (0 dB to +2 dB)");
+    c ("snare nicht laut genug", "Turns up SNARE by 2 dB (0 dB to +2 dB)");
+    c ("nicht so laut die Gitarre", "Turns down Gitarre links by 2 dB (0 dB to -2 dB)");
+    c ("make the snare half as loud", "Turns down SNARE by 6 dB (0 dB to -6 dB)");
+    c ("too much bass", "Turns down BASS by 2 dB (-3 dB to -5 dB)");
+    c ("turn the bass down to -12 db", "Sets BASS to -12 dB");
+    c ("die Hi-Hats nerven, leiser, aber nicht ganz weg", "Turns down HATS by 2 dB (0 dB to -2 dB)");
+    c ("mute everything but not the kick", "Mutes SNARE, HATS, BASS, LEAD, PAD, LEAD VOX, BACKING VOX, Gitarre links");
+    c ("unmute everything on the bass", "Unmutes BASS");
+    c ("Gitarre links lauter", "Turns up Gitarre links by 2 dB (0 dB to +2 dB)");      /* "links" belongs to the name */
+    c ("schieb die Gitarre links ganz nach rechts", "Pans Gitarre links 100 % to the right");
+    c ("pan guitar hard left", "Pans Gitarre links 100 % to the left");
+    c ("pan Gitarre links to -60", "Pans Gitarre links 60 % to the left");
+    c ("snare wieder mittig", "Pans SNARE to the centre");
+    c ("half the tempo", "Sets the tempo from 120 to 60 BPM");
+    c ("halftime feel, halve the tempo", "Sets the tempo from 120 to 60 BPM");
+    c ("bring the tempo down to 90", "Sets the tempo from 120 to 90 BPM");
+    c ("mach den Song ein kleines bisschen schneller", "Sets the tempo from 120 to 124 BPM");
+    c ("put the backing vox far away in a huge room", "Sends BACKING VOX to the reverb, 50 %");
+    c ("zu viel Hall auf dem Pad", "Less reverb on PAD: 30 % to 15 %");
+    c ("lead vox reverb 15", "Sends LEAD VOX to the reverb, 15 %");
+    c ("PAD knochentrocken", "Takes the reverb off PAD");
+    c ("der Bass und die Kick kämpfen gegeneinander", "Ducks BASS whenever KICK plays");
+    c ("mach Platz für den Kick im Bass", "Ducks BASS whenever KICK plays");
+    c ("jedesmal wenn die kick kommt soll das pad kurz wegtauchen", "Ducks PAD whenever KICK plays");
+    c ("lead vox and pad are fighting", "Ducks PAD whenever LEAD VOX plays");
+    c ("bass soll nicht mehr wegducken", "Stops the ducking on BASS");
+    c ("die Stimme vom Sänger klingt total dumpf", "Opens ASSIST for LEAD VOX...");
+    c ("the kick is way too boomy", "Opens ASSIST for KICK...");
+    c ("the vocals sound dull", "? [LEAD VOX] [BACKING VOX]");
+    c ("everything sounds muddy", "! ASSIST listens to one channel at a time...");
+    for (auto* q : { "mud", "room", "space", "hall", "loud", "more", "speed", "far away", "can you hear me", "way out", "low cut" }) c (q, "-");
+
     /* two at once */
+    c ("bass lauter und pad leiser", "Turns up BASS by 2 dB (-3 dB to -1 dB), then turns down PAD by 2 dB (0 dB to -2 dB)");
+    c ("mute the bass and pan it left", "Mutes BASS, then pans BASS 50 % to the left");
+    c ("schieb die Gitarre ganz nach rechts und nenn sie Gitarre rechts", "Pans Gitarre links 100 % to the right, then renames Gitarre links to Gitarre rechts");
+    c ("everything with a voice in it 3 dB down, then put those in a group", "Turns down LEAD VOX, BACKING VOX by 3 dB, then groups LEAD VOX, BACKING VOX as VOCALS");
+    c ("Stell den Bass stumm und lass mich die Gitarre allein hören", "Mutes BASS, then solos Gitarre links");
+    c ("reverb and delay on the snare", "Sends SNARE to the reverb, 30 %, then sends SNARE to the delay, 30 %");
+    c ("rename bass to mute and solo", "Renames BASS to mute and solo");
     c ("mute drums and solo bass", "Mutes KICK, SNARE, HATS, then solos BASS");
     c ("gruppiere Drums und ducke Bass zum Kick", "Groups KICK, SNARE, HATS as DRUMS, then ducks BASS whenever KICK plays");
     c ("tempo 140, mute vocals", "Sets the tempo from 120 to 140 BPM, then mutes LEAD VOX, BACKING VOX");
@@ -250,6 +310,8 @@ int main()
     d ("mute", "! Which track?");
     d ("mute this", "! No track is selected");
     d ("mute audio 4", "Mutes AUDIO 4");
+    d ("kick and bass 1 are fighting", "Ducks BASS 1 on every kick of BEAT");
+    d ("synth 3 3 db louder", "Turns up SYNTH 3 by 3 dB (0 dB to +3 dB)");
 
     /* an answer to a question leads to the right plan */
     {

@@ -7,6 +7,27 @@
 #include "ui/Views.h"
 #include "ui/InstrumentIcons.h"
 
+#if JUCE_MAC && JUCE_MODULE_AVAILABLE_juce_opengl
+/* a panel that draws on the graphics card, four fields in four colours: as most big makers' do on a Mac, where the view itself stays empty (MacGrab.mm) */
+struct CardPanel : Component, private OpenGLRenderer
+{
+    CardPanel() { setOpaque (true); setSize (400, 260); gl.setRenderer (this); gl.setContinuousRepainting (true); gl.attachTo (*this); }
+    ~CardPanel() override { gl.detach(); }
+    void paint (Graphics&) override {}
+    void newOpenGLContextCreated() override {}
+    void openGLContextClosing() override {}
+    void renderOpenGL() override
+    {
+        using namespace ::juce::gl;
+        const double k = gl.getRenderingScale(); const int w = roundToInt (200 * k), h = roundToInt (130 * k); const float c[4][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 1, 0 } };
+        glEnable (GL_SCISSOR_TEST);
+        for (int i = 0; i < 4; ++i) { glScissor (i % 2 * w, i / 2 * h, w, h); glClearColor (c[i][0], c[i][1], c[i][2], 1); glClear (GL_COLOR_BUFFER_BIT); }
+        glDisable (GL_SCISSOR_TEST); ++frames;
+    }
+    OpenGLContext gl; std::atomic<int> frames { 0 };
+};
+#endif
+
 struct PhotosTest
 {
 static int run (MainView& v, const StringArray& args)
@@ -45,7 +66,27 @@ static int run (MainView& v, const StringArray& args)
     Array<File> found; StringArray blank;      /* blank=A,B: these show nothing on this machine (no OpenGL), so no photo may come of it */
     for (auto& x : args) if (x.startsWith ("blank=")) blank = StringArray::fromTokens (x.substring (6), ",", {});
     for (auto& x : args) if (x.startsWith ("plugins=")) found = File::getCurrentWorkingDirectory().getChildFile (x.substring (8)).findChildFiles (File::findFilesAndDirectories, false, "*.vst3");
+    Array<PluginDescription> all;
+    for (auto& f : found) { const auto l = se.scanPluginFiles ({ f }); if (ok (! l.isEmpty(), f.getFileName() + " is a plugin")) all.add (l[0]); }
+   #if JUCE_MAC && JUCE_MODULE_AVAILABLE_juce_opengl
     if (! found.isEmpty())
+    {
+        CardPanel panel; panel.setTopLeftPosition (80, 80); panel.addToDesktop (ComponentPeer::windowHasTitleBar); panel.setVisible (true); panel.toFront (true);
+        for (int i = 0; i < 50 && panel.frames < 5; ++i) wait (100);
+        wait (500); photo::Shot s; const bool got = grabPanel (panel.getWindowHandle(), s) && ! photo::empty (s);
+        auto at = [&] (double x, double y) { return ! s.ok() ? String ("-") : Colour (s.px[(size_t) (y * s.h) * (size_t) s.w + (size_t) (x * s.w)]).toDisplayString (false); };
+        const String seen = String (s.w) + " x " + String (s.h) + ": " + at (0.25, 0.25) + " " + at (0.75, 0.25) + " / " + at (0.25, 0.75) + " " + at (0.75, 0.75);
+        if (panel.frames > 0) ok (got && at (0.25, 0.25) != at (0.75, 0.25) && at (0.25, 0.25) != at (0.25, 0.75), "a panel on the graphics card: its photo (" + seen + ")"); else std::printf ("photos: this Mac draws no OpenGL, not tried\n");
+    }
+   #endif
+   #if JUCE_MAC
+    /* Audio Units (a user's report: no photo of them). Apple's own are on every Mac */
+    if (! found.isEmpty())
+        for (auto* id : { "AudioUnit:Synths/aumu,dls ,appl", "AudioUnit:Effects/aufx,nbeq,appl" })
+            for (auto* fm : se.engine.getPluginManager().pluginFormatManager.getFormats())
+                if (fm->getName() == "AudioUnit") { OwnedArray<PluginDescription> got; se.engine.getPluginManager().knownPluginList.scanAndAddFile (id, true, got, *fm); if (ok (! got.isEmpty(), String (id) + " is an Audio Unit")) all.add (*got[0]); }
+   #endif
+    if (! all.isEmpty())
     {
         const auto out = File::getCurrentWorkingDirectory().getChildFile ("photos"); out.createDirectory();
         if (const auto* d = Desktop::getInstance().getDisplays().getPrimaryDisplay()) v.setBounds (v.getLocalBounds().getIntersection (d->userBounds.toNearestIntEdges().withPosition (0, 0)));      /* on the screen as a whole */
@@ -53,11 +94,9 @@ static int run (MainView& v, const StringArray& args)
         v.setOpaque (true);      /* as in its real window: Windows shows no Direct2D panel inside a see-through one */
         v.addToDesktop (0); v.setVisible (true); v.toFront (true); v.setView (1); wait (400);
         auto* base = se.addTrack (nullptr);
-        for (auto& f : found)
+        for (const auto& d : all)
         {
-            const auto l = se.scanPluginFiles ({ f });
-            if (! ok (! l.isEmpty(), f.getFileName() + " is a plugin")) continue;
-            const auto d = l[0]; te::Plugin* p = nullptr;
+            const File f (File::isAbsolutePath (d.fileOrIdentifier) ? File (d.fileOrIdentifier) : File()); te::Plugin* p = nullptr;
             if (d.isInstrument) { if (auto* t = se.addTrack (&d)) { se.selectTrack (t); p = instrumentOf (*t); } }
             else { se.selectTrack (base); se.addEffect (*base, d); for (auto* q : base->pluginList) if (auto* x = dynamic_cast<te::ExternalPlugin*> (q)) if (x->desc.name == d.name) p = x; }
             if (! ok (p != nullptr, d.name + " is in the song")) continue;

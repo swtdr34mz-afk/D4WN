@@ -2370,6 +2370,41 @@ struct SamplerTab : Component, public FileDragAndDropTarget, private ChangeListe
     CapButton pages[3] { { "", 301 }, { "", 302 }, { "", 303 } };
 };
 
+}
+/* what was taught, by name: this track's knobs (LEARN), the controller itself (TEACH), the mixer's faders. Only what is there */
+PopupMenu forgetMenu (Session& s, std::function<void()> then)
+{
+    PopupMenu m;
+    auto add = [&] (const String& text, std::function<void()> f) { m.addItem (text, [f, then] { f(); if (then) then(); }); };
+    StringArray on;
+    for (int i = 0; i < 8; ++i) on.add (s.taughtName (i));
+    if (auto* t = s.selectedTrack(); t != nullptr && ! on.joinIntoString ({}).isEmpty())
+    {
+        m.addSectionHeader ("LEARNED ON " + t->getName().toUpperCase());
+        int n = 0;
+        for (int i = 0; i < 8; ++i) if (on[i].isNotEmpty()) { ++n; add ("Knob " + String (i + 1) + ":  " + on[i], [&s, i] { s.forgetLearnedKnobs (i); }); }
+        if (n > 1) add ("All of them", [&s] { s.forgetLearnedKnobs(); });
+    }
+    static const char* names[] = { "Its knobs", "PLAY", "STOP", "REC", "LOOP" };
+    int n = 0;
+    for (int i = 0; i < 5; ++i)
+        if (s.controllerTaught (i))
+        {
+            if (n++ == 0) m.addSectionHeader ("TAUGHT: " + s.surfaceName.toUpperCase());
+            add (names[i], [&s, i] { s.forgetController (i); });
+        }
+    if (n > 1) add ("All of it", [&s] { s.forgetController (-1); });
+    if (const auto mix = s.mixSummary(); mix.isNotEmpty())
+    {
+        m.addSectionHeader ("THE MIXER");
+        add ("Its faders and buttons  (" + mix + ")", [&s] { s.mixForget(); s.say ("The mixer's faders are forgotten"); });
+    }
+    if (m.getNumItems() == 0) m.addItem (1, "Nothing was taught yet", false);
+    return m;
+}
+
+namespace
+{
 /* REMOTE tab: the controller - found or not, the last thing it sent, what its 8 knobs drive on this track, LEARN */
 struct RemoteTab : Component, private Timer
 {
@@ -2381,8 +2416,8 @@ struct RemoteTab : Component, private Timer
         toPlugin.setTooltip ("On: the controller's knobs go to the plugin as MIDI (its own right-click MIDI learn works). Off: D4WN puts the plugin's main knobs on them");
         learn.onClick = [this] { s.startKnobLearn(); };
         learn.setTooltip ("LEARN (L): move a knob in a plugin, then turn a controller knob - that knob drives it on this track");
-        forget.onClick = [this] { s.forgetLearnedKnobs(); repaint(); };
-        forget.setTooltip ("This track's knobs go back to following the selection");
+        forget.onClick = [this] { forgetMenu (s, [me = Component::SafePointer<RemoteTab> (this)] { if (me != nullptr) me->repaint(); }).showMenuAsync (PopupMenu::Options().withTargetComponent (forget)); };
+        forget.setTooltip ("Take back what you taught: one knob of this track, the controller's knobs, PLAY, STOP, REC, LOOP, or the mixer's faders");
         rescan.onClick = [this] { s.surfaceScan(); repaint(); };
         rescan.setTooltip ("Look for the controller again (plugged in after D4WN started)");
         relearn.onClick = [this] { s.surfaceRelearn(); repaint(); };
@@ -2390,6 +2425,21 @@ struct RemoteTab : Component, private Timer
         startTimerHz (8);
     }
     void timerCallback() override { if (isShowing()) repaint(); }
+    Rectangle<int> cellOf (int i) const
+    {
+        const auto r = getLocalBounds().reduced (14, 10).withTrimmedTop (36 + 26 + 20 + 10 + 20);
+        const int cw = jmax (120, r.getWidth() / 4);
+        return { r.getX() + (i % 4) * cw, r.getY() + (i / 4) * 48, cw - 8, 42 };
+    }
+    void mouseDown (const MouseEvent& e) override      /* right-click a learned knob: it is free again */
+    {
+        for (int i = 0; i < 8 && e.mods.isPopupMenu(); ++i)
+            if (const auto name = s.taughtName (i); cellOf (i).contains (e.getPosition()) && name.isNotEmpty())
+            {
+                PopupMenu m; m.addItem ("Forget knob " + String (i + 1) + ":  " + name, [&x = s, i] { x.forgetLearnedKnobs (i); });
+                m.showMenuAsync (PopupMenu::Options().withMousePosition());
+            }
+    }
     void paint (Graphics& g) override
     {
         using namespace theme;
@@ -2406,10 +2456,9 @@ struct RemoteTab : Component, private Timer
         r.removeFromTop (10);
         auto* t = s.selectedTrack();
         print (g, t != nullptr ? "THE 8 KNOBS ON " + t->getName().toUpperCase() : String ("THE 8 KNOBS"), r.removeFromTop (20).toFloat(), Justification::centredLeft, 11.0f, TEXT);
-        const int cw = jmax (120, r.getWidth() / 4);
         for (int i = 0; i < 8; ++i)
         {
-            auto cell = Rectangle<int> (r.getX() + (i % 4) * cw, r.getY() + (i / 4) * 48, cw - 8, 42).toFloat();
+            auto cell = cellOf (i).toFloat();
             g.setColour (theme::dark (0xff15171b)); g.fillRoundedRectangle (cell, 5);
             const String learned = s.taughtName (i);
             const int v = sf.knobValue[(size_t) i].load();
@@ -2426,7 +2475,7 @@ struct RemoteTab : Component, private Timer
     }
     Session& s;
     CapButton toPlugin { "KNOBS TO PLUGIN", 315 };
-    CapButton learn { "LEARN", 311 }, forget { "FORGET KNOBS", 312 }, rescan { "FIND AGAIN", 313 }, relearn { "TEACH THE KNOBS", 314 };
+    CapButton learn { "LEARN", 311 }, forget { "FORGET ...", 312 }, rescan { "FIND AGAIN", 313 }, relearn { "TEACH THE KNOBS", 314 };
 };
 }
 
@@ -2578,6 +2627,12 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     arrange.synthShown = [this] { return lower == pluginT; };
     arrange.soundOpen = grid.soundOpen = [this] (te::AudioTrack& t) { return soundOpen (t); };
     arrange.pressSound = grid.pressSound = [this] (te::AudioTrack& t) { pressSound (t); };
+    grid.showSynth = [this] (te::AudioTrack& t) {
+        if (lower != pluginT) return false;
+        auto* was = docked.shown();
+        auto* p = was != nullptr && was->getOwnerTrack() == &t ? nullptr : instrumentOf (t);      /* (an effect of this track that is open stays) */
+        if (p != nullptr) openPluginWindow (*p);
+        return p != nullptr && docked.shown() != was; };
     arrange.openLower = [this] (bool on, te::AudioTrack* t) {
         if (on && lower < 0 && t != nullptr && pluginsDocked()) if (auto* p = instrumentOf (*t)) { openPluginWindow (*p); if (lower >= 0) return; }      /* its synth */
         if (! on) setLower (-1);
@@ -3045,6 +3100,7 @@ InstrumentZone::~InstrumentZone() { s.removeChangeListener (this); PluginLibrary
 void InstrumentZone::rebuild()
 {
     Array<Item> now;
+    const auto ours = s.swtdInstruments(), others = s.otherInstruments(), oursFx = s.swtdEffects(), othersFx = s.otherEffects();
     auto add = [&] (const PluginDescription& d, const String& on, bool ours)
     {
         Item it;
@@ -3057,10 +3113,10 @@ void InstrumentZone::rebuild()
         it.drum = on == icons::drumShelf;
         it.fx = fx;
         it.desc = d;
+        if (! ours) it.format = Session::formatIfTwice (fx ? othersFx : others, d);
         now.add (it);
     };
     /* all of them, one after the other: the tab shows its own, the search looks through all */
-    const auto ours = s.swtdInstruments(), others = s.otherInstruments(), oursFx = s.swtdEffects(), othersFx = s.otherEffects();
     { Array<PluginDescription> all (ours); all.addArray (others); all.addArray (oursFx); all.addArray (othersFx); tabs = icons::shelvesOf (all); }
     if (! tabs.contains (tab)) tab = tabs[0];
     for (auto& t : tabs)
@@ -3205,6 +3261,7 @@ void InstrumentZone::paint (Graphics& g)
     {
         const auto& it = items.getReference (p.item);
         icons::draw (g, p.r, it.name, it.drum, p.item == hover);
+        if (it.format.isNotEmpty()) theme::print (g, it.format, p.r.reduced (6, 4).removeFromTop (14).withTrimmedRight (lib.isFavourite (it.key) ? 14.0f : 0.0f), Justification::centredRight, 9.5f, theme::DIM);
         if (lib.isFavourite (it.key))
             theme::print (g, String::fromUTF8 ("\xe2\x98\x85"), p.r.reduced (4).removeFromTop (14).removeFromRight (14), Justification::centred, 11.0f, Colour (0xffffc94a));
         if (lib.isHidden (it.key))

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "PluginLibrary.h"
 namespace tracktion { inline namespace engine { namespace Click { void setClickWaveFile (Engine&, bool big, const juce::String& filename); } } }   /* (the engine keeps this header to itself) */
 #include "Card.h"
 #include "Po16.h"
@@ -1682,22 +1683,38 @@ static bool insideBundle (const String& path)
     return i >= 0 && i + 6 < p.length();
 }
 
+/* One of ours can be there as VST3, Audio Unit and LV2; after a scan of the Audio Units every one stood in the lists twice. It is listed once: the VST3, which
+   brings BEAT's link and the plugin's card along, unless somebody has hidden that one to get rid of the double. Songs with the other one open as they are */
+static int formatRank (const PluginDescription& d)
+{
+    return (PluginLibrary::get().isHidden (d.createIdentifierString()) ? 8 : 0) + (d.pluginFormatName == "VST3" ? 0 : d.pluginFormatName == "AudioUnit" ? 2 : 4) + (insideBundle (d.fileOrIdentifier) ? 1 : 0);
+}
+
 static Array<PluginDescription> pick (te::Engine& e, bool swtd, bool instruments)
 {
     Array<PluginDescription> out;
     StringArray seen;
     auto types = e.getPluginManager().knownPluginList.getTypes();
-    std::stable_sort (types.begin(), types.end(), [] (auto& a, auto& b) { return insideBundle (a.fileOrIdentifier) < insideBundle (b.fileOrIdentifier); });
+    std::stable_sort (types.begin(), types.end(), [] (auto& a, auto& b) { return formatRank (a) < formatRank (b); });
     for (auto& d : types)
         if (Session::isSwtd (d) == swtd && d.isInstrument == instruments)
         {
-            const auto key = (d.pluginFormatName + "|" + d.manufacturerName + "|" + d.name).toLowerCase();
+            const auto key = ((swtd ? String ("swtd") : d.pluginFormatName + "|" + d.manufacturerName) + "|" + d.name.trim()).toLowerCase();
             if (seen.contains (key)) continue;
             seen.add (key);
             out.add (d);
         }
     std::sort (out.begin(), out.end(), [] (auto& a, auto& b) { return a.name.compareIgnoreCase (b.name) < 0; });
     return out;
+}
+
+/* somebody else's plugin that is there in two formats stays in the list twice (its licence or the newer version may be in either) and says which is which */
+String Session::formatIfTwice (const Array<PluginDescription>& list, const PluginDescription& d)
+{
+    for (auto& o : list)
+        if (o.pluginFormatName != d.pluginFormatName && o.name.equalsIgnoreCase (d.name) && o.manufacturerName.equalsIgnoreCase (d.manufacturerName))
+            return d.pluginFormatName == "AudioUnit" ? String ("AU") : d.pluginFormatName;
+    return {};
 }
 
 Array<PluginDescription> Session::swtdInstruments() const  { return pick (engine, true, true); }
@@ -5630,8 +5647,9 @@ void Session::surfaceScan()
         for (auto& k : sf.knobCC2) k = -1;
         const auto saved = StringArray::fromTokens (surfaceSettings().getValue ("knobs:" + devName), ",", {});
         int learned = 0;
-        for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = i < saved.size() ? saved[i].getIntValue() : -1; if (i < saved.size()) ++learned; }
-        sf.learning = learned < 8;
+        const bool off = saved.size() == 1 && saved[0] == "off";      /* forgotten on purpose: not picked up by itself again */
+        for (int i = 0; i < 8; ++i) { const bool has = ! off && i < saved.size(); sf.knobCC[(size_t) i] = has ? saved[i].getIntValue() : -1; if (has) ++learned; }
+        sf.learning = ! off && learned < 8;
         surfaceName = devName;
     }
     {
@@ -5688,6 +5706,52 @@ void Session::teachTransport (int which)
     surface::Shared::get().learnTransport = which;
     static const char* n[] = { "", "PLAY", "STOP", "REC", "LOOP" };
     say (String ("Press the button on your controller that should be ") + n[jlimit (0, 4, which)]);
+}
+
+/* what was taught about the controller itself: 0 its knobs, 1 - 4 PLAY, STOP, REC, LOOP */
+bool Session::controllerTaught (int what) const
+{
+    auto& sf = surface::Shared::get();
+    if (! sf.active.load() || surfaceName.isEmpty()) return false;
+    if (what > 0) return what <= 4 && sf.transportMap[(size_t) (what - 1)].load() >= 0;
+    const auto v = surfaceSettings().getValue ("knobs:" + surfaceName);
+    return v.isNotEmpty() && v != "off";
+}
+
+/* as if it had never been taught. -1: all of it. A controller D4WN knows by name gets its own knobs back; with any other the knobs are the plugin's again, and
+   D4WN does not pick them up by itself: TEACH or LEARN starts it */
+void Session::forgetController (int what)
+{
+    auto& sf = surface::Shared::get();
+    if (surfaceName.isEmpty()) return;
+    static const char* n[] = { "Its knobs are", "PLAY is", "STOP is", "REC is", "LOOP is" };
+    sf.learnTransport = 0; sf.learnedTransport = 0;
+    for (int i = 1; i <= 4; ++i) if (what < 0 || what == i) sf.transportMap[(size_t) (i - 1)] = -1;
+    if (what != 0)
+    {
+        StringArray v; bool any = false;
+        for (auto& m : sf.transportMap) { v.add (String (m.load())); any = any || m.load() >= 0; }
+        if (any) surfaceSettings().setValue ("transport:" + surfaceName, v.joinIntoString (",")); else surfaceSettings().removeValue ("transport:" + surfaceName);
+    }
+    if (what <= 0)
+    {
+        sf.learnCC = -1;
+        for (auto& k : sf.knobCC) k = -1;
+        for (auto& k : sf.knobCC2) k = -1;
+        sf.learning = false;
+        int np = 0; const surface::Profile* p = nullptr;
+        auto* all = surface::profiles (np);
+        for (int i = 0; i < np; ++i) if (surfaceName == all[i].name) p = all + i;
+        if (p != nullptr)
+        {
+            for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = p->knobCC[i]; sf.knobCC2[(size_t) i] = p->knobCC2[i] > 0 ? p->knobCC2[i] : -1; }
+            surfaceSettings().removeValue ("knobs:" + surfaceName);
+        }
+        else surfaceSettings().setValue ("knobs:" + surfaceName, "off");
+    }
+    focusSig = {};
+    say (what < 0 ? "Everything you taught " + surfaceName + " is forgotten" : String (n[jlimit (0, 4, what)]) + " forgotten");
+    changed();
 }
 
 void Session::surfaceRelearn()
@@ -6819,7 +6883,8 @@ void Session::startKnobLearn (te::Plugin* p, te::AutomatableParameter* known)
     auto& sf = surface::Shared::get();
     for (auto& v : sf.knobValue) v = -1;
     knobLearn = true;
-    surface::Shared::get().grabKnobs = true;
+    sf.grabKnobs = true;
+    if (std::all_of (sf.knobCC.begin(), sf.knobCC.end(), [] (auto& k) { return k.load() < 0; })) sf.learning = true;      /* (its knobs were forgotten: LEARN wants one) */
     say (known != nullptr ? "LEARN: " + known->getParameterName().toUpperCase() + " - now turn a knob on your controller"
                           : String ("LEARN: move the knob in the plugin (with the mouse), then turn a knob on your controller"));
 }
@@ -6854,15 +6919,17 @@ void Session::setKnobsToPlugin (bool on)
     changed();
 }
 
-void Session::forgetLearnedKnobs()
+void Session::forgetLearnedKnobs (int only)
 {
     if (auto* t = selectedTrack())
-    {
-        for (int i = 0; i < 8; ++i) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
-        if (! t->pluginList.getPluginsOfType<FourAmPlugin>().isEmpty()) for (int i = 0; i < 8; ++i) surfaceSettings().removeValue ("4amKnob" + String (i));
-    }
+        for (int i = 0; i < 8; ++i)
+        {
+            if (only >= 0 && i != only) continue;
+            t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
+            if (! t->pluginList.getPluginsOfType<FourAmPlugin>().isEmpty()) surfaceSettings().removeValue ("4amKnob" + String (i));
+        }
     focusSig = {};
-    say ("The controller knobs pick the plugin's knobs by themselves again");
+    say (only >= 0 ? "Controller knob " + String (only + 1) + " is free again" : String ("The controller knobs pick the plugin's knobs by themselves again"));
 }
 
 /* PANIC: a hanging note (a controller unplugged mid-note, a plugin that missed a note-off) - silence everywhere */

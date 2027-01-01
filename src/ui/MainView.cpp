@@ -1303,12 +1303,15 @@ void MainView::openPalette()
     for (auto& set : chordmode::builtInSets())
         if (! set.hidden)
             add ("CHORDS", "Chord set: " + String (set.name), "", [this, set] { chordmode::Shared::get().setSet (set); setView (1); track.setLower (TrackView::chordsT); session.changed(); });
+    auto twice = [] (const String& f) { return f.isEmpty() ? String() : "  " + f; };
     for (auto& d : session.swtdInstruments()) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
-    for (auto& d : session.otherInstruments()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name, "", [this, d] { openNew (session.addTrack (&d)); });
+    const auto otherInstruments = session.otherInstruments();
+    for (auto& d : otherInstruments) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("INSTRUMENT", "New track: " + d.name + twice (Session::formatIfTwice (otherInstruments, d)), "", [this, d] { openNew (session.addTrack (&d)); });
     add ("INSTRUMENT", "New track: 4AM", "", [this] { openNew (session.addTrack (nullptr)); });
     for (int k = 0; k < notefx::numKinds; ++k) add ("NOTE FX", String ("In front of the synth: ") + notefx::kindName (k), "", [this, k] { if (auto* t = session.selectedTrack()) if (auto* n = session.addNoteFx (*t, k)) openPluginWindow (*n); });
     for (auto& d : session.swtdEffects()) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
-    for (auto& d : session.otherEffects()) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name, "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
+    const auto otherEffects = session.otherEffects();
+    for (auto& d : otherEffects) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) add ("EFFECT", "On the selected track: " + d.name + twice (Session::formatIfTwice (otherEffects, d)), "", [this, d] { if (auto* t = session.selectedTrack()) openNew (session.addEffect (*t, d)); });
     {
         const char* what[] = { "AUDIO: sound card, buffer, panic", "RECORDING: MIDI timing, learned knobs", "PLUGINS: find them, their windows", "CONTROLLERS: keyboards, MIDI in and out",
                                "SONGS: the folder they are saved in", "LOOK: size, GRAPHITE, CALM LIGHTS, tips at the mouse, graphics", "HOLOGRAM: dance, talk, the tour" };
@@ -1328,7 +1331,13 @@ void MainView::openPalette()
     add ("KEYS", "Loop range: drag in the ruler", "", {});
     auto made = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
     made->understand = [this, song = say::look (session)] (const String& t, const CommandPalette::Picks& p) { return say::understand (t, song, p); };
-    made->doIt = [this] (const std::vector<say::Action>& a, const String& what) { say::run (session, a, what); };
+    made->doIt = [this] (const std::vector<say::Action>& a, const String& what)
+    {
+        te::EditItemID ear; bool more = false; const auto all = session.tracks();
+        for (auto& x : a) if (x.verb != say::Verb::assist) more = true; else if (auto* t = all[x.tracks[0]]; t != nullptr && ! ear.isValid()) ear = t->itemID;
+        if (more) say::run (session, a, what);
+        for (auto* t : session.tracks()) if (ear.isValid() && t->itemID == ear) { openAssist (*t); break; }      /* "the vocal sounds dull" */
+    };
     made->type ({});
     palette = std::move (made);
     addAndMakeVisible (*palette);
@@ -1611,6 +1620,12 @@ void MainView::askTemplate()
 
 void MainView::askInput (te::AudioTrack& t) { askNewTrack(); newTrack->askInput (t); }
 
+static String withMaker (const Array<PluginDescription>& list, const PluginDescription& d)
+{
+    const auto f = Session::formatIfTwice (list, d);
+    return d.name + "  (" + d.manufacturerName + (f.isEmpty() ? String() : ", " + f) + ")";
+}
+
 void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)> picked)
 {
     auto swtd = session.swtdInstruments(), other = session.otherInstruments();
@@ -1638,7 +1653,7 @@ void MainView::showInstrumentMenu (std::function<void (const PluginDescription*)
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (&d); }, d.name + "  (" + d.manufacturerName + ")");
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (&d); }, withMaker (other, d));
         m.addSubMenu ("Other instruments", sub);
     }
     m.showMenuAsync ({});
@@ -1673,7 +1688,7 @@ void MainView::showEffectMenu (std::function<void (const PluginDescription&)> pi
     if (! other.isEmpty())
     {
         PopupMenu sub;
-        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (d); }, d.name + "  (" + d.manufacturerName + ")");
+        for (auto& d : other) if (! PluginLibrary::get().isHidden (d.createIdentifierString())) addPluginItem (sub, d, [picked, d] { picked (d); }, withMaker (other, d));
         m.addSubMenu ("Other effects", sub);
     }
     m.showMenuAsync ({});

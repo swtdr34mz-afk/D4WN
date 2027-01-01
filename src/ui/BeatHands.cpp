@@ -263,13 +263,19 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (p.x < (float) headW)
     {
         if (e.mods.isPopupMenu()) headMenu (r);
-        else if (r.kind == Row::lane) s.previewLane (r.ch);
+        else if (r.kind == Row::lane) { s.previewLane (r.ch); if (showSynth) showSynth (*r.t); }
         else if (r.kind == Row::drumNotes)   /* the machine plays it */
         {
+            if (showSynth) showSynth (*r.t);
             s.keysNote (r.ch, true);
             Timer::callAfterDelay (150, [me = Component::SafePointer<BeatGrid> (this), n = r.ch] { if (me != nullptr) me->s.keysNote (n, false); });
         }
-        else { lentDown (e); foldOnUp = r.kind == Row::head; }   /* a click folds it, dragged up or down the track moves */
+        else   /* a click folds it, dragged up or down the track moves. With a synth open below, the first click brings this track's (as in TRACK), the next one folds */
+        {
+            lentDown (e);
+            const bool came = showSynth && showSynth (*r.t);
+            foldOnUp = r.kind == Row::head && ! came;
+        }
         return;
     }
     if (strip || r.kind == Row::head) { lentDown (e); return; }

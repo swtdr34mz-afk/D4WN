@@ -213,6 +213,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 if(APPLE)
     target_compile_options(SwtdDaw PRIVATE "-fno-aligned-allocation")
+    # D4WN and most plugins are made with JUCE, each with its own version. What the program exports, macOS gives to the plugins too (one
+    # "weak" function for everybody): a plugin then runs D4WN's juce::var on its own data and dies (#541). So nothing is exported
+    target_link_options(SwtdDaw PRIVATE "-Wl,-no_exported_symbols")
 endif()
 
 # tests: plain C++, no engine needed
