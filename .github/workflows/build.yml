@@ -125,7 +125,6 @@ jobs:
           cd ../../../shots
           eval $RUN "../$B" --shot swap-window.png 1 1500 900 x panelswap plugins=../t/ours/plug > swap.txt 2>&1 && code=0 || code=$?
           grep -E "hands:|panelswap|^   " swap.txt || true
-          echo "--- once more, 6 px taller"; eval $RUN "../$B" --shot swap-window2.png 1 1500 906 x panelswap plugins=../t/ours/plug > swap2.txt 2>&1 || true; grep -E "swap [12]" swap2.txt || true
           exit $code
       - name: what the photos show
         if: failure()

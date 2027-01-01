@@ -40,6 +40,11 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Wanted next: a hand, a warp and a colour tool; MUTE / SOLO / READ / WRITE for all tracks at the top.
 - One quantize grid for AUTO Q and QUANTIZE (`autoQuantizeGrid`, `addQuantizeGrids`), `Session::quantizeNotes` does the work, `isQuantizeKey` = Q, Ctrl+Q, Alt+Q.
 
+## CRATE (asked for: the song's patterns beside the instruments, but not FL's look or word)
+- src/Crate.h/.cpp: `look` reads the song, two clips are one record when they sound the same on the same track (`signature`). `keep` is called where a person deletes (`deleteClips`, `eraseClip`), it lies in the song as D4WNCRATE and goes away with UNDO. src/ui/CrateView.h: cards and hearing one (`Ear`). Drag id `crate:<sig>`, `Arrange::crateOver`. Test `crate`.
+- The right side is `TrackView::side`: 0 INSTRUMENTS, 1 CONTROL ROOM, 2 CRATE.
+- Known: a plugin's panel opened for the first time shows itself for up to 0.2 s in its own size before it takes D4WN's (Windows, every size but the one it opens with). The film test lets the first swap pass.
+
 ## DAWN HEARS (src/Ears.h)
 - `ears::In::feed` in the last plugin of the master (Safety.h) measures, `ears::Ears` in Hologram.cpp finds music, tempo and beat. While the song plays she keeps the song's beat; while it stands she dances to what she hears. Tests: `ears` (ears_test.cpp), `dawnhears` (TestEars.h).
 
