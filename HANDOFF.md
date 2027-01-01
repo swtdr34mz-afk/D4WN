@@ -67,6 +67,14 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Seen on the way, not touched: `ExternalPlugin::createEditor` makes the ENGINE's AudioProcessorEditorContentComp, so ours in PluginWindow.h (`fitToScreen`, `restoreEditorSize`) is never used for a window of its own.
 - Self-test `photos plugins=/folder`, in every pull request's build with free plugins; the photos are in the build's files (shots/photos).
 
+- Mac, panels on the graphics card and Audio Units v3: `fromOwnWindow` reads D4WN's OWN window (CGWindowListCreateImage, no question from macOS for that; never ScreenCaptureKit, any call to it asks). Not from macOS 27 on.
+
+## ONE PLUGIN, TWO FORMATS; FORGET; WAVE ON A LAPTOP (1.1.2027, two users' reports)
+- `pick` in Session.cpp: ours once (`formatRank`: VST3, AU, LV2; one hidden by hand comes last), others both with `formatIfTwice`. Test in `shelves`.
+- `forgetMenu` (TrackView.cpp) lists only what was taught (`controllerTaught`, `forgetController`; "off" in the settings = do not learn knobs by yourself again). Test in `learn`.
+- WAVE: setting 1 = by itself on tall screens, 2 = clicked, then EQ and inserts give room (`waveLeast`). `pressFold` goes by what one sees. Test `waveTest` in `hands`, 740 to 1200 high.
+- BEAT: `BeatGrid::showSynth`. Test in `hands`, lines "BEAT:".
+
 ## STIMMBRUCH (built in, and a plugin of its own: github.com/swtdr34mz-afk/STIMMBRUCH)
 - The engine is third_party/stimmbruch (Tuner.h tunes, KeyEar.h hears keys, Bend.h is the BEND knob: what happens is drawn from the place in the song, so it repeats): the same files as in the plugin's `dsp/`. Fix there, copy here. Tests: tests/voice_test.cpp, self-test `voicetune`.
 - The key: `Session::feedVoices()` lays chords, MIDI notes and what src/SongEar.h heard in the audio files (background thread, once per file) along the beats, `voice::keysOf` finds the way through the keys. Tracks with STIMMBRUCH are left out, drum notes too. HEARS (state `hears`, `hearsTrack()`): one track alone, muted or not; gone track = the whole song. An export waits for the ear.

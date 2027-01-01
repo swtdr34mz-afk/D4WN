@@ -25,6 +25,7 @@ public:
     ~BeatGrid() override;
     std::function<void (double beat)> onRulerMenu;    /* a right-click in the ruler: TRACK's menu */
     std::function<bool (te::AudioTrack&)> soundOpen; std::function<void (te::AudioTrack&)> pressSound;   /* TRACK's small synth in the header */
+    std::function<bool (te::AudioTrack&)> showSynth;  /* a synth that is open below becomes this track's. true: another panel came */
     void headsChanged() { layerDirty = true; repaint(); }
     std::function<void()> onEditNotes, onOpenDrums;   /* a double-click on notes: the key editor; the menu's DRUMS */
     /* TRACK's tools work here too (the bar above is the same): which one is on, and picking one */

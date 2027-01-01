@@ -2293,6 +2293,12 @@ private:
                 const char* names[] = { "1-audio", "2-recording", "3-plugins", "4-controllers", "5-songs", "6-look", "7-hologram" };
                 v.openSetup();
                 expect (v.setup() != nullptr, "setup: opens");
+                {   /* with a controller that was taught: the row that takes it back is there, and nothing touches */
+                    auto& sf = surface::Shared::get(); const bool was = sf.active.load(); const auto had = v.session.surfaceName; v.openSetup (setupui::controllers); wait (200); const int rows = v.setup()->rowsShown();
+                    sf.active = true; v.session.surfaceName = "Some Box 8"; sf.transportMap[0] = 300; sf.transportMap[2] = 301; v.openSetup (setupui::audio); wait (150); v.openSetup (setupui::controllers); wait (250);
+                    expect (v.setup()->rowsShown() >= rows + 3 && v.setup()->overlaps() == 0, "setup: FORGET WHAT YOU TAUGHT has its place"); picture ("4-controllers-taught");
+                    v.session.forgetController (-1); sf.active = was; v.session.surfaceName = had;
+                }
                 for (int i = 0; i < setupui::numPages; ++i)
                 {
                     v.openSetup (i);
@@ -3305,6 +3311,19 @@ private:
                     if (icons::shelfOf (d) != names[p.want]) { ok = false; std::printf ("shelves: %s stands on %s\n", p.name, icons::shelfOf (d).toRawUTF8()); }
                     if (args.contains ("shelfpic")) list.addType (d);
                 }
+                {   /* a user's report: after a scan of the Audio Units every plugin stood there twice. Ours once (the VST3), somebody else's both, and they say what they are */
+                    const auto before = list.createXml();
+                    auto put = [&] (const char* name, const char* maker, const char* format, const char* file, bool inst) { PluginDescription d; d.name = d.descriptiveName = name; d.manufacturerName = maker; d.isInstrument = inst; d.pluginFormatName = format; d.fileOrIdentifier = file; d.uniqueId = d.deprecatedUid = ++uid; list.addType (d); return d; };
+                    put ("ZZOASE", "swtdr34mz", "AudioUnit", "AudioUnit:Synths/aumu,Zzoa,Swtd", true); const auto v3 = put ("ZZOASE", "swtdr34mz", "VST3", "/none/ZZOASE.vst3", true); put ("ZZOASE", "swtdr34mz", "LV2", "https://swtd/zzoase", true);
+                    put ("ZZLONELY", "swtdr34mz", "AudioUnit", "AudioUnit:Synths/aumu,Zzlo,Swtd", true); put ("ZZHALL", "swtdr34mz", "AudioUnit", "AudioUnit:Effects/aufx,Zzha,Swtd", false); put ("ZZHALL", "swtdr34mz", "VST3", "/none/ZZHALL.vst3", false);
+                    put ("Zzgrand", "Else", "AudioUnit", "AudioUnit:Synths/aumu,Zzgr,Else", true); put ("Zzgrand", "Else", "VST3", "/none/Zzgrand.vst3", true); put ("Zzbass", "Else", "AudioUnit", "AudioUnit:Synths/aumu,Zzba,Else", true);
+                    auto of = [] (const Array<PluginDescription>& l, const String& n) { StringArray f; for (auto& d : l) if (d.name == n) f.add (d.pluginFormatName + ":" + Session::formatIfTwice (l, d)); f.sort (true); return f.joinIntoString (" "); };
+                    auto& se = v.session;
+                    expect (of (se.swtdInstruments(), "ZZOASE") == "VST3:" && of (se.swtdEffects(), "ZZHALL") == "VST3:" && of (se.swtdInstruments(), "ZZLONELY") == "AudioUnit:", ("shelves: one of ours is listed once, the VST3 if there is one (" + of (se.swtdInstruments(), "ZZOASE") + ")").toRawUTF8());
+                    expect (of (se.otherInstruments(), "Zzgrand") == "AudioUnit:AU VST3:VST3" && of (se.otherInstruments(), "Zzbass") == "AudioUnit:", ("shelves: somebody else's twice, with its format (" + of (se.otherInstruments(), "Zzgrand") + ")").toRawUTF8());
+                    PluginLibrary::get().setHidden (v3.createIdentifierString(), true); expect (of (se.swtdInstruments(), "ZZOASE") == "AudioUnit:", "shelves: the VST3 hidden by hand: the other one"); PluginLibrary::get().setHidden (v3.createIdentifierString(), false);
+                    if (args.contains ("twicepic")) { se.changed(); v.showShelfTab (0); MessageManager::getInstance()->runDispatchLoopUntil (300); } else list.recreateFromXml (*before);
+                }
                 expect (ok, "shelves"); std::printf ("shelves: %s\n", ok ? "ok" : "FAILED");
                 if (args.contains ("shelfpic")) { v.showShelfTab (args.contains ("shelf1") ? 1 : args.contains ("shelf2") ? 2 : args.contains ("shelf3") ? 3 : 0); v.session.changed(); MessageManager::getInstance()->runDispatchLoopUntil (300); }
             }
@@ -3535,7 +3554,7 @@ private:
             if (args.contains ("mixer2"))   /* the mixer's channels: fold, width, move, the FX channels by the MASTER; PRE is heard and made only when used */
             {
                 auto& se = v.session;
-                se.setUiSetting ("mix.pre", 0); se.setUiSetting ("mix.wave", 1);
+                se.setUiSetting ("mix.pre", 0); se.setUiSetting ("mix.wave", args.contains ("waveasked") ? 2 : 1);
                 for (auto& x : v.mixer().selfCheck()) expect (false, ("MIXER: " + x).toRawUTF8());
                 auto* t = se.addAudioTrack(); t->setName ("VOICE");
                 ChannelRows r (se); r.pre ([t] { return t; }, [] { return true; });
@@ -4373,6 +4392,23 @@ private:
                 std::printf ("learn: taught %s, knob 3 -> %s, value now %.2f\n", synth->state.getProperty ("d4wnKnob2").toString().toRawUTF8(),
                              target != nullptr ? target->getParameterName().toRawUTF8() : "?", target != nullptr ? target->getCurrentNormalisedValue() : -1.0f);
                 expect (target != nullptr && v.session.knobOf (*target) == 2 && v.session.taughtName (2).isNotEmpty() && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
+                {   /* FORGET, asked for by a user: one knob, the controller's own knobs, PLAY - and still forgotten after a restart */
+                    auto& se = v.session; auto& box = Session::controllerSettings(); const String name ("Some Box 8"); const auto had = se.surfaceName; se.surfaceName = name;
+                    auto names = [&] { StringArray n; const PopupMenu m = forgetMenu (se); for (PopupMenu::MenuItemIterator it (m); it.next();) if (! it.getItem().isSectionHeader) n.add (it.getItem().text); return n.joinIntoString ("|"); };
+                    for (int i = 0; i < 8; ++i) { sf.knobCC[(size_t) i] = -1; sf.knobCC2[(size_t) i] = -1; } for (auto& m : sf.transportMap) m = -1;
+                    sf.source[0] = 77u; sf.knobCh = 0; sf.learning = true; box.removeValue ("knobs:" + name); box.removeValue ("transport:" + name);
+                    auto turn = [&] (int cc, int val) { const bool taken = sf.knob (77u, 1, cc, val); se.surfaceTick(); return taken; };
+                    expect (names().startsWith ("Knob 3:"), ("FORGET: knob 3 is in the menu (" + names() + ")").toRawUTF8()); se.forgetLearnedKnobs (5); expect (se.taughtName (2).isNotEmpty(), "FORGET: another knob changes nothing"); se.forgetLearnedKnobs (2); se.surfaceTick(); expect (se.taughtName (2).isEmpty(), "FORGET: knob 3 is free again");
+                    for (int i = 0; i < 8; ++i) turn (70 + i, 30); expect (se.controllerTaught (0) && ! sf.learning.load(), "eight knobs taught");
+                    se.teachTransport (1); turn (20, 127); se.teachTransport (3); turn (21, 127); expect (se.controllerTaught (1) && ! se.controllerTaught (2) && se.controllerTaught (3) && names() == "Its knobs|PLAY|REC|All of it", ("FORGET lists what was taught: " + names()).toRawUTF8());
+                    se.forgetController (1); expect (! se.controllerTaught (1) && se.controllerTaught (3) && box.getValue ("transport:" + name).startsWith ("-1,-1,") && ! turn (20, 127), ("PLAY forgotten, REC stays, the button is the plugin's (" + box.getValue ("transport:" + name) + ")").toRawUTF8());
+                    se.teachTransport (4); se.forgetController (4); turn (22, 127); expect (! se.controllerTaught (4), "forgotten while it waited for a button: nothing is taken any more");
+                    se.forgetController (0); expect (! se.controllerTaught (0) && box.getValue ("knobs:" + name) == "off" && ! turn (70, 40) && ! se.controllerTaught (0), "its knobs forgotten: they go to the plugin and are not picked up again");
+                    se.forgetController (-1); expect (names() == "Nothing was taught yet" && ! box.containsKey ("transport:" + name), ("all of it: " + names()).toRawUTF8());
+                    se.startKnobLearn(); turn (71, 50); expect (sf.knobCC[0].load() == 71, "LEARN still finds a knob afterwards"); se.stopKnobLearn();
+                    se.surfaceName = "MPK mini"; for (auto& k : sf.knobCC) k = 3; se.forgetController (0); expect (sf.knobCC[0].load() == 70 && sf.knobCC[7].load() == 77 && ! sf.learning.load(), "a controller D4WN knows gets its own knobs back");
+                    box.removeValue ("knobs:" + name); box.removeValue ("transport:" + name); se.surfaceName = had; sf.source[0] = 0u; for (auto& k : sf.knobCC) k = -1; sf.learning = true;
+                }
                 v.session.forgetLearnedKnobs();   /* (4AM's are kept in the settings) */
                 sf.active = false;
             }

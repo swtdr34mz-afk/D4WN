@@ -845,6 +845,8 @@ Page SetupWindow::build (int id)
             int w = 1;
             for (auto* t : { "PLAY", "STOP", "REC", "LOOP" }) { v.push_back ({ t, [this, w] { leaveFor ([x = &s, w] { x->teachTransport (w); }); } }); ++w; }
             c.rows.push_back ({ "Teach its transport", "click one, then press it there", "play stop rec loop buttons transport", ctl<Pushes> (v) });
+            bool any = false; for (int i = 0; i < 5; ++i) any = any || s.controllerTaught (i);
+            if (any) c.rows.push_back ({ "Forget what you taught", "its knobs, PLAY, STOP, REC, LOOP, one by one", "forget unteach unlearn reset clear remove knobs transport play stop rec loop", ctl<Drop> (String ("CHOOSE"), std::function<PopupMenu()> ([this] { return forgetMenu (s); })) });
         }
         if (s.surfaceName.startsWith ("Launchkey")) c.rows.push_back ({ "Launchkey: DAW mode", "switch it on again", "launchkey daw", ctl<Push> (String ("SWITCH ON"), std::function<void()> ([this] { s.launchkeyHandshake(); })) });
         c.rows.push_back ({ "MIDI monitor", "shows what arrives, in the help line", "midi monitor debug", ctl<Switch> (s.midiMonitor, std::function<void (bool)> ([this] (bool on) { s.midiMonitor = on; s.say (on ? "MIDI monitor on: play something" : "MIDI monitor off"); })) });

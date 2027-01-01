@@ -47,6 +47,7 @@ inline bool hasOwnPanel (te::Plugin& p)
         || dynamic_cast<te::InsertPlugin*> (&p) != nullptr;      /* an external synth */
 }
 te::Plugin* instrumentOf (te::AudioTrack&);
+PopupMenu forgetMenu (Session&, std::function<void()> then = {});      /* TrackView.cpp: everything a controller was taught, to take back one by one */
 te::Plugin* soundOf (te::AudioTrack&);      /* what makes its sound and has a panel: the K1T, its instrument, the synth on your desk */
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
@@ -1067,6 +1068,7 @@ public:
     String checkMastering() { return masterPage != nullptr ? masterPage->check() : String ("no page"); }
     void demoWave();
     bool foldTest();                      /* PRE of the first channel, clicked twice */
+    String waveTest();                    /* its WAVE, clicked on and off ("": good) */
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
     void cityAfter (double seconds);      /* pictures */
@@ -1449,7 +1451,7 @@ public:
 private:
     Session& s;
     SearchField search;
-    struct Item { String name, group, id, key, tab; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
+    struct Item { String name, group, id, key, tab, format; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
     Array<Placed> placed;

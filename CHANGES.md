@@ -1,6 +1,11 @@
 # Changes
 
 ## Unreleased
+- BEAT: with a synth open below, a click on a track's name brings that track's synth, as in TRACK. A click on one of the drums brings the drum machine. The next click on the same name folds the track, as before
+- MIX: the word WAVE is there on laptop screens too, and a click on it shows the wave of every channel. The EQ and the inserts make room for it. Up to now it came only on tall screens, and a click on the word could do nothing at all
+- Mac: my plugins are listed once now, also after you scanned the Audio Units. D4WN takes the VST3, or the Audio Unit if that is the only one you have. Songs open as they are. Plugins of other makers that are there in both formats say AU or VST3
+- Take back what you taught your controller: SETUP > CONTROLLERS > Forget what you taught, or MORE > REMOTE > FORGET. One by one: a knob of this track, the controller's own knobs, PLAY, STOP, REC, LOOP, the mixer's faders
+- Mac: the small pictures of other makers' plugins come for panels that draw on the graphics card too, and for Audio Units. Open the plugin once, next time you see it in the list
 
 ## 16.9
 - Fixed: D4WN could crash as soon as 4AM played a sound with the WAVE engine, like Glass Cathedral, Concrete or Bubblegum Error. New in 16.8, please update
