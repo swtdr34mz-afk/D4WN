@@ -475,7 +475,7 @@ public:
             const int most = r.getHeight() - 4 - 24 - 44 - 6 - need;      /* the fader, with all that above it */
             if (most >= 150) faderH = jmin (faderH, most);
             else for (int spare : { 2 * rowP, 2 * rowP + headH + 26 })
-                if (most + spare >= 116 && ! lessDyn) { faderH = jmin (faderH, most + spare); lessDyn = true; lessInst = spare > 2 * rowP; }
+                if (most + spare >= 110 && ! lessDyn) { faderH = jmin (faderH, most + spare); lessDyn = true; lessInst = spare > 2 * rowP; }
         }
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);

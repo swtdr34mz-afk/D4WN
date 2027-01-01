@@ -1166,9 +1166,9 @@ void MainView::paint (Graphics& g) { g.fillAll (theme::BG); }
 void MainView::resized()
 {
     auto r = getLocalBounds();
-    top.setBounds (r.removeFromTop (TopBar::tall));
+    top.setBounds (r.removeFromTop (TopBar::tall (getHeight())));
     help.setBounds (r.removeFromBottom (22));
-    top.dock.setBounds (r.removeFromBottom (TopBar::dockTall));
+    top.dock.setBounds (r.removeFromBottom (TopBar::dockTall (getHeight())));
     track.toolStrip().setVisible (top.view == 1); track.toolStrip().setBounds (top.middleArea() + top.getPosition());      /* the tools stand in the bar, in the rooms that have some */
     { auto h = help.getBounds(); bugBtn.setBounds (h.removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1)); phoneBtn.setBounds (h.removeFromRight (phoneW + 6).withTrimmedRight (6).reduced (0, 1)); }
     chordBar.setVisible (chordBarShown);

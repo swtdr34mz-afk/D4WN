@@ -210,7 +210,7 @@ public:
         void mouseDrag (const MouseEvent& e) override { o.dockDrag (e); }
         void mouseDoubleClick (const MouseEvent& e) override { o.dockDouble (e); }
     } dock { *this };
-    static constexpr int tall = 52, dockTall = 54;
+    static int tall (int window) { return window < 820 ? 44 : 52; } static int dockTall (int window) { return window < 820 ? 44 : 54; }      /* (a laptop: the song needs the room) */
     Rectangle<int> middleArea() const { return middle; }      /* free for the tools of the room one is in */
     void paintDock (Graphics&); void layDock(); void dockDown (const MouseEvent&); void dockDrag (const MouseEvent&); void dockDouble (const MouseEvent&);
     void zonesChanged() { int i = 0; for (auto* b : { &paneL, &paneB, &paneR }) { b->setEnabled (! zoneHere || zoneHere (i)); ++i; b->repaint(); } }

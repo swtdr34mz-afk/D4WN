@@ -341,7 +341,7 @@ void TopBar::layDock()
 {
     chipsShown = chipsHere(); gridShown = Session::gridName (s.autoQuantizeGrid());
     dockGroups.clear();
-    const int w = dock.getWidth(), h = 42, y = (dock.getHeight() - h) / 2; const bool pro = s.pro(), roomy = w >= 1400; const int arrow = pro ? 17 : 0;
+    const int w = dock.getWidth(), h = jmin (42, dock.getHeight() - 4), y = (dock.getHeight() - h) / 2; const bool pro = s.pro(), roomy = w >= 1400; const int arrow = pro ? 17 : 0;
     for (auto* b : { &playMore, &stopMore, &recMore, &preMore, &clickMore, &duckBtn, &duckMore, &autoW, &autoMore, &keysBtn }) b->setVisible (pro);      /* BEGINNER: without arrows and specials */
     if (! VoiceDuck::isKept()) { duckBtn.setVisible (false); duckMore.setVisible (false); }
     autoQMore.icon = CapButton::none; autoQMore.text = gridShown + " v"; autoQMore.textHeight = 10.5f;
