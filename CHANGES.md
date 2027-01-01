@@ -1,6 +1,12 @@
 # Changes
 
 ## Unreleased
+- 4AM, D4WN's own synth, has a new sound engine: a supersaw note is wide by itself (its seven saws from left to right) while the lows stay in the middle, drive and clipper stay clean in the high notes, 12 voices instead of 8
+- 4AM: six big MACROS at the front, TONE, MOTION, SPACE, DIRT and the new PUNCH and BREAK. Each has a moving picture inside that follows the knob, your notes and the beat, and each sound decides what its macros do
+- 4AM: right-click a macro or any other knob, turn a knob on your controller, done. Once taught, it works on every 4AM in every song. Double-click brings a knob back
+- 4AM: new inside: an FM engine, eight banks of waves, UNISON, SUB, NOISE, two LFOs in time with the song, and a finish with BODY, AIR, GLUE and a limiter. All knobs are on the second page, SOUND. The factory sounds are remade for it, and there is a new one, Glass Rain
+- Songs and presets made with the 4AM you know sound exactly as before. NEW SOUND at the top of its panel changes one over, undo brings it back
+- Fixed: with SPREAD at full some single notes of 4AM played on one side only
 
 ## 16.7
 - BEAT with another drum plugin: NOTES in the drum rack moves the notes of all drums at once. The arrows go up or down an octave (C1 to C3 in two clicks), the mouse wheel a semitone, a click opens more: the first drum on any C, one key after the other, or back to the usual notes

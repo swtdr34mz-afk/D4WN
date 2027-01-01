@@ -1530,7 +1530,7 @@ void MainView::draw4am()
         const auto plug = session.edit->getPluginCache().createNewPlugin (FourAmPlugin::xmlTypeName, {});
         auto* p = dynamic_cast<FourAmPlugin*> (plug.get());
         if (p == nullptr) return Image();
-        FourAmView view (*p);
+        FourAmView view (*p, &session);
         view.setSize (800, 320);
         return view.createComponentSnapshot (view.getLocalBounds(), true, 1.0f);
     });

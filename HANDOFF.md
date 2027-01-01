@@ -23,6 +23,12 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - After 12.3: Dawn's clips are AV1 (`res/dawn_clips.bin`, 23 MB for 29 clips instead of 99; `tools/addclips.py`, `src/ui/DawnClips.h`, decoder `third_party/dav1d` in plain C, test `clips`). Linux picks its size by the dpi of the screen (`uiSizeByDpi`), the tour has A - / A +.
 - 11.8 brought the loading screen, 12.0 makes it minimal: the sign on black, no city (the city version is in v11.8). Post and manual picture: draft PR on the homepage (`after-release`).
 
+## 4AM (1.1.2027)
+- Two engines: src/FourAmFirst.h = the one up to 16.7, frozen (songs and presets without `sound` in their state), src/FourAmDsp.h = today's (`sound` 2). Defaults in `info()` are part of songs: never change one. New knobs need a default that only matters for `sound` 2.
+- Macros: `fouram::Map` (up to 8 knobs each, by how much, and the home place), text in the state as `macros`, per factory sound in `factoryPresets()`, else `usualMap()`.
+- Panel: FourAmView.h, pages MACROS and SOUND; the look (sheet B3) stays. Macro pictures are drawn over the finished panel (`drawMacro`) and only while something sounds, turns or learns.
+- LEARN on a 4AM knob is kept in the controller settings (`4amKnob0..7`), not in the song. Self-test `fouramtest` (app_4am) writes 4am-*.png.
+
 ## PROGRAM ICON
 - `python3 tools/app_icon.py` writes resources/d4wn-icon.png and d4wn.ico from the shapes of the start screen (StartPicture.h); `--sheet x.png` shows all sizes. Never scale one picture down: small sizes are drawn thicker. (`--appicon` in Main.cpp is the old sun.)
 

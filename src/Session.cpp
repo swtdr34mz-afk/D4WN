@@ -5829,6 +5829,25 @@ void Session::surfaceTick()
                                 focusKnobs.set (i, a);
                             }
             }
+        /* 4AM: what was taught on one 4AM goes for every one of them, in every song (a knob taught on this track wins) */
+        FourAmPlugin* fa = nullptr;
+        if (t != nullptr && ! beat) for (auto* p : t->pluginList.getPlugins()) if (fa == nullptr) fa = dynamic_cast<FourAmPlugin*> (p);
+        if (fa != nullptr)
+            for (int i = 0; i < 8; ++i)
+            {
+                const auto id = surfaceSettings().getValue ("4amKnob" + String (i));
+                if (id.isEmpty() || sf.taught[(size_t) i].load()) continue;
+                if (auto a = fa->getAutomatableParameterByID (id); a != nullptr)
+                {
+                    bool elsewhere = false;
+                    for (int k = 0; k < 8; ++k) elsewhere = elsewhere || t->state.getProperty ("d4wnKnob" + String (k)).toString() == fa->itemID.toString() + "|" + id;
+                    if (elsewhere) continue;
+                    if (const int had = focusKnobs.indexOf (a.get()); had >= 0) focusKnobs.set (had, nullptr);
+                    while (focusKnobs.size() <= i) focusKnobs.add (nullptr);
+                    focusKnobs.set (i, a.get());
+                    sf.taught[(size_t) i] = true;
+                }
+            }
         for (auto& p : pickedUp) p = false;
         if (grabNow >= 0) { pickedUp[(size_t) grabNow] = true; grabNow = -1; }
         /* the pads: the drum machine's voices in order, or notes from C1 on a synth */
@@ -5866,6 +5885,12 @@ void Session::surfaceTick()
             for (int i = 0; i < 8; ++i)   /* one knob, one place */
                 if (t->state.getProperty ("d4wnKnob" + String (i)).toString().endsWith ("|" + learnParam->paramID)) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
             t->state.setProperty ("d4wnKnob" + String (learnSlot), learnParam->getPlugin()->itemID.toString() + "|" + learnParam->paramID, nullptr);
+            if (dynamic_cast<FourAmPlugin*> (learnParam->getPlugin()) != nullptr)
+            {
+                for (int i = 0; i < 8; ++i) if (surfaceSettings().getValue ("4amKnob" + String (i)) == learnParam->paramID) surfaceSettings().removeValue ("4amKnob" + String (i));
+                surfaceSettings().setValue ("4amKnob" + String (learnSlot), learnParam->paramID);
+                t->state.removeProperty ("d4wnKnob" + String (learnSlot), nullptr);   /* (kept once, for all of them) */
+            }
             say ("LEARNED: controller knob " + String (learnSlot + 1) + " turns " + learnParam->getParameterName().toUpperCase());
             knobLearn = false;
             sf.grabKnobs = false;
@@ -6773,6 +6798,19 @@ void Session::startKnobLearn (te::Plugin* p, te::AutomatableParameter* known)
                           : String ("LEARN: move the knob in the plugin (with the mouse), then turn a knob on your controller"));
 }
 
+void Session::stopKnobLearn()
+{
+    knobLearn = false; learnParam = nullptr; learnSnap.clear();
+    surface::Shared::get().grabKnobs = false;
+    say ("LEARN: off");
+}
+int Session::knobOf (te::AutomatableParameter& a) const
+{
+    auto& sf = surface::Shared::get();
+    const int i = focusKnobs.indexOf (&a);
+    return isPositiveAndBelow (i, 8) && (sf.taught[(size_t) i].load() || ! sf.passKnobs.load()) ? i : -1;
+}
+
 bool Session::knobsToPlugin() const { return surface::Shared::get().passKnobs.load(); }
 
 void Session::setKnobsToPlugin (bool on)
@@ -6788,7 +6826,10 @@ void Session::setKnobsToPlugin (bool on)
 void Session::forgetLearnedKnobs()
 {
     if (auto* t = selectedTrack())
+    {
         for (int i = 0; i < 8; ++i) t->state.removeProperty ("d4wnKnob" + String (i), nullptr);
+        if (! t->pluginList.getPluginsOfType<FourAmPlugin>().isEmpty()) for (int i = 0; i < 8; ++i) surfaceSettings().removeValue ("4amKnob" + String (i));
+    }
     focusSig = {};
     say ("The controller knobs pick the plugin's knobs by themselves again");
 }

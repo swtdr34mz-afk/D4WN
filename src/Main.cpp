@@ -19,6 +19,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestPhotos.h"
 #include "TestTemplates.h"
 #include "TestNotes.h"
+#include "TestFourAm.h"
 #include "TestFaders.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
@@ -4501,6 +4502,7 @@ private:
             if (args.contains ("panelswap")) selfTestFails += testPanelSwap (v, args);
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */
+            if (args.contains ("fouramtest")) selfTestFails += fourAmTest (v);                    /* 4AM: both sounds, presets, LEARN on a macro, its panel */
             if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);

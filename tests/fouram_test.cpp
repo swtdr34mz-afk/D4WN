@@ -2,6 +2,8 @@
    the release; knobs turned fast never click; and it is cheap enough to play eight voices. */
 #define _GLIBCXX_ASSERTIONS 1   /* (Linux: a place outside of a buffer stops the test) */
 #include "../src/FourAmDsp.h"
+#include "../src/FourAmFirst.h"
+#include <memory>
 #include <cstdio>
 #include <chrono>
 #include <vector>
@@ -120,7 +122,7 @@ int main()
                 for (int i = 0; i < B; ++i) { fin = fin && std::isfinite (l[i]); pk = std::max (pk, (double) std::abs (l[i])); pl.push_back (l[i]); pr.push_back (r[i]); }
             }
             std::printf ("preset %-34s peak %.2f\n", p.name, pk);
-            CHECK (fin && pk > 0.05 && pk < 1.2, "preset level");
+            CHECK (fin && pk > 0.05 && pk < 0.72, "preset level");
         }
         if (const char* f = std::getenv ("FOURAM_PRESETS")) wav (f, pl, pr, sr);
     }
@@ -135,6 +137,98 @@ int main()
         }
         std::printf ("another sample rate: %s\n", fin ? "ok" : "not finite");
         CHECK (fin, "4AM goes on after the sample rate was changed");
+    }
+    /* ------------------------------------------------------------ what came with the second 4AM --- */
+    auto play = [&] (Engine& e, std::vector<int> keys, int blocks, std::vector<float>& ol, std::vector<float>& orr) {
+        ol.clear(); orr.clear();
+        for (int k : keys) e.noteOn (k, 1.0f);
+        for (int b = 0; b < blocks; ++b) { e.process (l.data(), r.data(), B); ol.insert (ol.end(), l.begin(), l.end()); orr.insert (orr.end(), r.begin(), r.end()); } };
+    auto dry = [] (Engine& e) { for (int p : { CHORUS, HALL, DELAY, DRIVE, PUMP, GLUE, SNAP, BODY, AIR, DIRT }) e.par[p] = p == DIRT ? 0.5f : 0.0f; };
+    auto rms = [] (const std::vector<float>& v) { double a = 0; for (size_t i = v.size() / 2; i < v.size(); ++i) a += v[i] * v[i]; return std::sqrt (a / (double) (v.size() / 2)); };
+    /* SPREAD at full: no single note may lose a side (in the first 4AM a C4 had no right channel), and one supersaw note is wide */
+    {
+        double worst = 1, corr = 0; std::vector<float> a, b;
+        for (int note = 36; note < 97; ++note)
+        {
+            Engine e; e.prepare (sr); dry (e); e.par[SPREAD] = 1; e.par[OSCA] = 1; e.par[MIX] = 0; e.par[DETUNE] = 0.6f; play (e, { note }, 250, a, b);
+            worst = std::min (worst, std::min (rms (a), rms (b)) / std::max (rms (a), rms (b)));
+            if (note == 72) { double x = 0, y = 0, z = 0; for (size_t i = 4000; i < a.size(); ++i) { x += a[i] * a[i]; y += b[i] * b[i]; z += a[i] * b[i]; } corr = z / std::sqrt (x * y); }
+        }
+        std::printf ("stereo: quieter side / louder side at worst %.2f, one supersaw note left-right %.2f\n", worst, corr);
+        CHECK (worst > 0.5, "every note plays on both sides"); CHECK (corr < 0.9, "a supersaw note is wide");
+    }
+    /* the lows stay in the middle */
+    {
+        std::vector<float> a, b; Engine e; e.prepare (sr); dry (e); e.par[SPREAD] = 1; e.par[OSCA] = 0; e.par[SHAPE] = 0; e.par[UNISON] = 2; e.par[DETUNE] = 1; e.par[MIX] = 0; play (e, { 28 }, 700, a, b);
+        double m = 0, s = 0; for (size_t i = 20000; i < a.size(); ++i) { m += std::pow (a[i] + b[i], 2); s += std::pow (a[i] - b[i], 2); }
+        std::printf ("lows: sides %.1f dB under the middle\n", 10 * std::log10 (m / s)); CHECK (m > s * 30, "the lows stay in the middle");
+    }
+    /* macros: at home they change nothing; each one away from home changes the sound; the text of a map comes back whole */
+    {
+        for (auto& p : factoryPresets())
+        {
+            const Map m = mapOf (p), back = Map::from (m.text(), {});
+            bool same = true;
+            for (size_t k = 0; k < NMACRO; ++k) { same = same && std::abs (m.home[k] - back.home[k]) < 1e-3; for (size_t i = 0; i < 8; ++i) same = same && m.m[k][i].par == back.m[k][i].par && std::abs (m.m[k][i].by - back.m[k][i].by) < 1e-3; }
+            CHECK (same, "a macro map survives its text");
+            std::vector<float> a, b, c, d;
+            auto make = [&] (int macro, float at) { auto e = std::make_unique<Engine>(); e->prepare (sr); for (auto& [k, v] : p.v) e->par[k] = v; e->setMap (m); if (macro >= 0) e->par[macro] = at; return e; };
+            play (*make (-1, 0), { 57, 64 }, 400, a, b);
+            for (int k = 0; k < NMACRO; ++k)
+                for (float at : { 0.0f, 1.0f })
+                {
+                    play (*make (k, at), { 57, 64 }, 400, c, d);
+                    double diff = 0; bool fin = true; float pk = 0; for (size_t i = 0; i < a.size(); ++i) { diff += std::abs (a[i] - c[i]); fin = fin && std::isfinite (c[i]); pk = std::max (pk, std::abs (c[i])); }
+                    diff /= (double) a.size();
+                    if (std::abs (m.home[(size_t) k] - at) > 0.2f && diff < 1e-3) std::printf ("%s: %s at %.0f does nothing (%.5f)\n", p.name, info (k).name, (double) at, diff);
+                    CHECK (std::abs (m.home[(size_t) k] - at) < 0.2f || diff > 1e-3, "every macro does something in every sound");
+                    CHECK (fin && pk < 0.72f, "a macro at its end stays below -3 dBFS");
+                }
+        }
+        CHECK (Map::from ("garbage // = 7 cutoff=", usualMap()).home[0] >= 0, "a broken map does not hurt");
+    }
+    /* drive and clipper: what lies between the harmonics of a high note (folded back) stays low. The first 4AM: -20 to -27 dB */
+    for (int what : { DRIVE, CLIP })
+    {
+        std::vector<float> a, b; Engine e; e.prepare (sr); dry (e); e.par[OSCA] = 0; e.par[SHAPE] = 0.3333f; e.par[DETUNE] = 0; e.par[MIX] = 0; e.par[CUTOFF] = 1; e.par[RESO] = 0; e.par[ENVAMT] = 0; e.par[FDRIVE] = 0; e.par[SPREAD] = 0;
+        e.par[what] = 0.6f; play (e, { 96 }, 1100, a, b);
+        const double f0 = 440 * std::pow (2, 27 / 12.0); const int N = 8192, at = 40000; double in = 0, out = 0;
+        for (int k = 20; k < N * 18000 / sr; k += 1)
+        {
+            const double f = (double) k * sr / N, d = std::abs (f / f0 - std::round (f / f0)) * f0; double re = 0, im = 0;
+            if (k % 3 && d > 60) continue;
+            for (int i = 0; i < N; ++i) { const double w = 0.35875 - 0.48829 * std::cos (2 * M_PI * i / N) + 0.14128 * std::cos (4 * M_PI * i / N) - 0.01168 * std::cos (6 * M_PI * i / N), ph = 2 * M_PI * k * (double) i / N; re += a[(size_t) (at + i)] * w * std::cos (ph); im += a[(size_t) (at + i)] * w * std::sin (ph); }
+            (d < 60 ? in : out) += (re * re + im * im) * (d < 60 ? 1 : 3);
+        }
+        std::printf ("%s on a C7: %.1f dB between the harmonics\n", info (what).name, 10 * std::log10 (out / in));
+        CHECK (out < in * 1e-4, "a bend does not fold back");
+    }
+    /* a long release really is long, and a screaming patch stays below -3 dBFS */
+    {
+        std::vector<float> a, b; Engine e; e.prepare (sr); dry (e); e.par[AREL] = 1; play (e, { 60 }, 100, a, b); e.noteOff (60); play (e, {}, 750, a, b);
+        CHECK (rms (a) > 0.01, "a release at full still sounds a second later");
+        Engine s; s.prepare (sr); for (int p : { RESO, FDRIVE, DRIVE, CLIP, CUTOFF, WARP, SHIMMER, HALL, HSIZE, DELAY, SUB, NOISE, SNAP, GLUE, BODY, AIR, FORMANT, VOLUME, CHORUS }) s.par[p] = 1; s.par[OSCA] = 5; s.par[OSCB] = 5; s.par[PMOSC] = 1;
+        bool ok = true;
+        for (int f = 0; f < 4; ++f) { s.par[FILTER] = (float) f; play (s, { 36, 48, 55, 60, 64, 67, 72, 79 }, 800, a, b); for (float x : a) ok = ok && std::isfinite (x) && std::abs (x) < 0.72f; }
+        CHECK (ok, "everything at full: finite and below -3 dBFS");
+    }
+    /* nothing plays: nothing is computed, and the next note is there at once */
+    {
+        std::vector<float> a, b; Engine e; e.prepare (sr); e.par[HALL] = 0.2f; play (e, { 60 }, 50, a, b); e.noteOff (60);
+        int n = 0; while (! e.idle() && n < 20 * sr / B) { e.process (l.data(), r.data(), B); ++n; }
+        std::printf ("asleep %.1f s after the note\n", n * (double) B / sr); CHECK (e.idle(), "4AM goes to sleep");
+        play (e, { 64 }, 20, a, b); CHECK (! e.idle() && *std::max_element (a.begin(), a.end()) > 0.02f, "a note wakes it");
+    }
+    /* the first 4AM: songs made with it. Its numbers must never move (sum over a preset each, measured on 16.7) */
+    {
+        static const double was[] = { 6916.06, 8174.10, 6844.61, 17492.14, 2198.34, 6838.61, 9539.09 }; int nr = 0;
+        for (auto& p : fouramfirst::factoryPresets())
+        {
+            fouramfirst::Engine e; e.prepare (sr); for (auto& [k, v] : p.v) e.par[k] = v;
+            e.noteOn (57, 0.8f); e.noteOn (64, 0.8f); double sum = 0;
+            for (int b = 0; b < 300; ++b) { e.process (l.data(), r.data(), B); for (int i = 0; i < B; ++i) sum += std::abs (l[i]) + std::abs (r[i]); }
+            std::printf ("first 4AM, %-40s %.2f\n", p.name, sum); CHECK (std::abs (sum / was[nr] - 1) < 0.01, "the first 4AM sounds as it did"); ++nr;
+        }
     }
     /* cost: eight supersaw voices through the ladder, with all FX */
     {
