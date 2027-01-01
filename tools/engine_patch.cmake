@@ -736,6 +736,23 @@ d4wn_patch(playback/devices/tracktion_MidiOutputDevice.cpp
             else if (deviceInfo.identifier.isNotEmpty())
             {]=])
 d4wn_patch(playback/tracktion_DeviceManager.cpp
+[=[    restartMidiCheckTimer();
+
+    if (lastMIDIDeviceList == nullptr)
+]=]
+[=[    restartMidiCheckTimer();
+
+    /* D4WN: a new list of MIDI devices takes every playing graph apart, and what was being recorded was thrown away with it
+       (a keyboard plugged in, a device that wakes up, REC pressed just after an input was switched on). It waits for the end of the take */
+    for (auto* c : activeContexts)
+        if (c->edit.getTransport().isRecording())
+        {
+            startTimer (500);
+            return;
+        }
+
+    if (lastMIDIDeviceList == nullptr)
+]=]
 [=[            midiOuts = juce::MidiOutput::getAvailableDevices();
 ]=]
 [=[            midiOuts = juce::MidiOutput::getAvailableDevices();
@@ -1384,11 +1401,150 @@ d4wn_patch(playback/devices/tracktion_MidiInputDevice.cpp
 
 # The same for audio: recorded from before the song on, it was a 16th late. What lies before 0 stays in the file, hidden at the clip's left edge.
 d4wn_patch(playback/devices/tracktion_WaveInputDevice.cpp
+[=[        bool firstRecCallback = false, recordingWithPunch = false;
+]=]
+[=[        bool firstRecCallback = false, recordingWithPunch = false;
+        TimeDuration d4wnLead;          /* D4WN: so much was recorded before the loop began; less than 0: the recording began inside of the loop */
+]=]
+[=[        if (rc->punchTimes.getStart() >= context.getUnloopedPosition())
+]=]
+[=[        if (rc->firstRecCallback)       /* D4WN: (asked for the playhead, which STOP had put back to where the recording began: now and then a take was thrown away) */
+]=]
+[=[        const bool wasLoopRecording = isClipSlot ? false : isLooping;
+]=]
+[=[        const bool wasLoopRecording = isClipSlot ? false : isLooping;
+
+        /* D4WN: the rounds of a loop begin where the loop begins, wherever the recording did */
+        if (wasLoopRecording && ! wasPunchRecording && getProjectForEdit (edit) == nullptr)
+        {
+            rc->d4wnLead = loopRange.getStart() - rc->punchTimes.getStart();
+            rc->punchTimes = TimeRange (loopRange.getStart(), std::max (loopRange.getEnd(), rc->punchTimes.getEnd()));
+        }
+]=]
+[=[        auto newClipLen = std::min (recordedFileLength,
+                                    recordedRange.getLength());
+]=]
+[=[        auto newClipLen = std::min (recordedFileLength - rc.d4wnLead,
+                                    recordedRange.getLength());
+]=]
+[=[        if (isLooping)
+            if (! splitRecordingIntoMultipleTakes (context, recordedFile, projectItem, recordedFileLength, extraTakes, filesCreated))
+]=]
+[=[        if (isLooping && projectItem == nullptr)
+        {
+            if (! d4wnRounds (engine, recordedFile, rc.d4wnLead, context.transport.getLoopRange().getLength(), filesCreated))
+                return tl::unexpected (TRANS("Couldn't create audio files for multiple takes"));
+        }
+        else if (isLooping)
+            if (! splitRecordingIntoMultipleTakes (context, recordedFile, projectItem, recordedFileLength, extraTakes, filesCreated))
+]=]
+[=[    static bool splitRecordingIntoMultipleTakes (EditPlaybackContext& epc,
+]=]
+[=[    /* D4WN: one file for every round of the loop, in their order, each of them from the loop's start on. (The engine cut them from the file's start on: a recording
+       that began in the middle of the loop, or a little before it, was wrong in every round. And its first round stood at the end of the list once more.) */
+    static bool d4wnRounds (Engine& engine, const AudioFile& recordedFile, TimeDuration lead, TimeDuration loop, juce::Array<juce::File>& files)
+    {
+        auto& afm = engine.getAudioFileManager();
+        const auto file = recordedFile.getFile();
+        std::unique_ptr<juce::AudioFormatReader> reader (AudioFileUtils::createReaderFor (engine, file));
+        auto format = engine.getAudioFileFormatManager().getFormatFromFileName (file);
+
+        if (reader == nullptr || format == nullptr || reader->sampleRate <= 0 || loop < 0.05s)
+            return false;
+
+        const auto samples = [&reader] (TimeDuration t) { return (SampleCount) std::llround (t.inSeconds() * reader->sampleRate); };
+        const auto one = samples (loop), all = (SampleCount) reader->lengthInSamples, crumb = (SampleCount) (reader->sampleRate * 0.1);
+        juce::Array<juce::File> rounds;
+
+        for (auto a = samples (lead); a < all - crumb; a += one)
+        {
+            const auto b = std::min (a + one, all);
+
+            if (b - std::max ((SampleCount) 0, a) < crumb)
+                continue;
+
+            const auto dest = file.getSiblingFile (file.getFileNameWithoutExtension() + "_round_" + juce::String (rounds.size() + 1))
+                                  .withFileExtension (file.getFileExtension()).getNonexistentSibling (false);
+            {
+                AudioFileWriter writer (AudioFile (engine, dest), format, (int) reader->numChannels, reader->sampleRate, (int) reader->bitsPerSample, {}, 0);
+
+                if (! writer.isOpen())
+                    return false;
+
+                juce::AudioBuffer<float> buffer ((int) reader->numChannels, 32768);
+
+                for (auto at = a; at < b;)
+                {
+                    const int num = (int) std::min ((SampleCount) buffer.getNumSamples(), b - at);
+                    reader->read (&buffer, 0, num, at, true, true);      /* (before the file's start: silence) */
+
+                    if (! writer.appendBuffer (buffer, num))
+                        return false;
+
+                    at += num;
+                }
+            }
+
+            rounds.add (dest);
+        }
+
+        reader = nullptr;
+
+        if (rounds.isEmpty())
+            return false;
+
+        afm.releaseFile (recordedFile);
+
+        if (rounds.getReference (0).moveFileTo (file))
+            rounds.set (0, file);
+
+        for (auto& f : rounds)
+            afm.forceFileUpdate (AudioFile (engine, f));
+
+        files = rounds;
+        return true;
+    }
+
+    static bool splitRecordingIntoMultipleTakes (EditPlaybackContext& epc,
+]=]
+[=[            const auto blockStart = context.globalStreamTimeToEditTimeUnlooped (streamTime);
+]=]
+[=[            /* D4WN: what plays while this comes in. The playhead counts a block ahead of the stream's time, so everything that was recorded into a song
+               that was playing lay a block early; only when the song starts with this very block, its place is still on the way */
+            const auto d4wnStream = streamTime + numSamples / context.getSampleRate();
+            const auto d4wnPending = context.getPendingPositionChange();
+            const auto blockStart = d4wnPending ? *d4wnPending : context.globalStreamTimeToEditTimeUnlooped (d4wnStream);
+]=]
+[=[                        recordingContext->addBlockToRecord (silence.buffer, 0, silence.buffer.getNumSamples());
+                        recordingContext->adjustSamples = 0;
+]=]
+[=[                        recordingContext->addBlockToRecord (silence.buffer, 0, silence.buffer.getNumSamples());
+                        recordingContext->adjustSamples = 0;
+                        recordingContext->addBlockToRecord (inputBuffer, 0, numSamples);      /* D4WN: and this block, it was left out */
+]=]
+[=[                        auto timeDiff = blockRange.getStart() - recordingContext->recordingBlockRange.getStart();
+]=]
+[=[                        auto timeDiff = blockRange.getStart() - recordingContext->recordingBlockRange.getStart();
+
+                        /* D4WN: the song has gone round already: the block's time counts on and on, the place the recording began at does not. All the
+                           rounds before were put in front of the take as silence */
+                        if (auto* head = context.getNodePlayHead(); head != nullptr && head->isLooping() && ! d4wnPending)
+                        {
+                            const auto round = TimeDuration::fromSamples (head->getLoopRange().getLength(), recordingContext->sampleRate);
+                            timeDiff = context.globalStreamTimeToEditTime (d4wnStream) - recordingContext->recordingBlockRange.getStart();
+
+                            if (timeDiff < round * -0.5)
+                                timeDiff = timeDiff + round;
+                        }
+]=]
 [=[        if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
         {
             if (extraTakes.size() > 0)]=]
 [=[        if (! isPunching && rc.punchTimes.getStart() < TimePosition() && endPos > TimePosition())      /* D4WN: no clip starts before the song */
             newClip->setPosition ({ { TimePosition(), endPos }, TimePosition() - rc.punchTimes.getStart() });
+
+        if (isLooping && projectItem == nullptr && filesCreated.size() == 1 && rc.d4wnLead < 0s)      /* D4WN: begun inside of the loop and ended in the same round: it starts there and covers nothing before it */
+            newClip->setStart (newClip->getPosition().getStart() - rc.d4wnLead, true, false);
 
         if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
         {
@@ -1459,3 +1615,10 @@ d4wn_patch(playback/tracktion_EditPlaybackContext.cpp
 [=[    midiDispatcher.prepareToPlay (start);]=]
 [=[    if (! isPlaying())
         midiDispatcher.prepareToPlay (start);]=])
+
+# A loop shorter than two seconds (a bar at 130 BPM) could not be recorded: a warning came up instead.
+d4wn_patch(playback/tracktion_TransportControl.cpp
+[=[                    if (loopRange.getLength() < 2s)]=]
+[=[                    if (loopRange.getLength() < 0.5s)]=]
+[=[the length of loop must be greater than 2 seconds.]=]
+[=[the loop must be longer than half a second.]=])

@@ -90,6 +90,13 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## REAL SYNTHS ON THE INTERFACE
 - The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
 
+## RECORDING AUDIO (1.1.2027, a user's report: wild things in a loop, late, external synth overwrites)
+- The engine cut looped takes from the playhead and the blocks' time, several ways wrong; all in tools/engine_patch.cmake (WaveInputDevice.cpp: `d4wnLead`, `d4wnRounds`, first block, punch-in in a loop). Never correct a place once more in Session.cpp.
+- `Session::afterTake()` sorts the takes (newest heard, older in lanes, REPLACE / ONE TAKE remove), its UNDO step stays open for the engine's late changes (`afterTakeStep`, `stepBack`).
+- A new list of MIDI devices waits for the end of a take (patch in DeviceManager.cpp): it took the graph and the recording with it.
+- External synths: `ExternalPart` (song, loop, open until STOP), `placeExternalSound` leaves what lies elsewhere.
+- Self-test `audiorec` (TestAudioRec.h, 5 min): a sound card whose output is cabled into its input (`TestCard::cable`), every mode, sample by sample. Run it after every change to recording, loop, count-in or the master. Not tried with a real sound card.
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.

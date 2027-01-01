@@ -148,14 +148,18 @@ public:
     double externalMs (te::AudioTrack&) const;                          /* how late the synth answers */
     void setExternalMs (te::AudioTrack&, double);
     Array<te::AudioTrack*> unheardExternals() const;                    /* what an export would miss: it cannot hear them */
-    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {});   /* plays the song once and keeps their sound */
+    /* what is played for it: the song from its first beat to its last note, only the loop, or from the playhead until STOP (a synth that plays its own sequencer
+       has no notes here, and nobody knows where it ends). Auto: the song when there are notes, else the loop, else until STOP. What was recorded elsewhere stays */
+    enum ExternalPart { extAuto, extSong, extLoop, extOpen };
+    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {}, ExternalPart = extAuto);   /* plays it once and keeps their sound */
+    static double lastNoteOf (te::AudioTrack&);                         /* where its clips of notes end, in seconds; 0: there are none */
     te::AudioTrack* externalSound (te::AudioTrack&) const;              /* the track with its recorded sound */
     void setExternalLive (te::AudioTrack&, bool live);                  /* the synth itself, or its recorded sound */
     void measureExternal (te::AudioTrack&);                             /* finds externalMs by itself */
     struct ExternalJob { virtual ~ExternalJob() = default; bool measures = false; te::EditItemID track; float progress = 0; virtual bool isOn (te::EditItemID) const = 0; };
     std::unique_ptr<ExternalJob> externalJob;                           /* runs right now: a recording or a measurement */
     void stopExternalJob();
-    bool placeExternalSound (te::AudioTrack&, const File&);             /* (External.cpp) */
+    bool placeExternalSound (te::AudioTrack&, const File&, double from = 0, double length = 0, bool whole = true);   /* (External.cpp) */
     void tendExternals();                                               /* a few times a second: channel, delay, ports that come and go */
     static bool isDawPortName (const String&);
     /* RECORD A SYNTH (Copycat.cpp): C0PYC4T plays and records it, so that it can become a plugin */
@@ -801,9 +805,11 @@ public:
     static String gridName (double beats);
     /* MIDI timing: you hear the click late by the sound card's delay and play to it - a recording is moved back by that
        much (plus an extra you set in SETUP), so it lands where you heard it */
-    void applyMidiTiming();
+    void applyMidiTiming(); void applyAudioTiming();
     int midiTimingExtraMs() const;
     void setMidiTimingExtraMs (int);
+    int audioTimingExtraMs() const;                      /* audio recordings this much earlier: for a sound card that tells a wrong delay */
+    void setAudioTimingExtraMs (int);
     double midiTimingMs() const;                          /* what is taken off now, in ms */
     std::vector<const void*> recNotesBefore;
     std::vector<const void*> chordNotesBefore; int chordTakeSlot = 0; bool chordTakeOn = false;
@@ -851,6 +857,7 @@ public:
     void applyRecMode();
     void landTake();               /* what was just played becomes part of what is there */
     void afterTake();
+    void playNewest (te::AudioTrack&); bool recordsAudio() const;      /* (sound: what it does after a take; is an audio track armed?) */
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;

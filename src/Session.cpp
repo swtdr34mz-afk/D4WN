@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
 #include "Stretch.h"
+#include <tracktion_graph/tracktion_graph.h>
 #include "PluginLibrary.h"
 namespace tracktion { inline namespace engine { namespace Click { void setClickWaveFile (Engine&, bool big, const juce::String& filename); } } }   /* (the engine keeps this header to itself) */
 #include "Card.h"
@@ -786,7 +787,7 @@ void Session::enableInputs()
 {
     auto& dm = engine.getDeviceManager();
     refreshLiveInputs();
-    applyMidiTiming();
+    applyMidiTiming(); applyAudioTiming();
     if (po16 != nullptr) po16->scan();
     fitRewind();
     for (auto& m : dm.getMidiInDevices())
@@ -2081,6 +2082,15 @@ void Session::applyRecMode()
         if (d != nullptr) { d->mergeRecordings = m == recMerge; d->replaceExistingClips = m == recReplace || m == recOnce; }
 }
 
+/* what D4WN does with a take after it was recorded: UNDO takes it back together with the take */
+static const char* const afterTakeStep = "after the take";
+
+bool Session::recordsAudio() const
+{
+    for (auto* t : tracks()) if (! isInstrumentTrack (*t) && ! isRack (*t) && isArmed (*t)) return true;
+    return false;
+}
+
 void Session::recTick()
 {
     if (edit == nullptr) return;
@@ -2105,7 +2115,7 @@ void Session::recTick()
         recLastBeat = b;
         say ("ONE TAKE: recorded - it plays in the loop now");
     }
-    else if (rec && tr.looping.get() && recMode() == recMerge && b < recLastBeat - 0.5)
+    else if (rec && tr.looping.get() && recMode() == recMerge && b < recLastBeat - 0.5 && ! recordsAudio())      /* (sound is recorded in one go, every round is a take of its own) */
     {
         /* the loop came round: what was played lands now and plays in the next round (Cubase: cycle record, MIX) */
         tr.stopRecording (false);
@@ -2120,7 +2130,10 @@ void Session::recTick()
         return;
     }
     if (! rec && recWas && Time::getMillisecondCounter() < recGrace) return;
-    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */ chordTakeDone(); landTake(); afterTake(); printTakes(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }); }
+    if (! rec && recWas) { Timer::callAfterDelay (700, [this, ed = edit.get()] { if (edit == nullptr || focusedEdit() != ed) return;   /* another song was opened meanwhile: its notes are not this take */
+        { const OneUndoStep one (*edit, afterTakeStep); chordTakeDone(); landTake(); afterTake(); printTakes(); if (autoQuantize()) quantizeLastTake (autoQuantizeGrid()); }
+        /* (what the engine still does to the new clips a moment later belongs to it too: the engine begins the next step by itself. Nothing was done: the name must not wait for the next thing you do) */
+        if (edit->getUndoManager().getNumActionsInCurrentTransaction() == 0) newUndoStep (*edit, ""); }); }
     recWas = rec;
     recLastBeat = b;
     if (! rec && ! countingIn() && recWatch != nullptr) recWatch->stopTimer();
@@ -2264,32 +2277,52 @@ te::MidiClip* Session::patternToNotes (te::StepClip& sc, te::AudioTrack& to)
     return clip.get();
 }
 
-/* STACKED: the new clips of the take get their own lane, and they play where they overlap the older takes */
+/* STACKED: the new clips of the take get their own lane, and they play where they overlap the older takes. Sound always does that: notes that are merged
+   are one part, but two recordings in one place were simply both heard, and with LOOP every round on top of the one before. With REPLACE and ONE TAKE
+   the older sound goes, and of several rounds the last one stays */
 void Session::afterTake()
 {
-    if (edit == nullptr || recMode() != recStacked) return;
+    if (edit == nullptr) return;
+    const int mode = recMode();
     for (auto* t : tracks())
     {
+        const bool sound = ! isInstrumentTrack (*t) && ! isRack (*t), over = sound && (mode == recReplace || mode == recOnce);
+        if (mode != recStacked && ! sound) continue;
         Array<te::Clip*> fresh;
         for (auto* c : t->getClips()) if (! recBefore.contains (c->itemID.toString())) fresh.add (c);
         if (fresh.isEmpty()) continue;
+        if (over)
+        {
+            Array<te::TimeRange> where; bool rounds = false; for (auto* f : fresh) { where.add (f->getPosition().time); rounds = rounds || f->hasAnyTakes(); }
+            for (auto& r : where) for (auto* c : Array<te::Clip*> (t->getClips())) if (recBefore.contains (c->itemID.toString()) && c->getPosition().time.overlaps (r)) te::deleteRegionOfClip (*c, r);
+            if (! rounds) continue;
+            const bool shown = (bool) t->state.getProperty ("d4wnTakes", false); showTakes (*t, true); playNewest (*t);
+            for (auto* c : Array<te::Clip*> (t->getClips())) if (! recBefore.contains (c->itemID.toString())) { if (c->isMuted()) c->removeFromParent(); else c->state.removeProperty ("d4wnTake", nullptr); }
+            if (! shown) t->state.removeProperty ("d4wnTakes", nullptr);
+            clipSel.clear(); continue;
+        }
         bool overlaps = false;
         for (auto* c : t->getClips())
             for (auto* f : fresh)
                 if (c != f && ! fresh.contains (c) && c->getPosition().time.overlaps (f->getPosition().time)) overlaps = true;
         for (auto* f : fresh) if (f->hasAnyTakes()) overlaps = true;   /* several rounds of the loop */
         if (! overlaps) continue;
-        showTakes (*t, true);
-        Array<te::Clip*> now;
-        for (auto* c : t->getClips()) if (! recBefore.contains (c->itemID.toString())) now.add (c);
-        if (! now.isEmpty())
-        {
-            te::Clip* newest = now.getLast();
-            for (auto* c : now) if (! c->isMuted()) newest = c;
-            compTake (*newest);
-        }
+        showTakes (*t, true); playNewest (*t);
     }
     changed();
+}
+
+/* of the takes that were recorded just now the newest is heard. Was it stopped in the middle of a round, the one before plays on from there */
+void Session::playNewest (te::AudioTrack& t)
+{
+    Array<te::Clip*> now;
+    for (auto* c : t.getClips()) if (! recBefore.contains (c->itemID.toString())) now.add (c);
+    std::stable_sort (now.begin(), now.end(), [] (te::Clip* a, te::Clip* b) { return (int) a->state["d4wnTake"] < (int) b->state["d4wnTake"]; });
+    if (now.isEmpty()) return;
+    te::EditItemID last = now.getLast()->itemID, before; const auto end = now.getLast()->getPosition().getEnd();
+    for (auto* c : now) if (c != now.getLast() && c->getPosition().getEnd() > end + te::TimeDuration::fromSeconds (0.05)) before = c->itemID;
+    if (auto* c = te::findClipForID (*edit, before)) compTake (*c);
+    if (auto* c = te::findClipForID (*edit, last)) compTake (*c);
 }
 
 
@@ -2340,7 +2373,7 @@ void Session::toggleRecord()
     else
     {
         applyRecMode();
-        applyMidiTiming();      /* (the sound card may be another one by now, or its buffer) */
+        applyMidiTiming(); applyAudioTiming();      /* (the sound card may be another one by now, or its buffer) */
         /* REC with no track armed: the selected track records (an instrument its keyboard, an audio track its input) */
         if (auto* t = armForRecord()) say ("REC (" + recModeName (recMode()) + ") on " + t->getName() + " - R on a track picks where it goes, right-click REC for the mode");
         else say ("Nothing to record from: plug in a MIDI keyboard (or pick an audio input in SETUP), then REC again");
@@ -2683,8 +2716,8 @@ void Session::stepBack (bool forward)
 {
     auto& um = edit->getUndoManager();
     /* the meter on the master (monitor()) is put in by D4WN itself: nobody did that, so UNDO does not stop there, it takes the last thing you did */
-    if (forward) { if (um.getRedoDescription() == monitorStep) um.redo(); um.redo(); }
-    else { if (um.getUndoDescription() == monitorStep) um.undo(); um.undo(); }
+    if (forward) { if (um.getRedoDescription() == monitorStep) um.redo(); um.redo(); if (um.getRedoDescription() == afterTakeStep) um.redo(); }
+    else { if (um.getUndoDescription() == monitorStep) um.undo(); const bool take = um.getUndoDescription() == afterTakeStep; um.undo(); if (take) um.undo(); }
     auto refresh = [] (te::PluginList& l) {
         for (auto* p : l)
             for (auto* a : p->getAutomatableParameters())
@@ -3749,6 +3782,14 @@ void Session::countInTick()
     for (auto* t : tracks()) audio = audio || (! isInstrumentTrack (*t) && ! isRack (*t) && isArmed (*t));
     if (! tr.isRecording() && (! audio || now >= countInTo - 0.25))
     {
+        /* the playhead is still before the loop: it rolls in. Just switched on, LOOP threw it onto the loop's start at once, a 16th of the song was missing and
+           a recorded sound lay that much too early in every round */
+        if (auto* c = edit->getCurrentPlaybackContext(); c != nullptr && countInLoop)
+            if (auto* head = c->getNodePlayHead())
+            {
+                const auto lr = tr.getLoopRange(); const Range<int64_t> round (te::toSamples (lr.getStart(), c->getSampleRate()), te::toSamples (lr.getEnd(), c->getSampleRate())); const auto here = head->getPosition();
+                if (here < round.getStart()) { head->setLoopRange (true, round, false); head->setRollInToLoop (here); }
+            }
         tr.looping = countInLoop;      /* (first the loop, then the take: switched while it records, the engine loses the notes) */
         tr.record (false);
     }
@@ -4610,6 +4651,8 @@ static Array<te::Clip*> fileTakes (te::ClipTrack& t)
     return cs;
 }
 
+static const auto takeCrumb = te::TimeDuration::fromSeconds (0.02);      /* (closer than this to the end of a take nothing is cut, see COMPING) */
+
 void Session::showTakes (te::AudioTrack& t, bool on)
 {
     t.state.setProperty ("d4wnTakes", on, nullptr);
@@ -4632,7 +4675,12 @@ void Session::showTakes (te::AudioTrack& t, bool on)
             for (int i = 0; i < takes.size(); ++i)
             {
                 if (comps.isTakeComp (i)) continue;
-                if (auto nc = t.insertWaveClip (i < names.size() ? names[i] : String ("Take ") + String (i + 1), takes[i], pos, false)) parts.add (nc.get());
+                if (auto nc = t.insertWaveClip (i < names.size() ? names[i] : String ("Take ") + String (i + 1), takes[i], pos, false))
+                {
+                    /* the last round was stopped somewhere: its clip ends where its sound does */
+                    if (const auto len = te::TimeDuration::fromSeconds (te::AudioFile (engine, nc->getOriginalFile()).getLength()) - pos.getOffset(); len > te::TimeDuration::fromSeconds (0.05) && pos.getStart() + len < pos.getEnd() - takeCrumb) nc->setEnd (pos.getStart() + len, true);
+                    parts.add (nc.get());
+                }
             }
             if (parts.isEmpty()) continue;
             w->removeFromParent();
@@ -4651,7 +4699,6 @@ void Session::showTakes (te::AudioTrack& t, bool on)
 /* COMPING. A cut that comping made is marked on the piece behind it (d4wnCut): it heals by itself as soon as both sides are used
    the same way, so a take is never in more pieces than you hear. Cuts of the scissors are yours and stay. Closer than this to the
    end of a take nothing is cut: a loop's rounds are never exactly as long as each other, and that left crumbs in every lane. */
-static const auto takeCrumb = te::TimeDuration::fromSeconds (0.02);
 static const auto takeFade = te::TimeDuration::fromSeconds (0.005);     /* no click where one take hands over to the next */
 
 static void cutTakes (te::ClipTrack& t, te::TimePosition at, const te::Clip* notThis = nullptr)
@@ -5092,6 +5139,9 @@ static PropertiesFile& timingSettings()
     return f;
 }
 int Session::midiTimingExtraMs() const { return timingSettings().getIntValue ("extraMs", 0); }
+int Session::audioTimingExtraMs() const { return timingSettings().getIntValue ("audioExtraMs", 0); }
+void Session::setAudioTimingExtraMs (int ms) { timingSettings().setValue ("audioExtraMs", jlimit (-300, 300, ms)); applyAudioTiming(); }
+void Session::applyAudioTiming() { const double ms = audioTimingExtraMs(); for (auto* w : engine.getDeviceManager().getWaveInputDevices()) if (std::abs (w->getRecordAdjustmentMs() - ms) > 0.01) w->setRecordAdjustmentMs (ms); }
 void Session::setMidiTimingExtraMs (int ms) { timingSettings().setValue ("extraMs", jlimit (-200, 200, ms)); applyMidiTiming(); }
 double Session::midiTimingMs() const
 {

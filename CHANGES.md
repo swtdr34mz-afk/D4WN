@@ -15,6 +15,13 @@
 - HAND (key 9): take the song and move it. The middle mouse button does the same with every tool, in BEAT too
 - COLOUR: pick a colour in the bar, then click clips or sweep over them. Clips that are marked get a colour at once. 18 colours
 - MUTE, SOLO, READ and WRITE for all tracks at once, over the track names. MUTE and SOLO are lit while a track is muted or on solo: one click and everything is heard, one more and it is as before. READ off: the automation waits and your knobs stay where you put them
+- Recording audio is new inside. Recordings land where you played them, to the sample: in a loop, with a count-in, punched in while the song plays. Before, a recording in a loop could be late, doubled, in pieces or empty
+- Recording audio in a LOOP: every round is kept and the newest one is heard, the older ones are in the lanes below the clip. One UNDO takes the whole recording back. Loops down to half a second work
+- SETUP > RECORDING has AUDIO TIMING: some sound cards tell a wrong delay, then recordings are always late or early by the same amount. Move them, 2 ms a click
+- EXTERNAL SYNTH, RECORD ITS SOUND: with LOOP on it asks what you want: the loop, the whole song, or from the playhead until you press STOP. The last one is for synths with a sequencer of their own. What you recorded elsewhere on the track stays, no more dragging clips into new tracks
+- Fixed: a recording was lost when a MIDI device was plugged in or woke up in the middle of it
+- Fixed: exports began 2 ms late, and recordings lay 2 ms beside the song, when the limiter of the MASTER was off
+- Fixed: the mouse wheel did not scroll the pages of SETUP, only with the mouse on a button
 - Stretched recordings (Alt + the right edge of a clip) sound better: D4WN has its own time stretch now. Every hit lands exactly where it belongs, before it could be up to 40 ms early or get lost
 - Fixed: the colours in a clip's right-click menu did nothing
 - Fixed: a trimmed recording showed and played a bit of what was cut off when it was stretched

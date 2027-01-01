@@ -984,7 +984,7 @@ struct TakesTest
             for (int k = 0; k < roundToInt (loop * 1.4 * 1000.0 / 45.0); ++k) { TestCard::mic() = 0.12f + 0.75f * std::abs (std::sin ((float) k * 0.23f)); wait (45); }
             {
                 const auto take = livewave::of (*se.edit, mic->itemID); const auto lr = tr.getLoopRange();
-                ok (take && take.from + take.wave->seconds() > lr.getEnd().inSeconds() + 0.1 && take.wave->lead() > lr.getLength().inSeconds() * 0.9, "live wave: the LOOP came round, a new take in MERGE (" + String (take ? take.wave->lead() : 0.0, 2) + " s)");
+                ok (take && take.from + take.wave->seconds() > lr.getEnd().inSeconds() + 0.1 && take.wave->lead() < 0.01 && parts (take.from, take.wave->seconds(), true, lr.getStart().inSeconds(), lr.getEnd().inSeconds(), 0.0).size() == 2, "live wave: the LOOP came round, one recording that goes on in MERGE, the round before is still there");
                 picture (v, "hands-livewave-loop.png");
             }
             se.toggleRecord(); wait (1200); if (tr.isPlaying()) se.togglePlay(); wait (300);

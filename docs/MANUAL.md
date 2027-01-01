@@ -194,6 +194,8 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **Recording in a LOOP** goes round until you stop it, and all rounds land in the one clip, as long as the loop: kick and snare first, hats on top in the next round, or later with REC again. On a drum track with steps your hits become steps. That is **MERGE**, the usual way; right-click REC for REPLACE, STACKED (every round a take of its own) or ONE TAKE. It records on the track you are on; **R** on tracks picks others.
 
+**Audio in a LOOP** (a microphone, a guitar, a synth on an input): every round is a take. The newest one is heard, the ones before are in the lanes below the clip, ready for comping; with REPLACE and ONE TAKE they go. One UNDO takes the whole recording back. You can press REC while the loop goes round already, it begins where you press it. Everything lands where you played it, D4WN takes the delay of your sound card off. Is a recording still early or late, the same amount every time? Then your sound card tells a wrong delay: SETUP > RECORDING > AUDIO TIMING moves every recording earlier or later.
+
 **Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. Its button, DUCK, then stays beside the display: one click off, one click on again, with the same microphone. Lit is on, orange means it hears you, a right-click has the settings. Two ways to have your voice in it:
 - **Through D4WN:** + TRACK > your microphone, switch on the speaker in the track's header. EQ, compressor (VOX) and gate work on your voice as on any track, and this track stays up while the others go down. A recorder like OBS then needs only one source: what D4WN plays.
 - **Past D4WN:** hear yourself straight from your interface and record the microphone in OBS.
@@ -266,7 +268,7 @@ Its panel shows the two cables. A note runs out along the cold one, the sound co
 - **CHANNEL**: the same number as in the synth. **AS IT IS PLAYED** keeps the channels, for an MPE keyboard and an MPE synth.
 - **SOUND IN**: the input its audio cable is in. Then it has its channel in the mixer, with EQ, compressor, effects and sends. **NONE**: it only gets notes and is heard outside of D4WN.
 - **TIME**: a synth answers a few milliseconds late. **MEASURE** sends six notes, listens and sets it; D4WN makes up for it. Choose a short, hard sound on the synth first. Without a sound input the notes wait by themselves for what D4WN plays.
-- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. FILE > Export asks you when a synth would be missing, and records all of them in one go.
+- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. With **LOOP** on it asks: **the loop**, **the whole song**, or **from the playhead until STOP**. The last one is for a synth that plays its own sequencer, and what it does by itself on a track without notes. Record part after part: what lies elsewhere on the track stays, only the part you record again is new. FILE > Export asks you when a synth would be missing, and records all of them in one go.
 
 The same settings are in the INSPECTOR, under IN and OUT.
 

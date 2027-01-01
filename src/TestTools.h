@@ -7,6 +7,7 @@
 #include "Warp.h"
 #include "ui/Views.h"
 #include "ui/ColourCard.h"
+#include "ui/SetupWindow.h"
 
 struct ToolsTest
 {
@@ -141,6 +142,18 @@ struct ToolsTest
             const float x = at2 (1.0), y = at2 (7.0); press (2); ok (! arm.isReadingAutomation(), "READ: off"); ap.setParameter (0.55f, sendNotification); const float p = at2 (1.0), q = at2 (7.0); ok (x - y > 0.3f && std::abs (p - 0.55f) < 0.02f && std::abs (q - 0.55f) < 0.02f && ! ap.getCurve().bypass.get(), "READ off: the fader stays where you put it (" + String (x, 2) + " " + String (y, 2) + " | " + String (p, 2) + " " + String (q, 2) + ")");
             press (2); const float r = at2 (1.0), t = at2 (7.0); ok (arm.isReadingAutomation() && std::abs (r - x) < 0.02f && std::abs (t - y) < 0.02f, "READ on: the curve has it again"); tr.setPosition (sec (0.0));
             press (2); press (3); ok (arm.isReadingAutomation() && arm.isWritingAutomation(), "WRITE puts READ on as well"); press (3);
+        }
+        {   /* the mouse wheel in SETUP: over a text, beside a card, over a control and over the list at the left */
+            v.setSize (1200, 620); v.openSetup (0); wait (400); auto* w = v.setup(); bool any = false;
+            if (ok (w != nullptr && w->getPeer() != nullptr, "SETUP is open"))
+                for (int page = 0; page < setupui::numPages; ++page)
+                {
+                    w->show (page); wait (60); if (! w->scrolls()) continue; any = true; int dead = 0, spots = 0; MouseWheelDetails d; d.deltaX = 0; d.isReversed = d.isInertial = false; d.isSmooth = true;
+                    for (int x = 20; x < w->getWidth() - 10; x += 47) for (int y = 90; y < w->getHeight() - 50; y += 61)
+                    { ++spots; d.deltaY = 50.0f; w->getPeer()->handleMouseWheel (MouseInputSource::InputSourceType::mouse, { (float) x, (float) y }, Time::currentTimeMillis(), d); const int top = w->scrolled(); d.deltaY = -0.3f; w->getPeer()->handleMouseWheel (MouseInputSource::InputSourceType::mouse, { (float) x, (float) y }, Time::currentTimeMillis(), d); dead += w->scrolled() > top ? 0 : 1; }
+                    ok (dead == 0, "SETUP, page " + String (page + 1) + ": the wheel scrolls, wherever the mouse is (" + String (dead) + " of " + String (spots) + " places dead)");
+                }
+            ok (any, "there is a page that scrolls"); v.closeSetup(); v.setSize (1536, 864); wait (200);
         }
         warpTest (a);
         a.setTool (Arrange::select); if (colourWas != 0) se.setUiSetting ("paintColour", colourWas); v.setBounds (was); se.newSong(); wait (200);
