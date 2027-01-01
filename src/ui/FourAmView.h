@@ -405,7 +405,19 @@ private:
         {   /* the dark glass it lives behind */
             ColourGradient cg ((skin == 0 ? Colour (0xff0b1a26) : Colour (0xff1e0a22)), 0, 0, (skin == 0 ? Colour (0xff03070b) : Colour (0xff0a030b)), 0, 170, true);
             g.setGradientFill (cg); g.fillEllipse (-168, -168, 336, 336);
+            /* the light of the picture on the glass, stronger the further it is turned and the louder it plays */
+            const float hz = off ? 0.0f : 0.05f + 0.10f * v + 0.10f * jmin (1.0f, level * 2.0f) + 0.08f * e;
+            ColourGradient hc (col.withAlpha (hz), 0, 0, col.withAlpha (0.0f), 0, 160, true); hc.addColour (0.55, col.withAlpha (hz * 0.45f));
+            g.setGradientFill (hc); g.fillEllipse (-168, -168, 336, 336);
+            g.setColour (col.withMultipliedAlpha (0.16f)); g.drawEllipse (-168, -168, 336, 336, 1.5f);
         }
+        auto lamp = [&g] (Colour q, float rr, float a) {
+            ColourGradient lc (q.withMultipliedAlpha (a), 0, 0, q.withMultipliedAlpha (a * 0.35f), 0, rr, true); lc.addColour (0.5, q.withMultipliedAlpha (a * 0.85f));
+            g.setGradientFill (lc); g.fillEllipse (-rr, -rr, rr * 2, rr * 2); };
+        g.saveState();
+        { Path glass; glass.addEllipse (-166, -166, 332, 332); g.reduceClipRegion (glass); }
+        static const float fill[] = { 1.08f, 1.2f, 1.06f, 1.14f, 1.16f, 1.26f };
+        g.addTransform (AffineTransform::scale (fill[k]));
         switch (k)
         {
             case 0:
@@ -420,7 +432,7 @@ private:
                 }
                 const float r = 36 + 7 * e;
                 g.setColour (L.withMultipliedAlpha (0.08f + 0.10f * v)); g.fillEllipse (-r - 9, -r - 9, r * 2 + 18, r * 2 + 18);
-                g.setColour (L.withMultipliedAlpha (0.22f + 0.7f * v)); g.fillEllipse (-r, -r, r * 2, r * 2);
+                lamp (L, r, 0.25f + 0.72f * v);
                 break;
             }
             case 1:
@@ -443,14 +455,14 @@ private:
                 for (int i = 0; i < 9; ++i)
                 {
                     float f = (float) i / 9 + t * 0.07f; f -= std::floor (f);
-                    const float rr = 10 + std::pow (f, 1.8f) * (48 + 102 * v);
+                    const float rr = 10 + std::pow (f, 1.8f) * (74 + 78 * v);
                     Path pp; circle (pp, rr, rr * (1 - 0.25f * v), (1 - f) * 14 * v);
                     glow (g, pp, C, 2.0f, std::sin (jmin (1.0f, f * 1.15f) * pi) * (0.3f + 0.6f * v));
                 }
                 for (int i = 0; i < 46; ++i)
                 {
                     float f = hash (i, 3) + t * (0.03f + 0.05f * hash (i, 4)); f -= std::floor (f);
-                    const float rr = 20 + f * (40 + 105 * v), a = hash (i, 5) * 2 * pi, z = 1.2f + 2.2f * hash (i, 6) + e;
+                    const float rr = 20 + f * (62 + 84 * v), a = hash (i, 5) * 2 * pi, z = 1.2f + 2.2f * hash (i, 6) + e;
                     g.setColour ((i % 9 ? C : L).withMultipliedAlpha (std::sin (f * pi) * (0.2f + 0.75f * v)));
                     g.fillEllipse (std::cos (a) * rr - z, std::sin (a) * rr - z, 2 * z, 2 * z);
                 }
@@ -481,7 +493,7 @@ private:
             case 4:
             {   /* PUNCH: a heart that hits on the beat (the song stands: on each note) */
                 const float h = std::exp (-b * 5), r = 54 - 20 * v * (1 - h) + 46 * v * h;
-                g.setColour (C.withMultipliedAlpha (0.10f + 0.7f * h * v)); g.fillEllipse (-r, -r, r * 2, r * 2);
+                lamp (C, r, 0.12f + 0.75f * h * v);
                 Path pp; circle (pp, r); glow (g, pp, C, 4.5f, 0.95f);
                 for (int i = 0; i < 3; ++i)
                 {
@@ -492,7 +504,6 @@ private:
             }
             default:
             {   /* BREAK: a whole disc, cut in slices that jump */
-                Path clip; clip.addEllipse (-162, -162, 324, 324); g.reduceClipRegion (clip);
                 const int q = (int) (t * 8);
                 for (int i = 0; i < 13; ++i)
                 {
@@ -506,6 +517,7 @@ private:
                 break;
             }
         }
+        g.restoreState();
         /* the ring: how far it is turned. Every segment is a little different, a few flicker */
         const int n = 46;
         const float home = p->macroHome (k);
@@ -724,7 +736,7 @@ private:
                     g.setColour (on ? ACC().withAlpha (0.22f) : DIM()); g.fillPath (chamferPath (c.hit, 8));
                     worn (g, chamferPts (c.hit, 8), on ? ACC() : OFF(), 1.4f, ++seed);
                     txt (g, c.label, c.hit.getX() + 14, c.hit.getY() + 19, 15.0f, on ? ACC() : LEG());
-                    txt (g, desc, c.hit.getX() + 14, c.hit.getY() + 35, 10.0f, on ? LEG() : OFF());
+                    txt (g, desc, c.hit.getX() + 14, c.hit.getY() + 35, 10.0f, on ? LEG() : ON().withAlpha (0.38f));
                     if (on && c.par != OSCA) seven (g, c.hit.getRight() - 52, c.hit.getY() + 10, 22, String (jmin (99, roundToInt (norm (c.par) * 100))).paddedLeft ('0', 2), ACC());
                     break;
                 }
@@ -790,8 +802,9 @@ private:
             float v = 0;
             switch (eng)
             {
-                case 1: for (float d : { -0.06f, 0.0f, 0.06f }) v += std::sin (2 * MathConstants<float>::pi * t * (1 + d) + d * 30) * 0.33f; break;
-                case 2: v = std::sin (2 * MathConstants<float>::pi * t) * 0.6f + 0.3f * std::sin (6 * MathConstants<float>::pi * t + sh * 4); break;
+                case 1: for (int j = -1; j < 2; ++j) { const float q = t + (float) j * (0.04f + 0.16f * val (fouram::DETUNE)) + 1.0f; v += (2 * (q - std::floor (q)) - 1) * (j == 0 ? 0.55f : 0.14f + 0.16f * sh); } break;
+                case 2: if (p->isFirst()) v = std::sin (2 * MathConstants<float>::pi * t) * 0.6f + 0.3f * std::sin (6 * MathConstants<float>::pi * t + sh * 4);
+                        else { const auto& tb = fouram::Tables::get(); v = 0.85f * tb.read (&tb.t[fouram::Tables::at (choice (fouram::TABLE), 4, 0)], sh, ph); } break;   /* (the wave itself) */
                 case 3: v = (ph < 0.5f ? 0.4f : -0.4f) + (std::fmod (ph * 1.48f, 1.0f) < 0.5f ? 0.3f : -0.3f); break;
                 case 5: v = 0.9f * std::sin (2 * MathConstants<float>::pi * t + sh * 5 * std::sin (4 * MathConstants<float>::pi * t)); break;
                 case 4: v = std::sin (2 * MathConstants<float>::pi * t * (1.0f + 1.5f * std::exp (-t * 3))) * std::exp (-t * 0.8f); break;

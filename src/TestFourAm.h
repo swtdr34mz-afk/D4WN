@@ -52,7 +52,8 @@ inline int fourAmTest (MainView& v)
         FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile (name)); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (img, os);
         const auto two = view.twoInOnePlace(); ok (two.isEmpty(), "two knobs in one place: " + two); };
     fa->loadFactory (1);
-    shot (*fa, 0, 1600, "4am-macros.png"); shot (*fa, 1, 1600, "4am-sound.png"); shot (*fb, 0, 1600, "4am-first.png"); shot (*fa, 0, 1000, "4am-small.png");
+    shot (*fa, 0, 1600, "4am-macros.png");
+    { fa->loadFactory (7); const float at[] = { 0.85f, 0.9f, 0.9f, 0.85f, 0.9f, 0.8f }; for (int k = 0; k < 6; ++k) fa->params[k]->setParameter (at[k], sendNotification); shot (*fa, 0, 1600, "4am-turned.png"); fa->loadFactory (1); } shot (*fa, 1, 1600, "4am-sound.png"); shot (*fb, 0, 1600, "4am-first.png"); shot (*fa, 0, 1000, "4am-small.png");
 
     /* LEARN on a macro: knob 5 of the controller, then the same knob on the other 4AM */
     auto& sf = surface::Shared::get();

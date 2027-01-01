@@ -4372,7 +4372,8 @@ private:
                 v.session.surfaceTick();
                 std::printf ("learn: taught %s, knob 3 -> %s, value now %.2f\n", synth->state.getProperty ("d4wnKnob2").toString().toRawUTF8(),
                              target != nullptr ? target->getParameterName().toRawUTF8() : "?", target != nullptr ? target->getCurrentNormalisedValue() : -1.0f);
-                expect (synth->state.getProperty ("d4wnKnob2").toString().isNotEmpty() && target != nullptr && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
+                expect (target != nullptr && v.session.knobOf (*target) == 2 && v.session.taughtName (2).isNotEmpty() && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
+                v.session.forgetLearnedKnobs();   /* (4AM's are kept in the settings) */
                 sf.active = false;
             }
             if (args.contains ("icons"))

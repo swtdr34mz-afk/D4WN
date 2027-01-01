@@ -6804,6 +6804,11 @@ void Session::stopKnobLearn()
     surface::Shared::get().grabKnobs = false;
     say ("LEARN: off");
 }
+String Session::taughtName (int i) const
+{
+    if (! isPositiveAndBelow (i, 8) || ! surface::Shared::get().taught[(size_t) i].load() || i >= focusKnobs.size() || focusKnobs[i] == nullptr) return {};
+    return focusKnobs[i]->getParameterName();
+}
 int Session::knobOf (te::AutomatableParameter& a) const
 {
     auto& sf = surface::Shared::get();
