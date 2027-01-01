@@ -9,6 +9,7 @@
 #pragma once
 #include <juce_core/juce_core.h>
 #include "../third_party/h4nd/src/LinkProtocol.h"
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -101,7 +102,7 @@ private:
                 const int r = sock->waitUntilReady (false, 100);
                 if (r < 0) return false;
                 if (r == 0) continue;
-                const int n = sock->write (s.data() + at, (int) juce::jmin<size_t> (s.size() - at, 16384));
+                const int n = sock->write (s.data() + at, (int) std::min<size_t> (s.size() - at, 16384));
                 if (n <= 0) return false;
                 at += (size_t) n;
             }
