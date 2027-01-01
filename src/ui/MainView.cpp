@@ -1233,6 +1233,7 @@ void MainView::openPalette()
     add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (0); });
     add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (1); });
     add ("VIEW", "CRATE on / off (every loop of the song)", "", [this] { if (top.view == 1) track.showSide (2); });
+    for (int t : Arrange::allTools()) { const auto n = Arrange::toolName (t); add ("TOOLS", n.fromFirstOccurrenceOf (t <= 8 || t == Arrange::hand || t == Arrange::pull ? " " : "", false, false), t <= 8 ? String (t) : t == Arrange::hand ? "9" : t == Arrange::pull ? "0" : "", [this, t] { if (top.view > 1) setView (1); track.setTool (t); }); }
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
@@ -1490,7 +1491,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress (KeyPress::escapeKey, ModifierKeys::shiftModifier, 0)) { session.panic(); return true; }
     if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
     /* the tools 1-8 like Cubase, in TRACK */
-    if (top.view == 1 && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { track.setTool (k.getKeyCode() - '0'); return true; }
+    if (const int t = top.view == 1 ? Arrange::toolOfKey (k) : -1; t > 0) { track.setTool (t); return true; }
     if (k == KeyPress::F7Key) { toggleZone (0); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }

@@ -130,7 +130,7 @@ target_sources(SwtdDaw PRIVATE
     third_party/h4nd/src/LinkServer.cpp
     third_party/qrcodegen/qrcodegen.cpp
     src/PhoneAddress.cpp
-    src/PhoneLink.cpp src/Crate.cpp
+    src/PhoneLink.cpp src/Crate.cpp src/Warp.cpp src/Stretch.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp
@@ -246,6 +246,9 @@ add_test(NAME holo COMMAND HoloTest)
 add_executable(EarsTest tests/ears_test.cpp)
 target_compile_features(EarsTest PRIVATE cxx_std_20)
 add_test(NAME ears COMMAND EarsTest)
+add_executable(StretchTest tests/stretch_test.cpp)
+target_compile_features(StretchTest PRIVATE cxx_std_20)
+add_test(NAME stretch COMMAND StretchTest)
 add_executable(ClipsTest tests/clips_test.cpp)
 target_compile_features(ClipsTest PRIVATE cxx_std_20)
 target_link_libraries(ClipsTest PRIVATE D4wnAv1)
@@ -373,6 +376,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_templates COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x templates WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_notes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x notetools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_4am COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x fouramtest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_handtools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1536 864 x handtools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_crate COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x crate WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_ears COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x dawnhears WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

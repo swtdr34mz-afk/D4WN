@@ -191,10 +191,10 @@ private:
     std::map<te::EditItemID, std::unique_ptr<te::SmartThumbnail>> thumbs; livewave::Fresh fresh;
 
     /* the hand on a step: straight down sets it, up / down moves the blind, sideways paints */
-    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, play, lent, edge } hand = Hand::none;
+    enum class Hand { none, pending, paint, vel, ruler, loop, newLoop, point, head, play, lent, edge, pan } hand = Hand::none;
     bool paintOn = false, wasOn = false;
     double handBeat = 0; int handRow = -1, handPoint = -1; float handVel = 0;
-    float lastX = 0;
+    float lastX = 0; double panBeats = 0; int panY = 0;
     te::StepClip* patternInSight() const;   /* the pattern under the hand's place: the first one on screen */
     void stepMenu (Row, Step);
     void headMenu (Row);

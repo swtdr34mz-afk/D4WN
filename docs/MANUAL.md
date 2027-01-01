@@ -182,7 +182,15 @@ goes back to it - save to keep it, the newer one stays in the list.
 - **PRE**: a count-in before recording, 1 beat to 2 bars. **LOOP** (O). **CLICK** (C): its sound, how loud, only while recording.
 - **AUTO Q**: recorded notes land on the grid by themselves, the arrow is the grid. **DUCK**: the music steps back while you talk. **AUTO**: write what you turn as automation. **KEYS** (M): play with the computer keyboard.
 
-**The bar at the top.** At the left FILE, SETUP, PRO, UNDO and REDO. In the middle the tools (keys 1 to 8), then **SNAP** with its grid, **Q** (the picked clips and their notes go onto the grid, the button beside it says which) and **FOLLOW**, then **IDEA** and **F1N1SH**. At the right the three switches for the panels and the rooms: TRACK, BEAT, LIVE, MIX.
+**The bar at the top.** At the left FILE, SETUP, PRO, UNDO and REDO. In the middle the tools (keys 1 to 9 and 0), then **SNAP** with its grid, **Q** (the picked clips and their notes go onto the grid, the button beside it says which) and **FOLLOW**, then **IDEA** and **F1N1SH**. At the right the three switches for the panels and the rooms: TRACK, BEAT, LIVE, MIX.
+
+**WARP** (key 0) moves the time inside a recording. Go over a clip: a dotted line shows the hit a click would take. Take it and pull it where it belongs, it lands on the grid (Shift: anywhere). The place stays pinned, and what lies before and behind it gets a little longer or shorter, at the same pitch. Other pins and both ends of the clip stay where they are, so pin what is already right with a click before you pull its neighbour. **Right-click**: every hit onto the grid, this pin out, or as it was recorded. **Double-click** a pin: out with it. The **right edge** with WARP makes the whole clip longer or shorter, notes too. A clip that is warped says WARP in its corner. It does not work on clips that repeat by themselves.
+
+**HAND** (key 9): take the song and move it, up and down too. The middle mouse button does that with every tool.
+
+**COLOUR**: the brush paints clips in the colour beside it. Click the colour to pick another one (or right-click the brush). Clips that are marked get it at once. "The track's own colour" takes the paint off.
+
+**Over the track names: MUTE, SOLO, READ, WRITE, for every track at once.** MUTE is lit while a track is muted: a click and everything is heard again, one more click and the same tracks are muted as before. SOLO does the same. **READ**: the automation moves the knobs. Off, the curves wait and every knob stays where you put it; a song always opens with READ on. **WRITE** is AUTO at the bottom.
 
 **Recording in a LOOP** goes round until you stop it, and all rounds land in the one clip, as long as the loop: kick and snare first, hats on top in the next round, or later with REC again. On a drum track with steps your hits become steps. That is **MERGE**, the usual way; right-click REC for REPLACE, STACKED (every round a take of its own) or ONE TAKE. It records on the track you are on; **R** on tracks picks others.
 

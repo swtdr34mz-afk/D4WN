@@ -1393,3 +1393,26 @@ d4wn_patch(playback/devices/tracktion_WaveInputDevice.cpp
         if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
         {
             if (extraTakes.size() > 0)]=])
+
+# Stretched and warped clips: SoundTouch puts a hit up to 40 ms beside its place and now and then drops one. D4WN's own (src/StretchDsp.h) knows the hits.
+d4wn_patch(model/clips/tracktion_AudioClipBase.h
+[=[        bool render (Engine&, const AudioFile&, AudioFileWriter&, juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;
+]=]
+[=[        bool render (Engine&, const AudioFile&, AudioFileWriter&, juce::ThreadPoolJob* const&, std::atomic<float>& progress) const;
+
+        /** D4WN: its own stretcher; no answer: the engine's does it */
+        static inline std::function<std::optional<bool> (const ProxyRenderingInfo&, Engine&, const AudioFile&, AudioFileWriter&, juce::ThreadPoolJob*, std::atomic<float>&)> d4wnStretch;
+]=])
+d4wn_patch(model/clips/tracktion_AudioClipBase.cpp
+[=[    juce::OwnedArray<StretchSegment> segments;
+
+    auto sampleRate = sourceFile.getSampleRate();
+]=]
+[=[    if (d4wnStretch != nullptr)
+        if (const auto done = d4wnStretch (*this, engine, sourceFile, writer, job, progress))
+            return *done;
+
+    juce::OwnedArray<StretchSegment> segments;
+
+    auto sampleRate = sourceFile.getSampleRate();
+]=])

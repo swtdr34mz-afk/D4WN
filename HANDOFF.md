@@ -40,6 +40,13 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Wanted next: a hand, a warp and a colour tool; MUTE / SOLO / READ / WRITE for all tracks at the top.
 - One quantize grid for AUTO Q and QUANTIZE (`autoQuantizeGrid`, `addQuantizeGrids`), `Session::quantizeNotes` does the work, `isQuantizeKey` = Q, Ctrl+Q, Alt+Q.
 
+## WARP, HAND, COLOUR, and MUTE / SOLO / READ / WRITE for all tracks
+- Tools: `Arrange::Tool`, hand = 10, pull = WARP, tint = COLOUR (9 is NOTES' line); order in the bar: `allTools()`, room: `Tools::lay` (small windows lose HAND and WARP first, keys 9 and 0 stay). The four switches: `allSwitch` / `pressAll`, drawn in the corner over the track names.
+- WARP: src/Warp.h/.cpp, the engine's warp markers in the clip. `base` adds a pin at both visible ends. `write` makes the engine's marker list itself before the engine looks: made by the engine it is an UNDO step, and taken back the engine wrote into a list of no song.
+- Time stretch: src/StretchDsp.h (own, no JUCE, tests/stretch_test.cpp), put in by src/Stretch.cpp through `d4wnStretch` (tools/engine_patch.cmake). All stretched, warped and tempo-following clips go through it, only clips with another pitch use the engine's.
+- Waves in TRACK and BEAT are drawn from the recording, pin by pin (src/ui/ClipWave.h). An export waits for files that are still being made (`stillMaking`).
+- Test `handtools` listens to all of it. Next wish from the same message: nothing open, Cubase's other tools were not asked for.
+
 ## CRATE (asked for: the song's patterns beside the instruments, but not FL's look or word)
 - src/Crate.h/.cpp: `look` reads the song, two clips are one record when they sound the same on the same track (`signature`). `keep` is called where a person deletes (`deleteClips`, `eraseClip`), it lies in the song as D4WNCRATE and goes away with UNDO. src/ui/CrateView.h: cards and hearing one (`Ear`). Drag id `crate:<sig>`, `Arrange::crateOver`. Test `crate`.
 - The right side is `TrackView::side`: 0 INSTRUMENTS, 1 CONTROL ROOM, 2 CRATE.

@@ -24,6 +24,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestPhone.h"
 #include "TestEars.h"
 #include "TestCrate.h"
+#include "TestTools.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
 #include "TestStart.h"
@@ -4543,6 +4544,7 @@ private:
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
             if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
             for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
+            if (args.contains ("handtools")) selfTestFails += ToolsTest { v }.run();      /* HAND, WARP, COLOUR, and MUTE / SOLO / READ / WRITE for every track */
             if (args.contains ("crate")) selfTestFails += CrateTest { v }.run();      /* the CRATE */
             if (args.contains ("dawnhears")) selfTestFails += earsTest (v);      /* Dawn dances to what comes out, not only to PLAY */
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */

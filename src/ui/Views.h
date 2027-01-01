@@ -6,6 +6,7 @@
  *   MIX   - the mixer: one strip per track and the master, inserts with our plugins first. */
 #pragma once
 #include <thread>
+#include "../Warp.h"
 #include "HeadHand.h"
 #include "PlayKeys.h"
 #include "../MasterMind.h"
@@ -229,7 +230,7 @@ private:
     int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and whether DUCK is there */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
-    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct ToolsTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
     Array<double> taps;
 public:
     void tap();
@@ -278,7 +279,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest; friend struct CrateTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest; friend struct CrateTest; friend struct ToolsTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -287,7 +288,11 @@ public:
     ~Arrange() override;
     bool compact = false;               /* in BEAT: smaller rows, no record buttons */
     /* the tools, keys 1-8 like Cubase */
-    enum Tool { select = 1, range, split, glue, erase, zoom, mute, draw };
+    enum Tool { select = 1, range, split, glue, erase, zoom, mute, draw, hand = 10, pull, tint };      /* (9 is NOTES' line) */
+    static const std::vector<int>& allTools();                         /* as they stand in the bar */
+    static bool isTool (int t) { return std::find (allTools().begin(), allTools().end(), t) != allTools().end(); }
+    static int toolOfKey (const KeyPress&);                            /* 1-8 like Cubase, 9 the hand, 0 WARP; -1: none */
+    Colour paintColour() const;  void setPaintColour (Colour);        /* what COLOUR paints with; transparent: the track's own */
     int tool = select;
     void setTool (int);
     std::function<void()> onTool;
@@ -507,6 +512,16 @@ private:
     int drawRow = -1; double drawA = 0, drawB = 0;
     std::vector<te::EditItemID> swept; bool sweepMute = true, sweeping = false;
     bool stretching = false; te::Clip::Ptr stretchClip; double stretchLen = 0;
+    /* WARP: a moment of a recording in the hand (src: in the recording, from / to: where it lies), and the one under the mouse */
+    struct WarpHand { te::Clip::Ptr clip; double src = 0, from = 0, to = 0; bool fresh = false, moved = false; void drop() { *this = {}; } } warpHand;
+    te::EditItemID warpOver; double warpAt = -1; bool warpPin = false;
+    bool warpSpot (te::AudioClipBase&, float x, double& src, double& at) const;      /* true: a pin that is there already */
+    std::vector<warp::Pin> warpNow (te::AudioClipBase&) const;                        /* with the one in the hand */
+    void warpDown (te::Clip*, const MouseEvent&); void warpMenu (te::Clip*);
+    void paintPins (Graphics&, te::AudioClipBase&, Rectangle<float> body);
+    bool handOn = false; double handBeats = 0; int handY = 0;                         /* the HAND (or the middle button) has the song */
+    Rectangle<float> allSwitch (int) const;                                           /* over the tracks: MUTE, SOLO, READ, WRITE for all of them */
+    int allOver = -1; int allAt (Point<float>) const; void paintAll (Graphics&); void pressAll (int); String allTip (int) const;
     void sweep (Point<int>);
     String note; uint32 noteUntil = 0;
 public:
@@ -1532,7 +1547,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct CrateTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct CrateTest; friend struct ToolsTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
     static Image ideaMenuPicture (Session&, const String& typed = {}, Session::IdeaChoice* got = nullptr, String* told = nullptr);   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1590,11 +1605,14 @@ private:
         void mouseDown (const MouseEvent&) override;
         void mouseMove (const MouseEvent&) override;
         /* BEGINNER: arrow, scissors, eraser and pencil (another one only while it is in the hand) */
-        bool toolShown (int t) const { return s.pro() || t == 1 || t == 3 || t == 5 || t == 8 || arr.tool == t; }
+        bool toolShown (int t) const { return s.pro() || t == 1 || t == 3 || t == 5 || t == 8 || t == Arrange::tint || arr.tool == t; }
+        static constexpr int tools = 13, items = 9;      /* (room for) */
+        using ToolSpots = std::array<Rectangle<float>, tools>; using ItemSpots = std::array<Rectangle<float>, items>;
+        static Component* colourCard (Arrange&);         /* the colours to pick from */
         Rectangle<float> toolRect (int t) const ;
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 its grid, 2 Q, 3 its grid, 4 FOLLOW, 5 IDEA, 6 F1N1SH, 7 MERGE (while there is something to merge) */
-        void lay (std::array<Rectangle<float>, 9>& tool, std::array<Rectangle<float>, 8>& items, std::vector<Rectangle<float>>& groups) const;
-        int over = -1;      /* what is under the mouse: 1-8 a tool, 10 + an item */
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 its grid, 2 Q, 3 its grid, 4 FOLLOW, 5 IDEA, 6 F1N1SH, 7 MERGE (while there is something to merge), 8 the colour COLOUR paints with */
+        void lay (ToolSpots& tool, ItemSpots& items, std::vector<Rectangle<float>>& groups) const;
+        int over = -1;      /* what is under the mouse: a tool, 20 + an item */
         int at (Point<float>) const; void mouseExit (const MouseEvent&) override { over = -1; repaint(); }
         int mergeShown = 0; double gridsShown = 0; std::function<void()> onQuantize;
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
@@ -1771,7 +1789,7 @@ private:
     MixView mix;
     MixRoom mixRoom { session, *this };
     RigView rig;
-    LiveView live; friend struct PhoneTest; friend struct CrateTest;
+    LiveView live; friend struct PhoneTest; friend struct CrateTest; friend struct ToolsTest;
     /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
     bool inspectorShown = true;

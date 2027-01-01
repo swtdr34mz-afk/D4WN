@@ -476,8 +476,8 @@ struct TakesTest
                     Array<Component*> on; for (auto* c : bar->getChildren()) if (c->isVisible() && c != &top.solo) on.add (c);
                     for (auto* a : on) { if (! bar->getLocalBounds().contains (a->getBounds()) || (bar == &top.dock && a->getBounds().toFloat().intersects (top.display.reduced (1.0f))) || (bar == &top && a->getBounds().intersects (tv.tools.getBounds()))) return false; for (auto* b : on) if (a != b && a->getBounds().intersects (b->getBounds())) return false; }
                 }
-                for (int a = 1; a <= 8; ++a) for (int b = 0; b < 8; ++b) if (tv.tools.toolRect (a).intersects (tv.tools.item (b))) return false;
-                for (int b = 0; b < 8; ++b) if (! tv.tools.item (b).isEmpty() && ! tv.tools.getLocalBounds().toFloat().contains (tv.tools.item (b))) return false;
+                for (int a : Arrange::allTools()) for (int b = 0; b < 9; ++b) if (tv.tools.toolRect (a).intersects (tv.tools.item (b))) return false;
+                for (int b = 0; b < 9; ++b) if (! tv.tools.item (b).isEmpty() && ! tv.tools.getLocalBounds().toFloat().contains (tv.tools.item (b))) return false;
                 return ! all || (top.pre.isVisible() && top.autoQ.isVisible() && top.autoW.isVisible() && top.keysBtn.isVisible()); };
             se.edit->setCountInMode (te::Edit::CountIn::none); se.setAutoQuantize (false); wait (100);
             v.setSize (1536, 864); wait (100);

@@ -70,14 +70,7 @@ TopBar::TopBar (Session& se) : s (se)
     autoW.textHeight = 10.0f;
     autoW.light = Colour (0xffff5a4a);
     autoW.isOn = [this] { return s.edit->getAutomationRecordManager().isWritingAutomation(); };
-    autoW.onClick = [this] {
-        auto& arm = s.edit->getAutomationRecordManager();
-        arm.setWritingAutomation (! arm.isWritingAutomation());
-        surface::Shared::get().autoWrite = arm.isWritingAutomation();   /* the controller's knobs now go through D4WN */
-        s.syncAutomationMode();
-        s.say (arm.isWritingAutomation() ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track). Controller knobs: only the ones you taught with LEARN (L) are written"
-                                         : "AUTO off: the automation plays back, knobs don't write");
-    };
+    autoW.onClick = [this] { s.setWriting (! s.edit->getAutomationRecordManager().isWritingAutomation()); };
     autoW.setTooltip ("AUTO: write automation - play, turn any knob, it is recorded. Stop: the lane shows under the track, edit it with the pencil");
     addAndMakeVisible (duckBtn);
     duckBtn.isOn = [this] { return s.duck != nullptr && s.duck->isOn(); };

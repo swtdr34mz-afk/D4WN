@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "Session.h"
+#include "Stretch.h"
 #include "PluginLibrary.h"
 namespace tracktion { inline namespace engine { namespace Click { void setClickWaveFile (Engine&, bool big, const juce::String& filename); } } }   /* (the engine keeps this header to itself) */
 #include "Card.h"
@@ -137,6 +138,7 @@ Session::Session (te::Engine& e) : engine (e)
 {
     file = songsFolder().getChildFile ("Untitled.d4wn");
     te::EditPlaybackContext::d4wnSoftSwap = softswap::wanted;
+    stretch::install();
     /* the engine silences a whole block when the computer was busy for a moment (98 %), also when the sound card had enough in store: a crack made by itself */
     engine.getDeviceManager().setCpuLimitBeforeMuting (1000.0);
     assist = std::make_unique<Assistant> (*this);
@@ -209,6 +211,7 @@ void Session::newSong()
     songBpm() = bpm(); bars::publish (*edit);
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
+    edit->getAutomationRecordManager().setReadingAutomation (true); mutesBefore.clear(); solosBefore.clear();   /* and READ on: a song that ignores its curves and says nothing would be a riddle */
     edit->playInStopEnabled = true;
     edit->state.setProperty (consoleSongID, true, nullptr);   /* new songs sound like the console */
     buildDefaultSong();
@@ -289,6 +292,7 @@ bool Session::load (const File& f)
     songBpm() = bpm(); bars::publish (*edit);
     attachAutoOverride();
     edit->getAutomationRecordManager().setWritingAutomation (false);   /* AUTO is off when a song opens (the engine remembers it otherwise) */
+    edit->getAutomationRecordManager().setReadingAutomation (true); mutesBefore.clear(); solosBefore.clear();   /* and READ on: a song that ignores its curves and says nothing would be a riddle */
     file = f;
     selTrack = selClip = {};
     for (auto* t : tracks()) ensureChannelStrip (t->pluginList);
@@ -3505,6 +3509,7 @@ void Session::AutoOverride::pluginParameterChanged (te::AutomatableParameter& ap
     if (isFollowingAutomation || te::d4wnByItself || s.edit == nullptr) return;
     touched (ap);
     if (! ap.hasAutomationPoints()) return;
+    if (! s.edit->getAutomationRecordManager().isReadingAutomation()) return;      /* READ is off: no curve is in its way */
     auto& curve = ap.getCurve();
     const bool writing = s.edit->getTransport().isPlaying() && s.edit->getAutomationRecordManager().isWritingAutomation();
     if (writing)
@@ -4790,13 +4795,62 @@ Colour Session::clipColour (const te::Clip& c, Colour fallback)
     return v.isEmpty() ? fallback : theme::lamp (Colour::fromString (v));
 }
 
+void Session::colourClip (te::Clip& c, Colour col)
+{
+    if (col.isTransparent()) c.state.removeProperty ("d4wnCol", &edit->getUndoManager());
+    else c.state.setProperty ("d4wnCol", col.toString(), &edit->getUndoManager());
+}
+
 void Session::colourClips (Colour col)
 {
-    for (auto* c : selectedClips())
+    for (auto* c : selectedClips()) colourClip (*c, col);
+    changed();
+}
+
+/* ------------------------------------------------------------------------- all tracks at once --- */
+bool Session::anyMuted() const { if (edit != nullptr) for (auto* t : te::getAllTracks (*edit)) if (t->isMuted (false)) return true; return false; }
+bool Session::anySolo() const { if (edit != nullptr) for (auto* t : te::getAllTracks (*edit)) if (t->isSolo (false)) return true; return false; }
+
+void Session::allMutes()
+{
+    const auto all = te::getAllTracks (*edit);
+    if (anyMuted()) { mutesBefore.clear(); for (auto* t : all) if (t->isMuted (false)) { mutesBefore.add (t->itemID); t->setMute (false); } say ("Every track is heard again. Once more on MUTE: muted as before"); }
+    else
     {
-        if (col.isTransparent()) c->state.removeProperty ("d4wnCol", &edit->getUndoManager());
-        else c->state.setProperty ("d4wnCol", col.toString(), &edit->getUndoManager());
+        int n = 0; for (auto* t : all) if (mutesBefore.contains (t->itemID)) { t->setMute (true); ++n; }
+        say (n > 0 ? "Muted again: " + String (n) + (n == 1 ? " track" : " tracks") : String ("MUTE: no track is muted. M on a track mutes it"));
     }
+    changed();
+}
+
+void Session::allSolos()
+{
+    const auto all = te::getAllTracks (*edit);
+    if (anySolo()) { solosBefore.clear(); for (auto* t : all) if (t->isSolo (false)) { solosBefore.add (t->itemID); t->setSolo (false); } say ("SOLO off: every track is heard again. Once more on SOLO: as before"); }
+    else
+    {
+        int n = 0; for (auto* t : all) if (solosBefore.contains (t->itemID)) { t->setSolo (true); ++n; }
+        say (n > 0 ? "On solo again: " + String (n) + (n == 1 ? " track" : " tracks") : String ("SOLO: no track is on solo. S on a track puts it there"));
+    }
+    changed();
+}
+
+void Session::setReading (bool on)
+{
+    edit->getAutomationRecordManager().setReadingAutomation (on);
+    say (on ? "READ on: the automation moves the knobs" : "READ off: the automation waits, and every knob stays where you put it");
+    changed();
+}
+
+void Session::setWriting (bool on)
+{
+    auto& arm = edit->getAutomationRecordManager();
+    if (on && ! arm.isReadingAutomation()) arm.setReadingAutomation (true);      /* what is written wants to be heard */
+    arm.setWritingAutomation (on);
+    surface::Shared::get().autoWrite = on;   /* the controller's knobs now go through D4WN */
+    syncAutomationMode();
+    say (on ? "AUTO on: play and turn a knob - it is written as automation (the lane opens under its track). Controller knobs: only the ones you taught with LEARN (L) are written"
+            : "AUTO off: the automation plays back, knobs don't write");
     changed();
 }
 
@@ -4821,8 +4875,9 @@ void Session::stretchClip (te::Clip& c, double newLen)
     else if (auto* a = dynamic_cast<te::AudioClipBase*> (&c))
     {
         a->setAutoTempo (false);
-        a->setTimeStretchMode (te::TimeStretcher::soundtouchBetter);
-        a->setSpeedRatio (a->getSpeedRatio() / f);
+        a->setTimeStretchMode (te::TimeStretcher::soundtouchBetter);      /* (which one it is: src/Stretch.cpp; off would be a tape that runs slower) */
+        const auto off = a->getPosition().getOffset();      /* in the song's time: a trimmed clip showed a bit of what was cut off */
+        a->setSpeedRatio (a->getSpeedRatio() / f); a->setOffset (off * f);
     }
     c.setEnd (ts.toTime (te::BeatPosition::fromBeats (start + newLen)), true);
     changed();
@@ -5420,10 +5475,31 @@ te::Renderer::Parameters Session::renderParams (const File& f, bool master)
     return p;
 }
 
+File Session::madeFile (te::AudioClipBase& c)
+{
+    return c.needsRender() ? te::RenderManager::getAudioFileForHash (c.edit.engine, c.edit.getTempDirectory (false), c.getHash()).getFile() : File();
+}
+
+bool Session::stillMaking() const
+{
+    for (auto* t : tracks())
+        for (auto* c : t->getClips())
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && ! a->isMuted())
+            {
+                if (const auto f = madeFile (*a); f != File() && (a->getCurrentSourceFile() != f || ! te::AudioFile (engine, f).isValid())) return true;
+                if (! a->canUseProxy() || a->getAudioSegmentList().getSegments().isEmpty()) continue;
+                if (const auto play = a->getPlaybackFile(); play.getFile() != a->getCurrentSourceFile() && ! play.isValid()) return true;      /* (stretched) */
+            }
+    return false;
+}
+
 void Session::nextRender()
 {
     if (renderHandle != nullptr) return;
     if (renderQueue.empty()) { restoreSolo(); renderHold.reset(); mergeEdits.clear(); return; }
+    /* a clip was warped or stretched a moment ago: until its new file is there the engine plays the old one, and an export would have that in it */
+    if (stillMaking() && ++renderWaits < 600) { Timer::callAfterDelay (100, [this, song = renderSong] { if (song == renderSong) nextRender(); }); return; }
+    renderWaits = 0;
     const bool merge = renderQueue.front().p.edit != edit.get();   /* MERGE has an edit of its own: the song plays on */
     if (renderHold == nullptr && ! merge) renderHold = std::make_unique<te::Edit::ScopedRenderStatus> (*edit, true);
     auto job = std::move (renderQueue.front());

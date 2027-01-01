@@ -54,6 +54,8 @@ namespace theme
     const Colour CLIP     { calm() ? 0xff3f6a68 : 0xff1f6f7c };
 
     Colour trackColour (int index);          /* the palette new tracks get */
+    constexpr int clipColours = 18;          /* what clips are painted with (COLOUR, and the clip's menu) */
+    Colour clipColour (int index); const char* clipColourName (int index);
 
     Font font (float height, bool bold = true);
     Font poster (float height);

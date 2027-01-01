@@ -53,7 +53,7 @@ std::vector<Note> notesOf (const Item& it)
 static String signature (const Item& it)
 {
     String t; t << (int) it.kind << ":" << String (it.beats, 2);
-    if (it.kind == audio) t << ":" << it.state[te::IDs::source].toString() << ":" << String (it.off, 2) << ":" << it.state[te::IDs::speed].toString() << ":" << it.state[te::IDs::pitchChange].toString() << ":" << it.state[te::IDs::isReversed].toString() << ":" << it.state[te::IDs::gain].toString();
+    if (it.kind == audio) t << ":" << it.state[te::IDs::source].toString() << ":" << String (it.off, 2) << ":" << it.state[te::IDs::speed].toString() << ":" << it.state[te::IDs::pitchChange].toString() << ":" << it.state[te::IDs::isReversed].toString() << ":" << it.state[te::IDs::gain].toString() << ":" << ((bool) it.state[te::IDs::warpTime] ? it.state.getChildWithName (te::IDs::WARPTIME).getChildWithName (te::IDs::WARPMARKERS).toXmlString() : String());
     else for (auto& n : notesOf (it)) t << "|" << roundToInt (n.at * 480.0) << "," << roundToInt (n.len * 480.0) << "," << n.key << "," << n.vel;
     return it.track.toString() + "-" + String::toHexString (t.hashCode64());
 }

@@ -11,6 +11,14 @@
 - D4WN looks different: tidy, and lit like a city at night. Buttons that belong together share one dark field and have no frames. Only what is switched on glows, like a neon tube, and every function has its own colour
 - The transport is at the bottom now, as in Cubase: PLAY, STOP, LOOP, REC, the display with position, tempo and CPU, then PRE, CLICK, AUTO Q, AUTO, DUCK and KEYS. They stay where they are, on or off. The small arrow beside a button opens a menu about this one button: what PLAY does while the song plays, where the playhead goes after STOP, how a recording lands, how long the count-in is ...
 - The tools are in the bar at the top, in the middle, with SNAP, Q and FOLLOW. The song has one row less above it. FILE, SETUP and PRO are at the left, the rooms at the right
+- WARP, a new tool at the top (key 0): a hit in a recording came too late? Take it and pull it where it belongs, the sound around it gives way and the pitch stays. Right-click a clip with it: every hit goes onto the grid at once. Double-click a pin and it is out again
+- HAND (key 9): take the song and move it. The middle mouse button does the same with every tool, in BEAT too
+- COLOUR: pick a colour in the bar, then click clips or sweep over them. Clips that are marked get a colour at once. 18 colours
+- MUTE, SOLO, READ and WRITE for all tracks at once, over the track names. MUTE and SOLO are lit while a track is muted or on solo: one click and everything is heard, one more and it is as before. READ off: the automation waits and your knobs stay where you put them
+- Stretched recordings (Alt + the right edge of a clip) sound better: D4WN has its own time stretch now. Every hit lands exactly where it belongs, before it could be up to 40 ms early or get lost
+- Fixed: the colours in a clip's right-click menu did nothing
+- Fixed: a trimmed recording showed and played a bit of what was cut off when it was stretched
+- Fixed: an export right after stretching a clip could still have the old sound in it
 - CRATE: every loop of your song in one place, like records in a crate. It is at the right, beside INSTRUMENTS and CONTROL ROOM. You see the notes of each loop, its name and how often it plays in the song. Click to hear it, drag it into the song, double-click to name it ("Verse Bass", "Hook Drums"), and every copy gets the name. What you delete in the song stays in the crate
 - QUANTIZE has a button in NOTES, with the grid beside it. It takes the notes you picked, or all of them when none is picked. Q, Ctrl+Q and Alt+Q all do it. In TRACK the picked clips jump onto the grid, chopped audio too. Triplets are new: 1/8T and 1/16T
 - AUTO Q puts recordings on 1/16 unless you choose another grid. Before, it took the grid of the song, and in a new song that is 1/4

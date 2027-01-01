@@ -320,6 +320,10 @@ public:
     bool songFromTemplate (const File& tpl, const File& parent, const String& name);
     String templateOfSong() const;                                    /* the name of the template it was started from, or "" */
     String whatIsMissing();
+    /* over the tracks: MUTE and SOLO of every track at once; off, and once more as it was before */
+    bool anyMuted() const, anySolo() const; void allMutes(), allSolos();
+    void setReading (bool); void setWriting (bool);                   /* READ: does the automation move the knobs; WRITE (AUTO): are knobs written */
+    Array<te::EditItemID> mutesBefore, solosBefore;
     StringArray soloed() const;                                       /* the tracks and groups on SOLO: while there is one, all others are silent */
     void soloOff();
     void newSong();
@@ -572,6 +576,7 @@ public:
     void exportStems (const File& folder);
     void bounceInPlace (te::AudioTrack&);
     void renderPiece (const File& wav, te::TimeRange, std::function<void (const File&)> done);   /* a stretch of the song as you hear it (BL1ND) */
+    bool stillMaking() const;                                   /* warped and stretched clips whose file is not there yet */
     bool exporting() const { return renderHandle != nullptr || ! renderQueue.empty() || renderHold != nullptr; }
     void cancelExport();
     bool revealExports = true;
@@ -656,6 +661,8 @@ public:
     void restoreSolo();
     std::vector<std::unique_ptr<te::Edit>> mergeEdits;   /* the small edits MERGE renders from; they go when the queue is done */
     std::deque<RenderJob> renderQueue;
+    static File madeFile (te::AudioClipBase&);                  /* the file the engine makes of a warped or reversed clip; none: it plays its recording */
+    int renderWaits = 0;
     std::shared_ptr<te::EditRenderer::Handle> renderHandle;
     std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
     String renderLabel;
@@ -753,6 +760,7 @@ public:
     void eraseClip (te::Clip&);
     static bool healHalves (te::Clip& left, te::Clip& right);    /* two halves of one cut, nothing moved in between: one clip again */
     void colourClips (Colour);                                   /* transparent: back to the track's colour */
+    void colourClip (te::Clip&, Colour);                         /* only this one, and nobody is told (a sweep over many) */
     static Colour clipColour (const te::Clip&, Colour fallback);
     void stretchClip (te::Clip&, double newLengthBeats);         /* MIDI: notes scale; audio: tempo changes, pitch stays */
     /* RANGE: a time span over some tracks */

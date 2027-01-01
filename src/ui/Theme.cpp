@@ -56,6 +56,13 @@ Colour trackColour (int i)
     return Colour (pal[(size_t) ((i % 10) + 10) % 10]);
 }
 
+static const std::pair<uint32, const char*> paints[clipColours] = {
+    { 0xff00d4ff, "Cyan" }, { 0xff2f8cff, "Blue" }, { 0xff8b5cff, "Violet" }, { 0xffff4fd8, "Pink" }, { 0xffff3b6b, "Signal red" }, { 0xffff6a2b, "Orange" },
+    { 0xffffb020, "Sodium" }, { 0xffffe14d, "Yellow" }, { 0xffc6f432, "Lime" }, { 0xff3ddc84, "Green" }, { 0xff19e3c4, "Teal" }, { 0xffc4562a, "Rust" },
+    { 0xff3f57b5, "Night blue" }, { 0xffa8325f, "Wine" }, { 0xff6f8f3f, "Moss" }, { 0xffd9b48a, "Sand" }, { 0xff8a93a3, "Smoke" }, { 0xffe8edf2, "White" } };
+Colour clipColour (int i) { return Colour (paints[(size_t) jlimit (0, clipColours - 1, i)].first); }
+const char* clipColourName (int i) { return paints[(size_t) jlimit (0, clipColours - 1, i)].second; }
+
 Font font (float h, bool bold) { return Font (FontOptions (bold ? R().bold : R().semi).withHeight (h)); }
 Font mono (float h) { return Font (FontOptions (R().heavy).withHeight (h)); }
 /* fonts by point size (as a drawing program sizes them): 0 Chakra Petch SemiBold, 1 Anton */
