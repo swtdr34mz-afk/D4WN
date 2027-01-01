@@ -27,8 +27,8 @@ def s_idea(t):
         p = her(9, 6.0 + t, 1260); light(i, p, W * .87 - p.shape[1] / 2, -20, min(1, (t - 2.5) * 5), .75); slam(i, 'THERE IS', 80, 560, 200, t - 2.6); slam(i, 'YOUR MUSIC.', 80, 790, 215, t - 2.6 - b / 2, BK, CY)
     return i
 def q2(t): return question(t, 10, 5.2, 'NO', 'PIANO?', PK, True, 330)
-def s_keys(t):
-    i, to = B.shot(22 * b + t, glide([(0, (620, 592, 840)), (6 * b, (600, 606, 800))], t)); slam(i, 'CLICK ONE.', 80, 50, 270, t - .03, BK, PK); arrow(i, (1290, 330), (1330, 820), -.2, t - .3, CY, 22)
+def s_keys(t):   # (the macros of 4AM above, the words over its FX, the keys below)
+    i, to = B.shot(22 * b + t, glide([(0, (528, 498, 1000)), (6 * b, (538, 502, 988))], t)); slam(i, 'CLICK ONE.', 90, 545, 214, t - .03, BK, PK); arrow(i, (1230, 610), (1400, 850), -.25, t - .3, CY, 22)
     return i
 def q3(t): return question(t, 16, 12.0, 'NO', 'DRUMMER?', BL, px=262)
 def s_beat(t):

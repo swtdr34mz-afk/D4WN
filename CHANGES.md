@@ -16,6 +16,9 @@
 - Dawn hears everything now. She dances to whatever comes out of D4WN, also when you press PLAY in a plugin like DICHT while the song stands still, or when you play yourself. She finds the tempo and the beat on her own
 - Fixed: UNDO could get stuck when the MIX room had been opened just before
 
+## 16.9
+- Fixed: D4WN could crash as soon as 4AM played a sound with the WAVE engine, like Glass Cathedral, Concrete or Bubblegum Error. New in 16.8, please update
+
 ## 16.8
 - 4AM, D4WN's own synth, has a new sound engine: a supersaw note is wide by itself (its seven saws from left to right) while the lows stay in the middle, drive and clipper stay clean in the high notes, 12 voices instead of 8
 - 4AM: six big MACROS at the front, TONE, MOTION, SPACE, DIRT and the new PUNCH and BREAK. Each has a moving picture inside that follows the knob, your notes and the beat, and each sound decides what its macros do
