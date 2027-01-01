@@ -1682,6 +1682,7 @@ KitView* findKitView (Component& c)
     for (auto* x : c.getChildren()) if (auto* k = findKitView (*x)) return k;
     return nullptr;
 }
+String kitMasterTest (Session& s) { KitView v (s); v.setSize (1600, 640); return v.testMaster(); }
 bool kitTest (Component& c, const String& what, int a, float v) { if (auto* k = findKitView (c)) { if (what == "right") k->testStep (a, true); else if (what == "left") k->testStep (a, false); else if (what == "free") k->testFree (a); else if (what == "machine") k->testMachine (a); else k->testTurn (a, v); return true; } return false; }
 float kitTestValue (Component& c, int which) { auto* k = findKitView (c); return k != nullptr ? k->testValue (which) : -1.0f; }
 

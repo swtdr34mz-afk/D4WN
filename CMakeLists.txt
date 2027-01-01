@@ -232,6 +232,9 @@ add_test(NAME plugfit COMMAND PlugFitTest)
 add_executable(PhotoTest tests/photo_test.cpp)      # the photo of a plugin's panel: smaller, empty, still loading?
 target_compile_features(PhotoTest PRIVATE cxx_std_20)
 add_test(NAME photo COMMAND PhotoTest)
+add_executable(KitMasterTest tests/kitmaster_test.cpp)      # K1T's MASTER: filter and compressor
+target_compile_features(KitMasterTest PRIVATE cxx_std_20)
+add_test(NAME kitmaster COMMAND KitMasterTest)
 add_executable(MasterTest tests/master_test.cpp)
 target_compile_features(MasterTest PRIVATE cxx_std_20)
 add_test(NAME master COMMAND MasterTest)
@@ -380,6 +383,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_handtools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1536 864 x handtools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_crate COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x crate WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_ears COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x dawnhears WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_kitmaster COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x kitpanel kitmaster WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # notes lie where they were played. Linux only: ALSA's null device is a sound card that runs without one
     if (UNIX AND NOT APPLE)

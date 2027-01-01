@@ -6972,6 +6972,7 @@ void Session::laneToOwnTrack (int ch)
     if (auto* nk = dynamic_cast<KitPlugin*> (np.get()))
     {
         nk->state.appendChild (k->padTree (note).createCopy(), nullptr);
+        nk->copyMaster (k->state, nullptr);      /* it goes on through the same filter and compressor */
         nk->refresh();
     }
     t->pluginList.insertPlugin (np, 0, nullptr);

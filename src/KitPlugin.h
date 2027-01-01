@@ -5,12 +5,21 @@
 #pragma once
 #include "Common.h"
 #include "KitDsp.h"
+#include "KitMaster.h"
 
 class KitPlugin : public te::Plugin
 {
 public:
-    explicit KitPlugin (te::PluginCreationInfo info) : te::Plugin (info) { for (auto& row : stepPitch) for (auto& x : row) x = 0.5f; for (auto& row : stepPan) for (auto& x : row) x = 0.5f; refresh(); state.addListener (&watch); }
-    ~KitPlugin() override { state.removeListener (&watch); notifyListenersOfDeletion(); }
+    explicit KitPlugin (te::PluginCreationInfo info) : te::Plugin (info) { for (auto& row : stepPitch) for (auto& x : row) x = 0.5f; for (auto& row : stepPan) for (auto& x : row) x = 0.5f;
+        /* MASTER (KitMaster.h): real parameters, so they can be automated and learned */
+        for (int i = 0; i < kit::NMASTER; ++i)
+        {
+            masterValue[i].referTo (state, kit::masterId (i), getUndoManager(), kit::masterDefault (i));
+            master[i] = addParam (kit::masterId (i), kit::masterName (i), { 0.0f, 1.0f }, [i] (float v) { return masterText (i, v); }, [] (const String& t) { return t.getFloatValue() * 0.01f; });
+            master[i]->attachToCurrentValue (masterValue[i]);
+        }
+        refresh(); state.addListener (&watch); }
+    ~KitPlugin() override { state.removeListener (&watch); notifyListenersOfDeletion(); for (auto& p : master) p->detachFromCurrentValue(); }
     static const char* getPluginName() { return "D4WN Kit"; }
     static inline const char* xmlTypeName = "d4wnKit";
     String getName() const override { return "K1T"; }
@@ -23,15 +32,28 @@ public:
     bool producesAudioWhenNoAudioInput() override { return true; }
     int getNumOutputChannelsGivenInputs (int) override { return 2; }
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
-    void initialise (const te::PluginInitialisationInfo& info) override { const ScopedLock sl (lock); dsp.prepare (info.sampleRate); sr = info.sampleRate; }
+    void initialise (const te::PluginInitialisationInfo& info) override { const ScopedLock sl (lock); dsp.prepare (info.sampleRate); bus.prepare (info.sampleRate); sr = info.sampleRate; }
     void deinitialise() override {}
-    void reset() override { const ScopedLock sl (lock); dsp.allOff(); }
+    void reset() override { const ScopedLock sl (lock); dsp.allOff(); bus.reset(); }
     void restorePluginStateFromValueTree (const ValueTree& v) override
     {
         while (state.getNumChildren() > 0) state.removeChild (0, nullptr);
         te::copyValueTree (state, v, nullptr);
+        for (auto& p : master) p->updateFromAttachedValue();
         refresh();
     }
+
+    /* ---------------------------------------------------------------------------------------- MASTER --- */
+    te::AutomatableParameter::Ptr master[kit::NMASTER];
+    static String masterText (int i, float v)
+    {
+        if (i != kit::MA_FILTER) return String (roundToInt (v * 100.0f)) + " %";
+        const float s = kit::Master::side (v), hz = kit::Master::hertz (s);
+        return s == 0 ? String ("OFF") : String (s < 0 ? "LP " : "HP ") + (hz >= 1000.0f ? String (hz * 0.001f, 1) + "k" : String (roundToInt (hz)));
+    }
+    bool masterOn() const { return state.getProperty ("maOn", true); }
+    void setMasterOn (bool on) { state.setProperty ("maOn", on, um()); }
+    float masterTakes() const { return takes.load (std::memory_order_relaxed); }     /* what COMP takes away now, dB */
 
     /* ------------------------------------------------------------------------------------------ pads --- */
     static inline const Identifier padType { "PAD" };
@@ -133,6 +155,8 @@ public:
     {
         ValueTree k ("K1T");
         int n = 0;
+        for (int i = 0; i < kit::NMASTER; ++i) k.setProperty (kit::masterId (i), masterValue[i].get(), nullptr);
+        k.setProperty ("maOn", masterOn(), nullptr);
         for (auto c : state)
             if (c.hasType (padType))
             {
@@ -156,8 +180,16 @@ public:
                 if (p.hasProperty ("file")) p.setProperty ("file", samplesFolder().getChildFile (File::createLegalFileName (p["file"].toString())).getFullPathName(), nullptr);
                 state.appendChild (p, getUndoManager());
             }
+        copyMaster (k, getUndoManager());       /* (a kit from before MASTER: all neutral) */
         refresh();
         return true;
+    }
+
+    /* MASTER of another kit, or of a kit file */
+    void copyMaster (const ValueTree& from, UndoManager* u)
+    {
+        for (int i = 0; i < kit::NMASTER; ++i) { state.setProperty (kit::masterId (i), jlimit (0.0f, 1.0f, (float) from.getProperty (kit::masterId (i), kit::masterDefault (i))), u); master[i]->updateFromAttachedValue(); }
+        state.setProperty ("maOn", (bool) from.getProperty ("maOn", true), u);
     }
 
     /* the state into the engine (message thread) */
@@ -200,6 +232,7 @@ public:
         const ScopedLock sl (lock);
         for (int i = 0; i < kit::Engine::maxPads; ++i) dsp.pads[(size_t) i] = pads[(size_t) i];
         dsp.numPads = n;
+        busOn = masterOn();
     }
 
     /* ---------------------------------------------------------------------------------------- audio --- */
@@ -278,6 +311,9 @@ public:
                 dsp.noteOn (evs[i].pad, evs[i].vel, evs[i].tune, evs[i].pan, hit, nl);
             } else dsp.noteOff (evs[i].pad); }
         }
+        float ma[kit::NMASTER]; for (int i = 0; i < kit::NMASTER; ++i) ma[i] = master[i]->getCurrentValue();
+        bus.process (L, R, n, ma, busOn);
+        takes.store (bus.reduction(), std::memory_order_relaxed);
     }
 
     int missing = 0;          /* samples not found at the last refresh */
@@ -289,13 +325,20 @@ private:
     {
         KitPlugin& k;
         explicit Watch (KitPlugin& kp) : k (kp) {}
-        void valueTreePropertyChanged (ValueTree&, const Identifier&) override { k.refresh(); }
+        void valueTreePropertyChanged (ValueTree& v, const Identifier& id) override
+        {
+            if (v == k.state) for (int i = 0; i < kit::NMASTER; ++i) if (id == Identifier (kit::masterId (i))) return;   /* (these go straight to the engine: the pads need not be read again) */
+            k.refresh();
+        }
         void valueTreeChildAdded (ValueTree&, ValueTree&) override { k.refresh(); }
         void valueTreeChildRemoved (ValueTree&, ValueTree&, int) override { k.refresh(); }
         void valueTreeRedirected (ValueTree&) override { k.refresh(); }
     } watch { *this };
     CriticalSection lock;
     kit::Engine dsp;
+    kit::Master bus; bool busOn = true;
+    std::atomic<float> takes { 0.0f };
+    CachedValue<float> masterValue[kit::NMASTER];
     double sr = 48000.0;
     struct Pending { int samplesLeft, pad; float vel; float tune = 0, pan = 0; int note = -1, step = -1; };
     static constexpr int maxSteps = 128;

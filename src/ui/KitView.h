@@ -78,17 +78,23 @@ public:
             for (auto& c : ctls) if (c.kind == Step && c.hit.contains (d)) setStep (c.which, paintTo == 1);
             return;
         }
+        if (mdrag >= 0 && kit() != nullptr)
+        {
+            float v = jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 900.0f : 220.0f));
+            kit()->master[mdrag]->setParameter (v, sendNotification); redraw(); return;
+        }
         if (drag < 0 || drag >= (int) ctls.size() || kit() == nullptr) return;
         auto& c = ctls[(size_t) drag];
         turn (c.which, jlimit (0.0f, 1.0f, dragStart - (float) e.getDistanceFromDragStartY() / (e.mods.isShiftDown() ? 900.0f : 220.0f)));
         lp.wave.repaint();
         redraw();
     }
-    void mouseUp (const MouseEvent&) override { drag = -1; paintTo = -1; }
+    void mouseUp (const MouseEvent&) override { if (mdrag >= 0 && kit() != nullptr) kit()->master[mdrag]->parameterChangeGestureEnd(); drag = mdrag = -1; paintTo = -1; }
     void mouseDoubleClick (const MouseEvent& e) override
     {
         const auto d = toDesign (e.position);
         for (auto& c : ctls) if (c.kind == Knob && c.hit.contains (d) && kit() != nullptr) { resetKnob (c.which); return; }
+        for (auto& c : ctls) if (c.kind == MKnob && c.hit.contains (d) && kit() != nullptr && ! e.mods.isPopupMenu()) { kit()->master[c.which]->setParameter (kit::masterDefault (c.which), sendNotification); redraw(); return; }
     }
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
     {
@@ -97,6 +103,13 @@ public:
             if (c.kind == Knob && c.hit.contains (d) && kit() != nullptr)
             {
                 turn (c.which, jlimit (0.0f, 1.0f, valueOf (c.which) + w.deltaY * 0.06f));
+                redraw();
+                return;
+            }
+            else if (c.kind == MKnob && c.hit.contains (d) && kit() != nullptr)
+            {
+                auto& a = *kit()->master[c.which];
+                a.setParameter (jlimit (0.0f, 1.0f, a.getCurrentValue() + w.deltaY * 0.06f), sendNotification);
                 redraw();
                 return;
             }
@@ -112,7 +125,7 @@ public:
 
 private:
     friend class VoiceView; friend class NoteFxView; friend class BodyFxView; friend class ExternalView;   /* STIMMBRUCH's panel is drawn with the same pens */
-    enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step, Page };
+    enum Kind { Knob, Lane, Play, Machine, Choke, Filter, Btn, Step, Page, Tab, MKnob };
     struct Ctl { Kind kind; Rectangle<float> hit; int which = 0; float r = 0; String label; bool acc = false; String tip; int id = 0; };
     Session& s;
     LanePanel lp;
@@ -121,9 +134,12 @@ private:
     int heldStep = -1;                 /* the step whose own knobs are shown and turned (right-click), -1: the lane's */
     int page = 0;                      /* a bar of steps at a time */
     int paintTo = -1;                  /* sweeping over steps: 1 sets, 0 clears */
+    bool lfoTab = true;                /* bottom right, for an ERROR KIT voice: its LFO or MASTER. The other machines have no LFO: MASTER */
+    bool masterShown() const { return ! lfoTab || ! kit::isError (machine()); }
+    float takesShown = 0;
     std::map<int, float> lockShow; Array<int> lockedSteps;
     Image shot; bool dirty = true;
-    int drag = -1, hover = -1;
+    int drag = -1, hover = -1, mdrag = -1;
     float dragStart = 0;
     String lastSig; int laneShown = 0;
 
@@ -154,7 +170,7 @@ private:
     {
         static const std::vector<Sec> v = {
             { { 20, 92, 470, 250 }, "MACHINE" }, { { 500, 92, 710, 250 }, "SOUND" }, { { 1220, 92, 360, 250 }, "PLAY" },
-            { { 20, 352, 1170, 268 }, "SHAPE" }, { { 1200, 352, 380, 268 }, "LFO  |  VELOCITY" } };
+            { { 20, 352, 1170, 268 }, "SHAPE" }, { { 1200, 352, 380, 268 }, "" } };
         return v;
     }
     void knob (int which, float cx, float cy, float r, bool acc, const String& tip = {})
@@ -245,8 +261,20 @@ private:
                 for (int p = 0; p <= (total - 1) / pp; ++p)
                     ctls.push_back ({ Page, { 1172.0f - 38.0f * (float) ((total - 1) / pp + 1 - p), 360, 32, 20 }, p, 0, String (p + 1), false, "Steps " + String (p * pp + 1) + " - " + String (jmin (total, p * pp + pp)) });
         }
-        /* LFO | VELOCITY */
-        if (err)
+        /* MASTER | LFO, VELOCITY */
+        ctls.push_back ({ Tab, { 1212, 357, 92, 24 }, 0, 0, "MASTER", false, "All lanes together through a filter and a compressor. Part of the kit: saved and shared with it" });
+        ctls.push_back ({ Tab, { 1312, 357, 128, 24 }, 1, 0, "LFO | VELOCITY", false, err ? "This lane's LFO and what velocity does" : "LFO and velocity targets: on the ERROR KIT voices" });
+        if (masterShown())
+        {
+            auto mk = [this] (int i, const char* n, float cx, float cy, float r, bool acc, const char* tip) { ctls.push_back ({ MKnob, { cx - r - 8, cy - r - 8, r * 2 + 16, r * 2 + 16 }, i, r, n, acc, String (tip) + "  |  right-click: learn it on your controller  |  double-click: back" }); };
+            ctls.push_back ({ Btn, { 1508, 358, 58, 22 }, 0, 0, "", false, "MASTER on or off: hear the kit with and without it", 30 });
+            mk (MA_FILTER, "FILTER", 1276, 452, 40, false, "FILTER: the middle is off. Left: the highs go. Right: the lows go");
+            mk (MA_COMP, "COMP", 1420, 452, 40, true, "COMP: holds the whole kit together. 0 is off, the further the denser");
+            mk (MA_RESO, "RESO", 1276, 568, 20, false, "RESO: how much the filter whistles at its edge");
+            mk (MA_PUNCH, "PUNCH", 1384, 568, 20, true, "PUNCH: how much of each hit gets through before the compressor grabs. 0: flat and dense, up: it snaps");
+            mk (MA_MIX, "MIX", 1456, 568, 20, true, "MIX: the kit without COMP beside it (parallel compression)");
+        }
+        else if (err)
         {
             const int lf[] = { ELFOFREQ, ELFOWAVE, ELFOSYNC, ELFORETRIG, ELFOOFF, ELFOAMT, ELFODEST };
             for (int i = 0; i < 7; ++i) knob (lf[i], 1260.0f + (float) (i % 4) * 92, i < 4 ? 418.0f : 488.0f, 18, i % 2 == 1);
@@ -268,6 +296,12 @@ private:
                 if (e.mods.isPopupMenu()) { resetKnob (c.which); break; }
                 dragStart = valueOf (c.which);
                 break;
+            case Tab: if (kit::isError (machine())) { lfoTab = c.which == 1; redraw(); } break;
+            case MKnob:
+                if (k == nullptr) break;
+                if (e.mods.isPopupMenu()) { s.startKnobLearn (k, k->master[c.which].get()); break; }
+                mdrag = c.which; dragStart = k->master[c.which]->getCurrentValue(); k->master[c.which]->parameterChangeGestureBegin();
+                break;
             case Machine: setMachine (c.which); placeWave(); break;
             case Choke: lp.setFlag ("choke", c.which); break;
             case Filter: lp.setFlag ("filter", c.which); break;
@@ -283,6 +317,7 @@ private:
                     case 11: lp.dupBtn.onClick(); break;
                     case 12: lp.ownBtn.onClick(); break;
                     case 20: shareKit(); break;
+                    case 30: if (k != nullptr) k->setMasterOn (! k->masterOn()); break;
                     case 21: loadKit(); break;
                     case 22: kitMenu(); break;
                     default: break;
@@ -368,6 +403,25 @@ public:
     void testFree (int which) { resetKnob (which); }
     void testMachine (int m) { setMachine (m); }
     float testValue (int which) const { return valueOf (which); }
+    /* MASTER: a hand drags, double-clicks, switches. "": all good */
+    String testMaster()
+    {
+        auto* k = kit(); if (k == nullptr) return "no kit";
+        const float sc = scale(); const auto off = offset (sc); const auto src = Desktop::getInstance().getMainMouseSource();
+        auto at = [&] (Kind kd, int w, int id) { build(); for (auto& c : ctls) if (c.kind == kd && c.which == w && (kd != Btn || c.id == id)) return c.hit.getCentre() * sc + off; return Point<float>(); };
+        auto ev = [&] (Point<float> p, Point<float> down) { return MouseEvent (src, p, ModifierKeys (ModifierKeys::leftButtonModifier), 0, 0, 0, 0, 0, this, this, Time(), down, Time(), 1, p != down); };
+        auto pull = [&] (Kind kd, int w, int id, float dy) { const auto p = at (kd, w, id); mouseDown (ev (p, p)); if (dy != 0) mouseDrag (ev (p.translated (0, dy), p)); mouseUp (ev (p.translated (0, dy), p)); };
+        auto val = [&] (int i) { return k->master[i]->getCurrentValue(); };
+        const bool errLane = kit::isError (machine());
+        if (errLane) { if (masterShown()) pull (Tab, 1, 0, 0); if (masterShown()) return "the LFO tab does not open"; pull (Tab, 0, 0, 0); }
+        if (! masterShown()) return "MASTER does not open";
+        for (size_t i = 0; i < ctls.size(); ++i) for (size_t j = i + 1; j < ctls.size(); ++j) if ((ctls[i].kind == MKnob || ctls[i].id == 30) && ctls[i].hit.intersects (ctls[j].hit)) return ctls[i].label + " lies on " + ctls[j].label;
+        pull (MKnob, kit::MA_COMP, 0, -110); if (std::abs (val (kit::MA_COMP) - 0.5f) > 0.02f) return "COMP does not turn: " + String (val (kit::MA_COMP));
+        pull (MKnob, kit::MA_FILTER, 0, 55); if (std::abs (val (kit::MA_FILTER) - 0.25f) > 0.02f) return "FILTER does not turn: " + String (val (kit::MA_FILTER));
+        { const auto p = at (MKnob, kit::MA_FILTER, 0); mouseDoubleClick (ev (p, p)); } if (val (kit::MA_FILTER) != 0.5f) return "a double-click does not switch FILTER off";
+        pull (Btn, 0, 30, 0); if (k->masterOn()) return "OFF"; pull (Btn, 0, 30, 0); if (! k->masterOn()) return "ON";
+        return {};
+    }
 private:
     void shareKit()
     {
@@ -425,6 +479,8 @@ private:
         const float sc = scale(); const auto off = offset (sc);
         lp.wave.setBounds (Rectangle<float> (520, 122, 670, 104).transformedBy (AffineTransform::scale (sc).translated (off)).toNearestInt());
     }
+    static int lampsOf (float db) { return jlimit (0, 9, roundToInt (db * 0.6f)); }    /* nine lamps, 15 dB */
+    int learning() const { if (auto* k = kit(); k != nullptr && s.learningNow() != nullptr) for (int i = 0; i < kit::NMASTER; ++i) if (k->master[i].get() == s.learningNow()) return i; return -1; }
     void timerCallback() override
     {
         int now = -1;
@@ -437,6 +493,13 @@ private:
         if (now != runStep) { runStep = now; placeRun(); }
         String sig = String (s.beatLane) + "/" + String (machine()) + "/" + String (kit() != nullptr ? 1 : 0);
         if (auto* k = kit()) for (int w = 0; w < kit::NKNOB; ++w) sig << (int) (k->knob (lp.note(), w) * 1000) << ",";
+        if (auto* k = kit(); k != nullptr && masterShown())
+        {
+            for (auto& p : k->master) sig << (int) (p->getCurrentValue() * 1000) << ";";
+            /* the light of COMP: falls back slowly, drawn in steps of one lamp */
+            takesShown = jmax (s.edit->getTransport().isPlaying() ? k->masterTakes() : 0.0f, takesShown * 0.8f);
+            sig << (k->masterOn() ? "M" : "m") << lampsOf (takesShown) << learning();
+        }
         if (auto* c = s.stepClip())
         {
             sig << c->getChannels().size() << "|" << numSteps() << s.sigAt (c).text();
@@ -517,6 +580,23 @@ private:
             const float flick = fl[rnd.nextInt (6)];
             const float jr = lit ? rnd.nextFloat() * 1.6f - 0.8f : 0.0f;
             Path p; p.addCentredArc (c.x, c.y, r + jr, r + jr, 0, a - da + MathConstants<float>::halfPi, a + da + MathConstants<float>::halfPi, true);
+            if (lit) { g.setColour (on.withMultipliedAlpha (0.14f * flick)); g.strokePath (p, PathStrokeType (th + 6.0f)); }
+            g.setColour (lit ? on.withMultipliedAlpha (flick) : OFF());
+            g.strokePath (p, PathStrokeType (th));
+        }
+    }
+    /* a knob whose middle is zero: lit from there to both sides */
+    static void ringFromMiddle (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed)
+    {
+        Random rnd (seed);
+        const float a0 = MathConstants<float>::pi * 0.75f, a1 = MathConstants<float>::pi * 2.25f, da = (a1 - a0) / (float) segs * 0.32f;
+        const int mid = segs / 2, at = roundToInt (v * (float) (segs - 1));
+        for (int i = 0; i < segs; ++i)
+        {
+            const float a = a0 + (a1 - a0) * (float) i / (float) (segs - 1) + MathConstants<float>::halfPi;
+            const bool lit = i >= jmin (mid, at) && i <= jmax (mid, at);
+            const float flick = 0.7f + 0.3f * rnd.nextFloat();
+            Path p; p.addCentredArc (c.x, c.y, r, r, 0, a - da, a + da, true);
             if (lit) { g.setColour (on.withMultipliedAlpha (0.14f * flick)); g.strokePath (p, PathStrokeType (th + 6.0f)); }
             g.setColour (lit ? on.withMultipliedAlpha (flick) : OFF());
             g.strokePath (p, PathStrokeType (th));
@@ -622,13 +702,53 @@ private:
                     txt (g, c.label, c.hit.getCentreX(), c.hit.getCentreY() + 4.5f, c.hit.getWidth() < 62 ? 10.0f : 11.5f, on ? Colours::black : LEG(), 0, Justification::horizontallyCentred);
                     break;
                 }
+                case Tab:
+                {
+                    const bool here = (c.which == 0) == masterShown(), dead = c.which == 1 && ! kit::isError (machine());
+                    const Colour col = dead ? LEG().withMultipliedAlpha (0.3f) : here ? LEG() : LEG().withMultipliedAlpha (hov ? 0.9f : 0.5f);
+                    txt (g, c.label, c.hit.getX() + 4, c.hit.getY() + 15, c.which == 0 ? 15.0f : 12.0f, col, 1, Justification::left, 1.5f);
+                    if (here) { g.setColour (ON()); g.fillRect (c.hit.getX() + 4, c.hit.getBottom() - 3, c.hit.getWidth() - 12, 2.0f); }
+                    break;
+                }
+                case MKnob:
+                {
+                    if (k == nullptr) break;
+                    const auto ctr = c.hit.getCentre();
+                    const float v = k->master[c.which]->getCurrentValue();
+                    const bool lit = k->masterOn(), learn = learning() == c.which;
+                    const Colour col = (c.acc ? ACC() : ON()).withMultipliedAlpha (lit ? 1.0f : 0.3f);
+                    const auto rd = KitPlugin::masterText (c.which, v);
+                    if (c.r >= 40)
+                    {
+                        const float a = MathConstants<float>::pi * (0.75f + 1.5f * v) + MathConstants<float>::halfPi;
+                        ColourGradient cap (Colour (0xff1a2530), ctr.x - c.r * 0.4f, ctr.y - c.r * 0.5f, Colour (0xff05090d), ctr.x + c.r * 0.5f, ctr.y + c.r * 0.6f, true);
+                        g.setGradientFill (cap); g.fillEllipse (Rectangle<float> (c.r * 1.46f, c.r * 1.46f).withCentre (ctr));
+                        g.setColour (Colours::white.withAlpha (0.09f)); g.drawEllipse (Rectangle<float> (c.r * 1.46f, c.r * 1.46f).withCentre (ctr), 1.2f);
+                        const Line<float> mark (ctr.getPointOnCircumference (c.r * 0.58f, a), ctr.getPointOnCircumference (c.r * 0.69f, a));
+                        g.setColour (col.withMultipliedAlpha (0.25f)); g.drawLine (mark, 8.0f); g.setColour (col); g.drawLine (mark, 3.5f);
+                        txt (g, c.which == kit::MA_COMP && v <= 0.0f ? String ("OFF") : rd, ctr.x, ctr.y + 5, rd.length() > 5 ? 11.0f : 13.0f, LEG().withMultipliedAlpha (lit ? 1.0f : 0.4f), 1, Justification::horizontallyCentred);
+                    }
+                    if (c.which == kit::MA_FILTER) ringFromMiddle (g, ctr, c.r, v, col, 27, 6.5f, ++seed);
+                    else ring (g, ctr, c.r, v, col, c.r >= 40 ? 27 : 16, c.r >= 40 ? 6.5f : 4.5f, ++seed);
+                    const int kn = s.knobOf (*k->master[c.which]);
+                    const String name = learn ? String ("TURN A KNOB") : hov && c.r < 40 ? rd : kn >= 0 && hov ? "KNOB " + String (kn + 1) : c.label;
+                    txt (g, name, ctr.x, ctr.y + c.r + (c.r >= 40 ? 24.0f : 18.0f), learn ? 10.0f : c.r >= 40 ? 15.0f : 10.5f, learn ? ACC() : hov ? col : LEG().withMultipliedAlpha (lit ? 1.0f : 0.5f), c.r >= 40 ? 1 : 0, Justification::horizontallyCentred, c.r >= 40 && ! learn ? 1.2f : 0.0f);
+                    if (c.which == kit::MA_COMP)       /* what it takes away: lamps from the top down */
+                    {
+                        const int lamps = lit ? lampsOf (takesShown) : 0;
+                        for (int j = 0; j < 9; ++j) { g.setColour (j < lamps ? ACC().withMultipliedAlpha (j > 5 ? 1.0f : 0.8f) : ACC().withAlpha (0.10f)); g.fillRect (1514.0f, 414.0f + (float) j * 9.0f, 26.0f, 5.0f); }
+                        txt (g, "-dB", 1527.0f, 410.0f, 9.0f, LEG().withMultipliedAlpha (0.6f), 0, Justification::horizontallyCentred);
+                    }
+                    break;
+                }
                 case Btn:
                 {
-                    const bool on = c.id == 10 ? (bool) lp.flag ("gate", false) : c.id == 1 ? (bool) lp.flag ("reverse", false) : c.id == 4 ? (double) lp.flag ("fitBpm", 0.0) > 1 : false;
+                    const bool on = c.id == 30 ? k != nullptr && k->masterOn() : c.id == 10 ? (bool) lp.flag ("gate", false) : c.id == 1 ? (bool) lp.flag ("reverse", false) : c.id == 4 ? (double) lp.flag ("fitBpm", 0.0) > 1 : false;
                     if (on) { g.setColour (ACC().withAlpha (0.25f)); g.fillPath (chamferPath (c.hit, 6)); }
                     worn (g, chamferPts (c.hit, 6), (on ? ACC() : ON()).withAlpha (hov ? 0.9f : 0.5f), 1.1f, ++seed);
                     String t = c.label;
                     if (c.id == 10) t = (bool) lp.flag ("gate", false) ? "GATE" : "ONE SHOT";
+                    if (c.id == 30) t = on ? "ON" : "OFF";
                     if (c.id == 4 && (double) lp.flag ("fitBpm", 0.0) > 1) t = "FIT " + String ((double) lp.flag ("fitBpm", 0.0), 1);
                     txt (g, t, c.hit.getCentreX(), c.hit.getCentreY() + 4.5f, 11.0f, on ? ACC() : LEG(), 0, Justification::horizontallyCentred);
                     break;
@@ -672,7 +792,6 @@ private:
         if (! kit::isError (machine()))
         {
             txt (g, "FILTER", machine() != kit::M_SAMPLE ? 200.0f : 430.0f, 411, 10.0f, LEG());
-            txt (g, "LFO and velocity targets: on the ERROR KIT voices", 1222, 480, 11.0f, ON().withAlpha (0.4f));
         }
     }
 };
