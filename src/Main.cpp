@@ -12,6 +12,7 @@ int d4wnColourOnScreen (void* window);
 #include "ui/CommandPalette.h"
 #include "TestCard.h"
 #include "TestExternal.h"
+#include "TestInputs.h"
 #include "TestGain.h"
 #include "TestBars.h"
 #include "ui/MasterGate.h"
@@ -286,6 +287,7 @@ public:
             bool isDescriptionOfWaveDevicesSupported() override { return true; }
             void describeWaveDevices (std::vector<te::WaveDeviceDescription>& d, AudioIODevice& device, bool isInput) override
             {
+                d.clear();      /* (the engine hands over what the interface before this one had) */
                 const int n = (isInput ? device.getInputChannelNames() : device.getOutputChannelNames()).size();
                 for (int i = 0; i < n; i += 2) d.push_back (te::WaveDeviceDescription::withNumChannels ({}, (uint32_t) i, i + 1 < n ? 2u : 1u, true));
                 if (isInput) for (int i = 0; i < n; ++i) if (i % 2 == 1 || i + 1 < n) d.push_back (te::WaveDeviceDescription::withNumChannels ({}, (uint32_t) i, 1u, true));
@@ -3304,6 +3306,7 @@ private:
                                  { "FLUEGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KLAPPERSCHLANGE", "swtdr34mz", "Instrument|Drum", true, 1 }, { "SAITENSPRUNG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEILANDZACK", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEISSE LUFT", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KAVIAR", "swtdr34mz", "Instrument|Synth", true, 1 }, { "PEQUOD", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "WUESTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 }, { "W\xc3\x9cSTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "OASE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "F1VE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "DICHT", "swtdr34mz", "Instrument|Drum", true, 2 },
+                                 { "DICHT", "swtdr34mz", "Synth", true, 2 }, { "HEXER", "swtdr34mz", "Synth", true, 2 }, { "PILSNER-23", "swtdr34mz", "Synth", true, 2 }, { "DAMPF", "swtdr34mz", "Synth", true, 2 },   /* (as Audio Units) */
                                  { "HERZRASEN", "swtdr34mz", "Instrument|Synth", true, 2 }, { "Some Grand", "Else", "Instrument|Piano", true, 1 }, { "Some Bass", "Else", "Instrument|Synth", true, 0 }, { "TIMEZONE", "swtdr34mz", "Fx|Reverb", false, 3 } };
                 const char* const names[] = { "SYNTH", "INSTR", "DRUM", "FX" };
                 bool ok = true; int uid = 991000;
@@ -4555,6 +4558,7 @@ private:
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);
             if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */
             if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */
+            if (args.contains ("inputs")) selfTestFails += testInputs (v, args);   /* real synths on the sound card's inputs: TestInputs.h */
             if (args.contains ("external")) selfTestFails += testExternal (v, args);   /* an external synth: TestExternal.h */
             if (args.contains ("twokeys"))   /* two keyboards, two tracks (virtual inputs stand in for the hardware): who sounds, who records, one of them gone. Sound needs a sound card */
             {

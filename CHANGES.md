@@ -25,6 +25,17 @@
 - Dawn hears everything now. She dances to whatever comes out of D4WN, also when you press PLAY in a plugin like DICHT while the song stands still, or when you play yourself. She finds the tempo and the beat on her own
 - Fixed: UNDO could get stuck when the MIX room had been opened just before
 
+## 17.5
+- Fixed: hardware on D4WN's MIDI clock fell behind when you picked another track while the song played, and only STOP and PLAY brought it back. The clock lost ticks each time something in the song was rebuilt: another track, a new effect, a send. Now it goes on without a gap
+- + TRACK > AUDIO INPUT (it was called MIC / GUITAR): MONO and STEREO are two pages now. Before, the stereo pairs stood behind all the single inputs, and on a big interface some or all of them were missing
+- Fixed: after changing to another audio interface the inputs and outputs of the one before stayed in the lists, some of them twice
+
+## 17.4
+- BEAT: a track folds in and out with the little arrow before its name only. A click on the name selects the track and brings its synth, nothing jumps any more. Shift+click on the arrow folds every track
+
+## 17.3
+- Mac: DICHT, HEXER and PILSNER-23 stand under DRUM as Audio Units too, not under SYNTH <!-- no-announce -->
+
 ## 17.2
 - Mac: 4AM, K1T, EXTERNAL SYNTH, STIMMBRUCH and the note and body effects are sharp on Retina screens now. Their panels were drawn in half the resolution, all text looked blurry. The same on Windows with a scaled screen (125 %, 150 % ...)
 - Mac: D4WN keeps its own inner functions to itself now. Plugins of other makers that are built with the same toolkit could run D4WN's version instead of their own and take D4WN down with them

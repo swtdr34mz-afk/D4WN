@@ -395,6 +395,8 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_panels COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x panels WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_cards COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 0 1600 960 x cards twokeys midiuse WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_external COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_inputs COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1600 1000 x inputs WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    set_tests_properties(app_inputs PROPERTIES RUN_SERIAL TRUE)      # (it listens in real time)
 elseif(WIN32)      # the plugins' cards: files, paths and dates are another thing on Windows
     add_test(NAME app_cards COMMAND SwtdDaw --shot selftest.png 0 1600 960 x cards midiuse startpic WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_external COMMAND SwtdDaw --shot selftest.png 1 1600 1000 x external WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

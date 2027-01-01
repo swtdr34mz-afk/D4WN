@@ -79,8 +79,9 @@ private:
         te::MidiClip* mc = nullptr; te::MidiNote* note = nullptr;
     };
     std::vector<Row> rows;
-    /* a track folds up by a click on its name (the little arrow): only its head stays, with the pattern in small */
+    /* a track folds up by a click on the little arrow before its name (not on the name, #549): only its head stays, with the pattern in small */
     std::vector<Row> minis;
+    static bool onArrow (const Row& r, Point<float> p) { return r.kind == Row::head && p.x < 27.0f; }   /* (the name begins at 27) */
     static bool folded (te::AudioTrack& t) { return (bool) t.state.getProperty ("d4wnBeatFold", false); }
     void setFolded (te::AudioTrack*, bool);   /* no track: every one */
     void drawMini (Graphics&, const Row& head, double from, double to);

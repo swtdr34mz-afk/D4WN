@@ -87,6 +87,8 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Everything a phone holds (notes, effects) is let go when it is gone or another song comes. A new action = one line in `PhoneLink::handle` and a button in the page. Fields that come from the phone are never trusted (ranges, track ids).
 - Test `phonelink` (TestPhone.h, app_phone); `phoneserve=90` plays a little song for a real browser, address in phone-url.txt. Not tried on a real phone: screen staying awake, firewalls of Windows and Mac.
 - `Session::monitor()` is an undo step of its own ("monitor") and `stepBack` goes past it.
+## REAL SYNTHS ON THE INTERFACE
+- The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
 
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.

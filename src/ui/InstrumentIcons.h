@@ -91,6 +91,8 @@ inline String shelfOf (const PluginDescription& d)
     if (d.manufacturerName.containsIgnoreCase ("swtd"))
         for (auto* k : { "NACHTEULE", "GRAIN PIANO", "PUSTEKUCHEN", "BLECHLE", "GELSCHLAG", "KLAPPERSCHLANGE", "SAITENSPRUNG", "HEILANDZACK", "HEISSE LUFT", "PEQUOD", "KAVIAR", "STENWIND" })
             if (n.contains (k)) return instrShelf;
+    if (d.manufacturerName.containsIgnoreCase ("swtd"))   /* an Audio Unit has no category "Drum": ours by name (#550) */
+        for (auto* k : { "DICHT", "HEXER", "PILSNER", "DAMPF" }) if (n.contains (k)) return drumShelf;
     if (d.category.containsIgnoreCase ("drum") || lookOf (d.name, false).kind == drums) return drumShelf;
     if (d.category.containsIgnoreCase ("piano") || d.category.containsIgnoreCase ("sampler")) return instrShelf;
     return synthShelf;
