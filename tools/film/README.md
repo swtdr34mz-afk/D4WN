@@ -11,3 +11,9 @@ D4WN films itself: a song written by hand, played by the real program, with a re
 A synth's WELCOME window comes once: write anything but `new` into `~/.config/<NAME>/welcome.txt`.
    T000R, HERZRASEN, DICHT and DR34MLESS for Linux: `github.com/swtdr34mz-afk/NAME/releases/download/vX/NAME-X-Linux.tar.gz`; `hub.json`: `python3 tools/hub_catalog.py index.html releases.json hub.json` in the homepage. Needs libxtst-dev, espeak-ng, scipy.
 5. Homepage, YouTube and Discord get the picture only, no sound (`-an`). The homepage has it 1280 wide (`cut.py ... --w 1280 --textpx 50`, then two passes at 570k): `img/d4wn/film/song.mp4`; the names and seconds in its title bar are `CAPS` in index.html. `end.sh` makes the 1080p one with the card at the end.
+
+## The clip for beginners (clip.py)
+Questions and answers in big words ("NO PIANO?" "CLICK ONE."), with D4WN dancing between the scenes. Two takes of Film.cpp: `clip_a.txt` with an empty song
+(IDEA), `clip_b.txt` with the film's song plus a track MY VOICE (`offkey.py` makes the voice). Delete `Documents/D4WN/idea.txt` of the film's home before take A.
+`clip_plan.py` is the cut: from which beat to which, words, arrows, camera. `clip.py clip_plan.py out.mp4`, a few pictures first with `--stills folder 3.2 9`.
+Her dances are unpacked clips (`$DAWN/NN.npy`, 15 pictures a second, RGB on black).

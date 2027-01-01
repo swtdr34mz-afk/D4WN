@@ -1,0 +1,123 @@
+# B: the film's own clock, 128 BPM
+-9 view 1
+-9 lower -1
+-9 rows 48
+-9 start beat
+-8 follow off
+-8 fit
+-7 select ARP
+-7 jump 1100 560
+-3 voice "MY VOICE"
+-3 voice "MY VOICE" 1 0
+-5 keyboard on
+-4 keyboard off
+-2 lower -1
+-1 dawn 9 3
+9.0 select ARP
+9.0 open ARP
+9.0 follow off
+9.1 keyboard on
+9.9 at key 57
+10.33 at key 57
+10.36 down
+10.70 up
+10.72 to 0.07 key 60
+10.80 down
+11.00 up
+11.02 to 0.07 key 64
+11.10 down
+11.24 up
+11.27 to 0.07 key 69
+11.36 down
+11.60 up
+11.63 to 0.07 key 67
+11.72 down
+11.94 up
+11.96 to 0.07 key 64
+12.05 down
+12.22 up
+12.25 to 0.07 key 60
+12.34 down
+12.5 up
+12.52 to 0.07 key 72
+12.62 down
+13.1 up
+13.2 keyboard off
+13.3 watch on
+13.4 view 0
+13.4 lower -1
+13.4 beat 150 1.15 0
+13.4 follow on
+13.4 dawn 8 2
+14.00 to 0.16 step KICK "MID TOM" 31.5
+14.20 down
+14.25 up
+14.27 to 0.16 step KICK "HI TOM" 31.75
+14.47 down
+14.52 up
+14.55 to 0.16 step KICK "LOW TOM" 32.25
+14.75 down
+14.80 up
+14.83 to 0.16 step KICK "MID TOM" 32.5
+15.03 down
+15.08 up
+15.11 to 0.16 step KICK "HI TOM" 32.75
+15.31 down
+15.36 up
+15.39 to 0.16 step KICK "LOW TOM" 33.25
+15.59 down
+15.64 up
+16.10 to 0.16 step KICK "HI TOM" 35.0
+16.30 down
+16.35 up
+16.38 to 0.16 step KICK "MID TOM" 35.25
+16.58 down
+16.63 up
+16.95 view 1
+16.95 follow on
+16.95 select "MY VOICE"
+16.95 voice "MY VOICE"
+17.0 jump 900 300
+18.9 to 0.5 voice 1308 51
+19.6875 down
+19.70 voice "MY VOICE" 1 1
+19.75 up
+21.7 view 2
+21.7 lower -1
+21.7 mastering
+21.9 master off
+22.0 jump 1100 560
+22.5 to 0.6 button "MASTER OFF"
+23.4375 down
+23.48 up
+25.5 watch off
+25.5 launch 2 52
+25.6 view 4
+25.6 dawn 13 2.5
+26.2 at field 0 0.2 0.7
+26.28 down
+26.28 to 0.45 field 0 0.8 0.3
+26.70 up
+26.71 at field 6 0.2 0.6
+26.74 down
+26.74 to 0.42 field 6 0.8 0.35
+27.17 up
+27.18 at field 7 0.2 0.4
+27.21 down
+27.21 to 0.42 field 7 0.8 0.6
+27.64 up
+27.65 at field 3 0.25 0.7
+27.68 down
+27.68 to 0.42 field 3 0.75 0.3
+28.11 up
+28.12 at field 1 0.2 0.3
+28.15 down
+28.15 to 0.42 field 1 0.8 0.7
+28.58 up
+28.59 at field 0 0.8 0.3
+28.62 down
+28.62 to 0.42 field 0 0.3 0.7
+29.05 up
+29.2 back
+29.2 view 1
+29.2 fit
