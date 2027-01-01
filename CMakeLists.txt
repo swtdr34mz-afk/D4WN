@@ -78,6 +78,7 @@ juce_add_binary_data(D4wnData SOURCES
     res/devices.json
     res/phone.html
     res/phoneicon.png
+    res/mark.png
     res/awake.mp4)
 
 # Dawn's dance clips (AV1 video, more than half of a download, and they hardly ever change) are a file of their own next
@@ -239,6 +240,9 @@ add_test(NAME mind COMMAND MindTest)
 add_executable(HoloTest tests/holo_test.cpp)
 target_compile_features(HoloTest PRIVATE cxx_std_20)
 add_test(NAME holo COMMAND HoloTest)
+add_executable(EarsTest tests/ears_test.cpp)
+target_compile_features(EarsTest PRIVATE cxx_std_20)
+add_test(NAME ears COMMAND EarsTest)
 add_executable(ClipsTest tests/clips_test.cpp)
 target_compile_features(ClipsTest PRIVATE cxx_std_20)
 target_link_libraries(ClipsTest PRIVATE D4wnAv1)
@@ -366,6 +370,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_templates COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x templates WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_notes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x notetools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_4am COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x fouramtest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_ears COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x dawnhears WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # notes lie where they were played. Linux only: ALSA's null device is a sound card that runs without one
     if (UNIX AND NOT APPLE)

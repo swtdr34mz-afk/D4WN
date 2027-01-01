@@ -2589,7 +2589,8 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
-    addAndMakeVisible (tools);
+    for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab, &popOut, &sideBtn, &sizeBtn, &playTab, &deskTab, &zoneTab }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
+    addAndMakeVisible (tools); tools.onQuantize = [this] { if (onQuantize) onQuantize(); };
     grid.toolNow = [this] { return arrange.tool; };
     grid.pickTool = [this] (int t) { arrange.setTool (t); };
     arrange.onTool = [this] { tools.repaint(); grid.repaint(); };
@@ -2803,6 +2804,7 @@ void TrackView::pressSound (te::AudioTrack& t)
 void TrackView::changeListenerCallback (ChangeBroadcaster*)
 {
     if (const int n = s_.mergeable(); n != tools.mergeShown) { tools.mergeShown = n; tools.repaint(); }
+    if (const double q = s_.autoQuantizeGrid() * 100.0 + s_.gridBeats(); q != tools.gridsShown) { tools.gridsShown = q; tools.repaint(); }
     auto* t = s_.selectedTrack();
     const auto id = t != nullptr ? t->itemID : te::EditItemID();
     if (id == trackSeen) return;
@@ -2827,7 +2829,7 @@ void TrackView::sizeMenu()
         const int pc = r == 1 ? 0 : r;
         docked.setOwnSize (pc);
         maxed = false; byHand[pluginT] = true;
-        tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+        tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 30) * 0.6);
         setLower (pluginT);
     });
 }
@@ -2870,14 +2872,14 @@ void TrackView::setLower (int which)
         sizeBtn.text = pc > 0 ? "SIZE: " + String (pc) + " %" : "SIZE: FIT";
         /* our own panel opens tall enough to read (FIT: 60 % of the height, a fixed size: its own height) */
         if (which == pluginT && tabH.count (pluginT) == 0)
-            tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+            tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 30) * 0.6);
     }
     moreTab.text = String (moreName (which) != nullptr ? moreName (which) : "MORE") + "  v";
     bar.setVisible (which >= 0);
     arrange.repaint(); grid.headsChanged();      /* the small synths in the headers */
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
-    const double avail = jmax (200.0, (double) getHeight() - 64.0);
+    const double avail = jmax (200.0, (double) getHeight() - 30.0);
     const int own = heightOf (which), dragged = tabH.count (own) > 0 ? tabH[own] : 0;
     const bool hand = ! maxed && dragged > 0 && byHand.count (own) > 0;
     const int wantH = which == pluginT && ! docked.hasOwnPanel() ? docked.heightWanted() : 0;      /* (its smallest sensible size: the zone opens as tall as that, if it can) */
@@ -2902,6 +2904,12 @@ void TrackView::paint (Graphics& g)
 {
     g.fillAll (theme::BG);
     theme::coat (g, getLocalBounds().removeFromBottom (30), getTopLevelComponent()->getLocalBounds(), 83);
+    /* the tabs: flat, in fields like everything in the bars */
+    for (auto& l : { std::vector<CapButton*> { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab }, { &popOut, &sideBtn, &sizeBtn }, { &playTab, &deskTab, &zoneTab } })
+    {
+        Rectangle<int> f; for (auto* b : l) if (b->isVisible()) f = f.isEmpty() ? b->getBounds() : f.getUnion (b->getBounds());
+        if (! f.isEmpty()) theme::group (g, f.expanded (3, 2).toFloat());
+    }
 }
 
 void TrackView::setBeat (bool on)
@@ -2917,9 +2925,9 @@ void TrackView::setBeat (bool on)
 
 void TrackView::resized()
 {
+    repaint (getLocalBounds().removeFromBottom (30));
     if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
-    tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
     zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (4);
@@ -3703,57 +3711,62 @@ void Arrange::sweep (Point<int> p)
     repaint();
 }
 
-/* the bar above the arrangement: tools, SNAP and grid, Q, colour, FOLLOW */
-Rectangle<float> TrackView::Tools::item (int i) const
+/* in the bar at the top: the tools | SNAP and its grid, Q and its grid, FOLLOW | IDEA, F1N1SH. Three fields, flat, in the middle of the
+   window when there is room */
+void TrackView::Tools::lay (std::array<Rectangle<float>, 9>& tool, std::array<Rectangle<float>, 8>& items, std::vector<Rectangle<float>>& groups) const
 {
-    float x0 = 0; for (int t = 1; t <= 8; ++t) x0 = jmax (x0, toolRect (t).getRight());
-    x0 += 22.0f;
-    const bool pro = s.pro();
-    const float wm = s.mergeable() > 1 ? 84.0f : 0.0f;
-    const float all = 66 + (pro ? 72.0f + 80.0f + 48.0f : 18.0f) + 74 + 6 + 82 + 18 + wm;
-    const bool tight = wm > 0 && x0 + all > (float) getWidth() - 6.0f;   /* a small window: MERGE stands where IDEA and F1N1SH are, as long as the clips are selected */
-    const float ws[] = { 66, pro ? 72.0f : 0.0f, 0, 0, pro ? 80.0f : 0.0f, tight ? 0.0f : 74.0f, tight ? 0.0f : 82.0f, wm };
-    if (ws[i] <= 0) return {};
-    float x = x0;
-    for (int k = 0; k < i; ++k) if (ws[k] > 0) x += ws[k] + (k == 1 || k == 4 || k == 6 || (! pro && k == 0) ? 18.0f : 6.0f);
-    return { x, 5.0f, ws[i], 24.0f };
+    tool.fill ({}); items.fill ({}); groups.clear();
+    const bool pro = s.pro(), merge = s.mergeable() > 1;
+    float tw = 32.0f, gap = 12.0f;
+    std::array<float, 8> w { 52.0f, pro ? 50.0f : 0.0f, 28.0f, pro ? 50.0f : 0.0f, pro ? 62.0f : 0.0f, 50.0f, 62.0f, merge ? 76.0f : 0.0f };
+    int n = 0; for (int t = 1; t <= 8; ++t) n += toolShown (t) ? 1 : 0;
+    auto sum = [&] { float a = (float) n * tw + 6.0f + gap, b = 0, c = 0; for (int i = 0; i < 5; ++i) b += w[(size_t) i]; for (int i = 5; i < 8; ++i) c += w[(size_t) i]; return a + b + 6.0f + (c > 0 ? gap + c + 6.0f : 0.0f); };
+    const float have = (float) getWidth();
+    if (sum() > have && merge) w[5] = w[6] = 0;                    /* a small window: MERGE stands where IDEA and F1N1SH are, as long as the clips are selected */
+    if (sum() > have) { const float f = jmax (0.78f, have / sum()); tw *= f; gap = 6.0f; for (auto& x : w) x *= f; }
+    if (sum() > have) w[3] = 0;                                     /* (Q's grid is AUTO Q's in the dock) */
+    if (sum() > have) w[6] = 0;
+    if (sum() > have) w[5] = 0;
+    const float h = 36.0f, y = ((float) getHeight() - h) * 0.5f, all = sum();
+    /* the middle of the window, as far as there is room */
+    const float want = getParentWidth() > 0 ? (float) getParentWidth() * 0.5f - (float) getX() - all * 0.5f : 0.0f;
+    float x = std::round (jlimit (0.0f, jmax (0.0f, have - all), want));
+    auto field = [&] (auto put) { const float from = x; x += 3.0f; put(); x += 3.0f; if (x - from > 6.5f) { groups.push_back ({ from, y, x - from, h }); x += gap; } else x = from; };
+    field ([&] { for (int t = 1; t <= 8; ++t) if (toolShown (t)) { tool[(size_t) t] = { x, y + 3.0f, tw, h - 6.0f }; x += tw; } });
+    field ([&] { for (int i = 0; i < 5; ++i) if (w[(size_t) i] > 0) { items[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
+    field ([&] { for (int i = 5; i < 8; ++i) if (w[(size_t) i] > 0) { items[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
+}
+Rectangle<float> TrackView::Tools::toolRect (int t) const { std::array<Rectangle<float>, 9> a; std::array<Rectangle<float>, 8> b; std::vector<Rectangle<float>> c; lay (a, b, c); return a[(size_t) jlimit (0, 8, t)]; }
+Rectangle<float> TrackView::Tools::item (int i) const { std::array<Rectangle<float>, 9> a; std::array<Rectangle<float>, 8> b; std::vector<Rectangle<float>> c; lay (a, b, c); return b[(size_t) jlimit (0, 7, i)]; }
+int TrackView::Tools::at (Point<float> p) const
+{
+    std::array<Rectangle<float>, 9> a; std::array<Rectangle<float>, 8> b; std::vector<Rectangle<float>> c; lay (a, b, c);
+    for (int t = 1; t <= 8; ++t) if (a[(size_t) t].contains (p)) return t;
+    for (int i = 0; i < 8; ++i) if (b[(size_t) i].contains (p)) return 10 + i;
+    return -1;
 }
 
 void TrackView::Tools::paint (Graphics& g)
 {
     using namespace theme;
-    coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 19, theme::dark (0xff17191d));
-    g.setColour (Colour (0x40000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
+    std::array<Rectangle<float>, 9> tool; std::array<Rectangle<float>, 8> it; std::vector<Rectangle<float>> fields; lay (tool, it, fields);
+    for (auto& f : fields) group (g, f);
     for (int t = 1; t <= 8; ++t)
-    {
-        auto r = toolRect (t);
-        if (r.isEmpty()) continue;
-        const bool on = arr.tool == t;
-        cap (g, r, on ? 1.0f : 0.0f, 0, GLOW);
-        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
-        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? theme::dark (0xff050607) : DIM);
-    }
-    auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
-    {
-        cap (g, r, lit ? 1.0f : 0.0f, 0, GLOW);
-        print (g, t, r, Justification::centred, 11.5f, lit ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
-    };
-    const bool on = s.snapOn();
+        if (const auto r = tool[(size_t) t]; ! r.isEmpty())
+        {
+            const bool on = arr.tool == t, hot = over == t;
+            flat (g, r.reduced (1.0f), on, hot, SODIUM);
+            Arrange::toolIcon (g, t, r.withSizeKeepingCentre (18.0f, 18.0f), flatInk (on, hot, SODIUM));
+        }
+    auto word = [&] (int i, const String& t, bool on, Colour light, float size = 11.0f) {
+        const auto r = it[(size_t) i]; if (r.isEmpty()) return; const bool hot = over == 10 + i;
+        flat (g, r.reduced (1.0f), on, hot, light); print (g, t, r, Justification::centred, size, ! on && light == MAGENTA ? MAGENTA.interpolatedWith (Colours::white, hot ? 0.6f : 0.3f) : flatInk (on, hot, light)); };
     const double gb = s.gridBeats();
-    const int per = roundToInt (4.0 / gb);   /* grid steps per bar: 6, 12, 24 are triplets */
-    const bool tri = gb < 4 && std::abs (4.0 / gb - per) < 1.0e-6 && per % 3 == 0;
-    const String gn = gb >= 4 ? "BAR" : tri ? "1/" + String (per * 2 / 3) + "T"
-                    : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
-    chip (item (0), "SNAP", on);
-    if (! item (1).isEmpty()) chip (item (1), gn + "  v", on);
-    if (! item (4).isEmpty()) chip (item (4), "FOLLOW", s.follow());
-    for (auto [i, name] : { std::pair (5, "IDEA"), std::pair (6, "F1N1SH") })
-        if (const auto r = item (i); ! r.isEmpty()) { cap (g, r, 0.0f, 0, WARN); print (g, name, r, Justification::centred, 11.5f, WARN); }
-    const auto merge = item (7);                       /* only while two or more clips are selected that can become one */
-    if (! merge.isEmpty()) { cap (g, merge, 0.0f, 0, GLOW); print (g, "MERGE " + String (s.mergeable()), merge, Justification::centred, 11.5f, GLOW.interpolatedWith (TEXT, 0.35f)); }
-    const float after = (merge.isEmpty() ? item (6) : merge).getRight();
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (after + 16, 0, (float) getWidth() - after - 24, (float) getHeight()),
-           Justification::centredLeft, 11.0f, DIM);
+    word (0, "SNAP", s.snapOn(), GLOW); word (1, (gb >= 4 ? String ("BAR") : Session::gridName (gb)) + " v", false, GLOW, 10.5f);
+    word (2, "Q", false, GLOW, 12.5f); word (3, Session::gridName (s.autoQuantizeGrid()) + " v", false, GLOW, 10.5f);
+    word (4, "FOLLOW", s.follow(), GLOW);
+    word (5, "IDEA", false, MAGENTA); word (6, "F1N1SH", false, MAGENTA);
+    word (7, "MERGE " + String (s.mergeable()), false, GLOW);      /* only while two or more clips are selected that can become one */
 }
 
 void TrackView::Tools::mouseDown (const MouseEvent& e)
@@ -3771,6 +3784,13 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
             m.addItem (n, true, std::abs (s.gridBeats() - b) < 1.0e-6, [this, b = b] { s.setGrid (b); if (! s.snapOn()) s.setSnap (true); repaint(); arr.repaint(); });
         }
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (1).toNearestInt())));
+        return;
+    }
+    if (item (2).contains (e.position) && ! e.mods.isPopupMenu()) { if (onQuantize) onQuantize(); return; }
+    if (item (2).contains (e.position) || item (3).contains (e.position))
+    {
+        PopupMenu m; m.addSectionHeader ("Q: CLIPS AND NOTES GO ONTO"); addQuantizeGrids (m, s);
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (item (3).isEmpty() ? 2 : 3).toNearestInt())));
         return;
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
@@ -4041,9 +4061,12 @@ void TrackView::Tools::makeIdea (Session::IdeaChoice ch, bool again)
 void TrackView::Tools::mouseMove (const MouseEvent& e)
 {
     String t;
+    if (const int o = at (e.position); o != over) { over = o; repaint(); }
     for (int k = 1; k <= 8; ++k) if (toolRect (k).contains (e.position)) t = Arrange::toolName (k) + "  (key " + String (k) + ")";
     if (item (0).contains (e.position)) t = "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)";
     if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
+    if (item (2).contains (e.position)) t = "Q (also the key): the picked clips jump onto the grid, and the notes in them too. With NOTES open: its notes";
+    if (item (3).contains (e.position)) t = "The grid for Q, and for AUTO Q at the bottom";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
     if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
     if (item (7).contains (e.position)) t = "MERGE: the selected clips of a track become one clip (Ctrl+J). Gain, fades and CLIP FX go in, the channel's sound stays adjustable";

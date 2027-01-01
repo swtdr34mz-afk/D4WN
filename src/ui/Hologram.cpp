@@ -9,6 +9,7 @@
 #include "SynthTips.h"
 #include "../Session.h"
 #include "../Monitor.h"
+#include "../Safety.h"
 
 static File holoFile() { return d4wnHome().getChildFile ("hologram.txt"); }
 bool Hologram::touring = false;
@@ -470,7 +471,12 @@ void Hologram::paint (Graphics& g)
         const bool canMove = ! light::now() && ! guide && dances() && ! clipPack().clips.empty();
         holo::DirectorIn in;
         in.nowMs = now;
-        in.playing = canMove && (shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying());
+        /* she dances to what she hears: the song, or a plugin that plays by itself while the song stands (its own sequencer, your hands) */
+        if (canMove) hearing.update (SafetyPlugin::heard, s.edit->tempoSequence.getTempoAt (tr.getPosition()).getBpm());
+        const bool song = shotPlaying >= 0 ? shotPlaying == 1 : tr.isPlaying();
+        if (songWas && ! song) hearing.forget (SafetyPlugin::heard);      /* STOP is stop: not on to the song's own echo */
+        songWas = song;
+        in.playing = canMove && (song || (shotPlaying < 0 && hearing.music()));
         const auto pos = tr.getPosition();
         const auto songBar = bars::at (*s.edit, s.beatsNow());
         const double songBeat = (songBar.index + (s.beatsNow() - songBar.start) / songBar.len()) * 4.0;
@@ -479,7 +485,13 @@ void Hologram::paint (Graphics& g)
            the song's beat and bar (a loop round must not restart her clip) */
         if (in.playing)
         {
-            if (! counting) { danceBeat = songBeat; counting = true; }
+            if (! song)
+            {
+                in.bpm = hearing.bpm(); const double b = hearing.beat();
+                if (! counting || b < heardBeat || b - heardBeat > 1.0) danceBeat = std::ceil (danceBeat / 4.0) * 4.0 + b - std::floor (b); else danceBeat += b - heardBeat;
+                heardBeat = b; counting = true;
+            }
+            else if (! counting) { danceBeat = songBeat; counting = true; }
             else
             {
                 danceBeat += jlimit (0.0, 0.25, (now - danceBeatAt) / 60000.0 * in.bpm);
@@ -498,7 +510,7 @@ void Hologram::paint (Graphics& g)
             const float d = s.drumsPerBar();
             energy = d <= 0.0f ? 0 : d < 6.0f ? 1 : d < 14.0f ? 2 : 3;
         }
-        in.energy = shotEnergy >= 0 ? shotEnergy : energy;
+        in.energy = shotEnergy >= 0 ? shotEnergy : shotPlaying >= 0 ? energy : jmax (energy * (song ? 1 : 0), hearing.energy());
         in.msSinceInput = shotInputMs >= 0 ? shotInputMs
                         : (double) (Time::getCurrentTime() - Desktop::getInstance().getMainMouseSource().getLastMouseDownTime()).inMilliseconds();
         if (! canMove) in.msSinceInput = 0;   /* no idle scenes either */

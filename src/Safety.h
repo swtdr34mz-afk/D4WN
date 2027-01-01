@@ -6,6 +6,7 @@
 #pragma once
 #include "Common.h"
 
+#include "Ears.h"
 #include "SafetyDsp.h"
 
 class SafetyPlugin : public te::Plugin
@@ -36,8 +37,10 @@ public:
         for (int c = 0; c < nCh; ++c) ch[c] = b.getWritePointer (c, fc.bufferStartSample);
         dsp.ceiling = fc.isRendering ? 0.97f : 0.70794578f;   /* export: only against overs and broken numbers */
         dsp.process (ch, nCh, fc.bufferNumSamples);
+        if (! fc.isRendering) heard.feed (ch[0], ch[1], fc.bufferNumSamples, sampleRate);      /* what goes to the speakers is what Dawn hears */
     }
 
+    static inline ears::In heard;
 private:
     SafetyDsp dsp;
 };

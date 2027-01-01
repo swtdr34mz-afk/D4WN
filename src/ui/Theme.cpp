@@ -184,6 +184,39 @@ void synth (Graphics& g, Rectangle<float> r, bool open, Colour light)
     for (float x : { 4.0f, 8.0f, 12.0f }) g.fillRect (b.getX() + x, b.getY() + 7.0f, 1.0f, b.getHeight() - 7.5f);
 }
 
+void group (Graphics& g, Rectangle<float> r)
+{
+    g.setColour (theme::dark (0xff050609).withAlpha (0.82f)); g.fillRoundedRectangle (r, 6.0f);
+    /* a hairline that catches the light of both sides: teal from the left, sodium from the right */
+    ColourGradient line (TEAL.withAlpha (calm() ? 0.14f : 0.26f), r.getX(), r.getY(), SODIUM.withAlpha (calm() ? 0.14f : 0.28f), r.getRight(), r.getBottom(), false); line.addColour (0.5, Colours::white.withAlpha (0.045f));
+    g.setGradientFill (line); g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+}
+Colour flatInk (bool on, bool hot, Colour light) { return on ? light.interpolatedWith (Colours::white, 0.62f) : TEXT.withAlpha (hot ? 1.0f : 0.70f); }
+void flat (Graphics& g, Rectangle<float> r, bool on, bool hot, Colour light)
+{
+    if (on)
+    {
+        const float k = (calm() ? 0.45f : 1.0f) * (0.92f + 0.10f * breath());
+        for (auto [e, a] : { std::pair { 1.0f, 0.34f }, { 2.5f, 0.17f }, { 4.5f, 0.08f } }) { g.setColour (light.withAlpha (a * k)); g.drawRoundedRectangle (r.expanded (e), 4.0f + e, e > 1.0f ? 2.2f : 1.0f); }
+        g.setColour (theme::dark (0xff07080b)); g.fillRoundedRectangle (r, 4.0f);
+        g.setGradientFill (ColourGradient (light.withAlpha (0.20f), 0, r.getY(), light.withAlpha (0.58f), 0, r.getBottom(), false)); g.fillRoundedRectangle (r, 4.0f);      /* the tube is at the lower edge, its light climbs */
+        g.setColour (light.withAlpha (0.75f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+        g.setColour (light.interpolatedWith (Colours::white, 0.55f)); g.fillRoundedRectangle (r.withTrimmedTop (r.getHeight() - 2.5f).reduced (6.0f, 0).translated (0, -1.0f), 1.0f);
+    }
+    else if (hot) { g.setColour (Colours::white.withAlpha (0.075f)); g.fillRoundedRectangle (r, 4.0f); }
+}
+/* smoke over the city: teal on the left, a sodium glow in the middle, magenta far right. Faint: it is the wall behind the buttons */
+void smog (Graphics& g, Rectangle<float> r, bool below)
+{
+    const float k = calm() ? 0.4f : 1.0f, y = below ? r.getBottom() + 30.0f : r.getY() - 40.0f;
+    auto lamp = [&] (float at, float wide, Colour c, float a) {
+        const float x = r.getX() + r.getWidth() * at; Graphics::ScopedSaveState save (g); g.reduceClipRegion (r.toNearestInt());
+        g.addTransform (AffineTransform::scale (wide, 1.0f, x, y));
+        g.setGradientFill (ColourGradient (c.withAlpha (a * k), x, y, c.withAlpha (0.0f), x, y + (below ? -120.0f : 120.0f), true)); g.fillRect (Rectangle<float> (x - 130.0f, r.getY() - 2.0f, 260.0f, r.getHeight() + 4.0f)); };
+    if (below) { lamp (0.5f, 5.2f, SODIUM, 0.34f); lamp (0.10f, 3.2f, TEAL, 0.24f); lamp (0.92f, 3.0f, MAGENTA, 0.24f); }
+    else { lamp (0.04f, 3.4f, VIOLET, 0.26f); lamp (0.45f, 4.2f, TEAL, 0.15f); lamp (0.93f, 3.6f, SODIUM, 0.24f); }
+}
+
 void cap (Graphics& g, Rectangle<float> r, float on, uint32 seed, Colour light)
 {
     /* the SWTD button: digital and minimal, two colours - a dark field with a hairline in the light colour,
@@ -528,12 +561,12 @@ void CapButton::paint (Graphics& g)
     {
         /* LEFT | BOTTOM | RIGHT: a small D4WN window, the part it opens glows. The cap itself stays dark: only the room you are in is a lit cap */
         const bool can = isEnabled(), hot = can && isMouseOver();
-        theme::cap (g, r, 0.0f, var, light);
+        if (flat) theme::flat (g, r.expanded (1.0f), false, hot, light); else theme::cap (g, r, 0.0f, var, light);
         const float w = jmin (20.0f, r.getWidth() - 6.0f), h = std::floor (w * 0.74f);
         const auto win = Rectangle<float> (w, h).withCentre (r.getCentre()).withPosition (std::floor (r.getCentreX() - w * 0.5f) + 0.5f, std::floor (r.getCentreY() - h * 0.5f) + 0.5f);
         const auto in = win.reduced (2.5f);
         const auto part = icon == paneLeft ? in.withWidth (in.getWidth() * 0.36f) : icon == paneRight ? in.withTrimmedLeft (in.getWidth() * 0.64f) : in.withTrimmedTop (in.getHeight() * 0.54f);
-        const Colour ink = light.interpolatedWith (theme::TEXT, 0.35f).withAlpha (! can ? 0.22f : hot ? 1.0f : on ? 0.9f : 0.6f);
+        const Colour ink = (flat ? theme::TEXT : light.interpolatedWith (theme::TEXT, 0.35f)).withAlpha (! can ? 0.22f : hot ? 1.0f : on ? 0.9f : 0.6f);
         if (on && can)
         {
             const float lvl = theme::lampLevel (var, 0);
@@ -545,26 +578,33 @@ void CapButton::paint (Graphics& g)
         g.setColour (ink); g.drawRoundedRectangle (win, 2.0f, 1.2f);
         return;
     }
-    theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
-    const Colour off = light.interpolatedWith (theme::TEXT, 0.35f);
-    const Colour ink = on ? theme::dark (0xff050607) : (icon == rec ? theme::REC : off);
+    if (flat) { r = getLocalBounds().toFloat().reduced (1.0f); theme::flat (g, r, on, isMouseOver() && isEnabled(), light); } else theme::cap (g, r, on ? 0.85f : 0.0f, var, light);
+    const Colour off = flat ? (isEnabled() ? theme::flatInk (false, isMouseOver(), light) : theme::TEXT.withAlpha (0.25f)) : light.interpolatedWith (theme::TEXT, 0.35f);
+    const Colour litInk = flat ? theme::flatInk (true, false, light) : theme::dark (0xff050607);
+    const Colour ink = on ? litInk : (icon == rec ? theme::REC : off);
+    if (icon == more)      /* the arrow beside a button: narrow, so nothing of it is given away */
+    {
+        const auto c = r.getCentre(); Path p; p.addTriangle (c.x - 4.0f, c.y - 2.0f, c.x + 4.0f, c.y - 2.0f, c.x, c.y + 3.0f);
+        g.setColour (isMouseOver() && ! on ? theme::TEXT : ink.withMultipliedAlpha (on ? 1.0f : 0.85f)); g.fillPath (p); return;
+    }
     if (icon == none && glyph)
     {
         auto gr = r.reduced (6, 0);
         const float gs = jmin (gr.getHeight() * 0.55f, 14.0f);
         auto box = gr.removeFromLeft (gs + 4).withSizeKeepingCentre (gs, gs);
-        g.setColour (on ? theme::dark (0xff050607) : off);
+        g.setColour (on ? litInk : off);
         glyph (g, box);
-        theme::print (g, text, gr, Justification::centred, textHeight, on ? theme::dark (0xff050607) : off);
+        theme::print (g, text, gr, Justification::centred, textHeight, on ? litInk : off);
         return;
     }
-    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? theme::dark (0xff050607) : off); return; }
+    if (icon == none) { theme::print (g, text, r.reduced (3, 0), Justification::centred, textHeight, on ? litInk : off); return; }
     const float s = jmin (r.getHeight() * 0.24f, 9.0f);
     auto c = r.getCentre();
     Path p;
     g.setColour (ink);
     switch (icon)
     {
+        case more: break;
         case play: p.addTriangle (c.x - s * 0.55f, c.y - s * 0.65f, c.x - s * 0.55f, c.y + s * 0.65f, c.x + s * 0.7f, c.y); g.fillPath (p); break;
         case rewind:
         {

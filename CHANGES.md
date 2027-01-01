@@ -8,7 +8,13 @@
   - REC: a big record button to keep beside the microphone, with count-in, click, UNDO and ONCE MORE (throws the last take away and records again). You can also type or dictate what you want: "bass 3 dB down"
   - SHOW: put the phone on a stand and your song is a skyline at dusk that moves with the music, or bars, or a wave. With bar, part and chord, and what comes next
 - PHONE LINK is off until you click it, stays in your own network and lets in only phones that scanned your code. Up to eight at once
-- Fixed: UNDO did nothing when the MIX room had been opened just before
+- D4WN looks different: tidy, and lit like a city at night. Buttons that belong together share one dark field and have no frames. Only what is switched on glows, like a neon tube, and every function has its own colour
+- The transport is at the bottom now, as in Cubase: PLAY, STOP, LOOP, REC, the display with position, tempo and CPU, then PRE, CLICK, AUTO Q, AUTO, DUCK and KEYS. They stay where they are, on or off. The small arrow beside a button opens a menu about this one button: what PLAY does while the song plays, where the playhead goes after STOP, how a recording lands, how long the count-in is ...
+- The tools are in the bar at the top, in the middle, with SNAP, Q and FOLLOW. The song has one row less above it. FILE, SETUP and PRO are at the left, the rooms at the right
+- QUANTIZE has a button in NOTES, with the grid beside it. It takes the notes you picked, or all of them when none is picked. Q, Ctrl+Q and Alt+Q all do it. In TRACK the picked clips jump onto the grid, chopped audio too. Triplets are new: 1/8T and 1/16T
+- AUTO Q puts recordings on 1/16 unless you choose another grid. Before, it took the grid of the song, and in a new song that is 1/4
+- Dawn hears everything now. She dances to whatever comes out of D4WN, also when you press PLAY in a plugin like DICHT while the song stands still, or when you play yourself. She finds the tempo and the beat on her own
+- Fixed: UNDO could get stuck when the MIX room had been opened just before
 
 ## 16.8
 - 4AM, D4WN's own synth, has a new sound engine: a supersaw note is wide by itself (its seven saws from left to right) while the lows stay in the middle, drive and clipper stay clean in the high notes, 12 voices instead of 8

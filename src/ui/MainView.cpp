@@ -35,12 +35,14 @@ void MainView::strike()
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
     draw4am();
-    addAndMakeVisible (top);
+    addAndMakeVisible (top); addAndMakeVisible (top.dock); addAndMakeVisible (track.toolStrip());
+    track.onQuantize = [this] { quantizeHere(); };
     addAndMakeVisible (help);
     addAndMakeVisible (bugBtn);
     bugBtn.textHeight = 10.5f; bugBtn.light = theme::REC;
     bugBtn.onClick = [this] { reportBug(); };
-    addAndMakeVisible (phoneBtn); phoneBtn.textHeight = 10.5f;
+    top.onQuantize = [this] { quantizeHere(); };
+    addAndMakeVisible (phoneBtn); phoneBtn.textHeight = 10.5f; for (auto* b : { &phoneBtn, &bugBtn }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
     phoneBtn.isOn = [this] { return phoneLink != nullptr && phoneLink->phones() > 0; };
     phoneBtn.onClick = [this] { openPhone(); };
     phoneBtn.setTooltip ("PHONE LINK: your phone as the mixer, LIVE, knobs, keys and REC button of D4WN, or as its big screen. Scan a code, no app needed");
@@ -1164,8 +1166,10 @@ void MainView::paint (Graphics& g) { g.fillAll (theme::BG); }
 void MainView::resized()
 {
     auto r = getLocalBounds();
-    top.setBounds (r.removeFromTop (66));
+    top.setBounds (r.removeFromTop (TopBar::tall));
     help.setBounds (r.removeFromBottom (22));
+    top.dock.setBounds (r.removeFromBottom (TopBar::dockTall));
+    track.toolStrip().setVisible (top.view == 1); track.toolStrip().setBounds (top.middleArea() + top.getPosition());      /* the tools stand in the bar, in the rooms that have some */
     { auto h = help.getBounds(); bugBtn.setBounds (h.removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1)); phoneBtn.setBounds (h.removeFromRight (phoneW + 6).withTrimmedRight (6).reduced (0, 1)); }
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
@@ -1271,7 +1275,7 @@ void MainView::openPalette()
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
     add ("EDIT", "Merge clips", "Ctrl+J", [this] { session.glueClips(); });
-    add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
+    add ("EDIT", "QUANTIZE: notes onto the grid", "Q", [this] { quantizeHere(); });
     for (auto& p : session.externalPorts()) add ("TRACK", "External synth on " + p, "", [this, d = Session::externalDesc (p)] { openNew (session.addTrack (&d)); });
     add ("TRACK", "RECORD A SYNTH, so that it can become a plugin (C0PYC4T)", "", [this] { recordSynth(); });
     add ("TRACK", "External synth (your own, on a MIDI port)", "", [this, d = Session::externalDesc (Session::anyExternal)] { openNew (session.addTrack (&d)); });
@@ -1466,6 +1470,7 @@ bool MainView::keyPressed (const KeyPress& k)
         return true;   /* KEYS on: these letters are notes, not shortcuts */
 
     if (k == KeyPress ('k', ModifierKeys::commandModifier, 0) || k.getTextCharacter() == '?') { openPalette(); return true; }
+    if (isQuantizeKey (k)) { quantizeHere(); return true; }
     if (k == KeyPress::spaceKey) { session.togglePlay(); return true; }
     if (k == KeyPress::F1Key) { setView (1); return true; }
     if (k == KeyPress::F2Key) { setView (0); return true; }
@@ -2122,9 +2127,9 @@ void MainView::buildTour()
                     [this] { return seen (*this, &track) ? getLocalArea (&track, track.ideaArea()) : Rectangle<int>(); },
                     [clipCount, clips0] { return clipCount() > *clips0; }, false,
                     [clipCount, clips0] { *clips0 = clipCount(); } });
-    st.push_back ({ "Now listen to it. Hit PLAY - the space bar does the same.", "There it is.", [this] { return areaOf (*this, capIcon (top, (int) CapButton::play)); },
+    st.push_back ({ "Now listen to it. Hit PLAY - the space bar does the same.", "There it is.", [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::play)); },
                     [this] { return session.edit->getTransport().isPlaying(); } });
-    st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::stop)); },
+    st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::stop)); },
                     [this] { return ! session.edit->getTransport().isPlaying(); } });
     st.push_back ({ "Zoomed in somewhere and lost? Shift+F shows the whole song again, start to end. Ctrl+K finds everything else.", {},
                     [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
@@ -2151,12 +2156,17 @@ void MainView::buildTour()
     st.push_back ({ "Faders, pan, EQ, sends. Grab a fader and you'll hear it right away.", "Sounds better already.",
                     [this] { return areaOf (*this, &mix); }, {}, true,
                     [this] { if (! mixRoom.isVisible()) setView (2); } });
-    st.push_back ({ "When you want to record: pick a track and hit REC. The small arrow beside it has the count-in and the rest. Forgot to hit it? I listen anyway, and I will ask.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
+    st.push_back ({ "When you want to record: pick a track and hit REC. PRE beside it counts you in. Forgot to hit it? I listen anyway, and I will ask.", {}, [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::rec)); }, {}, false,
                     [this] { setView (1); } });
     st.push_back ({ "SETUP has your sound card, the folder your songs go to, how D4WN looks, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }
 
+void MainView::quantizeHere()
+{
+    auto* roll = findShowing<PianoRoll> (track); const auto clips = session.selectedClips();
+    if (clips.size() <= 1 && roll != nullptr && session.selectedClip() != nullptr) roll->quantizeSelected(); else session.quantizeClips (session.autoQuantizeGrid());
+}
 void MainView::showShelfTab (int t) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (t); }
 void MainView::showShelfTab (const String& name) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (z->tabs.indexOf (name)); }
 StringArray MainView::shelfTabs() { auto* z = findShowing<InstrumentZone> (track); return z != nullptr ? z->tabs : StringArray(); }

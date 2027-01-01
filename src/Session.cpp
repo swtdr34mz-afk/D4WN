@@ -4934,22 +4934,43 @@ void Session::swingClips (double grid, double amount)
     changed();
 }
 
+int Session::quantizeNotes (te::MidiClip& m, const Array<te::MidiNote*>& notes, double grid)
+{
+    /* onto the song's lines, not the clip's: one that begins in the middle of a beat has others */
+    const double home = m.getStartBeat().inBeats() - m.getOffsetInBeats().inBeats(), first = m.getStartBeat().inBeats(), last = first + m.getLengthInBeats().inBeats();
+    int moved = 0;
+    for (auto* n : notes)
+    {
+        const double at = home + n->getStartBeat().inBeats(); double b = bars::snap (*edit, at, grid);
+        /* a hit just before the end of a clip is the 1 of what comes next: in a looped clip its beginning, else it stays (beyond the end nobody would hear it) */
+        if (! m.isLooping() && at < last && b >= last - 1.0e-6) continue;
+        if (m.isLooping() && m.getLoopLengthBeats().inBeats() > grid && n->getStartBeat().inBeats() < m.getLoopLengthBeats().inBeats() && b - home >= m.getLoopLengthBeats().inBeats() - 1.0e-6) b = home;
+        if (! m.isLooping() && at >= first && b < first - 1.0e-6) b = first;
+        b = jmax (0.0, b - home);
+        if (std::abs (b - n->getStartBeat().inBeats()) < 1.0e-6) continue;
+        n->setStartAndLength (te::BeatPosition::fromBeats (b), n->getLengthBeats(), &edit->getUndoManager()); ++moved;
+    }
+    return moved;
+}
 void Session::quantizeClips (double grid)
 {
-    auto* um = &edit->getUndoManager();
-    for (auto* c : selectedClips())
-        if (auto* m = dynamic_cast<te::MidiClip*> (c))
-            for (auto* n : m->getSequence().getNotes())
-            {
-                const double b = std::round (n->getStartBeat().inBeats() / grid) * grid;
-                n->setStartAndLength (te::BeatPosition::fromBeats (b), n->getLengthBeats(), um);
-            }
+    newUndoStep (*edit, "Quantize"); int moved = 0, jumped = 0;
+    const auto clips = selectedClips();
+    for (auto* c : clips)
+    {
+        /* the clip itself first: chopped audio lands on the lines as well (asked for) */
+        const double at = c->getStartBeat().inBeats(), to = bars::snap (*edit, at, grid);
+        if (c->getClipSlot() == nullptr && std::abs (to - at) > 1.0e-4) { c->setStart (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (to)), false, true); ++jumped; }
+        if (auto* m = dynamic_cast<te::MidiClip*> (c)) moved += quantizeNotes (*m, m->getSequence().getNotes(), grid);
+    }
+    if (jumped > 0) say ("QUANTIZE: " + String (jumped) + (jumped == 1 ? " clip" : " clips") + (moved > 0 ? " and " + String (moved) + (moved == 1 ? " note" : " notes") : String()) + " onto " + gridName (grid));
+    else say (clips.isEmpty() ? String ("QUANTIZE: pick clips or notes first") : moved == 0 ? "QUANTIZE: everything is on " + gridName (grid) + " already" : "QUANTIZE: " + String (moved) + (moved == 1 ? " note onto " : " notes onto ") + gridName (grid));
     changed();
 }
 
 bool Session::autoQuantize() const { return playSettings().getBoolValue ("autoQ", false); }
 void Session::setAutoQuantize (bool on) { playSettings().setValue ("autoQ", on); changed(); }
-double Session::autoQuantizeGridSetting() const { return playSettings().getDoubleValue ("autoQGrid", 0.0); }
+double Session::autoQuantizeGridSetting() const { return playSettings().getDoubleValue ("autoQGrid", 0.25); }      /* (never chosen: sixteenths. The song's grid is 1/4 in a new one, and every take landed on quarters) */
 double Session::autoQuantizeGrid() const { const double g = autoQuantizeGridSetting(); return g > 0 ? g : jmax (0.0625, gridBeats()); }
 void Session::setAutoQuantizeGrid (double g) { playSettings().setValue ("autoQGrid", g); say ("AUTO Q: " + gridName (autoQuantizeGrid())); }
 
@@ -5756,7 +5777,7 @@ void Session::surfaceTick()
         else if (tcmd == 5) say (captureMidi());                                   /* Launchkey CAPTURE MIDI */
         else if (tcmd == 6)                                                       /* QUANTISE: the selection, else the last take */
         {
-            if (! selectedClips().isEmpty()) { quantizeClips (autoQuantizeGrid()); say ("Quantized to " + gridName (autoQuantizeGrid())); }
+            if (! selectedClips().isEmpty()) quantizeClips (autoQuantizeGrid());
             else quantizeLastTake (autoQuantizeGrid());
         }
         else if (tcmd == 7) { edit->clickTrackEnabled = ! edit->clickTrackEnabled.get(); say (edit->clickTrackEnabled.get() ? "CLICK on" : "CLICK off"); }

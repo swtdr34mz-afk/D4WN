@@ -111,6 +111,16 @@ void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the 
 void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
+/* Q alone, with Ctrl or with Alt: everybody's hands know another one (on a Mac Cmd + Q ends the program; AltGr + Q is @) */
+inline bool isQuantizeKey (const KeyPress& k)
+{
+    const auto m = k.getModifiers(); if (CharacterFunctions::toLowerCase ((juce_wchar) k.getKeyCode()) != 'q' || m.isShiftDown()) return false;
+   #if JUCE_MAC
+    if (m.isCommandDown()) return false;
+   #endif
+    return ! (m.isCtrlDown() && m.isAltDown());
+}
+void addQuantizeGrids (PopupMenu&, Session&);            /* TopBar.cpp */
 void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
 void allNotesMenu (PopupMenu&, Session&);
 std::unique_ptr<Component> makePluginFolders (te::Engine&, const File& crashFile);
@@ -189,21 +199,32 @@ public:
     int sepX = -1;
     std::function<bool (int)> zoneShown, zoneHere;      /* 0 LEFT the inspector, 1 BOTTOM, 2 RIGHT the instruments: open? is there one in this room? */
     std::function<void (int)> onZone;
+    /* the transport, at the bottom over the help line (asked for, as in Cubase): the same buttons' owner, another place */
+    struct Dock : Component
+    {
+        TopBar& o; explicit Dock (TopBar& t) : o (t) {}
+        void paint (Graphics& g) override { o.paintDock (g); }
+        void resized() override { o.layDock(); }
+        void mouseDown (const MouseEvent& e) override { o.dockDown (e); }
+        void mouseDrag (const MouseEvent& e) override { o.dockDrag (e); }
+        void mouseDoubleClick (const MouseEvent& e) override { o.dockDouble (e); }
+    } dock { *this };
+    static constexpr int tall = 52, dockTall = 54;
+    Rectangle<int> middleArea() const { return middle; }      /* free for the tools of the room one is in */
+    void paintDock (Graphics&); void layDock(); void dockDown (const MouseEvent&); void dockDrag (const MouseEvent&); void dockDouble (const MouseEvent&);
     void zonesChanged() { int i = 0; for (auto* b : { &paneL, &paneB, &paneR }) { b->setEnabled (! zoneHere || zoneHere (i)); ++i; b->repaint(); } }
     void applyMode();
     int view = 0;
     void paint (Graphics&) override;
     void resized() override;
-    void mouseDown (const MouseEvent&) override;
-    void mouseDrag (const MouseEvent&) override;
-    void mouseDoubleClick (const MouseEvent&) override;
 private:
     Session& s;
     CapButton play { "PLAY", 11 }, stop { "STOP", 12 }, rec { "REC", 13 }, pre { "PRE", 17 }, loop { "LOOP", 14 }, rewind { "", 15 }, click { "CLICK", 16 }, autoW { "AUTO", 18 }, keysBtn { "KEYS", 22 }, capBtn { "CAPTURE", 26 }, autoQ { "AUTO Q", 28 }, duckBtn { "DUCK", 30 }, undoBtn { "UNDO", 19 }, redoBtn { "REDO", 20 }, fullBtn { "FULL", 27 };
-    CapButton recMore { "", 29 };
-    int chipsShown = 0;
+    CapButton recMore { "", 29 }, playMore { "", 44 }, stopMore { "", 45 }, preMore { "", 46 }, clickMore { "", 47 }, autoQMore { "", 31 }, duckMore { "", 48 }, autoMore { "", 49 };      /* the arrows */
+    PopupMenu playMenu(); PopupMenu stopMenu(); PopupMenu recMenu(); PopupMenu preMenu(); PopupMenu clickMenu(); PopupMenu quantMenu(); PopupMenu autoMenu();
+    int chipsShown = 0; String gridShown;
     int chipMask() const;                /* DUCK, PRE, AUTO Q, AUTO, KEYS: which ones are on */
-    int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and which are seen: DUCK stays, on or off */
+    int chipsHere() const { return chipMask() | (VoiceDuck::isKept() ? 1 : 0); }      /* ... and whether DUCK is there */
     PopupMenu duckMenu();                /* VOICE DUCK: on, which microphone, how far down */
     bool duckLit = false;
     friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
@@ -217,6 +238,7 @@ public:
     SoloLamp solo { s };
     void positionMenu();
     void press (const String& name) { for (auto* b : { &autoQ, &keysBtn, &autoW, &fullBtn, &rewind, &duckBtn }) if (b->text == name && b->onClick) b->onClick(); }   /* Ctrl+K: on a narrow window they are not there */
+    std::function<void()> onQuantize;      /* Q: the notes in NOTES, or the picked clips */
     std::function<void()> onSaveAs;
     std::function<void (bool presets)> onPack;
     std::function<void()> onTemplate;
@@ -225,21 +247,21 @@ public:
 private:
     String toast;
     uint32 toastUntil = 0;
-    bool compactLogo = false;
     CapButton beat { "BEAT", 21 }, track { "TRACK", 22 }, mix { "MIX", 23 }, rig { "RIG", 24 }, live { "LIVE", 25 };
     CapButton bug { "", 37 }, chordsBtn { "CHORDS", 38 }, mode { "PRO", 36 }, fileMenu { "FILE", 32 }, setupMenu { "SETUP", 35 };
     CapButton paneL { "", 41 }, paneB { "", 42 }, paneR { "", 43 };
-    Rectangle<float> display, bpmArea, posArea, sigArea;
+    Rectangle<float> display, bpmArea, posArea, sigArea;      /* in the dock */
+    std::vector<Rectangle<int>> groups, dockGroups; Rectangle<int> middle;
     double dragBpm = 0;
     double shownBeat = -1, shownBpm = -1;
     void timerCallback() override
     {
         solo.look (toastUntil == 0);
         auto b = s.beatsNow(), t = s.bpm();
-        if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; repaint (display.toNearestInt().expanded (4)); }
+        if (b != shownBeat || t != shownBpm || toastUntil != 0) { shownBeat = b; shownBpm = t; dock.repaint (display.toNearestInt().expanded (4)); }
         if (toastUntil != 0 && Time::getMillisecondCounter() > toastUntil) toastUntil = 0;
         play.repaint(); rec.repaint();
-        if (chipsHere() != chipsShown) { resized(); recMore.repaint(); }
+        if (chipsHere() != chipsShown || gridShown != Session::gridName (s.autoQuantizeGrid())) { layDock(); dock.repaint(); }
         if (const bool d = VoiceDuck::down; d != duckLit) { duckLit = d; duckBtn.light = d ? theme::WARN : theme::GLOW; duckBtn.repaint(); }      /* it hears you */
         /* BEAT is a tab of TRACK: when the lit one changes (also from the DRUMS tab below), repaint all of them,
            or a button keeps half of its old glow */
@@ -761,7 +783,7 @@ private:
     void stepNext();
     std::vector<int> stepHeld, stepChord;           /* keys down now / pitches of the chord being played */
     std::vector<std::pair<double, std::vector<int>>> stepDone;   /* written chords, for BACKSPACE */
-    Rectangle<int> stepBtn, lenBtn, velBtn, ghostBtn;         /* in the header */
+    Rectangle<int> stepBtn, lenBtn, velBtn, ghostBtn, quantBtn, quantMore;         /* in the header */
     void stepTick();
     void stepUndo();
     void stepRest();
@@ -821,7 +843,6 @@ private:
     double playheadInClip() const;
     void transposeSelected (int);
     void nudgeSelected (double);
-    void quantizeSelected();
     void setVelocity (int);
     void noteMenu();
     void prune();
@@ -837,6 +858,7 @@ private:
     bool needFit = true;
     int fitNotes = -1;
 public:
+    void quantizeSelected();
     void autoFit();
     bool notesInView() const;
 };
@@ -1543,7 +1565,9 @@ public:
     Arrange& arrangement() { return arrange; }
     int editorSelfTest() { setLower (editT); return keys.selfTest(); }
     String editorStepTest() { setLower (editT); return keys.stepTest(); }
-    Rectangle<int> ideaArea() const { return tools.item (5).toNearestInt() + tools.getPosition(); }   /* the tour points at IDEA */
+    Component& toolStrip() { return tools; }                   /* stands in the bar at the top (MainView::resized) */
+    std::function<void()> onQuantize;
+    Rectangle<int> ideaArea() { return getLocalArea (&tools, tools.item (5).toNearestInt()); }   /* the tour points at IDEA */
 private:
     Session& s_;
     Arrange arrange;
@@ -1563,9 +1587,12 @@ private:
         void mouseMove (const MouseEvent&) override;
         /* BEGINNER: arrow, scissors, eraser and pencil (another one only while it is in the hand) */
         bool toolShown (int t) const { return s.pro() || t == 1 || t == 3 || t == 5 || t == 8 || arr.tool == t; }
-        Rectangle<float> toolRect (int t) const { if (! toolShown (t)) return {}; int at = 0; for (int k = 1; k < t; ++k) at += toolShown (k) ? 1 : 0; return { 10.0f + (float) at * 38.0f, 4.0f, 34.0f, 26.0f }; }
-        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 grid, 2 Q, 3 colour (both in the clip's menu now), 4 FOLLOW, 5 IDEA, 6 F1N1SH, 7 MERGE (while there is something to merge) */
-        int mergeShown = 0;
+        Rectangle<float> toolRect (int t) const ;
+        Rectangle<float> item (int i) const;   /* 0 SNAP, 1 its grid, 2 Q, 3 its grid, 4 FOLLOW, 5 IDEA, 6 F1N1SH, 7 MERGE (while there is something to merge) */
+        void lay (std::array<Rectangle<float>, 9>& tool, std::array<Rectangle<float>, 8>& items, std::vector<Rectangle<float>>& groups) const;
+        int over = -1;      /* what is under the mouse: 1-8 a tool, 10 + an item */
+        int at (Point<float>) const; void mouseExit (const MouseEvent&) override { over = -1; repaint(); }
+        int mergeShown = 0; double gridsShown = 0; std::function<void()> onQuantize;
         void idea (bool again);   /* the IDEA menu; again: the last idea goes and the next variation comes (right-click IDEA) */
         void makeIdea (Session::IdeaChoice, bool again);
         static Image ideaMenuPicture (Session&, const String&, Session::IdeaChoice*, String*);
@@ -1604,7 +1631,7 @@ private:
     std::map<int, int> tabH;             /* the height each tab opens with (this session only) */
     std::map<int, bool> byHand;          /* you dragged it there: it stays exactly there, whatever track or plugin comes */
     static int heightOf (int tab) { return tab == drumsT ? (int) editT : tab; }      /* NOTES is one tab, notes or steps */
-    int roomBelow() const { return jmax (200, getHeight() - 64 - (playKeys != nullptr && playKeys->isVisible() ? PlayKeys::tall : 0)); }
+    int roomBelow() const { return jmax (200, getHeight() - 30 - (playKeys != nullptr && playKeys->isVisible() ? PlayKeys::tall : 0)); }
     ModView mods;
     InstrumentZone zone;
     ChannelRoom desk;
@@ -1709,6 +1736,7 @@ public:
     void askInput (te::AudioTrack&) override;
     std::unique_ptr<NewTrackCard> newTrack;
     std::unique_ptr<TemplateCard> templateCard;
+    void quantizeHere();                   /* Q: the notes of NOTES while it is open, else the picked clips */
     void openPhone(); PhoneLink* phone() const { return phoneLink.get(); } PhoneCard* phoneCardShown() const { return phoneCard.get(); }
     std::unique_ptr<class GainWindow> gainWin;
     void openGainWindow();                     /* AUTO GAIN */

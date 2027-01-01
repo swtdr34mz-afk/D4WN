@@ -22,6 +22,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestFourAm.h"
 #include "TestFaders.h"
 #include "TestPhone.h"
+#include "TestEars.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
 #include "TestStart.h"
@@ -4505,6 +4506,7 @@ private:
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
             if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
             for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
+            if (args.contains ("dawnhears")) selfTestFails += earsTest (v);      /* Dawn dances to what comes out, not only to PLAY */
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */
             if (args.contains ("fouramtest")) selfTestFails += fourAmTest (v);                    /* 4AM: both sounds, presets, LEARN on a macro, its panel */
             if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */

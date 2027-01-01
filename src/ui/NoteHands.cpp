@@ -61,6 +61,8 @@ String PianoRoll::tipHere()
 {
     const auto p = getMouseXYRelative();
     for (int t = 1; t <= lineTool; ++t) if (toolButton (t).contains (p)) return toolName (t) + "  (key " + String (t) + ")";
+    if (quantBtn.contains (p)) return "QUANTIZE (Q): the picked notes go onto the grid, or all notes when none is picked";
+    if (quantMore.contains (p)) return "The grid for QUANTIZE and for AUTO Q at the top";
     if (stepBtn.contains (p)) return "STEP: with the song stopped, every chord you play goes in at the marker";
     if (laneAddBtn().contains (p)) return "Another lane under the notes: automation of any knob, pitch bend, mod wheel, sustain ...";
     if (p.y >= headH && p.y < top()) return "Click: the playhead goes there  |  drag down / up: zoom in / out  |  left / right: move the notes";
@@ -271,6 +273,12 @@ void PianoRoll::mouseDown (const MouseEvent& e)
         {
             if (! stepInput) { stepPos = jmax (span().from, bars::snap (*s.edit, playheadInClip() + songOf(), stepLen, true) - songOf()); stepDone.clear(); }
             toggleStepInput();
+        }
+        else if (quantBtn.contains (e.getPosition()) && ! e.mods.isPopupMenu()) quantizeSelected();
+        else if (quantBtn.contains (e.getPosition()) || quantMore.contains (e.getPosition()))
+        {
+            PopupMenu m; m.addSectionHeader ("QUANTIZE ONTO"); addQuantizeGrids (m, s);
+            m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (quantMore)));
         }
         else if (ghostBtn.contains (e.getPosition())) toggleGhosts();
         else if (lenBtn.contains (e.getPosition())) stepLengthMenu();
@@ -522,7 +530,7 @@ bool PianoRoll::keyPressed (const KeyPress& k)
     if (k == KeyPress ('x', cmd, 0)) { copySelected(); deleteSelected(); return true; }
     if (k == KeyPress ('v', cmd, 0)) { paste (playheadInClip()); return true; }
     if (k == KeyPress ('d', cmd, 0)) { copySelected(); paste (selectionEnd()); return true; }
-    if (k == KeyPress ('q', 0, 0)) { quantizeSelected(); return true; }
+    if (isQuantizeKey (k)) { quantizeSelected(); return true; }
     if (code == 'g' || code == 'h')      /* as in TRACK: out, in; shift: the height */
     {
         const float f = code == 'h' ? 1.25f : 0.8f;
@@ -546,13 +554,15 @@ bool PianoRoll::keyPressed (const KeyPress& k)
 void PianoRoll::paintTools (Graphics& g)
 {
     using namespace theme;
+    { Rectangle<int> f; for (int t = 1; t <= lineTool; ++t) if (const auto r = toolButton (t); ! r.isEmpty()) f = f.isEmpty() ? r : f.getUnion (r); if (! f.isEmpty()) group (g, f.expanded (3, 1).toFloat()); }
     for (int t = 1; t <= lineTool; ++t)
     {
         const auto r = toolButton (t).toFloat();
         if (r.isEmpty()) continue;
         const bool on = tool == t;
-        cap (g, r, on ? 0.85f : 0.0f, (uint32) (t * 13 + 3), GLOW);
-        Arrange::toolIcon (g, t, r.reduced (5, 3), on ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
+        const bool hot = r.contains (getMouseXYRelative().toFloat());
+        flat (g, r.reduced (0.5f), on, hot, SODIUM);
+        Arrange::toolIcon (g, t, r.withSizeKeepingCentre (17.0f, 17.0f), flatInk (on, hot, SODIUM));
     }
 }
 

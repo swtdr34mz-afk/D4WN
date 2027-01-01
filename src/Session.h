@@ -779,6 +779,7 @@ public:
     /* SWING for MIDI clips: the off-beat notes of the grid come later (0 = straight, 1 = full triplet feel) */
     void swingClips (double grid, double amount);
     void quantizeClips (double grid);
+    int quantizeNotes (te::MidiClip&, const Array<te::MidiNote*>&, double grid);      /* how many it moved */
     /* AUTO Q: recordings land on the grid by themselves. Grid 0 = the editor's grid */
     bool autoQuantize() const;
     void setAutoQuantize (bool);
