@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Fixed: hardware on D4WN's MIDI clock fell behind when you picked another track while the song played, and only STOP and PLAY brought it back. The clock lost ticks each time something in the song was rebuilt: another track, a new effect, a send. Now it goes on without a gap
+- + TRACK > AUDIO INPUT (it was called MIC / GUITAR): MONO and STEREO are two pages now. Before, the stereo pairs stood behind all the single inputs, and on a big interface some or all of them were missing
+- Fixed: after changing to another audio interface the inputs and outputs of the one before stayed in the lists, some of them twice
 
 ## 17.4
 - BEAT: a track folds in and out with the little arrow before its name only. A click on the name selects the track and brings its synth, nothing jumps any more. Shift+click on the arrow folds every track

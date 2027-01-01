@@ -60,6 +60,9 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/MixMap.h: the table the MIDI threads read (ClockIn.h `take`, every message of a real port, whatever track is selected). src/MixMap.cpp: teaching, settings (`mixer` in the controller settings, by the device's name, not in the song), pick-up, banks. Launchkey 49 / 61 faders still come through Surface.h.
 - Known layouts only when they are documented: nanoKONTROL2. Not driven: motor faders, lamps. Not tried with real hardware. Self-test `mixfaders` (app_faders), also `Session::slotsToArrangement` (LIVE's clips and scenes into the arrangement).
 
+## REAL SYNTHS ON THE INTERFACE
+- The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
+
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
 - The engine stamps notes one output delay late, one block early: `applyMidiTiming` takes both off, plus the delay one hears with. `midiTimingMs` is only the last of them.

@@ -1393,3 +1393,41 @@ d4wn_patch(playback/devices/tracktion_WaveInputDevice.cpp
         if (auto wc = dynamic_cast<WaveAudioClip*> (newClip.get()))
         {
             if (extraTakes.size() > 0)]=])
+
+# The MIDI clock went silent whenever the graph was built anew, and picking a track does that: the generator began again, sent nothing until the
+# next beat and then "continue from here". A drum machine or a synth on that clock lost up to 23 ticks each time and stayed behind for the
+# rest of the song (reported on Discord). A device that is there goes on counting now, only its copy of the tempo is made new. Self-test `inputs`.
+set(D4WN_MARK "/* D4WN: the clock goes on, 1 */")
+d4wn_patch(playback/devices/tracktion_MidiOutputDevice.cpp
+[=[    void addMessages (bool playHeadIsPlaying, TransportControl* tc, MidiMessageArray& buffer,
+                      TimePosition blockStartTime, TimeDuration blockLength)
+    {]=]
+[=[    void d4wnGoOn (Edit& edit)
+    {
+        auto now = std::make_unique<tempo::Sequence::Position> (createPosition (edit.tempoSequence));
+        const juce::ScopedLock sl (positionLock);
+
+        if (position != nullptr)
+        {
+            std::swap (position, now);
+            return;
+        }
+
+        reset (&edit);
+    }
+
+    void addMessages (bool playHeadIsPlaying, TransportControl* tc, MidiMessageArray& buffer,
+                      TimePosition blockStartTime, TimeDuration blockLength)
+    {]=]
+[=[    shouldSendMidiTimecode = shouldSendMidiTC;
+    timecodeGenerator->update (&edit);
+    midiClockGenerator->reset (&edit);]=]
+[=[    shouldSendMidiTimecode = shouldSendMidiTC;
+    timecodeGenerator->update (&edit);
+    midiClockGenerator->d4wnGoOn (edit);]=])
+# ... and the time the notes and ticks wait for was set to a wrong one for a moment (a place in the song, read as the time of the sound card):
+# while the song plays every block sets the right one
+d4wn_patch(playback/tracktion_EditPlaybackContext.cpp
+[=[    midiDispatcher.prepareToPlay (start);]=]
+[=[    if (! isPlaying())
+        midiDispatcher.prepareToPlay (start);]=])
