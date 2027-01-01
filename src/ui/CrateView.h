@@ -111,7 +111,7 @@ private:
         const auto& it = items[(size_t) i]; const bool hot = over == i, on = ear.on && ear.sig == it.sig, sel = picked == it.sig; const Colour c = it.colour.withMultipliedSaturation (calm() ? 0.6f : 1.0f);
         const float dim = it.kept ? 0.45f : 1.0f;
         /* used more than once: a stack, the sleeves behind it look out at the top */
-        for (int k = jmin (2, it.count - 1); k >= 1; --k) { const auto b = r.reduced ((float) k * 5.0f, 0.0f).translated (0.0f, (float) -k * 2.5f).withHeight (10.0f); g.setColour (theme::dark (0xff12161d))); g.fillRoundedRectangle (b, 3.0f); g.setColour (c.withAlpha (0.65f / (float) k)); g.drawRoundedRectangle (b, 3.0f, 1.0f); }
+        for (int k = jmin (2, it.count - 1); k >= 1; --k) { const auto b = r.reduced ((float) k * 5.0f, 0.0f).translated (0.0f, (float) -k * 2.5f).withHeight (10.0f); g.setColour (theme::dark (0xff12161d)); g.fillRoundedRectangle (b, 3.0f); g.setColour (c.withAlpha (0.65f / (float) k)); g.drawRoundedRectangle (b, 3.0f, 1.0f); }
         g.setColour (theme::dark (hot || on ? 0xff10141b : 0xff0a0c10)); g.fillRoundedRectangle (r, 4.0f);
         g.setGradientFill (ColourGradient (c.withAlpha ((on ? 0.30f : 0.13f) * dim), r.getX(), r.getBottom(), c.withAlpha (0.0f), r.getX() + r.getWidth() * 0.9f, r.getY(), false)); g.fillRoundedRectangle (r, 4.0f);
         /* the spine */
