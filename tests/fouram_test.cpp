@@ -197,7 +197,7 @@ int main()
         {
             const double f = (double) k * sr / N, d = std::abs (f / f0 - std::round (f / f0)) * f0; double re = 0, im = 0;
             if (k % 3 && d > 60) continue;
-            for (int i = 0; i < N; ++i) { const double w = 0.35875 - 0.48829 * std::cos (2 * M_PI * i / N) + 0.14128 * std::cos (4 * M_PI * i / N) - 0.01168 * std::cos (6 * M_PI * i / N), ph = 2 * M_PI * k * (double) i / N; re += a[(size_t) (at + i)] * w * std::cos (ph); im += a[(size_t) (at + i)] * w * std::sin (ph); }
+            for (int i = 0; i < N; ++i) { const double w = 0.35875 - 0.48829 * std::cos (2 * 3.14159265358979 * i / N) + 0.14128 * std::cos (4 * 3.14159265358979 * i / N) - 0.01168 * std::cos (6 * 3.14159265358979 * i / N), ph = 2 * 3.14159265358979 * k * (double) i / N; re += a[(size_t) (at + i)] * w * std::cos (ph); im += a[(size_t) (at + i)] * w * std::sin (ph); }
             (d < 60 ? in : out) += (re * re + im * im) * (d < 60 ? 1 : 3);
         }
         std::printf ("%s on a C7: %.1f dB between the harmonics\n", info (what).name, 10 * std::log10 (out / in));

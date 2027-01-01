@@ -643,7 +643,7 @@ private:
         snapK = std::exp (-(float) 1 / (0.010f * sr));
         for (auto& v : voices) if (v.on) control (v);
 
-        const float rt = 0.5f + 9.0f * sm[HSIZE] * sm[HSIZE], scale = 0.6f + 0.8f * sm[HSIZE];
+        const float rt = 0.4f + 7.5f * sm[HSIZE] * sm[HSIZE], scale = 0.6f + 0.8f * sm[HSIZE];
         float mean = 0;
         for (int k = 0; k < 8; ++k) { fdnG[k] = std::pow (10.0f, -3.0f * fdnLen[k] * scale / sr / rt); mean += fdnG[k] * 0.125f; }
         hallIn = std::sqrt (1.0f - mean * mean);

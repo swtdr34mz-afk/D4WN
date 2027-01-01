@@ -4536,7 +4536,7 @@ private:
                     auto* c = se.addTrack (nullptr); c->setName ("THIRD"); is ("PEQUOD", "HEISSE LUFT", "a third track takes neither");
                     /* what sounds */
                     auto loud = [&] (te::AudioTrack& t, const String& n, int note) {
-                        te::LevelMeasurer::Client cl; auto* m = t.getLevelMeterPlugin(); if (m == nullptr) return -1.0f; m->measurer.addClient (cl); wait (1500); cl.getAndClearAudioLevel (0); cl.getAndClearAudioLevel (1);
+                        te::LevelMeasurer::Client cl; auto* m = t.getLevelMeterPlugin(); if (m == nullptr) return -1.0f; m->measurer.addClient (cl); wait (2500); cl.getAndClearAudioLevel (0); cl.getAndClearAudioLevel (1);
                         auto on = MidiMessage::noteOn (1, note, (uint8) 110); on.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, on);
                         float db = -100; for (int i = 0; i < 12; ++i) { wait (50); db = jmax (db, cl.getAndClearAudioLevel (0).dB, cl.getAndClearAudioLevel (1).dB); }
                         auto offm = MidiMessage::noteOff (1, note); offm.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, offm);
