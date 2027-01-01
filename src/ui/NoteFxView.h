@@ -18,18 +18,18 @@ public:
     void resized() override { cache = {}; dirty = true; }
     void paint (Graphics& g) override
     {
-        const float sc = scale();
+        const float sc = scale(), dens = nightDensity (g), px = sc * dens;
         const auto off = offset (sc);
         g.fillAll (Colour (0xff030509));
-        if (cache.isNull() || cacheScale != sc) renderStill (sc);
+        if (cache.isNull() || cacheScale != px) renderStill (px);
         if (dirty || shot.isNull())
         {
             shot = cache.createCopy();
-            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); drawLive (fg); }
-            if (! tox) nightBloom (shot);
+            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (px)); drawLive (fg); }
+            if (! tox) nightBloom (shot, dens);
             dirty = false;
         }
-        g.drawImageAt (shot, (int) off.x, (int) off.y);
+        nightDraw (g, shot, off, dens);
         if (const int st = playing(); st >= 0)   /* the step that plays: laid over it, nothing else is drawn again */
         {
             g.addTransform (AffineTransform::scale (sc).translated (off));

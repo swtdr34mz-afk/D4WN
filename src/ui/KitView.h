@@ -46,20 +46,20 @@ public:
     void resized() override { cache = {}; dirty = true; placeWave(); placeRun(); }
     void paint (Graphics& g) override
     {
-        const float sc = scale();
+        const float sc = scale(), dens = nightDensity (g), px = sc * dens;
         const auto off = offset (sc);
-        if (! dirty && shot.isValid() && shotScale == sc) { g.drawImageAt (shot, (int) off.x, (int) off.y); return; }   /* only the running light moved */
-        if (cache.isNull() || cacheScale != sc) renderStill (sc);
+        if (! dirty && shot.isValid() && shotScale == px) { nightDraw (g, shot, off, dens); return; }   /* only the running light moved */
+        if (cache.isNull() || cacheScale != px) renderStill (px);
         auto frame = cache.createCopy();
         {
             Graphics fg (frame);
-            fg.addTransform (AffineTransform::scale (sc));
+            fg.addTransform (AffineTransform::scale (px));
             build();
             drawLive (fg);
         }
-        nightBloom (frame);
-        shot = frame; shotScale = sc; dirty = false;
-        g.drawImageAt (frame, (int) off.x, (int) off.y);
+        nightBloom (frame, dens);
+        shot = frame; shotScale = px; dirty = false;
+        nightDraw (g, frame, off, dens);
     }
     void mouseDown (const MouseEvent& e) override
     {
