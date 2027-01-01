@@ -111,6 +111,7 @@ void removePluginSpaceHook();
 inline std::function<bool (te::Plugin&)>& pluginDock() { static std::function<bool (te::Plugin&)> f; return f; }
 
 void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
+void allNotesMenu (PopupMenu&, Session&);
 std::unique_ptr<Component> makePluginFolders (te::Engine&, const File& crashFile);
 
 /* a resizer bar that says when the user moved it */
@@ -937,6 +938,9 @@ private:
     void rebuild();
     void preview (int ch);
     void channelMenu (int ch);
+    friend struct TakesTest;
+    CapButton noteDown { "<", 68 }, noteBtn { "NOTES", 69 }, noteUp { ">", 70 };      /* where the drums lie, all at once */
+    int pageW = 66; void placeNotes (Rectangle<int> row); void moveNotes (int by); float noteWheel = 0;
     void timerCallback() override;
     void changeListenerCallback (ChangeBroadcaster*) override;
 };
@@ -1404,6 +1408,7 @@ public:
     void paint (Graphics&) override;
     void resized() override;
 private:
+    friend struct TakesTest;
     Session& s;
     ChannelRack rack;
     Arrange playlist;
@@ -1563,7 +1568,7 @@ private:
     } tools { s_, arrange };
     DockedPlugin docked;
     CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, sideBtn { "MIDDLE", 87 };
-    int panelSide() const { return jlimit (0, 2, s_.uiSetting ("panelSide", 0)); }      /* 0 in the middle, 1 left, 2 right: then the song goes on beside it */
+    int panelSide() const { return jlimit (0, 2, s_.uiSetting ("panelSide", 0)); }      /* 0 in the middle, 1 left, 2 right: then the song goes on beside it. One place for every plugin, kept between starts */
     void setPanelSide (int);
     bool placeBeside (Rectangle<int>);   /* false: no room beside it */
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */

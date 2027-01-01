@@ -36,7 +36,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   them in. Right-click: presets, move, remove.
 - Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
-  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. SETUP > PLUGINS: "Open inside D4WN" off = windows.
+  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. D4WN remembers the place, for every plugin. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
 **Faders for the mixer**: SETUP > CONTROLLERS > THE MIXER ON YOUR CONTROLLER. Click **FADERS** and move your faders once, from left to right: the first is channel 1, and so on. Wait a moment, done. The same for **PANS**, **MUTES**, **SOLOS** and **RECS**, and one each for the **MASTER** and **BANK < >** (on to the next channels). One channel alone: right-click its fader, pan, M or S in MIX. It is kept with the device, for every song; two controllers can stand side by side. A small number at a fader in MIX says which of yours moves it. A fader waits until it meets the channel's level, so nothing jumps (a switch in SETUP turns that off). A nanoKONTROL2 needs no teaching. Motor faders and lamps on the controller are not driven yet.
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
@@ -87,6 +87,8 @@ voice's own knobs. **PLAYS** on the top right decides who plays the beat: the ma
 its SEQ view) or D4WN's rack.
 
 **Several drum machines at once**: drag the next one from DRUM on the right under the tracks (or right-click it: ADD NEW TRACK) - it gets a BEAT track of its own with its own pattern, the first one stays. An empty BEAT track is used first. To swap a machine, drag the new one onto its track. DRUMS shows the BEAT track that is selected; RACKS switches there.
+
+**Drums on other keys**: another plugin's drums may begin on C3 instead of C1. **NOTES** beside RACKS moves all of them at once: the arrows an octave, the mouse wheel a semitone, a click for more (the first drum on any C, one key after the other, back to the usual notes). Right-click a lane: **Note it plays** sets a single one, **Notes of all drums** has the same as NOTES. D4WN remembers the notes for each plugin: a new BEAT track with it starts with them. The K1T and the linked SWTD machines keep their own.
 
 ## TRACK
 The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:

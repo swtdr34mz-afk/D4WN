@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz - D4WN */
 #include "BeatGrid.h"
 void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
+void allNotesMenu (PopupMenu&, Session&);
 #include "InstrumentIcons.h"
 #include "TrigStrip.h"
 #include "Sodium.h"
@@ -1346,7 +1347,7 @@ void BeatGrid::headMenu (Row r)
     PopupMenu m;
     Component::SafePointer<BeatGrid> me (this);
     if (r.isSteps()) populateMenu (m, r);
-    if (r.kind == Row::lane) { if (r.t != s.beatTrack()) s.selectTrack (r.t); laneNoteMenu (m, s, r.ch); }
+    if (r.kind == Row::lane) { if (r.t != s.beatTrack()) s.selectTrack (r.t); laneNoteMenu (m, s, r.ch); allNotesMenu (m, s); }
     if (r.kind == Row::head)
     {
         for (bool shut : { false, true })
@@ -1368,6 +1369,7 @@ void BeatGrid::headMenu (Row r)
         m.addItem ("Lay out " + name + "'s song here (replaces the patterns)", [me] { if (me != nullptr) me->s.layOutLinkSong(); });
         m.addSeparator();
     }
+    if (r.kind == Row::head && r.t == s.beatTrack()) allNotesMenu (m, s);
     drumsMenu (m, r);
     if (r.kind == Row::lane)
     {

@@ -2875,7 +2875,7 @@ void Session::setBeatInstrument (const PluginDescription* d)
         c->setMuted (false);
         for (auto* ch : c->getChannels()) ch->channel = te::MidiChannel (1);
     }
-    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); placeChordMode(); if (hadWindow) p->showWindowExplicitly(); }
+    if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); connectLink (true); if (const auto known = notesRemembered (p->getName()); ownNotes() && ! known.isEmpty()) setLaneNotes (known); placeChordMode(); if (hadWindow) p->showWindowExplicitly(); }
     else
     {
         /* the built-in kit again */
@@ -3368,16 +3368,83 @@ int Session::laneNote (int ch) const
     return chan->state.hasProperty ("d4wnMuteNote") ? (int) chan->state["d4wnMuteNote"] : chan->noteNumber.get();
 }
 
+Array<te::StepClip*> Session::rackPatterns() const
+{
+    auto out = stepClips();
+    if (auto* t = beatTrack())
+        for (auto* sl : t->getClipSlotList().getClipSlots())
+            if (sl != nullptr) if (auto* sc = dynamic_cast<te::StepClip*> (sl->getClip())) out.add (sc);
+    return out;
+}
+
+bool Session::ownNotes() const { return stepClip() != nullptr && beatInstrument() != nullptr && kit() == nullptr && ! linked(); }
+
+Array<int> Session::laneNotes() const
+{
+    Array<int> out;
+    if (auto* c = stepClip()) for (int i = 0; i < c->getChannels().size(); ++i) out.add (laneNote (i));
+    return out;
+}
+
+/* the notes go with the instrument: a new BEAT track that gets it starts with them. A line per instrument: name, tab, notes */
+Array<int> Session::usualNotes() { return Array<int> (kitNotes, 8); }
+static File laneNotesFile() { return d4wnHome().getChildFile ("drum-notes.txt"); }
+Array<int> Session::notesRemembered (const String& instrument) const
+{
+    Array<int> out;
+    for (auto& l : StringArray::fromLines (laneNotesFile().loadFileAsString()))
+        if (l.containsChar ('\t') && l.upToFirstOccurrenceOf ("\t", false, false) == instrument)
+            for (auto& t : StringArray::fromTokens (l.fromFirstOccurrenceOf ("\t", false, false), " ", "")) out.add (jlimit (1, 127, t.getIntValue()));
+    return out;
+}
+
+static void rememberNotes (const String& instrument, Array<int> now, const Array<int>& before)
+{
+    if (now.isEmpty() || instrument.isEmpty()) return;
+    for (int i = now.size(); i < before.size(); ++i) now.add (before[i]);      /* a rack with fewer lanes: the others stay known */
+    StringArray lines, notes;
+    for (auto& l : StringArray::fromLines (laneNotesFile().loadFileAsString()))
+        if (l.containsChar ('\t') && l.upToFirstOccurrenceOf ("\t", false, false) != instrument) lines.add (l);
+    for (int n : now) notes.add (String (n));
+    lines.add (instrument + "\t" + notes.joinIntoString (" "));
+    laneNotesFile().replaceWithText (lines.joinIntoString ("\n") + "\n");
+}
+
+void Session::setLaneNotes (const Array<int>& to)
+{
+    const OneUndoStep one (*edit, "The notes of the drums");
+    auto* um = &edit->getUndoManager();
+    for (auto* c : rackPatterns())   /* the whole song, not only its first clip */
+        for (int i = 0; i < jmin (to.size(), c->getChannels().size()); ++i)
+            if (auto* chan = c->getChannels()[i]; chan != nullptr && to[i] > 0)
+            {
+                const int n = jmin (127, to[i]);
+                if (chan->state.hasProperty ("d4wnMuteNote")) chan->state.setProperty ("d4wnMuteNote", n, um);
+                else if (chan->noteNumber.get() != n) chan->noteNumber = n;
+            }
+    if (ownNotes()) { const auto name = beatInstrument()->getName(); rememberNotes (name, laneNotes(), notesRemembered (name)); }
+    changed();
+}
+
+int Session::moveLaneNotes (int by)
+{
+    auto now = laneNotes();
+    if (! ownNotes() || now.isEmpty()) return 0;
+    int lo = 127, hi = 1;
+    for (int n : now) { lo = jmin (lo, n); hi = jmax (hi, n); }
+    by = jlimit (1 - lo, 127 - hi, by);      /* at the end of the keyboard all of them stop, not only the last one */
+    if (by == 0) return 0;
+    for (auto& n : now) n += by;
+    setLaneNotes (now);
+    return by;
+}
+
 void Session::setLaneNote (int ch, int note)
 {
-    const OneUndoStep one (*edit, "The note of a drum");
-    for (auto* c : stepClips())   /* the whole song, not only its first clip */
-        if (auto* chan = c->getChannels()[ch])
-        {
-            if (chan->state.hasProperty ("d4wnMuteNote")) chan->state.setProperty ("d4wnMuteNote", jlimit (1, 127, note), nullptr);
-            else chan->noteNumber = jlimit (1, 127, note);
-        }
-    changed();
+    Array<int> only;                          /* 0: that lane stays as it is */
+    for (int i = 0; i < ch; ++i) only.add (0);
+    only.add (jlimit (1, 127, note));
+    setLaneNotes (only);
 }
 
 void Session::setLaneMuted (int ch, bool m)
@@ -6543,16 +6610,20 @@ KitPlugin* Session::ensureKit()
     return k;
 }
 
-/* a free note for a new lane: 36 up, not used by another lane */
-int Session::freeLaneNote() const
+/* a free note for this new lane: 36 up, not used by another one */
+int Session::freeLaneNote (int lane) const
 {
-    auto* c = stepClip();
-    for (int n = 36; n < 128; ++n)
+    auto taken = laneNotes();                /* (a muted lane's too) */
+    if (isPositiveAndBelow (lane, taken.size())) taken.remove (lane);
+    int from = 36;
+    if (ownNotes() && ! taken.isEmpty())
     {
-        bool used = false;
-        if (c != nullptr) for (auto* ch : c->getChannels()) used = used || ch->noteNumber.get() == n;
-        if (! used) return n;
+        /* the note this instrument had there last time, else the next one beside the others, wherever they lie */
+        const auto known = notesRemembered (beatInstrument()->getName());
+        if (isPositiveAndBelow (lane, known.size()) && ! taken.contains (known[lane])) return known[lane];
+        from = *std::min_element (taken.begin(), taken.end());
     }
+    for (int n = from; n < 128; ++n) if (! taken.contains (n)) return n;
     return 60;
 }
 
