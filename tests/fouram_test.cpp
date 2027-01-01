@@ -219,6 +219,23 @@ int main()
         std::printf ("asleep %.1f s after the note\n", n * (double) B / sr); CHECK (e.idle(), "4AM goes to sleep");
         play (e, { 64 }, 20, a, b); CHECK (! e.idle() && *std::max_element (a.begin(), a.end()) > 0.02f, "a note wakes it");
     }
+    /* a song cuts the blocks wherever a note lies: pieces of any length, every engine, every wave bank, every voice mode */
+    {
+        uint32_t rnd = 7; auto die = [&] (int n) { rnd ^= rnd << 13; rnd ^= rnd >> 17; rnd ^= rnd << 5; return (int) (rnd % (uint32_t) n); };
+        bool fin = true; double late = 0;
+        for (int ea = 0; ea < 6; ++ea) for (int eb = 0; eb < 6; ++eb) for (int vm = 0; vm < 3; ++vm)
+        {
+            auto e = std::make_unique<Engine>(); e->prepare (vm == 1 ? 96000 : sr); e->par[OSCA] = (float) ea; e->par[OSCB] = (float) eb; e->par[VMODE] = (float) vm; e->par[TABLE] = (float) die (8); e->par[UNISON] = (float) die (3); e->par[GLIDE] = die (2) ? 0.3f : 0.0f;
+            int key = 60;
+            for (int k = 0; k < 500; ++k)
+            {
+                const int n = 1 + die (B - 1); if (die (4) == 0) e->noteOn (key = 30 + die (70), 0.8f, 1 + die (4)); if (die (5) == 0) e->noteOff (key); if (die (60) == 0) e->allOff();
+                if (die (40) == 0) { e->par[OSCA] = (float) die (6); e->par[TABLE] = (float) die (8); }
+                e->process (l.data(), r.data(), n); for (int i = 0; i < n; ++i) { fin = fin && std::isfinite (l[i]) && std::abs (l[i]) < 0.72f; late += std::abs (l[i]); }
+            }
+        }
+        CHECK (fin && late > 1, "notes anywhere between two ticks, with every engine");
+    }
     /* the first 4AM: songs made with it. Its numbers must never move (sum over a preset each, measured on 16.7) */
     {
         static const double was[] = { 6916.06, 8174.10, 6844.61, 17492.14, 2198.34, 6838.61, 9539.09 }; int nr = 0;
