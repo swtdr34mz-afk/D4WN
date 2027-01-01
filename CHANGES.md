@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- BEAT: a track folds in and out with the little arrow before its name only. A click on the name selects the track and brings its synth, nothing jumps any more. Shift+click on the arrow folds every track
 
 ## 17.3
 - Mac: DICHT, HEXER and PILSNER-23 stand under DRUM as Audio Units too, not under SYNTH <!-- no-announce -->

@@ -438,8 +438,8 @@ void BeatGrid::drawHead (Graphics& g, const Row& r)
         /* the arrow: down = open, right = folded up */
         Path tri;
         const float cx = 15.0f, cy = y + (float) r.h * 0.5f;
-        if (folded (*r.t)) tri.addTriangle (cx - 3.0f, cy - 5.0f, cx - 3.0f, cy + 5.0f, cx + 4.0f, cy);
-        else tri.addTriangle (cx - 5.0f, cy - 3.0f, cx + 5.0f, cy - 3.0f, cx, cy + 4.0f);
+        if (folded (*r.t)) tri.addTriangle (cx - 4.0f, cy - 6.0f, cx - 4.0f, cy + 6.0f, cx + 5.0f, cy);
+        else tri.addTriangle (cx - 6.0f, cy - 4.0f, cx + 6.0f, cy - 4.0f, cx, cy + 5.0f);
         g.setColour (sel ? sodium::LIT : sodium::ash (0.75f)); g.fillPath (tri);
         print (g, r.name, { 27, y, (float) headW - (! button (r, 5).isEmpty() ? 169.0f : ! button (r, 4).isEmpty() ? 146.0f : headW >= 190 ? 125.0f : 81.0f), (float) r.h }, Justification::centredLeft, 13.5f, sel ? sodium::LIT : sodium::ASH);
     }
@@ -949,7 +949,7 @@ String BeatGrid::getTooltip()
         if (button (r, 4).contains (p)) return s.repeats (*r.t) ? "REPEAT is on: the pattern runs round and round, a step counts for every round (the copies are darker). Click: every bar gets its own steps"
                                                                 : "REPEAT is off: a step counts for its own bar only. Click: the first bars run round and round";
         if (button (r, 3).contains (p)) return "R: record - this track records when you press REC";
-        if (p.x < (float) headW) return r.isSteps() ? "Click: hear it  |  right-click: POPULATE - fill it on every 1/4, 1/8 ...  |  clear, shift" : r.kind == Row::head ? "Click: fold all its steps in or out  |  shift + click: every track  |  drag up / down: move the track  |  right-click: more" : "Click: select the track  |  right-click: automation";
+        if (p.x < (float) headW) return r.isSteps() ? "Click: hear it  |  right-click: POPULATE - fill it on every 1/4, 1/8 ...  |  clear, shift" : onArrow (r, p) ? "Click: fold the track in or out  |  shift + click: every track" : r.kind == Row::head ? "Click: select the track, an open synth below becomes its own  |  drag up / down: move the track  |  right-click: more" : "Click: select the track  |  right-click: automation";
         if (r.isSteps()) return "Click: on / off  |  drag sideways: paint  |  drag up / down: velocity (the blind)  |  right-click: populate, chance, length";
         if (r.kind == Row::notes) return "Double-click: the notes in the key editor";
         if (r.kind == Row::curve) return "Click: a point  |  drag it: move  |  right-click it: delete";
@@ -1434,14 +1434,16 @@ String BeatGrid::selfTest()
     if (! dark (rows[(size_t) li])) return "mute";
     mouseDown (ev (m, m)); mouseUp (ev (m, m)); ensure();
     if (dark (rows[(size_t) li])) return "unmute";
-    /* a click on the track's name folds its steps up, another one out again */
+    /* a click on the arrow folds the track's steps up, another one out again; a click on its name, or two, leaves them as they are (#549) */
     {
         auto* t = rows[(size_t) li].t;
         auto lanes = [&] { ensure(); int n = 0; for (auto& x : rows) n += x.t == t && x.kind == Row::lane; return n; };
         const int all = lanes(), high = contentH;
-        auto click = [&] { ensure(); for (auto& x : rows) if (x.t == t && x.kind == Row::head) { const Point<float> c (40.0f, (float) yOf (x) + (float) x.h * 0.5f); mouseDown (ev (c, c)); mouseUp (ev (c, c)); return; } };
-        click(); if (lanes() != 0 || contentH >= high || (int) minis.size() < all) return "a click on the track does not fold it up";
-        click(); if (lanes() != all || contentH != high) return "a second click does not fold it out";
+        auto click = [&] (float x0) { ensure(); for (auto& x : rows) if (x.t == t && x.kind == Row::head) { const Point<float> c (x0, (float) yOf (x) + (float) x.h * 0.5f); mouseDown (ev (c, c)); mouseUp (ev (c, c)); return; } };
+        click (60.0f); click (60.0f); click (60.0f); if (lanes() != all || contentH != high) return "a click on the name folds the track";
+        click (14.0f); if (lanes() != 0 || contentH >= high || (int) minis.size() < all) return "a click on the arrow does not fold it up";
+        click (60.0f); if (lanes() != 0) return "a click on the name folds the track out";
+        click (14.0f); if (lanes() != all || contentH != high) return "a second click does not fold it out";
     }
     /* POPULATE: 1/4, offbeat, 2 and 4, clear; the other drums keep theirs */
     {

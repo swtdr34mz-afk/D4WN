@@ -270,11 +270,11 @@ void BeatGrid::mouseDown (const MouseEvent& e)
             s.keysNote (r.ch, true);
             Timer::callAfterDelay (150, [me = Component::SafePointer<BeatGrid> (this), n = r.ch] { if (me != nullptr) me->s.keysNote (n, false); });
         }
-        else   /* a click folds it, dragged up or down the track moves. With a synth open below, the first click brings this track's (as in TRACK), the next one folds */
+        else   /* the arrow folds it, a click on the name selects it and brings its synth if one is open below (as in TRACK). Dragged up or down the track moves */
         {
             lentDown (e);
-            const bool came = showSynth && showSynth (*r.t);
-            foldOnUp = r.kind == Row::head && ! came;
+            foldOnUp = onArrow (r, p);
+            if (! foldOnUp && showSynth) showSynth (*r.t);
         }
         return;
     }
@@ -417,6 +417,7 @@ void BeatGrid::mouseMove (const MouseEvent& e)
         else if (p.y < (float) rulerH) { if (hands->grabAt (p) == Arrange::Grab::none) handsTip = "CHORDS: double-click: a new chord  |  right-click: chord tools"; }
         else if (r != nullptr && r->isSteps() && (tool() == Arrange::draw || tool() == Arrange::erase)) handsTip = tool() == Arrange::draw ? "DRAW: steps on, as far as you drag" : "ERASE: steps off, as far as you drag";
     }
+    else if (r != nullptr && p.y >= (float) rulerH && onArrow (*r, p)) cursor = MouseCursor::PointingHandCursor;
     else if (p.x < (float) headW && r == nullptr && p.y >= (float) rulerH) { lend(); if (hands->addButton().toFloat().contains (p)) handsTip = "+ TRACK: a synth, drums, a microphone or a synth beside the computer"; }
     setMouseCursor (cursor);
 }

@@ -543,9 +543,9 @@ struct TakesTest
                     auto* two = se.addTrack (nullptr); wait (80); bg.ensure();
                     auto clickHead = [&] (te::AudioTrack* t) { bg.ensure(); for (auto row : bg.rows) if (row.kind == BeatGrid::Row::head && row.t == t) { const Point<float> p (60.0f, (float) bg.yOf (row) + 8.0f); bg.mouseDown (ev (bg, p, p)); bg.mouseUp (ev (bg, p, p)); break; } wait (80); };
                     const bool f1 = BeatGrid::folded (*syn), f2 = BeatGrid::folded (*two);
-                    clickHead (two); ok (tv.lowerTab() < 0 && BeatGrid::folded (*two) != f2, "BEAT: nothing open below, a click on a name only folds"); clickHead (two);
+                    clickHead (two); ok (tv.lowerTab() < 0 && se.selectedTrack() == two && BeatGrid::folded (*two) == f2, "BEAT: nothing open below, a click on a name only selects");
                     tv.pressSound (*syn); wait (80); clickHead (two); ok (tv.openPlugin() == instrumentOf (*two) && se.selectedTrack() == two && BeatGrid::folded (*two) == f2, "BEAT: a synth is open, a click on another track's name brings that one's");
-                    clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) == f1, "BEAT: and back"); clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) != f1, "BEAT: the next click on it folds, as ever"); clickHead (syn);
+                    clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) == f1, "BEAT: and back"); clickHead (syn); ok (tv.openPlugin() == instrumentOf (*syn) && BeatGrid::folded (*syn) == f1, "BEAT: the next click on it does not fold (only the arrow does)");
                     if (auto* bt = se.beatTrack())
                     {
                         const bool f3 = BeatGrid::folded (*bt); clickHead (bt); ok (dynamic_cast<KitPlugin*> (tv.openPlugin()) != nullptr && BeatGrid::folded (*bt) == f3, "BEAT: the drum machine's too"); clickHead (syn); bg.ensure();
