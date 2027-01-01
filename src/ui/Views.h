@@ -278,7 +278,7 @@ private:
 class Arrange : public DragAndDropTarget, public FileDragAndDropTarget, public Component, public TooltipClient, private Timer, private ChangeListener, private ValueTree::Listener
 {
 public:
-    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest;            /* src/TestTakes.h */
+    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend class TrackView; friend struct CrackleTest; friend struct CrateTest;            /* src/TestTakes.h */
     String getTooltip() override { return tip; }
     void repaint() { changed = true; Component::repaint(); }      /* something looks different now: the strips too */
     int headsDrawn = 0, headsLeft = 0;      /* (tests) */
@@ -1532,7 +1532,7 @@ private:
 
 class TrackView : public Component, public DragAndDropContainer, public FileDragAndDropTarget, private ChangeListener
 {
-    friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
+    friend struct CrateTest; friend struct TakesTest; friend struct NotesTest; friend struct FadersTest; friend struct CrackleTest; friend struct BarsTest; friend struct PhotosTest;
 public:
     static Image ideaMenuPicture (Session&, const String& typed = {}, Session::IdeaChoice* got = nullptr, String* told = nullptr);   /* self-test: the IDEA menu as a picture */
     /* a sample dragged from SAMPLES over the NOTES tab opens the drums, so it can go onto the docked machine */
@@ -1771,7 +1771,7 @@ private:
     MixView mix;
     MixRoom mixRoom { session, *this };
     RigView rig;
-    LiveView live; friend struct PhoneTest;
+    LiveView live; friend struct PhoneTest; friend struct CrateTest;
     /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
     bool inspectorShown = true;
