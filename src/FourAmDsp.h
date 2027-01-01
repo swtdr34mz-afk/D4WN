@@ -523,7 +523,7 @@ public:
             if (--tickN < 0) { tickN = TICK - 1; control(); }
             float up[2][2] {};
             bool any = false;
-            for (auto& v : voices) if (v.on) { any = true; voice (v, up); }
+            for (auto& v : voices) if (v.on) { any = true; if (v.fresh) control (v); voice (v, up); }   /* (a note may begin between two control ticks: it has no wave, pitch or filter yet) */
             for (int k = 0; k < os; ++k) bends (up[k][0], up[k][1]);
             float l = os == 2 ? down[0].down (up[0][0], up[1][0]) : up[0][0], r = os == 2 ? down[1].down (up[0][1], up[1][1]) : up[0][1];
             post (l, r);

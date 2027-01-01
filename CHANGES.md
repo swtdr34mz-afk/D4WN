@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: D4WN could crash as soon as 4AM played a sound with the WAVE engine, like Glass Cathedral, Concrete or Bubblegum Error. New in 16.8, please update
 
 ## 16.8
 - 4AM, D4WN's own synth, has a new sound engine: a supersaw note is wide by itself (its seven saws from left to right) while the lows stay in the middle, drive and clipper stay clean in the high notes, 12 voices instead of 8
