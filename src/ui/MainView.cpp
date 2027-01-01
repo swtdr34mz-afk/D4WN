@@ -92,7 +92,7 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         l.scene = [this] (int sc) { live.phoneScene (sc); }; l.stopAll = [this] { live.phoneStopAll(); }; l.playing = [this] { return live.phonePlaying(); };
         phoneLink = std::make_unique<PhoneLink> (session, l);
         phoneLink->onChange = [this] { phoneBtn.repaint(); if (phoneCard) phoneCard->look(); };
-        session.beforeSongChange.push_back ([this] { if (phoneLink) phoneLink->songGoes(); });
+        session.beforeSongChange.push_back ([this] { if (phoneLink) phoneLink->songGoes(); track.crateView().songGoes(); });
     }
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
@@ -1230,8 +1230,9 @@ void MainView::openPalette()
     add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
     add ("VIEW", "INSPECTOR on / off", "F7", [this] { toggleZone (0); });
     add ("VIEW", "BOTTOM panel on / off", "", [this] { toggleZone (1); });
-    add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (false); });
-    add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (true); });
+    add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (0); });
+    add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (1); });
+    add ("VIEW", "CRATE on / off (every loop of the song)", "", [this] { if (top.view == 1) track.showSide (2); });
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });

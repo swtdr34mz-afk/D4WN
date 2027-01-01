@@ -28,6 +28,7 @@
 #include "NewTrack.h"
 #include "TemplateCard.h"
 #include "PhoneCard.h"
+#include "CrateView.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -305,12 +306,13 @@ public:
     void mouseDoubleClick (const MouseEvent&) override;
     void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
     bool keyPressed (const KeyPress&) override;
-    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:") || d.description.toString().startsWith ("fx:") || d.description.toString().startsWith ("clip:"); }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return d.description.toString().startsWith ("inst:") || d.description.toString().startsWith ("crate:") || d.description.toString().startsWith ("fx:") || d.description.toString().startsWith ("clip:"); }
     void itemDropped (const SourceDetails&) override;
-    void itemDragMove (const SourceDetails& d) override { dropRow = rowAt (d.localPosition.y); repaint(); }
-    void itemDragExit (const SourceDetails&) override { dropRow = -2; repaint(); }
+    void itemDragMove (const SourceDetails& d) override { dropRow = rowAt (d.localPosition.y); if (d.description.toString().startsWith ("crate:")) crateOver (d); repaint(); }
+    void crateOver (const SourceDetails&);      /* a loop from the CRATE: where it will lie */
+    void itemDragExit (const SourceDetails&) override { dropRow = -2; dropBeat = -1; dropLen = -1; dropSig = {}; repaint(); }
 private:
-    int dropRow = -2;
+    int dropRow = -2; String dropSig; te::EditItemID dropHome;
     Session& s;
     Host& host;
     float pxPerBeat = 22.0f; double scrollBeats = 0;
@@ -520,7 +522,7 @@ public:
             if (dropBeat >= 0)
             {
                 /* the sample as it will lie there; without a track of its own under the mouse: the new one */
-                const bool fresh = needsTrack (dropRow);
+                const bool fresh = dropSig.isEmpty() && needsTrack (dropRow);
                 if (fresh && dropRow < s.tracks().size()) rr = { 0.0f, (float) (rowTop (dropRow) + rowH (dropRow) + laneH (dropRow) + takeH (dropRow)) - 3.0f, (float) getWidth(), 34.0f };
                 else if (fresh) rr = { 0.0f, (float) rowTop (s.tracks().size()) + 4.0f, (float) getWidth(), 40.0f };
                 const float x0 = jmax ((float) headerW, beatToX (dropBeat));
@@ -1610,7 +1612,7 @@ private:
     std::unique_ptr<Component> samplerC, chordsC, remoteC, samplesC, po16C;
     CapButton samplesTab { "SAMPLES", 95 };
     /* four tabs that go with the selected track, and MORE for what one needs now and then */
-    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, playTab { "KEYBOARD", 90 }, zoneTab { "INSTRUMENTS", 84 }, deskTab { "CONTROL ROOM", 91 };
+    CapButton mixTab { "MIX", 82 }, notesTab { "NOTES", 81 }, chordsTab { "CHORDS", 85 }, moreTab { "MORE", 88 }, playTab { "KEYBOARD", 90 }, zoneTab { "INSTRUMENTS", 84 }, crateTab { "CRATE", 92 }, deskTab { "CONTROL ROOM", 91 };
     int notesNow() const;                /* the notes of a clip, or the steps of a drum track */
     void openNotes();
     void takeClip();
@@ -1635,13 +1637,16 @@ private:
     ModView mods;
     InstrumentZone zone;
     ChannelRoom desk;
-    bool zoneOpen = true, deskSide = false;      /* the right side: open? with the CONTROL ROOM instead of the INSTRUMENTS? */
+    CrateView crate_;
+    bool zoneOpen = true; int side = 0;      /* the right side: open? 0 the INSTRUMENTS, 1 the CONTROL ROOM, 2 the CRATE */
 public:
     void showZone (bool on);             /* the right side, with what was in it last; D4WN remembers */
-    void showSide (bool controlRoom);    /* the one or the other; pressed again: closed */
+    void showSide (int which);           /* 0 INSTRUMENTS, 1 CONTROL ROOM, 2 CRATE; pressed again: closed */
+    CrateView& crateView() { return crate_; }
+    bool crateShown() const { return zoneOpen && side == 2; }
     std::function<void()> onSide;        /* (the switch at the top follows) */
     ChannelRoom& controlRoom() { return desk; }
-    bool deskShown() const { return zoneOpen && deskSide; }
+    bool deskShown() const { return zoneOpen && side == 1; }
     bool zoneShown() const { return zoneOpen; }
     void openLower (bool on) { arrange.openLower (on, nullptr); }      /* the tab that was open last */
 private:
@@ -1853,7 +1858,7 @@ public:
     static StringArray swtdFiles();   /* every .vst3 in the VST3 folders, by path (nothing is opened) */
     void openMastering() { mix.openMastering (true); }
     void demoMeters() { mix.demoMeters(); }
-    void showInstruments() { if (! track.zoneShown() || track.deskShown()) track.showSide (false); }
+    void showInstruments() { if (! track.zoneShown() || track.deskShown() || track.crateShown()) track.showSide (0); }
     void demoDesk() { const int side = session.uiSetting ("controlRoom", 0), open = session.uiSetting ("shelf", 1); if (! track.deskShown()) track.showSide (true); session.setUiSetting ("controlRoom", side); session.setUiSetting ("shelf", open); /* (a picture changes nothing) */ MessageManager::getInstance()->runDispatchLoopUntil (200); track.controlRoom().demoMeters(); track.controlRoom().demoWave(); }
     MasterPage* masterPageNow() { setView (2); return mix.masterPageNow(); }
     void demoScan() { setView (2); mix.demoScan(); }

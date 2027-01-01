@@ -10,6 +10,7 @@ namespace tracktion { inline namespace engine { namespace Click { void setClickW
 #include "lxrParams.h"
 #include "ui/Theme.h"
 #include "Safety.h"
+#include "Crate.h"
 #include "SoftSwap.h"
 #include "MasterPlugin.h"
 #include "Monitor.h"
@@ -4474,7 +4475,7 @@ void Session::deleteClips()
     auto cs = selectedClips();
     std::set<te::Track*> hit;
     for (auto* c : cs) hit.insert (c->getTrack());
-    for (auto* c : cs) c->removeFromParent();
+    for (auto* c : cs) { crate::keep (*this, *c); c->removeFromParent(); }      /* a loop that goes out of the song stays in the CRATE */
     for (auto* t : hit) silence (t);
     clipSel.clear();
     selectClip (nullptr);
@@ -4760,6 +4761,7 @@ void Session::eraseClip (te::Clip& c)
     clipSel.removeAllInstancesOf (c.itemID);
     if (selectedClip() == &c) selectClip (nullptr);
     auto* tr = c.getTrack();
+    crate::keep (*this, c);
     c.removeFromParent();
     silence (tr);
     changed();

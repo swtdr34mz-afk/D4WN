@@ -130,7 +130,7 @@ target_sources(SwtdDaw PRIVATE
     third_party/h4nd/src/LinkServer.cpp
     third_party/qrcodegen/qrcodegen.cpp
     src/PhoneAddress.cpp
-    src/PhoneLink.cpp
+    src/PhoneLink.cpp src/Crate.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp

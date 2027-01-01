@@ -2572,7 +2572,7 @@ static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
 static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s), desk (s, h)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s), desk (s, h), crate_ (s)
 {
     arrange.lowerOpen = [this] { return lower >= 0; };
     arrange.synthShown = [this] { return lower == pluginT; };
@@ -2589,7 +2589,7 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
-    for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab, &popOut, &sideBtn, &sizeBtn, &playTab, &deskTab, &zoneTab }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
+    for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab, &popOut, &sideBtn, &sizeBtn, &playTab, &crateTab, &deskTab, &zoneTab }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
     addAndMakeVisible (tools); tools.onQuantize = [this] { if (onQuantize) onQuantize(); };
     grid.toolNow = [this] { return arrange.tool; };
     grid.pickTool = [this] (int t) { arrange.setTool (t); };
@@ -2597,15 +2597,18 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
-    zoneTab.isOn = [this] { return zoneOpen && ! deskSide; };
-    zoneTab.onClick = [this] { showSide (false); };
+    zoneTab.isOn = [this] { return zoneOpen && side == 0; };
+    zoneTab.onClick = [this] { showSide (0); };
     addChildComponent (desk);
     addAndMakeVisible (deskTab); deskTab.textHeight = 11.0f;
     deskTab.isOn = [this] { return deskShown(); };
-    deskTab.onClick = [this] { showSide (true); };
+    deskTab.onClick = [this] { showSide (1); };
+    addAndMakeVisible (crateTab); crateTab.textHeight = 11.0f; crateTab.isOn = [this] { return crateShown(); }; crateTab.onClick = [this] { showSide (2); };
+    crateTab.setTooltip ("CRATE: every loop of your song like records in a crate. Hear it, name it, drag it into the song. What you delete stays in here");
+    addChildComponent (crate_);
     deskTab.setTooltip ("CONTROL ROOM: the channel of the selected track with everything on it, and the MASTER beside it, in the place of the INSTRUMENTS");
-    zoneOpen = s.uiSetting ("shelf", 1) != 0; deskSide = s.uiSetting ("controlRoom", 0) != 0;
-    zone.setVisible (zoneOpen && ! deskSide); desk.setVisible (deskShown());
+    zoneOpen = s.uiSetting ("shelf", 1) != 0; side = jlimit (0, 2, s.uiSetting ("controlRoom", 0));
+    zone.setVisible (zoneOpen && side == 0); desk.setVisible (deskShown()); crate_.setVisible (crateShown());
     zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
     playKeys = std::make_unique<PlayKeys> (s); addChildComponent (*playKeys);
     addAndMakeVisible (playTab); playTab.textHeight = 11.0f;
@@ -2843,15 +2846,15 @@ void TrackView::showPlayKeys (bool on)
 void TrackView::showZone (bool on)
 {
     zoneOpen = on; s_.setUiSetting ("shelf", on ? 1 : 0);
-    zone.setVisible (on && ! deskSide); desk.setVisible (on && deskSide);
+    zone.setVisible (on && side == 0); desk.setVisible (deskShown()); crate_.setVisible (crateShown());
     if (mixC != nullptr && mixC->getParentComponent() == this) mixC->place (false, deskShown());
     resized(); repaint();
 }
 
-void TrackView::showSide (bool controlRoom)
+void TrackView::showSide (int which)
 {
-    const bool close = zoneOpen && deskSide == controlRoom;
-    deskSide = controlRoom; s_.setUiSetting ("controlRoom", controlRoom ? 1 : 0);
+    const bool close = zoneOpen && side == which;
+    side = which; s_.setUiSetting ("controlRoom", which);
     showZone (! close);
     if (onSide) onSide();
 }
@@ -2905,7 +2908,7 @@ void TrackView::paint (Graphics& g)
     g.fillAll (theme::BG);
     theme::coat (g, getLocalBounds().removeFromBottom (30), getTopLevelComponent()->getLocalBounds(), 83);
     /* the tabs: flat, in fields like everything in the bars */
-    for (auto& l : { std::vector<CapButton*> { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab }, { &popOut, &sideBtn, &sizeBtn }, { &playTab, &deskTab, &zoneTab } })
+    for (auto& l : { std::vector<CapButton*> { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab }, { &popOut, &sideBtn, &sizeBtn }, { &playTab, &crateTab, &deskTab, &zoneTab } })
     {
         Rectangle<int> f; for (auto* b : l) if (b->isVisible()) f = f.isEmpty() ? b->getBounds() : f.getUnion (b->getBounds());
         if (! f.isEmpty()) theme::group (g, f.expanded (3, 2).toFloat());
@@ -2930,9 +2933,11 @@ void TrackView::resized()
     auto r = getLocalBounds();
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (4);
-    deskTab.setBounds (tabs.removeFromRight (116)); tabs.removeFromRight (4);
-    playTab.setBounds (tabs.removeFromRight (100)); tabs.removeFromRight (6);
+    const bool close = getWidth() < 1000;
+    zoneTab.setBounds (tabs.removeFromRight (close ? 92 : 108)); tabs.removeFromRight (4);
+    deskTab.setBounds (tabs.removeFromRight (close ? 98 : 114)); tabs.removeFromRight (4);
+    crateTab.setBounds (tabs.removeFromRight (close ? 52 : 70)); tabs.removeFromRight (4);
+    playTab.setBounds (tabs.removeFromRight (close ? 78 : 96)); tabs.removeFromRight (6);
     if (playKeys->isVisible()) playKeys->setBounds (r.removeFromBottom (PlayKeys::tall));
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
     const bool more = s_.pro() || moreName (lower) != nullptr;      /* (BEGINNER: only while one of them is open, by its key) */
@@ -2945,6 +2950,7 @@ void TrackView::resized()
     tabs.removeFromLeft (wide (12));
     for (auto* b : { &popOut, &sideBtn, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : b == &sideBtn ? 80 : 106))); tabs.removeFromLeft (wide (4)); }
     if (deskShown()) desk.setBounds (r.removeFromRight (jlimit (272, 320, getWidth() / 5)));
+    else if (crateShown()) crate_.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     else if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     auto alone = [this] { docked.bare = false; if (arrange.coveredBelow != 0) { arrange.coveredBelow = 0; arrange.repaint(); } };
     if (lower < 0) { alone(); upper.setBounds (r); return; }
@@ -3471,10 +3477,27 @@ void Arrange::filesDropped (const StringArray& files, int x, int y)
     m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (x, y, 1, 1))));
 }
 
+void Arrange::crateOver (const SourceDetails& d)
+{
+    const auto sig = d.description.toString().substring (6);
+    if (sig != dropSig) { dropSig = sig; dropLen = 4.0; dropName = {}; dropHome = {}; if (const auto it = crate::find (s, sig)) { dropLen = it->beats; dropName = crate::shownName (s, *it); dropHome = it->track; } }
+    if (s.tracks()[dropRow] == nullptr) for (int i = 0; i < s.tracks().size(); ++i) if (s.tracks()[i]->itemID == dropHome) dropRow = i;      /* beside every track: its own */
+    dropBeat = fileBeat (d.localPosition.x);
+}
+
 void Arrange::itemDropped (const SourceDetails& d)
 {
     const int row = rowAt (d.localPosition.y);
-    dropRow = -2;
+    dropRow = -2; dropBeat = -1; dropLen = -1; dropSig = {};
+    if (d.description.toString().startsWith ("crate:"))
+    {
+        /* a loop from the CRATE: onto the track under the mouse, or onto its own one when there is none */
+        const auto it = crate::find (s, d.description.toString().substring (6)); if (! it) return;
+        auto* to = s.tracks()[row]; if (to == nullptr) for (auto* t : s.tracks()) if (t->itemID == it->track) to = t;
+        if (to == nullptr) { s.say ("Its own track is gone: drop it onto another one"); repaint(); return; }
+        if (crate::put (s, *it, *to, fileBeat (d.localPosition.x)) == nullptr) s.say (it->kind == crate::drums ? "A drum loop needs a drum track" : it->kind == crate::notes ? "These notes need a track with a synth or an instrument" : "A recording needs an audio track");
+        repaint(); return;
+    }
     if (d.description.toString().startsWith ("clip:"))
     {
         /* a clip from LIVE: a copy, where it is dropped */
