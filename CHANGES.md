@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 17.3
 - Mac: DICHT, HEXER and PILSNER-23 stand under DRUM as Audio Units too, not under SYNTH <!-- no-announce -->
 
 ## 17.2
