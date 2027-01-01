@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 17.1
 - Ctrl+K understands how people talk, in English and German: "the vocal sounds dull" opens ASSIST for it, "I can't hear the singer over the guitar", "the bass and the kick are fighting", "hats zu laut", "make the snare half as loud", "snare wieder mittig". It still shows what will happen before you press Enter, and it says which word it does not know
 - Ctrl+K: several commands in one sentence, also without a second verb: "bass louder and pad quieter". "It" and "them" mean the tracks you just named: "mute the bass and pan it left"
 - Ctrl+K fixed: "pan guitar hard left" goes all the way, "half the tempo" works, "turn the bass down to -12 db" sets -12 dB, and words like left or right inside a track's name are no command
