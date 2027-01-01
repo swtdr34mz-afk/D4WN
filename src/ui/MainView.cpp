@@ -40,6 +40,10 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     addAndMakeVisible (bugBtn);
     bugBtn.textHeight = 10.5f; bugBtn.light = theme::REC;
     bugBtn.onClick = [this] { reportBug(); };
+    addAndMakeVisible (phoneBtn); phoneBtn.textHeight = 10.5f;
+    phoneBtn.isOn = [this] { return phoneLink != nullptr && phoneLink->phones() > 0; };
+    phoneBtn.onClick = [this] { openPhone(); };
+    phoneBtn.setTooltip ("PHONE LINK: your phone as the mixer, LIVE, knobs, keys and REC button of D4WN, or as its big screen. Scan a code, no app needed");
     bugBtn.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
@@ -71,13 +75,22 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
     floatFrontHook() = [this] (te::Plugin& p) { for (auto* f : floats) if (f->shown() == &p) { f->toFront (false); track.isElsewhere (p); return true; } return false; };
     session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
     session.openGain = [this] { openGainWindow(); };
-    DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || palette != nullptr || startCard != nullptr; };
+    DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || phoneCard != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
         struct SpacePoll : Timer { void timerCallback() override { pollPluginSpace(); } };
         static SpacePoll poll;
         poll.startTimerHz (60);
+    }
+    {
+        PhoneLink::Live l; l.scenes = LiveView::phoneScenes;
+        l.state = [this] (te::AudioTrack& t, int sc) { return live.phoneState (t, sc); }; l.name = [this] (te::AudioTrack& t, int sc) { return live.phoneName (t, sc); };
+        l.press = [this] (te::AudioTrack& t, int sc) { live.phonePress (t, sc); }; l.stop = [this] (te::AudioTrack& t) { live.phoneStop (t); };
+        l.scene = [this] (int sc) { live.phoneScene (sc); }; l.stopAll = [this] { live.phoneStopAll(); }; l.playing = [this] { return live.phonePlaying(); };
+        phoneLink = std::make_unique<PhoneLink> (session, l);
+        phoneLink->onChange = [this] { phoneBtn.repaint(); if (phoneCard) phoneCard->look(); };
+        session.beforeSongChange.push_back ([this] { if (phoneLink) phoneLink->songGoes(); });
     }
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
@@ -1117,6 +1130,7 @@ MainView::~MainView()
 {
     PanelPics::get().own ("4AM", nullptr);
     setupWin.reset();
+    phoneCard.reset(); phoneLink.reset();      /* (no hand from outside reaches a song that is closing) */
     floatPluginHook() = nullptr; floatFrontHook() = nullptr;
     DockedPlugin::covered() = nullptr;
     session.beforeSongGoes = nullptr;
@@ -1152,7 +1166,7 @@ void MainView::resized()
     auto r = getLocalBounds();
     top.setBounds (r.removeFromTop (66));
     help.setBounds (r.removeFromBottom (22));
-    bugBtn.setBounds (help.getBounds().removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1));
+    { auto h = help.getBounds(); bugBtn.setBounds (h.removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1)); phoneBtn.setBounds (h.removeFromRight (phoneW + 6).withTrimmedRight (6).reduced (0, 1)); }
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     /* the frame: the inspector on the left, with what is on the track */
@@ -1169,9 +1183,20 @@ void MainView::resized()
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (newTrack) newTrack->setBounds (getLocalBounds());
     if (templateCard) templateCard->setBounds (getLocalBounds());
+    if (phoneCard) phoneCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
     if (setupShade) setupShade->setBounds (getLocalBounds());
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
+}
+
+/* PHONE LINK: opening the card switches it on, there is nothing else anybody could want there */
+void MainView::openPhone()
+{
+    if (phoneCard != nullptr) { phoneCard.reset(); return; }
+    phoneCard = std::make_unique<PhoneCard> (*phoneLink);
+    phoneCard->onClose = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) { sp->phoneCard.reset(); sp->grabKeyboardFocus(); } };
+    addAndMakeVisible (*phoneCard); phoneCard->setBounds (getLocalBounds()); phoneCard->toFront (true);
+    phoneLink->setOn (true); phoneCard->look();
 }
 
 CommandPalette* MainView::commandPalette() const { return dynamic_cast<CommandPalette*> (palette.get()); }
@@ -1179,7 +1204,7 @@ void MainView::closePalette() { palette.reset(); }
 /* THE ROBOT (Robot.h): whatever covers the window goes away; a sentence typed into Ctrl+K and sent */
 void MainView::closeCardsForRobot()
 {
-    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset(); templateCard.reset();
+    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset(); templateCard.reset(); phoneCard.reset();
     closePalette(); closeSetup();
 }
 void MainView::sayForRobot (int n)
@@ -2011,7 +2036,7 @@ void MainView::HelpLine::paint (Graphics& g)
     const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Shift+F: the whole song  |  Ctrl+K: find anything");
     /* the zoom on the right while the mouse is over the song or the notes - as long as the line itself leaves room */
     auto wide = [] (const String& t) { return 7.0f * (float) t.length() * 0.92f; };
-    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + 14);
+    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + phoneW + 20);
     if (zoomHere != 0 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
     if (wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = {};
     if (hint.isNotEmpty()) theme::print (g, hint, area.removeFromRight (wide (hint)), Justification::centredRight, 11.5f, theme::GLOW.withAlpha (0.9f));

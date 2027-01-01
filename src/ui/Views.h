@@ -27,6 +27,7 @@
 #include "LiveStage.h"
 #include "NewTrack.h"
 #include "TemplateCard.h"
+#include "PhoneCard.h"
 
 /* shared: what the views need from the window */
 struct Host
@@ -1185,6 +1186,10 @@ public:
     void itemDragExit (const SourceDetails&) override { dropAt = { -1, -1 }; repaint(); }
     void itemDropped (const SourceDetails&) override;
     void mouseDrag (const MouseEvent&) override;
+    /* the same from the phone (PhoneLink.h) */
+    char phoneState (te::AudioTrack&, int scene); String phoneName (te::AudioTrack&, int scene); void phonePress (te::AudioTrack&, int scene); void phoneStop (te::AudioTrack&);
+    void phoneScene (int scene) { launchScene (scene); repaint(); } void phoneStopAll() { stopAllTracks(); playingScene = -1; repaint(); } int phonePlaying() const { return playingScene; }
+    static constexpr int phoneScenes = 8;
 private:
     Session& s;
     /* recording into a slot (LiveRec.cpp): beats are the engine's monotonic ones, they never jump */
@@ -1704,6 +1709,7 @@ public:
     void askInput (te::AudioTrack&) override;
     std::unique_ptr<NewTrackCard> newTrack;
     std::unique_ptr<TemplateCard> templateCard;
+    void openPhone(); PhoneLink* phone() const { return phoneLink.get(); } PhoneCard* phoneCardShown() const { return phoneCard.get(); }
     std::unique_ptr<class GainWindow> gainWin;
     void openGainWindow();                     /* AUTO GAIN */
     void openAssist (te::AudioTrack&) override;
@@ -1730,7 +1736,7 @@ private:
     MixView mix;
     MixRoom mixRoom { session, *this };
     RigView rig;
-    LiveView live;
+    LiveView live; friend struct PhoneTest;
     /* the frame: INSPECTOR left - it stays while the view in the middle changes */
     Inspector inspector { session };
     bool inspectorShown = true;
@@ -1761,7 +1767,9 @@ private:
     } fold { *this };
     /* the help line at the bottom: says what is under the mouse, always (no pop-ups in the way) */
     static constexpr int bugW = 58;
-    CapButton bugBtn { "BUG ?", 39 };
+    CapButton bugBtn { "BUG ?", 39 }, phoneBtn { "PHONE", 40 };
+    std::unique_ptr<PhoneLink> phoneLink; std::unique_ptr<PhoneCard> phoneCard;      /* PHONE LINK, and the card with its code */
+    static constexpr int phoneW = 64;
     struct HelpLine : Component, Timer { HelpLine() { startTimerHz (12); } void timerCallback() override; void paint (Graphics&) override; String text; int zoomHere = 0; /* 1 the key editor, 2 TRACK / BEAT */ };
     HelpLine help;
     /* TIPS AT THE MOUSE (SETUP > LOOK): the same words as in the line at the bottom, in a balloon beside the mouse */

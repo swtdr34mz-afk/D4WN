@@ -20,6 +20,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestTemplates.h"
 #include "TestNotes.h"
 #include "TestFaders.h"
+#include "TestPhone.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
 #include "TestStart.h"
@@ -4500,6 +4501,8 @@ private:
             if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
             if (args.contains ("panelswap")) selfTestFails += testPanelSwap (v, args);
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
+            if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
+            for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */
             if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */

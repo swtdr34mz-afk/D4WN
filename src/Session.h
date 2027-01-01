@@ -624,6 +624,7 @@ public:
     void mixReadAgainForTest() { mixState.reset(); mixScan(); }
     void mixForgetAllForTest() { mixState.reset(); }
     static PropertiesFile& controllerSettings();
+    static Array<te::AutomatableParameter*> mainKnobs (te::Plugin*);      /* the eight that matter on this instrument, as a controller gets them */
     /* LIVE's clips into the arrangement, all from one bar on: the first from here where their tracks have room. Returns that beat, -1: nothing */
     double slotsToArrangement (const Array<te::Clip*>&, double fromBeat);
     int onStopMode() const;            /* 0: back to the start (default), 1: back to where PLAY began, 2: stay */

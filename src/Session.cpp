@@ -2656,10 +2656,13 @@ float Session::compAmount (te::CompressorPlugin& c) { return (float) c.state.get
    AMOUNT lowers the threshold and adds make-up so the level stays about the same */
 /* the engine puts an undone knob back into the song but not into the running plugin (fader, EQ, compressor kept their
    sound): tell every knob its value again. Knobs with automation are left to it */
+static const char* const monitorStep = "monitor";
 void Session::stepBack (bool forward)
 {
     auto& um = edit->getUndoManager();
-    if (forward) um.redo(); else um.undo();
+    /* the meter on the master (monitor()) is put in by D4WN itself: nobody did that, so UNDO does not stop there, it takes the last thing you did */
+    if (forward) { if (um.getRedoDescription() == monitorStep) um.redo(); um.redo(); }
+    else { if (um.getUndoDescription() == monitorStep) um.undo(); um.undo(); }
     auto refresh = [] (te::PluginList& l) {
         for (auto* p : l)
             for (auto* a : p->getAutomatableParameters())
@@ -5705,6 +5708,8 @@ static Array<te::AutomatableParameter*> bestKnobs (te::Plugin* p, const StringAr
     return out;
 }
 
+Array<te::AutomatableParameter*> Session::mainKnobs (te::Plugin* p) { return bestKnobs (p); }
+
 String Session::midiDeviceName (uint32 source) const
 {
     for (auto& d : engine.getDeviceManager().getMidiInDevices())
@@ -6830,7 +6835,7 @@ MonitorPlugin* Session::monitor()
     {
         int at = list.size();
         for (int i = 0; i < list.size(); ++i) if (dynamic_cast<SafetyPlugin*> (list[i]) != nullptr) { at = i; break; }
-        list.insertPlugin (p, at, nullptr);
+        newUndoStep (*edit, monitorStep); list.insertPlugin (p, at, nullptr); newUndoStep (*edit, "");      /* (a step of its own: stepBack goes past it) */
         if (auto* m = dynamic_cast<MonitorPlugin*> (p.get())) { m->trimDb = speakerTrim (speakerSet()); return m; }
     }
     return nullptr;

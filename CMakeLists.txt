@@ -75,7 +75,10 @@ juce_add_binary_data(D4wnData SOURCES
     res/hologram.png
     res/hologram_glow.png
     res/city.bin
-    res/devices.json)
+    res/devices.json
+    res/phone.html
+    res/phoneicon.png
+    res/awake.mp4)
 
 # Dawn's dance clips (AV1 video, more than half of a download, and they hardly ever change) are a file of their own next
 # to the program, dance-<start of its SHA-256>.pack, so an update can leave them out: P0RT4L keeps the installed file when
@@ -124,6 +127,9 @@ target_sources(SwtdDaw PRIVATE
     src/Merge.cpp
     src/SongFinish.cpp
     third_party/h4nd/src/LinkServer.cpp
+    third_party/qrcodegen/qrcodegen.cpp
+    src/PhoneAddress.cpp
+    src/PhoneLink.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp
@@ -365,6 +371,10 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
         file(WRITE ${CMAKE_BINARY_DIR}/nullcard/.asoundrc "pcm.!default { type null }\nctl.!default { type null }\n")
         add_test(NAME app_miditake COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x miditake WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
         set_tests_properties(app_miditake PROPERTIES ENVIRONMENT "HOME=${CMAKE_BINARY_DIR}/nullcard" RUN_SERIAL TRUE TIMEOUT 300)
+        # PHONE LINK with a stand-in phone on a real socket: clips have to run for it, so the same card (and a home of its own)
+        file(WRITE ${CMAKE_BINARY_DIR}/phonecard/.asoundrc "pcm.!default { type null }\nctl.!default { type null }\n")
+        add_test(NAME app_phone COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x phonelink WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+        set_tests_properties(app_phone PROPERTIES ENVIRONMENT "HOME=${CMAKE_BINARY_DIR}/phonecard" RUN_SERIAL TRUE TIMEOUT 300)
     endif()
     add_test(NAME app_zoomcost COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1580 900 x zoomcost WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook onestep goneknob WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

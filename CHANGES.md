@@ -1,6 +1,14 @@
 # Changes
 
 ## Unreleased
+- PHONE LINK: your phone is part of D4WN now. Click PHONE at the bottom right, scan the code, done: no app, no cable, only the same Wi-Fi. It has five pages:
+  - MIX: every fader with its meter, MUTE and SOLO, the MASTER. Use all your fingers at once
+  - LIVE: start clips and scenes, and play the effects (filter, stutter, tape stop ...) with a finger that moves
+  - SOUND: the knobs of the synth you are on, and pads or a piano to play it. On a drum track the pads are its drums. The pads stay in your scale
+  - REC: a big record button to keep beside the microphone, with count-in, click, UNDO and ONCE MORE (throws the last take away and records again). You can also type or dictate what you want: "bass 3 dB down"
+  - SHOW: put the phone on a stand and your song is a skyline at dusk that moves with the music, or bars, or a wave. With bar, part and chord, and what comes next
+- PHONE LINK is off until you click it, stays in your own network and lets in only phones that scanned your code. Up to eight at once
+- Fixed: UNDO did nothing when the MIX room had been opened just before
 
 ## 16.7
 - BEAT with another drum plugin: NOTES in the drum rack moves the notes of all drums at once. The arrows go up or down an octave (C1 to C3 in two clicks), the mouse wheel a semitone, a click opens more: the first drum on any C, one key after the other, or back to the usual notes
