@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.8
 - 4AM, D4WN's own synth, has a new sound engine: a supersaw note is wide by itself (its seven saws from left to right) while the lows stay in the middle, drive and clipper stay clean in the high notes, 12 voices instead of 8
 - 4AM: six big MACROS at the front, TONE, MOTION, SPACE, DIRT and the new PUNCH and BREAK. Each has a moving picture inside that follows the knob, your notes and the beat, and each sound decides what its macros do
 - 4AM: right-click a macro or any other knob, turn a knob on your controller, done. Once taught, it works on every 4AM in every song. Double-click brings a knob back
