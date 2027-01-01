@@ -68,6 +68,9 @@ inline int fourAmTest (MainView& v)
             FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("sharp-" + name + ".png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (im, os);
             ok (got > want * 0.8, name + " is sharp on a Retina screen"); };
         FourAmView view (*fa, &se); view.showPage (1); both (view, 800, "4AM");
+        { Image to (Image::RGB, 1600, 640, true); Graphics g (to); g.addTransform (AffineTransform::scale (2.0f)); view.paint (g);
+          const double t0 = Time::getMillisecondCounterHiRes(); for (int i = 0; i < 20; ++i) { view.redraw(); view.paint (g); }
+          std::printf ("4am: a knob turned on a Retina screen: %.1f ms a picture\n", (Time::getMillisecondCounterHiRes() - t0) / 20.0); }
         view.showPage (0);
     }
 

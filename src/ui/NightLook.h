@@ -27,16 +27,28 @@ inline void nightBloom (Image& im, float density = 1.0f)
     ImageConvolutionKernel k (13);
     k.createGaussianBlur (4.0f);
     k.applyToImage (blur, small, small.getBounds());
-    Image big (Image::RGB, w, h, true);
-    { Graphics bg (big); bg.setImageResamplingQuality (Graphics::mediumResamplingQuality); bg.drawImage (blur, 0, 0, w, h, 0, 0, qw, qh); }
-    Image::BitmapData bd (im, Image::BitmapData::readWrite), add (big, Image::BitmapData::readOnly);
+    /* back to full size and added, in one go: each small row is stretched once, then two of them are mixed for every line (bytes, the compiler
+       takes many at once: on a Retina screen that is four times the pixels) */
+    Image::BitmapData bd (im, Image::BitmapData::readWrite), sb (blur, Image::BitmapData::readOnly);
+    const int st = bd.pixelStride, n = w * st;
+    std::vector<uint8> rows ((size_t) (n * qh));
+    const float fx = (float) qw / (float) w, fy = (float) qh / (float) h;
+    for (int x = 0; x < w; ++x)
+    {
+        const float sx = jlimit (0.0f, (float) (qw - 1), ((float) x + 0.5f) * fx - 0.5f);
+        const int a = (int) sx, b = jmin (qw - 1, a + 1), t = (int) ((sx - (float) a) * 256.0f);
+        for (int y = 0; y < qh; ++y)
+        {
+            const uint8 *pa = sb.getPixelPointer (a, y), *pb = sb.getPixelPointer (b, y); uint8* to = rows.data() + (size_t) (y * n + x * st);
+            for (int c = 0; c < 3; ++c) to[c] = (uint8) ((pa[c] * (256 - t) + pb[c] * t) >> 8);
+        }
+    }
     for (int y = 0; y < h; ++y)
     {
-        uint8* q = bd.getLinePointer (y); const uint8* b = add.getLinePointer (y);
-        if (bd.pixelStride == add.pixelStride)   /* byte by byte, the compiler takes many at once (0.63 = 161 / 256) */
-            for (int x = 0, n = w * bd.pixelStride; x < n; ++x) q[x] = (uint8) jmin (255, q[x] + ((b[x] * 161 + 128) >> 8));
-        else
-            for (int x = 0; x < w; ++x, q += bd.pixelStride, b += add.pixelStride)
-                for (int c = 0; c < 3; ++c) q[c] = (uint8) jmin (255, q[c] + ((b[c] * 161 + 128) >> 8));
+        const float sy = jlimit (0.0f, (float) (qh - 1), ((float) y + 0.5f) * fy - 0.5f);
+        const int a = (int) sy, t = (int) ((sy - (float) a) * 256.0f) * 161 / 256, u = 161 - t;      /* (0.63 = 161 / 256) */
+        const uint8 *pa = rows.data() + (size_t) (a * n), *pb = rows.data() + (size_t) (jmin (qh - 1, a + 1) * n);
+        uint8* q = bd.getLinePointer (y);
+        for (int x = 0; x < n; ++x) q[x] = (uint8) jmin (255, q[x] + ((pa[x] * u + pb[x] * t + 128) >> 8));
     }
 }
