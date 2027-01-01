@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 16.7
 - BEAT with another drum plugin: NOTES in the drum rack moves the notes of all drums at once. The arrows go up or down an octave (C1 to C3 in two clicks), the mouse wheel a semitone, a click opens more: the first drum on any C, one key after the other, or back to the usual notes
 - D4WN remembers these notes for each drum plugin, single lanes you set by hand too. A new BEAT track with the same plugin starts with them, in every song
 - Fixed: with 128 steps the button of the last page (113-128) was hidden under RACKS on smaller screens. The buttons move closer together now when there is little room
