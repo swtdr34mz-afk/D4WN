@@ -37,7 +37,6 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - The look: `CapButton::flat` + `theme::group` (one dark field for what belongs together) + `theme::flat` / `flatInk` (a neon sign only while it is on). Colours: SODIUM tools, PRE, CLICK, the position; VIOLET loop; TEAL play; RUST automation; MAGENTA PRO, KEYS, IDEA; GLOW the rest. New buttons in the bars: never `cap`, never a frame of their own.
 - Every button that can do more has an arrow with a menu about itself (`mores`, `playMenu` ... `autoMenu`). Nobody finds a right-click: never put something only there. Nothing disappears when it is switched off. Everything fits from 1100 px on (test `hands`, "the bars at").
 - The sign at the left is the program's icon (res/mark.png). No sun, no name.
-- Wanted next: a hand, a warp and a colour tool; MUTE / SOLO / READ / WRITE for all tracks at the top.
 - One quantize grid for AUTO Q and QUANTIZE (`autoQuantizeGrid`, `addQuantizeGrids`), `Session::quantizeNotes` does the work, `isQuantizeKey` = Q, Ctrl+Q, Alt+Q.
 
 ## WARP, HAND, COLOUR, and MUTE / SOLO / READ / WRITE for all tracks

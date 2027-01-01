@@ -115,7 +115,7 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
     setupBars();
     s.addChangeListener (this);
     screen.frame = [this] (double dt) { frame (dt); };
-    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); fresh.clear(); clock.playing = false; follower.rest(); });
+    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); fresh.clear(); clock.playing = false; follower.rest(); warpHand.drop(); warpOver = {}; handOn = false; stretching = false; stretchClip = nullptr; dragClip = nullptr; });
     startTimerHz (30);
 }
 
@@ -1887,7 +1887,7 @@ void Arrange::mouseUp (const MouseEvent& e)
     if (handOn) { handOn = false; setMouseCursor (toolCursor (tool)); return; }
     if (warpHand.clip != nullptr)
     {
-        const auto h = warpHand; warpHand.drop();
+        const auto h = warpHand; warpHand.drop(); warpOver = {}; warpAt = -1;
         if (auto* c = dynamic_cast<te::AudioClipBase*> (h.clip.get()); c != nullptr && (h.fresh || h.moved)) warp::pull (s, *c, h.src, h.moved ? h.to : h.from);
         repaint(); return;
     }
@@ -3834,7 +3834,7 @@ void Arrange::setTool (int t)
 
 void Arrange::zoomAt (float x, float factor) { zoomAround (x, factor); }
 
-const std::vector<int>& Arrange::allTools() { static const std::vector<int> t { select, range, split, glue, erase, mute, draw, pull, tint, zoom, hand }; return t; }
+const std::vector<int>& Arrange::allTools() { static const std::vector<int> t { select, range, split, glue, erase, mute, draw, pull, zoom, hand, tint }; return t; }
 int Arrange::toolOfKey (const KeyPress& k)
 {
     if (k.getModifiers().isAnyModifierKeyDown()) return -1;
@@ -4016,8 +4016,11 @@ void TrackView::Tools::lay (ToolSpots& tool, ItemSpots& it, std::vector<Rectangl
     float x = std::round (jlimit (0.0f, jmax (0.0f, have - all), want));
     auto field = [&] (auto put) { const float from = x; x += 3.0f; put(); x += 3.0f; if (x - from > 6.5f) { groups.push_back ({ from, y, x - from, h }); x += gap; } else x = from; };
     field ([&] {
-        for (int t : Arrange::allTools()) if (there[(size_t) t]) { tool[(size_t) t] = { x, y + 3.0f, tw, h - 6.0f }; x += tw; }
-        it[8] = { x, y + 3.0f, w[8], h - 6.0f }; x += w[8]; });
+        for (int t : Arrange::allTools())
+        {
+            if (there[(size_t) t]) { tool[(size_t) t] = { x, y + 3.0f, tw, h - 6.0f }; x += tw; }
+            if (t == Arrange::tint) { it[8] = { x, y + 3.0f, w[8], h - 6.0f }; x += w[8]; }      /* (the paint beside its brush) */
+        } });
     field ([&] { for (int i = 0; i < 5; ++i) if (w[(size_t) i] > 0) { it[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
     field ([&] { for (int i = 5; i < 8; ++i) if (w[(size_t) i] > 0) { it[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
 }
@@ -4043,7 +4046,7 @@ void TrackView::Tools::paint (Graphics& g)
             flat (g, r.reduced (1.0f), on, hot, SODIUM);
             Arrange::toolIcon (g, t, r.withSizeKeepingCentre (18.0f, 18.0f), flatInk (on, hot, SODIUM));
         }
-    if (const auto r = it[8].withSizeKeepingCentre (jmin (14.0f, it[8].getWidth() - 2.0f), 18.0f).translated (-1.5f, 0.0f); ! it[8].isEmpty())      /* the colour in the pot */
+    if (const auto r = it[8].withSizeKeepingCentre (jmin (14.0f, it[8].getWidth() - 2.0f), 18.0f).translated (-2.5f, 0.0f); ! it[8].isEmpty())      /* the colour in the pot */
     {
         const auto c = arr.paintColour(); const bool hot = over == 28;
         if (c.isTransparent()) { g.setColour (TEXT.withAlpha (hot ? 0.9f : 0.6f)); g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.2f); g.drawLine (r.getX() + 2.5f, r.getBottom() - 2.5f, r.getRight() - 2.5f, r.getY() + 2.5f, 1.2f); }

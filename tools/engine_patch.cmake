@@ -1416,3 +1416,8 @@ d4wn_patch(model/clips/tracktion_AudioClipBase.cpp
 
     auto sampleRate = sourceFile.getSampleRate();
 ]=])
+
+# A warped clip's new file was made from the numbers of the file that is not there yet (no sample rate): every part of it began at 0 and was empty.
+d4wn_patch(model/clips/tracktion_WarpTimeRenderJob.h
+[=[        proxyInfo->audioSegmentList  = AudioSegmentList::create (clip);]=]
+[=[        proxyInfo->audioSegmentList  = AudioSegmentList::create (clip, clip.getWarpTimeManager(), source);]=])

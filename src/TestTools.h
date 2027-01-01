@@ -46,7 +46,7 @@ struct ToolsTest
         return out;
     }
     static String said (const std::vector<double>& t) { String s; for (double x : t) s << String (x, 3) << " "; return s.trim(); }
-    static bool near (const std::vector<double>& a, const std::vector<double>& b, double off) { if (a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > off) return false; return true; }
+    static bool near (const std::vector<double>& a, const std::vector<double>& b, double off) { if (a.empty() || a.size() != b.size()) return false; for (size_t i = 0; i < a.size(); ++i) if (std::abs (a[i] - b[i]) > off) return false; return true; }
 
     void warpTest (Arrange& a)
     {
@@ -54,7 +54,8 @@ struct ToolsTest
         /* 120 BPM: a beat is half a second. The third and the sixth hit are late, the clip begins a quarter of a second into the file and lies on bar 2 */
         const std::vector<double> rec { 0.25, 0.75, 1.32, 1.75, 2.25, 2.83, 3.25 }; const File f = hitsAt ("handtools-hits.wav", rec);
         auto* t = se.addAudioTrack(); t->setName ("TAKE"); auto wc = t->insertWaveClip ("Take", f, { { sec (2.0), sec (5.5) }, te::TimeDuration::fromSeconds (0.25) }, false); auto& c = *wc; wait (200);
-        const double b0 = c.getStartBeat().inBeats();
+        const double b0 = c.getStartBeat().inBeats(); picture ("warp-over.png"); for (int i = 0; i < 80 && (a.thumbs.count (c.itemID) == 0 || a.thumbs[c.itemID]->getNumSamplesFinished() <= 0); ++i) { wait (50); picture ("warp-over.png"); }      /* (its wave is read) */
+        ok (a.thumbs.count (c.itemID) != 0 && a.thumbs[c.itemID]->getNumSamplesFinished() > 0, "its wave is drawn");
         ok (std::abs (b0 - 4.0) < 1.0e-6 && std::abs (warp::toFile (c, 5.0) - 0.75) < 1.0e-6 && std::abs (warp::toBeat (c, 0.75) - 5.0) < 1.0e-6, "WARP: knows where in the recording a beat lies");
         const auto h = warp::hits (se, c, 0.0, 4.0); ok (near (h, rec, 0.004), "the hits are heard: " + said (h));
         float loud = 0; const auto before = heard (1.5, 6.0, &loud); ok (near (before, { 2.0, 2.5, 3.07, 3.5, 4.0, 4.58, 5.0 }, 0.004), "before: " + said (before));
@@ -86,7 +87,7 @@ struct ToolsTest
         }
         c.setStart (sec (3.0), false, true); wait (60); { auto there = all; for (auto& x : there) x += 1.0; ok (near (heard (2.5, 7.0), there, 0.01), "moved by a bar: the hits go along"); } c.setStart (sec (2.0), false, true); wait (60);
         /* saved and opened */
-        { const auto was = warp::pins (c); const File song = File::getCurrentWorkingDirectory().getChildFile ("handtools.d4wn"); song.deleteFile(); se.saveTo (song); wait (200); ok (se.load (song), "opened again"); wait (500); te::AudioClipBase* back = nullptr; for (auto* x : se.tracks()) for (auto* k : x->getClips()) if (k->getName() == "Take") back = dynamic_cast<te::AudioClipBase*> (k);
+        { const auto was = warp::pins (c); wc = nullptr;      /* (no hand on the old song's clip) */ const File song = File::getCurrentWorkingDirectory().getChildFile ("handtools.d4wn"); song.deleteFile(); se.saveTo (song); wait (200); ok (se.load (song), "opened again"); wait (500); te::AudioClipBase* back = nullptr; for (auto* x : se.tracks()) for (auto* k : x->getClips()) if (k->getName() == "Take") back = dynamic_cast<te::AudioClipBase*> (k);
           ok (back != nullptr && back->getWarpTime() && warp::pins (*back).size() == was.size(), "saved and opened: still warped"); ok (back != nullptr && near (heard (1.5, 6.0), all, 0.01), "and it sounds like that");
           if (back != nullptr)
           {
