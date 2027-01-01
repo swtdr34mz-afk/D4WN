@@ -1,6 +1,8 @@
 # The clip for everybody, 128 BPM. Every scene: from beat, to beat, what is on. t = seconds since its cut; A, B = the two takes
 from clip import *
-A, B = Take('/tmp/film/ta'), Take('/tmp/film/tb'); CARD = np.asarray(Image.open(f'{HERE}/clip_logo.png').convert('RGB'))
+A, B = Take('/tmp/film/ta'), Take('/tmp/film/tb')
+P = Take('/tmp/film/tp')   # P0RT4L, filmed live (portal_film.py)
+CARD = np.asarray(Image.open(f'{HERE}/clip_logo.png').convert('RGB'))
 b = BEAT
 def stage(t, k, sec, h=1330, x=None, y=-70, hot=CY, flip=False):
     """her, big, on the dark stage; she grows a little all the time"""
@@ -60,13 +62,26 @@ def s_more(t):
 def s_free(t):
     k = min(3, int(t / b)); q = t - k * b; w1, w2, c, d, s, px = [('IT IS', 'FREE.', CY, 9, 9.6, 400), ('NO', 'ADS.', BL, 12, 5.0, 400), ('NO', 'ACCOUNT.', PK, 10, 3.4, 265), ('WORKS', 'OFFLINE.', CY, 16, 12.6, 280)][k]
     return question(q, d, s, w1, w2, c, k % 2 == 1, px, .06)
+def along(t, way):
+    """way: [(second here, second of the take), ...]: waiting for a download takes no time"""
+    for (a, p), (c, q) in zip(way, way[1:]):
+        if t < c: return p + (q - p) * (t - a) / (c - a)
+    return way[-1][1]
+def q_portal(t): return question(t, 9, 5.6, 'JUST GET', 'P0RT4L.', CY, True, 330)
+def s_shelf(t):
+    i, to = P.shot(along(t, [(0, .35), (4 * b, 3.1)]), glide([(0, (0, 0, 1920)), (4 * b, (60, 40, 1780))], t), False); slam(i, 'EVERYTHING IN ONE PLACE.', W / 2, 800, 178, t - .03, BK, CY, True); return i
+def s_install(t):
+    i, to = P.shot(along(t, [(0, 3.75), (1.5 * b, 4.37), (1.7 * b, 4.5), (3.4 * b, 6.9), (5 * b, 7.5)]), glide([(0, (0, 0, 1920)), (5 * b, (100, 90, 1800))], t)); q = t - 1.5 * b
+    slam(i, 'ONE CLICK:', 80, 548, 200, t - .03); slam(i, 'D4WN IS YOURS.', 80, 820, 200, q - .1, BK, CY); arrow(i, (1180, 660), to(1610, 330), .2, t - .15 if q < b else -1, BL, 22); sparks(i, *to(1704, 279), q, 11, 90); return i
+def s_update(t):
+    i, to = P.shot(along(t, [(0, 11.65), (1.5 * b, 12.12), (4 * b, 15.7), (5 * b, 16.2)]), glide([(0, (200, 0, 1720)), (5 * b, (260, 0, 1660))], t)); q = t - 1.5 * b
+    slam(i, 'ALWAYS', 80, 548, 200, t - .03); slam(i, 'UP TO DATE.', 80, 820, 200, t - b, BK, PK); arrow(i, (1230, 640), to(1700, 115), .22, t - .15 if q < b else -1, BL, 22); sparks(i, *to(1746, 66), q, 12, 90); return i
 def s_end(t):
     i = backdrop(t); p = her(9, 3.2 + t, 1290); light(i, p, W * .815 - p.shape[1] / 2, -20, 1, .4)
-    z = ease(t / .4); h, w = CARD.shape[:2]; r = i[150:150 + h, 60:60 + w]; r[:] = cv2.add(r, cv2.convertScaleAbs(CARD, alpha=z))
-    slam(i, 'MAKE YOUR FIRST SONG TODAY.', 100, 640, 104, t - b); slam(i, 'swtdr34mz-afk.github.io', 100, 810, 92, t - 2 * b, BK, CY)
-    slam(i, 'FREE FOR WINDOWS, MAC AND LINUX', 104, 965, 50, t - 3 * b); return i
-CUTS = [(0, s_open), (4, s_studio), (8, q1), (10, s_idea), (20, q2), (22, s_keys), (28, q3), (30, s_beat), (36, q4), (38, s_voice), (46, q5), (48, s_master), (54, q6), (56, s_live), (62, s_more), (66, s_free), (70, s_end)]
-SECONDS = 79 * b
+    z = ease(t / .4); h, w = CARD.shape[:2]; r = i[80:80 + h, 60:60 + w]; r[:] = cv2.add(r, cv2.convertScaleAbs(CARD, alpha=z))
+    slam(i, 'DOWNLOAD', 90, 545, 150, t - b); slam(i, 'P0RT4L.', 735, 545, 150, t - 1.5 * b, BK, CY); slam(i, 'D4WN AND ALL PLUGINS INSIDE. FREE.', 104, 800, 74, t - 2.5 * b); slam(i, 'WINDOWS, MAC AND LINUX', 104, 910, 56, t - 3 * b, CY); return i
+CUTS = [(0, s_open), (4, s_studio), (8, q1), (10, s_idea), (20, q2), (22, s_keys), (28, q3), (30, s_beat), (36, q4), (38, s_voice), (46, q5), (48, s_master), (54, q6), (56, s_live), (62, s_more), (66, s_free), (70, q_portal), (72, s_shelf), (76, s_install), (81, s_update), (86, s_end)]
+SECONDS = 94 * b
 def draw(t):
     n, (c, f) = [x for x in enumerate(CUTS) if x[1][0] * b <= t + 1e-6][-1]; q = max(0, t - c * b); i = f(q); pulse = math.exp(-9 * ((t / b) % 1) * b)
     i = punch(i, 1 + .014 * pulse + (.10 * (1 - ease(q / .2)) if n else 0))

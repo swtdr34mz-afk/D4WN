@@ -17,3 +17,5 @@ Questions and answers in big words ("NO PIANO?" "CLICK ONE."), with D4WN dancing
 (IDEA), `clip_b.txt` with the film's song plus a track MY VOICE (`offkey.py` makes the voice). Delete `Documents/D4WN/idea.txt` of the film's home before take A.
 `clip_plan.py` is the cut: from which beat to which, words, arrows, camera. `clip.py clip_plan.py out.mp4`, a few pictures first with `--stills folder 3.2 9`.
 Her dances are unpacked clips (`$DAWN/NN.npy`, 15 pictures a second, RGB on black).
+The end with P0RT4L: `portal_film.py portal_scene.py` films the released Linux P0RT4L live (python-xlib, a local copy of the homepage for its pictures, a made-up
+home folder with a few plugins whose version in installed.json is one back, so that there is something to update).
