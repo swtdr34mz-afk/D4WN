@@ -178,6 +178,8 @@ jobs:
         run: |
           # the real start, as a user gets it: a fresh machine, the window open for 12 s, then quit on its own
           if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
+          # (Mac: D4WN's own functions stay its own, else other makers' JUCE plugins get them, CMakeLists.txt, #541)
+          if [ "$RUNNER_OS" = macOS ]; then n=$(nm -gUj "$B" 2>/dev/null | grep -c juce || true); echo "JUCE functions given to the plugins: $n"; [ "$n" -eq 0 ]; fi
           rm -f "$HOME/Documents/D4WN/crash.txt"
           set +e
           # (macOS has no timeout command: a watchdog kills it after 120 s)

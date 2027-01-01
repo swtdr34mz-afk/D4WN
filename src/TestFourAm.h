@@ -55,6 +55,25 @@ inline int fourAmTest (MainView& v)
     shot (*fa, 0, 1600, "4am-macros.png");
     { fa->loadFactory (7); const float at[] = { 0.85f, 0.9f, 0.9f, 0.85f, 0.9f, 0.8f }; for (int k = 0; k < 6; ++k) fa->params[k]->setParameter (at[k], sendNotification); shot (*fa, 0, 1600, "4am-turned.png"); fa->loadFactory (1); } shot (*fa, 1, 1600, "4am-sound.png"); shot (*fb, 0, 1600, "4am-first.png"); shot (*fa, 0, 1000, "4am-small.png");
 
+    /* a screen with two pixels a point (Retina): as sharp as the panel drawn twice as large (#545) */
+    {
+        auto fine = [] (const Image& im) {
+            const Image::BitmapData d (im, Image::BitmapData::readOnly); int64 sum = 0;
+            for (int y = 0; y < d.height; ++y) for (int x = 0; x + 1 < d.width; x += 2) sum += std::abs ((int) d.getPixelColour (x, y).getGreen() - (int) d.getPixelColour (x + 1, y).getGreen());
+            return (double) sum / jmax (1, d.width * d.height); };
+        auto both = [&] (Component& c, int w, const String& name) {
+            c.setSize (w * 2, w * 4 / 5); const double want = fine (c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f));
+            c.setSize (w, w * 2 / 5); const auto im = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f); const double got = fine (im);
+            std::printf ("4am: %s on a Retina screen: %.2f of %.2f\n", name.toRawUTF8(), got, want);
+            FileOutputStream os (File::getCurrentWorkingDirectory().getChildFile ("sharp-" + name + ".png")); os.setPosition (0); os.truncate(); PNGImageFormat().writeImageToStream (im, os);
+            ok (got > want * 0.8, name + " is sharp on a Retina screen"); };
+        FourAmView view (*fa, &se); view.showPage (1); both (view, 800, "4AM");
+        { Image to (Image::RGB, 1600, 640, true); Graphics g (to); g.addTransform (AffineTransform::scale (2.0f)); view.paint (g);
+          const double t0 = Time::getMillisecondCounterHiRes(); for (int i = 0; i < 20; ++i) { view.redraw(); view.paint (g); }
+          std::printf ("4am: a knob turned on a Retina screen: %.1f ms a picture\n", (Time::getMillisecondCounterHiRes() - t0) / 20.0); }
+        view.showPage (0);
+    }
+
     /* LEARN on a macro: knob 5 of the controller, then the same knob on the other 4AM */
     auto& sf = surface::Shared::get();
     sf.active = true;
