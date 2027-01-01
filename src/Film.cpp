@@ -14,6 +14,8 @@
 #define private public   /* the director may look behind the curtain: where a tile, a step, a field lies */
 #include "ui/BeatGrid.h"
 #include "ui/Views.h"
+#include "ui/KitView.h"
+#include "ui/VoiceView.h"
 #undef private
 #include "ui/Hologram.h"
 #include "ui/PanelPics.h"
@@ -235,6 +237,11 @@ static void build (MainView& v, const var& j, Camera& cam)
 /* one line of the script: <second> <what> <words> */
 struct Cue { double at; String what; StringArray w; };
 
+/* the parts of the program that have no name outside of their file: found by the name of their type */
+static Component* seek (Component& c, const char* type) { if (! c.isVisible()) return nullptr; if (String (typeid (c).name()).contains (type)) return &c; for (auto* k : c.getChildren()) if (auto* f = seek (*k, type)) return f; return nullptr; }
+static Component* seek (const char* type) { auto& d = Desktop::getInstance(); for (int i = d.getNumComponents(); --i >= 0;) if (auto* f = seek (*d.getComponent (i), type)) return f; return nullptr; }
+static String typing; static int typed = 0; static double typeAt = 0, typeEach = 0.05;   /* words that are typed, letter by letter */
+static VoiceTunePlugin* voiceOf (te::AudioTrack& t) { for (auto* p : t.pluginList) if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) return v; return nullptr; }
 static int danceClip = 9; static double danceFrom = 3, danceAt = 0; static bool watchMaster = false; static int zoomLeft = 0; static float zoomStep = 1, zoomX = 0;   /* D4WN: which dance, from which second of it, since when */
 
 static void act (MainView& v, const Cue& c, Camera& cam)
@@ -289,6 +296,7 @@ static void act (MainView& v, const Cue& c, Camera& cam)
     else if (c.what == "solo") { for (auto* t : s.tracks()) t->setSolo (t->getName() == c.w.joinIntoString (" ")); }
     else if (c.what == "watch") watchMaster = w (0) == "on";   /* BEFORE | AFTER is on a screen: it has seen the bars before the cut, too */
     else if (c.what == "machines")
+    {
         for (auto* t : s.tracks()) if (s.isRack (*t))
         {
             s.selectTrack (t); cam.settle (0.3);
@@ -296,6 +304,21 @@ static void act (MainView& v, const Cue& c, Camera& cam)
             const auto st = s.linkState(); String at; for (int i = 0; i < st.getNumProperties(); ++i) at << st.getPropertyName (i).toString() << "=" << st.getProperty (st.getPropertyName (i)).toString().substring (0, 24) << " ";
             std::printf ("film: %s: %s\n   %s\n", t->getName().toRawUTF8(), o.toRawUTF8(), at.toRawUTF8());
         }
+    }
+    else if (c.what == "idea") v.track.tools.idea (false);
+    else if (c.what == "ideamake") { if (auto* k = seek ("IdeaPanel")) k->keyPressed (KeyPress (KeyPress::returnKey)); }   /* (the click on MAKE IT does not reach the box: it is a window of its own) */
+    else if (c.what == "type") { typing = w (1); typed = 0; typeAt = c.at; typeEach = f (0) / jmax (1, typing.length()); }
+    else if (c.what == "keyboard") v.track.showPlayKeys (w (0) == "on");
+    else if (c.what == "voice")   /* STIMMBRUCH on a track; then what it is set to */
+    {
+        if (auto* t = track (w (0)))
+        {
+            if (voiceOf (*t) == nullptr) { te::Plugin::Ptr p = s.edit->getPluginCache().createNewPlugin (VoiceTunePlugin::xmlTypeName, {}); if (p != nullptr) { t->pluginList.insertPlugin (p, 0, nullptr); s.feedVoices(); s.changed(); } }
+            if (auto* p = voiceOf (*t)) { if (c.w.size() == 1) openPluginWindow (*p); for (int i = 1; i + 1 < c.w.size(); i += 2) p->par[c.w[i].getIntValue()]->setParameter ((float) f (i + 1), sendNotification); }
+        }
+    }
+    else if (c.what == "play") { auto& tr = s.edit->getTransport(); if (w (0) == "on") tr.play (false); else tr.stop (false, false); }
+    else if (c.what == "tracks") { for (auto* t : s.tracks()) { auto* p = synthOf (*t); std::printf ("film: track \"%s\" %s, %d clips\n", t->getName().toRawUTF8(), p != nullptr ? p->getName().toRawUTF8() : "-", t->getClips().size()); } }
     else if (c.what == "say") s.say (c.w.joinIntoString (" "));
     else if (c.what == "tree")   /* where things are: every component's name and place */
     {
@@ -323,6 +346,10 @@ static bool place (MainView& v, const StringArray& w, Point<double>& out)
         walk (&v); if (b != nullptr) return put (*b, b->getLocalBounds().toFloat().getCentre());
         if (name == "FOLLOW") return put (t.tools, t.tools.item (4).getCentre());
     }
+    else if (what == "ideago") { if (auto* k = seek ("IdeaPanel")) return put (*k, { (float) k->getWidth() - 14.0f - 2 * 128.0f + 60.0f, (float) k->getHeight() - 45.0f }); }
+    else if (what == "ideachip") { if (auto* k = seek ("IdeaPanel")) return put (*k, { w[1].getFloatValue(), w[2].getFloatValue() }); }
+    else if (what == "key") { auto& k = *t.playKeys; const auto r = k.keyRect (name.getIntValue()); return put (k, { r.getCentreX(), r.getY() + r.getHeight() * 0.84f }); }
+    else if (what == "voice") { if (auto* k = dynamic_cast<VoiceView*> (seek ("VoiceView"))) { const float q = k->scale(); return put (*k, Point<float> (w[1].getFloatValue(), w[2].getFloatValue()) * q + k->offset (q)); } }   /* a place on its panel, 1600 x 640 */
     else if (what == "field") { const auto r = v.live.stage.field (name.getIntValue()); return put (v.live.stage, { r.getX() + r.getWidth() * w[2].getFloatValue(), r.getY() + r.getHeight() * w[3].getFloatValue() }); }
     else if (what == "cell") { const auto ts = v.session.tracks(); for (int i = 0; i < ts.size(); ++i) if (ts[i]->getName() == name) return put (v.live, v.live.cell (i, w[2].getIntValue()).getCentre()); }
     else if (what == "fx") { auto& q = v.live.stage.rows; const auto r = q.rowOf (name.getIntValue()); return put (q, { q.names() + ((float) q.getWidth() - q.names()) * (float) (w[2].getDoubleValue() / q.length()), r.getCentreY() }); }
@@ -374,6 +401,7 @@ int run (te::Engine& engine, const StringArray& args)
     {
         MainView::noTour() = true; Session::starterContent = false;
         MainView v (engine);
+        te::EditPlaybackContext::d4wnSoftSwap = nullptr;   /* (waits for the sound card, and here this thread is the sound card) */
         v.setOpaque (true); v.addToDesktop (0); v.setBounds (0, 0, W, H); v.setVisible (true); v.toFront (true);
         auto& s = v.session; auto& tr = s.edit->getTransport();
         light::setMode (light::never); Hologram::setTalks (false);
@@ -431,6 +459,8 @@ int run (te::Engine& engine, const StringArray& args)
             const double t = k / (double) fps; const bool shown = k >= a - 8;
             if (shown || k % 1 == 0) doCues (t);
             if (watchMaster) if (auto* m = s.masterPlugin()) m->watched = true;
+            while (typed < typing.length() && t >= typeAt + typed * typeEach) { if (auto* p = seek ("IdeaPanel")) for (auto* q : p->getChildren()) if (auto* e = dynamic_cast<TextEditor*> (q)) e->insertTextAtCaret (String::charToString (typing[typed])); ++typed; }
+            if (Component::getNumCurrentlyModalComponents() > 0) if (auto* peer = v.getPeer()) { peer->grabFocus(); cam.pump (1); }   /* (a box that opens closes again if nobody looks at the program, and no window manager says so here) */
             if (zoomLeft > 0) { v.arrangement().zoomAt (zoomX, zoomStep); --zoomLeft; }
             v.inspector.holo.transStart = -1.0e9;   /* (she cuts with the film, not by herself) */
             Hologram::shotClip = danceClip; Hologram::shotPos = jlimit (0.0, 1.0, (danceFrom + jmax (0.0, t - danceAt)) / 15.07);
