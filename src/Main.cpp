@@ -19,6 +19,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestPhotos.h"
 #include "TestTemplates.h"
 #include "TestNotes.h"
+#include "TestFourAm.h"
 #include "TestFaders.h"
 #include "TestPhone.h"
 #include "TestMidiTake.h"
@@ -4372,7 +4373,8 @@ private:
                 v.session.surfaceTick();
                 std::printf ("learn: taught %s, knob 3 -> %s, value now %.2f\n", synth->state.getProperty ("d4wnKnob2").toString().toRawUTF8(),
                              target != nullptr ? target->getParameterName().toRawUTF8() : "?", target != nullptr ? target->getCurrentNormalisedValue() : -1.0f);
-                expect (synth->state.getProperty ("d4wnKnob2").toString().isNotEmpty() && target != nullptr && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
+                expect (target != nullptr && v.session.knobOf (*target) == 2 && v.session.taughtName (2).isNotEmpty() && target->getCurrentNormalisedValue() > 0.99f, "LEARN: knob 3 drives the learned parameter");
+                v.session.forgetLearnedKnobs();   /* (4AM's are kept in the settings) */
                 sf.active = false;
             }
             if (args.contains ("icons"))
@@ -4504,6 +4506,7 @@ private:
             if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
             for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */
+            if (args.contains ("fouramtest")) selfTestFails += fourAmTest (v);                    /* 4AM: both sounds, presets, LEARN on a macro, its panel */
             if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
@@ -4536,7 +4539,7 @@ private:
                     auto* c = se.addTrack (nullptr); c->setName ("THIRD"); is ("PEQUOD", "HEISSE LUFT", "a third track takes neither");
                     /* what sounds */
                     auto loud = [&] (te::AudioTrack& t, const String& n, int note) {
-                        te::LevelMeasurer::Client cl; auto* m = t.getLevelMeterPlugin(); if (m == nullptr) return -1.0f; m->measurer.addClient (cl); wait (1500); cl.getAndClearAudioLevel (0); cl.getAndClearAudioLevel (1);
+                        te::LevelMeasurer::Client cl; auto* m = t.getLevelMeterPlugin(); if (m == nullptr) return -1.0f; m->measurer.addClient (cl); wait (2500); cl.getAndClearAudioLevel (0); cl.getAndClearAudioLevel (1);
                         auto on = MidiMessage::noteOn (1, note, (uint8) 110); on.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, on);
                         float db = -100; for (int i = 0; i < 12; ++i) { wait (50); db = jmax (db, cl.getAndClearAudioLevel (0).dB, cl.getAndClearAudioLevel (1).dB); }
                         auto offm = MidiMessage::noteOff (1, note); offm.setTimeStamp (Time::getMillisecondCounterHiRes() * 0.001); device (n)->handleIncomingMidiMessage (nullptr, offm);

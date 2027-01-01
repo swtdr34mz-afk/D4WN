@@ -1208,7 +1208,7 @@ void DockedPlugin::show (te::Plugin* p)
     home = {};
     if (p != nullptr)
         if (auto* t = dynamic_cast<te::AudioTrack*> (p->getOwnerTrack()); t != nullptr && instrumentOf (*t) == p) home = t->itemID;
-    if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa); placeOwn(); return; }
+    if (auto* fa = dynamic_cast<FourAmPlugin*> (p)) { own = std::make_unique<FourAmView> (*fa, session); placeOwn(); return; }
     if (dynamic_cast<KitPlugin*> (p) != nullptr && session != nullptr) { own = std::make_unique<KitView> (*session); placeOwn(); return; }
     if (auto* v = dynamic_cast<VoiceTunePlugin*> (p)) { own = std::make_unique<VoiceView> (*v); placeOwn(); return; }
     if (auto* n = dynamic_cast<NoteFxPlugin*> (p); n != nullptr && notefx::isBody (n->kind)) { own = std::make_unique<BodyFxView> (*n, session); placeOwn(); return; }
