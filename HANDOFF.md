@@ -34,8 +34,14 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## IDEA
 - src/Ideas.cpp: `Genre` table (new genres at the END, the saved choice is an index), `ideaWords` reads what is typed (words it does not know come back, never guess in silence), `ideaFit` / `ideaOnto` = the track one is on, `partFor` = what an instrument is for (its card, SynthTips, a table). Guitar music (`rock`): lane 2 is the ride, 7 the crash; LUFTGITARRE and MOLLOCH get key switches (24 open, 25 palm mute).
+- A genre's name always wins; `scenes` (a place, a time) only count when no name is there. Ruled out (`no drums`): `no` and `gone` in `ideaWords`. `isWord` takes a word with its endings, so lists need the stem only.
 - Self-tests: in `ideas` (TestIdea.h); `ideareal plugins=/folder` plays every guitar genre on the real plugins and writes WAVs.
 - The bottom area: a height pulled by hand is kept to the pixel (`byHand`, `heightOf`: NOTES is one tab). Tests: `hands`, "bottom:".
+
+## SAY IT, sentences in Ctrl+K (Say.h understands, SayDo.cpp does, tests/say_test.cpp)
+- Decided (1.1.2027): no AI in D4WN, the rules do it. Three models on the user's own computer were tried, the best got 22 of 30 free sentences, the rules now 29 (docs/AI-TEST.md).
+- A wrong plan is worse than none: one unknown word may be left over and is shown, two are refused, `remove` takes none. A new rule needs its sentence in say_test.cpp AND one that must stay a search ("mud", "space").
+- `Song::last` = what "it" means in the second half of a sentence. Names of several words are made one word first, so "Gitarre links" is no direction. Verb::assist is done by the window (`openPalette`), not by SayDo.
 
 ## PANELS OF PLUGINS BELOW
 - `DockedPlugin` keeps up to 6 panels hidden (`kept`) and swaps them; the one before goes only when the next one stands. A plugin has ONE panel: whoever opens it elsewhere calls `DockedPlugin::letGo`; the engine calls it before it unloads a plugin (engine patch `d4wnUnloads`). A panel is sized again only when its room changed (`Fit`): never ask it for its shape again, a pixel is lost each time.
@@ -115,9 +121,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Documents/D4WN: crash.txt (what it wanted to do, on which thread, every address on the stack that lies in a module), crash.dmp (for a debugger; stays there, the bug report does not take it along), d4wn.log (`PLUGIN: loading ...`, `opening the window of ...` before it happens). The build crashes D4WN on purpose (`--crashtest`) and reads them.
 - **Addictive Drums 2 (XLN 2.5.2)**: read from the dump of 14.3: on its own drawing thread it hands the NVIDIA driver a picture of 1236 x 736 from memory that is one line or one column short, at the scale 0.8519 that `DockedPlugin` had asked for. Now src/PluginFit.h (`plugfit::into`, test `plugfit`): foreign plugins get exact eighths and whole pixels only, else a taller zone (`heightWanted`) or OWN WINDOW; the log says size and scale. Check with real plugins: `--shot s.png 1 1580 900 x zoneplugins plugins=/folder`. Not confirmed on the real plugin yet; if it still crashes, read the scale in d4wn.log first.
 ## Open
-- IDEA, two mistakes found on 1 Jan 2027 (not fixed yet, no AI needed): "traurige Flaeche, bloss kein Schlagzeug" still switches Drums on (a part after kein / no / without / ohne must go off), and "double the tempo of 87" sets 87, not 174.
-  Also unknown to it: inflected German words (traurige, froehliche, melancholische) and the plural "shakern".
-- A local AI for IDEA and Ctrl+K: tested, NOT decided. Numbers, advice and the test kit: docs/AI-TEST.md. Qwen 3.5 9B understood 19 to 21 of 30 free sentences, D4WN alone 8.
+- "make it better" and the like say nothing in Ctrl+K: there is no plan for it yet.
 - **The fresh look at D4WN** (docs/plan/OVERHAUL.md, with pictures) is built, all four steps. 13.0: src/ui/NewTrack.h (+ TRACK, `askInput`), the shelf's right-click (`menuOf`; a plain click must never change the song), `followTrack`, `DockedPlugin::covered`. 13.1: TopBar (`recMore`, `chipMask`: what is on is seen), tabs NOTES / SOUND / MORE (`notesNow`, `openSound`, `takeClip`), `Inspector::heardSomething` (KEEP IT), BEGINNER (`toolShown`, `Tools::item`). The test counts the buttons: 41 and 32. (CONTROL ROOM, `ChannelRoom` in MixView.cpp, `TrackView::showSide`: the right side holds it or the INSTRUMENTS, never both; its strips are the mixer's `MixStrip` with `alone`. The right side of the MIX room is called MONITOR: speakers, loudness. CHORDS has its own tab and each instrument track a small synth in its header, `soundChip` / `pressSound`, KEYBOARD is `ui/PlayKeys.h`: wished for by users, wanted.) A new feature gets a place in a menu, not another button.
 - **PRO** is a button in the top bar (pink, between MIX and FILE): decided, do not hide it in a menu again. **OPEN MASTERING** is src/ui/MasterGate.h (picture as frames: `--shot n.png 2 1600 960 x city gatefilm`, /tmp/gate).
 - MasterPlugin::reset only sets a flag (`wipe`), the audio side empties: the limiter's queue ran in circles otherwise (robot, seed 778003).

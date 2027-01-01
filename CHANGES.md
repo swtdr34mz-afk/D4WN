@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Ctrl+K understands how people talk, in English and German: "the vocal sounds dull" opens ASSIST for it, "I can't hear the singer over the guitar", "the bass and the kick are fighting", "hats zu laut", "make the snare half as loud", "snare wieder mittig". It still shows what will happen before you press Enter, and it says which word it does not know
+- Ctrl+K: several commands in one sentence, also without a second verb: "bass louder and pad quieter". "It" and "them" mean the tracks you just named: "mute the bass and pan it left"
+- Ctrl+K fixed: "pan guitar hard left" goes all the way, "half the tempo" works, "turn the bass down to -12 db" sets -12 dB, and words like left or right inside a track's name are no command
+- IDEA: say what you do not want: "no drums", "ohne Bass und Drums". "Double the tempo of 87" is 174 now. A place or a scene is enough for the genre: "bassline from a Berlin basement", "beats to study to". And it knows many more words, with their endings: trauriger, Klavierakkorde, a-Moll, 8-bar
 
 ## 17.0
 - BEAT: with a synth open below, a click on a track's name brings that track's synth, as in TRACK. A click on one of the drums brings the drum machine. The next click on the same name folds the track, as before
