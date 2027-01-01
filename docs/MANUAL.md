@@ -92,6 +92,12 @@ its SEQ view) or D4WN's rack.
 
 **Drums on other keys**: another plugin's drums may begin on C3 instead of C1. **NOTES** beside RACKS moves all of them at once: the arrows an octave, the mouse wheel a semitone, a click for more (the first drum on any C, one key after the other, back to the usual notes). Right-click a lane: **Note it plays** sets a single one, **Notes of all drums** has the same as NOTES. D4WN remembers the notes for each plugin: a new BEAT track with it starts with them. The K1T and the linked SWTD machines keep their own.
 
+**K1T, MASTER** (bottom right in its panel): all lanes together through a filter and a compressor. It is part of the kit, not of the mix: saved with it, shared with it in a .k1t file.
+- **FILTER**: the middle is off. To the left the highs go, to the right the lows. **RESO** makes its edge whistle.
+- **COMP**: 0 is off, the further the denser. The lamps beside it show how much it takes away. **PUNCH** is how much of each hit gets through before it grabs: at 0 everything is flat and dense, turned up it snaps. **MIX** puts the kit without COMP beside it.
+- **ON** switches both off and on, to compare. Double-click a knob: back. Right-click: teach it to a knob on your controller. All of them can be automated, FILTER is made for it.
+- On an ERROR KIT lane, **LFO | VELOCITY** beside the word MASTER shows that lane's LFO. OWN TRACK takes the MASTER along.
+
 ## TRACK
 The arrangement with the **ARRANGER** lane (double-click: INTRO, VERSE, DROP ...; click: loop it; right-click:
 duplicate, move, rename, delete with everything in it) and the **CHORDS** lane (double-click: a chord; right-click:

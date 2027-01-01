@@ -2879,7 +2879,46 @@ private:
                         }
                     }
                     v.session.beatLane = 0;
+                    if (args.contains ("kitbus")) { k->master[kit::MA_FILTER]->setParameter (0.30f, sendNotification); k->master[kit::MA_COMP]->setParameter (0.6f, sendNotification); }
                     openPluginWindow (*k);
+                    if (args.contains ("kitmaster"))   /* self-test: MASTER (filter, compressor) is part of the kit */
+                    {
+                        auto wait = [] (int ms) { MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+                        auto val = [k] (int i) { return k->master[i]->getCurrentValue(); };
+                        String kitMasterTest (Session&);
+                        for (int m : { (int) kit::M_AKICK, (int) kit::M_EDRUM }) { k->setFlag (v.session.laneNote (0), "machine", m); wait (100); for (int i = 0; i < kit::NMASTER; ++i) k->master[i]->setParameter (kit::masterDefault (i), sendNotification); const auto bad = kitMasterTest (v.session); expect (bad.isEmpty(), ("K1T MASTER: " + bad).toRawUTF8()); }
+                        const String old = [&] { auto x = ValueTree::fromXml (k->kitText()); while (x.getNumProperties() > 0) x.removeProperty (x.getPropertyName (0), nullptr); return x.toXmlString(); }();
+                        k->master[kit::MA_FILTER]->setParameter (0.2f, sendNotification); k->master[kit::MA_COMP]->setParameter (0.7f, sendNotification); k->setMasterOn (false); wait (100);
+                        const auto text = k->kitText();
+                        expect (k->loadKitText (old) && val (kit::MA_FILTER) == 0.5f && val (kit::MA_COMP) == 0.0f && k->masterOn(), "K1T MASTER: a kit from before is neutral");
+                        expect (k->loadKitText (text) && std::abs (val (kit::MA_FILTER) - 0.2f) < 1e-4f && std::abs (val (kit::MA_COMP) - 0.7f) < 1e-4f && ! k->masterOn(), "K1T MASTER: the kit file brings it back");
+                        wait (100); v.session.stepBack (false); wait (150);
+                        expect (val (kit::MA_COMP) == 0.0f, "K1T MASTER: undo takes the knobs back");
+                        auto other = v.session.newKit (false); auto* ok2 = dynamic_cast<KitPlugin*> (other.get()); ok2->copyMaster (ValueTree::fromXml (text), nullptr);
+                        expect (std::abs (ok2->master[kit::MA_FILTER]->getCurrentValue() - 0.2f) < 1e-4f && ! ok2->masterOn(), "K1T MASTER: a lane on its own track takes it along");
+                        KitPlugin::Ptr ag = v.session.edit->getPluginCache().createNewPlugin (ok2->state.createCopy()); expect (dynamic_cast<KitPlugin*> (ag.get()) != nullptr && std::abs (dynamic_cast<KitPlugin*> (ag.get())->master[kit::MA_COMP]->getCurrentValue() - 0.7f) < 1e-4f, "K1T MASTER: the song keeps it");
+                        /* what one hears: four kicks through the plugin itself. Neutral and OFF are the same sound, the knobs are another one */
+                        {
+                            te::PluginInitialisationInfo inf; inf.sampleRate = 48000; inf.blockSizeSamples = 480;
+                            auto play = [&] (float fil, float comp, bool on) {
+                                auto np = v.session.newKit (false); auto* q = dynamic_cast<KitPlugin*> (np.get()); q->setFlag (36, "machine", (int) kit::M_AKICK);   /* (a new one each time: its voices begin alike) */
+                                q->master[kit::MA_FILTER]->setParameter (fil, sendNotification); q->master[kit::MA_COMP]->setParameter (comp, sendNotification); q->setMasterOn (on); q->initialise (inf); q->reset();
+                                AudioBuffer<float> all (2, 480 * 200), b (2, 480);
+                                for (int i = 0; i < 200; ++i)
+                                {
+                                    te::MidiMessageArray m; if (i % 50 == 0) m.addMidiMessage (MidiMessage::noteOn (1, 36, 1.0f), 0.0, te::MPESourceID());
+                                    q->applyToBuffer (te::PluginRenderContext (&b, 0, 480, &m, 0.0, { te::TimePosition::fromSeconds (i * 0.01), te::TimeDuration::fromSeconds (0.01) }, false, false, true, true));
+                                    for (int c = 0; c < 2; ++c) all.copyFrom (c, i * 480, b, c, 0, 480);
+                                }
+                                return all; };
+                            auto apart = [] (const AudioBuffer<float>& x, const AudioBuffer<float>& y) { float d = 0; for (int i = 0; i < x.getNumSamples(); ++i) d = jmax (d, std::abs (x.getSample (0, i) - y.getSample (0, i))); return d; };
+                            const auto plain = play (0.5f, 0, true), off = play (0.2f, 0.8f, false), filtered = play (0.15f, 0, true), pressed = play (0.5f, 0.8f, true);
+                            expect (plain.getMagnitude (0, 0, plain.getNumSamples()) > 0.1f, "K1T MASTER: the kick plays");
+                            expect (apart (plain, off) < 1e-6f, "K1T MASTER: OFF is the plain kit");
+                            expect (apart (plain, filtered) > 0.03f && apart (plain, pressed) > 0.05f, "K1T MASTER: one hears the filter and the compressor");
+                        }
+                        std::printf ("kitmaster: %s\n", selfTestFails == 0 ? "ok" : "FAILED");
+                    }
                     if (args.contains ("kit64")) v.session.stepClip()->getPattern (0).setNumNotes (64);
                     if (args.contains ("kitplay"))   /* with a sound card: the light runs under the steps; how much work is it? */
                     {
