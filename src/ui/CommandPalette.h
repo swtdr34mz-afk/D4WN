@@ -105,7 +105,7 @@ private:
         said.clear();
         const auto t = field.getText().trim();
         if (understand == nullptr) return;
-        if (t.isEmpty()) { said.add ({ Said::hint, "SAY IT", "group drums  |  duck bass to kick  |  mute vocals  |  reverb on the lead  |  tempo 128", false, {}, {} }); return; }
+        if (t.isEmpty()) { said.add ({ Said::hint, "SAY IT", "group drums  |  duck bass to kick  |  mute vocals  |  the vocal sounds dull  |  tempo 128", false, {}, {} }); return; }
         auto a = understand (t, picks);
         if (a.state == say::Answer::ready) said.add ({ Said::go, "DO IT", a.text, true, a.actions, {} });
         if (a.state == say::Answer::problem) said.add ({ Said::no, "NOT YET", a.text, false, {}, {} });

@@ -15,7 +15,7 @@ Keys: **Space** play/stop, **R** record, **C** metronome, **O** loop on / off, *
 
 Right-click **PLAY** or **STOP**: where the playhead goes. Each has its own answer: PLAY can pause, for example, while STOP goes back to the start.
 
-**Say it**: Ctrl+K takes sentences too, in English and German, without internet. *group kick, snare and hats* - *duck the bass to the kick* - *mute alles ausser drums* - *reverb on the vocals* - *tempo 124*. The first line says what will happen, **Enter** does it. Two tracks could be meant? Then you pick one, it never guesses. One **Ctrl+Z** takes the whole sentence back.
+**Say it**: Ctrl+K takes sentences too, in English and German, without internet. *group kick, snare and hats* - *duck the bass to the kick* - *mute alles ausser drums* - *reverb on the vocals* - *tempo 124*. Say it the way you talk: *the vocal sounds dull* opens ASSIST for it, *I can't hear the singer over the guitar*, *the bass and the kick are fighting*, *hats zu laut*, *mute the bass and pan the pad left*. The first line says what will happen, **Enter** does it. A word it does not know stands behind it. Two tracks could be meant? Then you pick one, it never guesses. One **Ctrl+Z** takes the whole sentence back.
 
 Autosave: every two minutes a copy; after a crash D4WN offers the song back.
 
@@ -129,7 +129,7 @@ Right-click the group: rename, colour, ungroup (the tracks stay).
 
 **Audio clips:** the squares in the top corners are the fades (drag them in), the dot in the middle is the clip's gain (drag up / down). Double-click one: back to none / 0 dB. Audio clips moved over each other crossfade by themselves.
 
-**IDEA** (tool bar) writes parts to start from, free and offline, every note editable. Type what you want in the line on top, "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", and press Enter, or pick the tags below: genre, parts, section, mood, energy, length, key. Both go together: the tags light up while you type, and words it does not know are shown.
+**IDEA** (tool bar) writes parts to start from, free and offline, every note editable. Type what you want in the line on top, "punk drums and bass, 8 bars", "sad grunge chords in e minor", "metal drums 160 bpm", and press Enter, or pick the tags below: genre, parts, section, mood, energy, length, key. Both go together: the tags light up while you type, and words it does not know are shown. *No drums* or *ohne Bass* leaves a part out, *double the tempo of 87* is 174, and a place or a scene is enough for the genre: *bassline from a Berlin basement*, *beats to study to*.
 It looks at the **track you are on**: a bass gets a bass line, drums a beat, a guitar or piano chords, a flute a melody. That part is written onto your track, behind what is there, for its own instrument; other parts get tracks of their own. No instrument picked: new tracks for all of it. With LOOP on the idea lands on the loop's first beat, or behind your last clip if something is there; without LOOP in the bar of the playhead.
 **Guitar music** (Rock, Hard Rock, Indie Rock, Punk, Grunge, Metal, Metalcore, Stoner Rock) has power chords, palm mutes and real drum beats, on LUFTGITARRE, BRUMMBÄR and BADUMTSSS if you have them. Bass, chords and melody follow your chord lane. Right-click IDEA: AGAIN, another one in its place.
 

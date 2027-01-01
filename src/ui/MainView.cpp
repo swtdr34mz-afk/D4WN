@@ -1299,7 +1299,13 @@ void MainView::openPalette()
     add ("KEYS", "Loop range: drag in the ruler", "", {});
     auto made = std::make_unique<CommandPalette> (c, [this] { MessageManager::callAsync ([this] { palette.reset(); grabKeyboardFocus(); }); });
     made->understand = [this, song = say::look (session)] (const String& t, const CommandPalette::Picks& p) { return say::understand (t, song, p); };
-    made->doIt = [this] (const std::vector<say::Action>& a, const String& what) { say::run (session, a, what); };
+    made->doIt = [this] (const std::vector<say::Action>& a, const String& what)
+    {
+        te::EditItemID ear; bool more = false; const auto all = session.tracks();
+        for (auto& x : a) if (x.verb != say::Verb::assist) more = true; else if (auto* t = all[x.tracks[0]]; t != nullptr && ! ear.isValid()) ear = t->itemID;
+        if (more) say::run (session, a, what);
+        for (auto* t : session.tracks()) if (ear.isValid() && t->itemID == ear) { openAssist (*t); break; }      /* "the vocal sounds dull" */
+    };
     made->type ({});
     palette = std::move (made);
     addAndMakeVisible (*palette);

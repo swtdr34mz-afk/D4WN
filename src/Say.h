@@ -33,10 +33,11 @@ struct Song
     juce::StringArray effects;            /* installed, by name */
     double bpm = 120;
     int selected = -1;
+    std::vector<int> last;                /* the tracks of the command before in the same sentence: what "it" means. Empty: the selected one */
     std::function<String (const String&)> genreOf;      /* the music IDEA hears in these words */
 };
 
-enum class Verb { group, ungroup, duck, unduck, mute, unmute, solo, unsolo, rename, tempo, reverb, delay, effect, volume, pan, select, remove, newAudio, newSynth, idea };
+enum class Verb { group, ungroup, duck, unduck, mute, unmute, solo, unsolo, rename, tempo, reverb, delay, effect, volume, pan, select, remove, newAudio, newSynth, idea, assist };
 enum DuckTo { toTempo, toKick, toBeat, toTrack };
 struct Action
 {
@@ -112,12 +113,12 @@ inline const std::vector<KindWord>& kindWords()
         { "perc", kPerc, true }, { "percs", kPerc, true }, { "percussion", kPerc, true }, { "tom", kPerc, false }, { "toms", kPerc, true }, { "shaker", kPerc, false },
         { "bass", kBass, false }, { "basses", kBass, true }, { "baesse", kBass, true }, { "bassline", kBass, false }, { "basslinie", kBass, false }, { "sub", kBass, false },
         { "lead", kLead, false }, { "leads", kLead, true }, { "melody", kLead, false }, { "melodie", kLead, false }, { "melodien", kLead, true },
-        { "vocals", kVocals, true }, { "vocal", kVocals, false }, { "vox", kVocals, true }, { "voice", kVocals, false }, { "voices", kVocals, true }, { "gesang", kVocals, true }, { "stimme", kVocals, false }, { "stimmen", kVocals, true },
+        { "vocals", kVocals, true }, { "vocal", kVocals, false }, { "vox", kVocals, true }, { "voice", kVocals, false }, { "voices", kVocals, true }, { "singers", kVocals, true }, { "singer", kVocals, false }, { "saenger", kVocals, false }, { "saengerin", kVocals, false }, { "gesang", kVocals, true }, { "stimme", kVocals, false }, { "stimmen", kVocals, true },
         { "guitar", kGuitar, false }, { "guitars", kGuitar, true }, { "gitarre", kGuitar, false }, { "gitarren", kGuitar, true },
         { "synth", kSynth, false }, { "synths", kSynth, true }, { "synthesizer", kSynth, false }, { "synthies", kSynth, true },
         { "pad", kPad, false }, { "pads", kPad, true }, { "flaeche", kPad, false }, { "flaechen", kPad, true },
         { "keys", kKeys, true }, { "piano", kKeys, false }, { "klavier", kKeys, false }, { "chords", kKeys, true }, { "akkorde", kKeys, true }, { "organ", kKeys, false }, { "orgel", kKeys, false },
-        { "strings", kStrings, true }, { "streicher", kStrings, true }, { "brass", kBrass, true }, { "blaeser", kBrass, true }, { "arp", kArp, false }, { "arps", kArp, true }, { "choir", kChoir, false }, { "chor", kChoir, false } };
+        { "strings", kStrings, true }, { "violin", kStrings, false }, { "geige", kStrings, false }, { "trumpet", kBrass, false }, { "trompete", kBrass, false }, { "streicher", kStrings, true }, { "brass", kBrass, true }, { "blaeser", kBrass, true }, { "arp", kArp, false }, { "arps", kArp, true }, { "choir", kChoir, false }, { "chor", kChoir, false } };
     return k;
 }
 
@@ -179,7 +180,7 @@ public:
                 return f;
             }
         struct Item { std::vector<int> t; bool many; String said; bool own; };
-        std::vector<Item> items; bool glued = false;      /* glued: the word before belongs to this one ("lead vocals") */
+        juce::StringArray passed; std::vector<Item> items; bool glued = false;      /* glued: the word before belongs to this one ("lead vocals") */
         for (size_t i = 0; i < w.size();)
         {
             if (w[i].w == "," || in (w[i].w, { "and", "und", "plus", "sowie" })) { glued = false; ++i; continue; }
@@ -188,7 +189,7 @@ public:
             for (size_t len = juce::jmin ((size_t) 6, w.size() - i); len >= 1 && ! hit; --len)
             {
                 String s; for (size_t k = 0; k < len; ++k) s << (k ? " " : "") << w[i + k].w;
-                if (len == 1 && filler (s)) break;
+                if (len == 1 && (filler (s) || (! song.last.empty() && pronoun (s)))) break;
                 std::vector<int> t; for (int k = 0; k < count(); ++k) if (joined (plain (at (k).name)).trim() == joined (s)) t.push_back (k);
                 const bool byName = ! t.empty();
                 if (t.empty()) for (int k = 0; k < count(); ++k) if (at (k).instrument.isNotEmpty() && plain (at (k).instrument) == s) t.push_back (k);
@@ -197,11 +198,18 @@ public:
                 if (t.empty()) continue;
                 /* "bass" is the name of one track, and there is another bass as well: that is a question, not an answer */
                 if (byName && len == 1) if (auto* kw = kindWord (s, false); kw != nullptr) { auto more = ofKind (*kw); if (kw->many && more.size() > t.size()) t = more; else if (! kw->many) for (int m : more) if (! has (t, m) && plain (at (m).name).startsWith (s)) t.push_back (m); }
+                if (byName && len == 1 && glued && ! items.empty() && ! items.back().own && kindWord (s, false) != nullptr)      /* "the synth lead", "vocals (lead)": what is both */
+                {
+                    std::vector<int> both; for (int k : items.back().t) if (has (t, k)) both.push_back (k);
+                    if (! both.empty()) { items.back().t = both; items.back().said << " " << s; ++i; hit = true; break; }
+                }
                 items.push_back ({ t, g >= 0 || (len == 1 && kindWord (s, false) != nullptr && kindWord (s, false)->many), s, ! (len == 1 && g < 0 && kindWord (s, false) != nullptr) }); i += len; hit = true; glued = ! items.back().own;
                 if (g >= 0 && i < w.size() && in (w[i].w, { "group", "gruppe" })) ++i;
             }
             if (hit) continue;
             const String s = w[i].w;
+            if (pronoun (s) && i > 0 && in (w[i - 1].w, { "in", "on" })) { ++i; continue; }      /* "everything with a voice in it" */
+            if (! song.last.empty() && pronoun (s)) { items.push_back ({ song.last, true, s, true }); ++i; glued = false; continue; }
             if (in (s, { "track", "tracks", "spur", "spuren", "channel", "channels", "kanal", "kanaele", "nr", "number", "nummer" }))
             {
                 if (i + 1 < w.size() && isNumber (w[i + 1].w))
@@ -219,14 +227,16 @@ public:
                 }
                 ++i; continue;
             }
+            if (in (s, { "both", "beide", "beiden" })) { everyone = true; ++i; continue; }
             if (in (s, { "all", "everything", "alle", "alles", "every" }))
             {
                 /* "all synths", "alle spuren", "everything" */
-                const bool more = i + 1 < w.size() && ! filler (w[i + 1].w) && ! in (w[i + 1].w, { ",", "tracks", "spuren", "channels", "track", "kanaele" }) && s != "everything" && s != "alles";
+                const bool with = i + 1 < w.size() && (in (w[i + 1].w, { "with", "mit" }) || (in (w[i + 1].w, { "on", "auf" }) && i + 2 < w.size() && ! isNumber (w[i + 2].w)));      /* "everything with a voice", "everything on the bass" */
+                const bool more = with || (i + 1 < w.size() && ! filler (w[i + 1].w) && ! in (w[i + 1].w, { ",", "tracks", "spuren", "channels", "track", "kanaele" }) && s != "everything" && s != "alles");
                 if (! more) { std::vector<int> t; for (int k = 0; k < count(); ++k) if (! at (k).fx) t.push_back (k); items.push_back ({ t, true, s, true }); glued = false; }
                 everyone = more; ++i; continue;
             }
-            if (in (s, { "this", "selected", "it", "diese", "diesen", "dieser", "ausgewaehlte", "ausgewaehlten", "gewaehlte", "aktuelle", "current" }))
+            if (in (s, { "this", "selected", "it", "diese", "diesen", "dieser", "ausgewaehlte", "ausgewaehlten", "gewaehlte", "aktuelle", "current", "es", "ihn", "those", "these" }))
             {
                 if (song.selected < 0) { f.note = "No track is selected"; return f; }
                 items.push_back ({ { song.selected }, true, s, true }); ++i; glued = false;
@@ -268,8 +278,13 @@ public:
                 if (nextPick < picks.size()) { items.push_back ({ picks[nextPick++], true, s, true }); ++i; glued = false; continue; }
                 f.question = "Did you mean"; for (int k : t) f.options.push_back ({ k }); return f;
             }
-            f.unknown = w[i].raw; return f;
+            /* "solo grad kick und bass": a word in passing. "mute the cello", "kick and cello": that was meant as a track */
+            const bool meant = (i > 0 && in (w[i - 1].w, { ",", "and", "und", "the", "my", "a", "an", "der", "die", "das", "den", "dem", "mein", "meine", "meinen" })) || (i + 1 < w.size() && in (w[i + 1].w, { ",", "and", "und" })) || w.size() == 1;
+            if (strict || meant) { f.unknown = w[i].raw; return f; }
+            passed.add (w[i].raw); ++i;
         }
+        if (items.empty() && ! passed.isEmpty()) { f.unknown = passed[0]; return f; }
+        ignored.addArray (passed);
         for (auto& it : items)
         {
             if (it.t.size() > 1 && ! it.many)
@@ -287,11 +302,18 @@ public:
     static bool filler (const String& s)
     {
         return in (s, { "the", "a", "an", "my", "please", "bitte", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einer", "einem", "mein", "meine", "meinen", "meiner", "meinem", "mal", "doch", "jetzt", "now", "just",
-                        "of", "on", "to", "for", "in", "from", "at", "by", "with", "auf", "von", "vom", "zu", "zum", "zur", "im", "ins", "am", "an", "fuer", "mit", "bei", "beim", "aus", "is", "sound", "s", "so", "bit", "bisschen", "etwas", "little", "some", "them", "me", "mir", "track's", "wieder", "again", "nur", "only", "um", "up", "down", "mach", "mache", "machen", "make", "set", "setze", "stelle", "stell", "turn", "schalte", "schalten", "put", "add", "give", "gib", "let", "lass" });
+                        "of", "on", "to", "for", "in", "from", "at", "by", "with", "auf", "von", "vom", "zu", "zum", "zur", "im", "ins", "am", "an", "fuer", "mit", "bei", "beim", "aus", "is", "sound", "s", "so", "bit", "bisschen", "etwas", "little", "some", "them", "me", "mir", "track's", "wieder", "again", "nur", "only", "um", "up", "down", "mach", "mache", "machen", "make", "set", "setze", "stelle", "stell", "turn", "schalte", "schalten", "put", "add", "give", "gib", "let", "lass",
+                        /* how people talk around a command */
+                        "i", "ich", "you", "du", "we", "wir", "man", "can", "could", "kannst", "koennen", "would", "want", "wanna", "will", "moechte", "need", "brauche", "should", "soll", "sollen", "sollte", "has", "have", "hat", "are", "ist", "sind", "be", "sein", "klingt", "klingen", "sounds",
+                        "also", "auch", "too", "noch", "very", "sehr", "really", "richtig", "total", "ganz", "way", "right", "kurz", "quick", "gerade", "komplett", "completely", "slightly", "leicht", "lot", "lots", "viel", "there", "da", "hier", "here", "over", "off",
+                        "take", "nimm", "nehme", "move", "push", "pull", "bring", "schiebe", "ziehe", "drauf", "drueber", "dran", "rein", "raus", "away", "ab", "nerven", "nervt", "annoying", "sitzen", "side", "seite", "gar", "moment", "while", "weile",
+                        "pls", "plz", "like", "about", "etwa", "ungefaehr", "ca", "grad", "halt", "eben", "einfach", "mal", "mega", "super", "bro", "aufs", "onto", "dont", "don't", "lets", "let's", "mich", "entirely", "totally" });
     }
+    static bool pronoun (const String& s) { return in (s, { "it", "them", "those", "these", "they", "both", "es", "sie", "ihn", "ihm", "ihr", "ihnen", "beide", "beiden", "diese" }); }
     static bool has (const std::vector<int>& v, int x) { return std::find (v.begin(), v.end(), x) != v.end(); }
     bool allAsked() const { return nextPick >= picks.size(); }
     bool missing = false; unsigned insideRack = 0;
+    bool strict = false; juce::StringArray ignored;      /* words that are no track and stand where none would: left out, and the preview says so */
     size_t nextPick = 0;
 
 private:
