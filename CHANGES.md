@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Mac: DICHT, HEXER and PILSNER-23 stand under DRUM as Audio Units too, not under SYNTH <!-- no-announce -->
 
 ## 17.2
 - Mac: 4AM, K1T, EXTERNAL SYNTH, STIMMBRUCH and the note and body effects are sharp on Retina screens now. Their panels were drawn in half the resolution, all text looked blurry. The same on Windows with a scaled screen (125 %, 150 % ...)

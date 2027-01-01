@@ -3300,6 +3300,7 @@ private:
                                  { "FLUEGELSCHLAG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KLAPPERSCHLANGE", "swtdr34mz", "Instrument|Drum", true, 1 }, { "SAITENSPRUNG", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEILANDZACK", "swtdr34mz", "Instrument|Synth", true, 1 }, { "HEISSE LUFT", "swtdr34mz", "Instrument|Synth", true, 1 }, { "KAVIAR", "swtdr34mz", "Instrument|Synth", true, 1 }, { "PEQUOD", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "WUESTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 }, { "W\xc3\x9cSTENWIND", "swtdr34mz", "Instrument|Synth", true, 1 },
                                  { "OASE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "F1VE", "swtdr34mz", "Instrument|Synth", true, 0 }, { "DICHT", "swtdr34mz", "Instrument|Drum", true, 2 },
+                                 { "DICHT", "swtdr34mz", "Synth", true, 2 }, { "HEXER", "swtdr34mz", "Synth", true, 2 }, { "PILSNER-23", "swtdr34mz", "Synth", true, 2 }, { "DAMPF", "swtdr34mz", "Synth", true, 2 },   /* (as Audio Units) */
                                  { "HERZRASEN", "swtdr34mz", "Instrument|Synth", true, 2 }, { "Some Grand", "Else", "Instrument|Piano", true, 1 }, { "Some Bass", "Else", "Instrument|Synth", true, 0 }, { "TIMEZONE", "swtdr34mz", "Fx|Reverb", false, 3 } };
                 const char* const names[] = { "SYNTH", "INSTR", "DRUM", "FX" };
                 bool ok = true; int uid = 991000;
