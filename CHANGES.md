@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 17.2
 - Mac: 4AM, K1T, EXTERNAL SYNTH, STIMMBRUCH and the note and body effects are sharp on Retina screens now. Their panels were drawn in half the resolution, all text looked blurry. The same on Windows with a scaled screen (125 %, 150 % ...)
 - Mac: D4WN keeps its own inner functions to itself now. Plugins of other makers that are built with the same toolkit could run D4WN's version instead of their own and take D4WN down with them
 
