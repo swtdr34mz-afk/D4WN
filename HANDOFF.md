@@ -67,7 +67,7 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - Seen on the way, not touched: `ExternalPlugin::createEditor` makes the ENGINE's AudioProcessorEditorContentComp, so ours in PluginWindow.h (`fitToScreen`, `restoreEditorSize`) is never used for a window of its own.
 - Self-test `photos plugins=/folder`, in every pull request's build with free plugins; the photos are in the build's files (shots/photos).
 
-- Mac, panels on the graphics card and Audio Units v3: `fromOwnWindow` reads D4WN's OWN window (CGWindowListCreateImage, no question from macOS for that; never ScreenCaptureKit, any call to it asks). Not from macOS 27 on.
+- Mac, panels on the graphics card and Audio Units v3: `fromOwnWindow` reads D4WN's OWN window (CGWindowListCreateImage, no question from macOS for that; never ScreenCaptureKit, any call to it asks). Not from macOS 27 on. The Mac build tries it with a panel on the graphics card and counts macOS's questions (0 on 1.1.2027); not seen on a user's Mac yet.
 
 ## ONE PLUGIN, TWO FORMATS; FORGET; WAVE ON A LAPTOP (1.1.2027, two users' reports)
 - `pick` in Session.cpp: ours once (`formatRank`: VST3, AU, LV2; one hidden by hand comes last), others both with `formatIfTwice`. Test in `shelves`.
