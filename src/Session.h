@@ -665,6 +665,10 @@ public:
 public:
     /* LEARN: a knob in a plugin + a knob on the controller = they belong together (saved with the track) */
     void startKnobLearn (te::Plugin* p = nullptr, te::AutomatableParameter* known = nullptr);
+    void stopKnobLearn();
+    te::AutomatableParameter* learningNow() const { return knobLearn ? learnParam.get() : nullptr; }
+    int knobOf (te::AutomatableParameter&) const;   /* which of the controller's 8 knobs turns it now, -1: none */
+    String taughtName (int i) const;                 /* what LEARN put on the controller's knob i on this track, "": nothing */
     void forgetLearnedKnobs();
     bool knobsToPlugin() const;          /* the controller knobs go to the plugin (its MIDI learn) - or D4WN picks */
     void setKnobsToPlugin (bool);

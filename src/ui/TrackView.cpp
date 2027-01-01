@@ -2411,11 +2411,11 @@ struct RemoteTab : Component, private Timer
         {
             auto cell = Rectangle<int> (r.getX() + (i % 4) * cw, r.getY() + (i / 4) * 48, cw - 8, 42).toFloat();
             g.setColour (theme::dark (0xff15171b)); g.fillRoundedRectangle (cell, 5);
-            const String learned = t != nullptr ? t->state.getProperty ("d4wnKnob" + String (i)).toString() : String();
+            const String learned = s.taughtName (i);
             const int v = sf.knobValue[(size_t) i].load();
             g.setColour (GLOW.withAlpha (0.8f)); g.fillRect (cell.removeFromBottom (3).withWidth (cell.getWidth() * jlimit (0, 127, v) / 127.0f));
             print (g, String (i + 1), cell.removeFromLeft (26), Justification::centred, 14.0f, GLOW);
-            print (g, learned.isNotEmpty() ? "LEARNED: " + learned.fromFirstOccurrenceOf ("|", false, false) : String ("follows the selection"),
+            print (g, learned.isNotEmpty() ? "LEARNED: " + learned.toUpperCase() : String ("follows the selection"),
                    cell.reduced (4, 0), Justification::centredLeft, 10.5f, learned.isNotEmpty() ? TEXT : DIM);
         }
     }

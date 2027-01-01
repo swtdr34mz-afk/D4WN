@@ -359,6 +359,7 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_crackle COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1580 900 x crackle WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_templates COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x templates WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_notes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x notetools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_4am COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x fouramtest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # notes lie where they were played. Linux only: ALSA's null device is a sound card that runs without one
     if (UNIX AND NOT APPLE)
