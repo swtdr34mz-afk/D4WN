@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- K1T has a MASTER now: all lanes together through a filter and a compressor, at the bottom right of its panel. FILTER is one knob, the middle is off, to the left the highs go, to the right the lows. COMP holds the kit together, PUNCH says how much of each hit gets through first, MIX puts the dry kit beside it
+- K1T: MASTER belongs to the kit. It is saved with it, goes along when you share a kit (.k1t), can be automated, and a right-click teaches a knob to your controller. Songs and kits from before sound exactly the same
 
 ## 17.5
 - Fixed: hardware on D4WN's MIDI clock fell behind when you picked another track while the song played, and only STOP and PLAY brought it back. The clock lost ticks each time something in the song was rebuilt: another track, a new effect, a send. Now it goes on without a gap
