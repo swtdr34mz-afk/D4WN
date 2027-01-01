@@ -4,6 +4,14 @@
 - K1T has a MASTER now: all lanes together through a filter and a compressor, at the bottom right of its panel. FILTER is one knob, the middle is off, to the left the highs go, to the right the lows. COMP holds the kit together, PUNCH says how much of each hit gets through first, MIX puts the dry kit beside it
 - K1T: MASTER belongs to the kit. It is saved with it, goes along when you share a kit (.k1t), can be automated, and a right-click teaches a knob to your controller. Songs and kits from before sound exactly the same
 
+## 17.5
+- Fixed: hardware on D4WN's MIDI clock fell behind when you picked another track while the song played, and only STOP and PLAY brought it back. The clock lost ticks each time something in the song was rebuilt: another track, a new effect, a send. Now it goes on without a gap
+- + TRACK > AUDIO INPUT (it was called MIC / GUITAR): MONO and STEREO are two pages now. Before, the stereo pairs stood behind all the single inputs, and on a big interface some or all of them were missing
+- Fixed: after changing to another audio interface the inputs and outputs of the one before stayed in the lists, some of them twice
+
+## 17.4
+- BEAT: a track folds in and out with the little arrow before its name only. A click on the name selects the track and brings its synth, nothing jumps any more. Shift+click on the arrow folds every track
+
 ## 17.3
 - Mac: DICHT, HEXER and PILSNER-23 stand under DRUM as Audio Units too, not under SYNTH <!-- no-announce -->
 

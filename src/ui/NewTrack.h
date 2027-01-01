@@ -16,8 +16,10 @@ public:
 
     explicit NewTrackCard (Session& se) : s (se)
     {
-        for (auto* b : { &list, &rec, &ready, &setup }) { addChildComponent (*b); b->textHeight = 13.0f; }
+        for (auto* b : { &list, &rec, &ready, &setup, &mono, &stereo, &more }) { addChildComponent (*b); b->textHeight = 13.0f; }
         rec.light = theme::REC;
+        for (auto* b : { &mono, &stereo }) { const bool pair = b == &stereo; b->light = colourOf (mic); b->isOn = [this, pair] { return pairs == pair; }; b->onClick = [this, pair] { showPairs (pair); }; }
+        more.onClick = [this] { first = first + most() < (int) ins.size() ? first + most() : 0; repaint(); };
         list.onClick = [this] { gone ([f = onList] { if (f) f(); }); };
         ready.onClick = [this] { gone(); };
         setup.onClick = [this] { gone ([f = onSetup] { if (f) f(); }); };
@@ -40,12 +42,15 @@ public:
     {
         track = t.itemID; name = t.getName(); asking = true;
         s.audioInputs();       /* (opens them) */
+        first = 0; pairs = s.inputOf (t).isNotEmpty() && ! s.isMonoInput (s.inputOf (t));
         look();
         list.setVisible (false);
         startTimerHz (30);
         resized(); repaint();
     }
     bool asksInput() const { return asking; }
+    /* a microphone is one input, a synth or a mixer two. Each has its page: on a big interface the pairs were not seen behind all the single ones */
+    void showPairs (bool b) { pairs = b; first = 0; look(); resized(); repaint(); }
     int numInputs() const { return (int) ins.size(); }
     float levelOf (int i) const { return ins[(size_t) i]->level; }
     String inputName (int i) const { return ins[(size_t) i]->name; }
@@ -62,6 +67,10 @@ public:
         if (! asking) { list.setBounds (c.removeFromBottom (32).withSizeKeepingCentre (300, 32)); return; }
         auto row = c.removeFromBottom (44);
         const bool any = ! ins.empty();
+        mono.setVisible (! known.empty()); stereo.setVisible (! known.empty()); more.setVisible ((int) ins.size() > most());
+        auto head = card().reduced (24, 14).removeFromTop (26);
+        stereo.setBounds (head.removeFromRight (84)); head.removeFromRight (8); mono.setBounds (head.removeFromRight (84));
+        more.setBounds (row.removeFromRight (90));
         rec.setVisible (any); ready.setVisible (true); setup.setVisible (! any);
         rec.setBounds (row.removeFromLeft (200)); if (any) row.removeFromLeft (12);
         if (! any) { row = row.withX (c.getX()); setup.setBounds (row.removeFromLeft (200)); row.removeFromLeft (12); }
@@ -77,8 +86,8 @@ public:
         auto r = c.reduced (24, 18);
         if (asking) { paintInputs (g, r); return; }
         print (g, "+ TRACK", r.removeFromTop (20), Justification::centredLeft, 14.0f, GLOW);
-        static const char* names[] = { "SYNTH", "DRUMS", "MIC / GUITAR", "EXTERNAL SYNTH" };
-        static const char* subs[] = { "The 4AM, ready to play", "The K1T, its steps are open", "Asks for the input, then it records", "A real one, on a MIDI port" };
+        static const char* names[] = { "SYNTH", "DRUMS", "AUDIO INPUT", "EXTERNAL SYNTH" };
+        static const char* subs[] = { "The 4AM, ready to play", "The K1T, its steps are open", "Mic, guitar, synth: mono or stereo", "A real one, on a MIDI port" };
         for (int i = 0; i < 4; ++i)
         {
             const auto b = tile (i).toFloat();
@@ -101,7 +110,7 @@ public:
     void mouseDown (const MouseEvent& e) override
     {
         const int h = at (e.getPosition());
-        if (h >= 0) { if (asking) pick (h); else choose (h); }
+        if (h >= 0) { if (asking) pick (first + h); else choose (h); }
         else if (! card().contains (e.getPosition())) gone();
     }
     bool keyPressed (const KeyPress& k) override
@@ -128,12 +137,14 @@ public:
         if (! getLocalBounds().contains (c)) return "the card is bigger than the window";
         for (int i = 0; ! asking && i < 4; ++i) if (! c.contains (tile (i)) || tile (i).getHeight() < 60 || tile (i).intersects (list.getBounds())) return "tile " + String (i);
         for (int i = 0; asking && i < jmin ((int) ins.size(), most()); ++i) if (! c.contains (inputRow (i)) || inputRow (i).intersects (ready.getBounds())) return "input " + String (i);
+        if (asking && mono.isVisible() && (! c.contains (stereo.getBounds()) || ! c.contains (mono.getBounds()) || mono.getBounds().intersects (inputRow (0)) || (more.isVisible() && more.getBounds().intersects (ready.getBounds())))) return "MONO, STEREO or MORE";
         return {};
     }
 
 private:
     Session& s;
-    CapButton list { "THE WHOLE LIST ...", 981 }, rec { "REC", 982 }, ready { "NOT YET", 983 }, setup { "SETUP > AUDIO", 984 };
+    CapButton list { "THE WHOLE LIST ...", 981 }, rec { "REC", 982 }, ready { "NOT YET", 983 }, setup { "SETUP > AUDIO", 984 }, mono { "MONO", 985 }, stereo { "STEREO", 986 }, more { "MORE ...", 987 };
+    bool pairs = false; int first = 0;      /* which page of the inputs */
     int hover = -1;
     bool asking = false;
     te::EditItemID track;
@@ -154,7 +165,7 @@ private:
     int at (Point<int> p) const
     {
         for (int i = 0; ! asking && i < 4; ++i) if (tile (i).contains (p)) return i;
-        for (int i = 0; asking && i < jmin ((int) ins.size(), most()); ++i) if (inputRow (i).contains (p)) return i;
+        for (int i = 0; asking && i < jmin ((int) ins.size() - first, most()); ++i) if (inputRow (i).contains (p)) return i;
         return -1;
     }
     static Colour colourOf (int i) { return i == synth ? theme::GLOW : i == drums ? theme::trackColour (1) : i == mic ? Colour (0xffffb545) : Colour (0xffff8a3c); }
@@ -181,19 +192,18 @@ private:
     {
         letGo();
         known = devices();
-        for (bool mono : { true, false })
             for (auto* w : known)
-                if ((w->getChannelSet().size() == 1) == mono)
+                if ((w->getChannelSet().size() != 1) == pairs)
                 {
                     ins.push_back (std::make_unique<In>());
-                    auto& i = *ins.back(); i.dev = w; i.name = w->getName(); i.mono = mono;
+                    auto& i = *ins.back(); i.dev = w; i.name = w->getName(); i.mono = ! pairs;
                     w->levelMeasurer.addClient (i.client);
                 }
     }
     void timerCallback() override
     {
         if (te::findTrackForID (*s.edit, track) == nullptr) { gone(); return; }      /* (undone, or another song) */
-        if (devices() != known) { look(); resized(); }
+        if (devices() != known) { first = 0; look(); resized(); }
         for (auto& i : ins)
         {
             float db = -100.0f;
@@ -207,17 +217,18 @@ private:
         using namespace theme;
         const Colour amber = colourOf (mic);
         print (g, name, r.removeFromTop (20), Justification::centredLeft, 14.0f, amber);
-        print (g, ins.empty() ? "No input found. Is the interface plugged in?" : "Which input is it? Make a sound: the one that moves.", r.removeFromTop (28), Justification::centredLeft, 15.0f, TEXT);
+        print (g, ins.empty() ? (known.empty() ? "No input found. Is the interface plugged in?" : pairs ? "This interface has no pair of inputs." : "This interface has no single inputs.") : "Which input is it? Make a sound: the one that moves.", r.removeFromTop (28), Justification::centredLeft, 15.0f, TEXT);
         auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, track));
         const String now = t != nullptr ? s.inputOf (*t) : String();
-        for (int i = 0; i < jmin ((int) ins.size(), most()); ++i)
+        for (int k = 0; k < jmin ((int) ins.size() - first, most()); ++k)
         {
-            const auto b = inputRow (i).toFloat();
+            const int i = first + k;
+            const auto b = inputRow (k).toFloat();
             const bool on = ins[(size_t) i]->name == now;
             g.setColour (on ? amber.withAlpha (0.12f) : theme::dark (0xff0b0c0f)); g.fillPath (chamfer (b, 7));
-            g.setColour (on ? amber : i == hover ? TEXT.withAlpha (0.5f) : LINE_HI); g.strokePath (chamfer (b.reduced (0.5f), 7), PathStrokeType (on ? 1.6f : 1.0f));
+            g.setColour (on ? amber : k == hover ? TEXT.withAlpha (0.5f) : LINE_HI); g.strokePath (chamfer (b.reduced (0.5f), 7), PathStrokeType (on ? 1.6f : 1.0f));
             auto in = b.reduced (12, 0);
-            const auto bar = in.removeFromRight (jmin (150.0f, in.getWidth() * 0.4f)).withSizeKeepingCentre (jmin (150.0f, in.getWidth()), 6.0f);
+            const auto bar = in.removeFromRight (jmin (150.0f, in.getWidth() * 0.4f)).withSizeKeepingCentre (jmin (150.0f, b.getWidth() * 0.38f), 6.0f);
             print (g, ins[(size_t) i]->name + (ins[(size_t) i]->mono ? "" : "   STEREO"), in.withTrimmedRight (8), Justification::centredLeft, 13.0f, on ? TEXT : TEXT.withAlpha (0.75f));
             g.setColour (Colour (0xff151b20)); g.fillRect (bar);
             const float v = ins[(size_t) i]->level;
