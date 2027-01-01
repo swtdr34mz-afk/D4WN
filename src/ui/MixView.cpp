@@ -255,6 +255,19 @@ public:
     }
     /* PRE and WAVE open and close on all channels together, so the lines stay at one height */
     static bool open (Session& s, const char* what) { return s.uiSetting (String ("mix.") + what, String (what) == "wave" ? 1 : 0) != 0; }
+    /* a click on the word opens or closes what one sees, not what was wanted: on a low screen WAVE was "on" without room, and a click did nothing.
+       2: asked for by hand, then the others make room. PRE goes before it; if there is no room at all, D4WN says so */
+    void pressFold (const String& what)
+    {
+        const bool pre = what == "pre", close = pre ? preOpen : waveOpen;
+        s.setUiSetting ("mix." + what, close ? 0 : pre ? 1 : 2);
+        MessageManager::callAsync ([me = Component::SafePointer<MixStrip> (this), pre, close] {
+            if (me == nullptr || ! me->onLayout) return;
+            me->onLayout();
+            if (me == nullptr || close || (pre ? me->preOpen : me->waveOpen)) return;
+            if (! pre && me->preOpen) { me->s.setUiSetting ("mix.pre", 0); me->onLayout(); }
+            if (me != nullptr && ! (pre ? me->preOpen : me->waveOpen)) me->s.say (String (pre ? "PRE" : "WAVE") + " needs a taller window"); });
+    }
     void demoWave()
     {
         if (t == nullptr) return;
@@ -453,6 +466,17 @@ public:
         const bool tight = t == nullptr && ! compact && getHeight() < 540;   /* the master in a low window: no empty row, a smaller pan - room for COMP under OPEN MASTERING */
         const int above = tight && simple ? 4 + 34 + 2 + 4 : 4 + 24 + (assistHere() ? 24 : 0) + (compact ? 34 : 44) + 6;   /* what must fit over it: M/S, ASSIST, pan */
         faderH = jmin (faderH, jmax (90, r.getHeight() - above));
+        /* WAVE was clicked on a screen that is not tall enough for everything (a laptop): the fader gets shorter for it, then GATE and PUMP go too (the inspector
+           has them), then the line with the instrument (it is the first insert then). The same sums on every strip, the MASTER as well, so the faders stay side by side */
+        lessDyn = lessInst = false;
+        if (! compact && ! simple && s.uiSetting ("mix.wave", 1) == 2)
+        {
+            const int rowP = dyn.pitch, need = (headH + 22 + 4) + (headH + 4) + (headH + 2 * slotH + 8) + (headH + waveLeast + 4) + (headH + 4 + 28 + 4 + 4 * rowP + 3 + 4) + (headH + 2 * rowP + 2 + 4) + 2;
+            const int most = r.getHeight() - 4 - 24 - 44 - 6 - need;      /* the fader, with all that above it */
+            if (most >= 150) faderH = jmin (faderH, most);
+            else for (int spare : { 2 * rowP, 2 * rowP + headH + 26 })
+                if (most + spare >= 110 && ! lessDyn) { faderH = jmin (faderH, most + spare); lessDyn = true; lessInst = spare > 2 * rowP; }
+        }
         fader.setBounds (r.removeFromBottom (faderH).withTrimmedRight (compact ? 14 : 20));
         r.removeFromBottom (4);
         if (! compact && ! simple) for (Component* c : { (Component*) &eq, (Component*) &dyn }) c->setVisible (! low);
@@ -499,8 +523,8 @@ public:
             const int insMin = headH + 2 * slotH + 6, instH = headH + 22 + 4, sendsH = headH + 2 * rowP + 4;
             const int chanBase = headH + 4 + 46 + 4 + rowP + 4;
             useSends = A >= insMin + chanBase + sendsH;
-            useDyn = A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP;
-            useInst = t == nullptr || A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP + instH;   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
+            useDyn = ! lessDyn && A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP;
+            useInst = t == nullptr || (! lessInst && (lessDyn || A >= insMin + chanBase + sendsH + (ChannelRows::pumpRow) * rowP + instH));   /* (OPEN MASTERING stays: on a MacBook's screen it was gone) */
             dyn.only = useDyn ? -1 : jmin ((int) ChannelRows::compRow, all - 1);
             segInst = useInst ? seg (headH + 22) : Rectangle<int>();
             sendRows.setVisible (useSends && hasSends());
@@ -514,17 +538,19 @@ public:
             preRows.setVisible (t != nullptr && preOpen);
             if (preOpen) preRows.setBounds (segPre.withTrimmedTop (headH + 2).reduced (3, 0));
             const int fixed = headH + 4 + 4 + rowsH + 4 + sH + 8;
-            const int eqH = jlimit (28, 124, (r.getHeight() - fixed - (headH + 3 * slotH)) * 2 / 3);
+            const bool asked = s.uiSetting ("mix.wave", 1) == 2;
+            int eqH = jlimit (28, 124, (r.getHeight() - fixed - (headH + 3 * slotH)) * 2 / 3);
+            if (asked) eqH = jlimit (28, eqH, r.getHeight() - (headH + 4 + 4 + rowsH + 3) - sH - (useSends ? 8 : 4) - (headH + 2 * slotH + 4) - 4 - (headH + waveLeast));
             const int chanH = headH + 4 + eqH + 4 + rowsH + 3;
             int insH = jmax (headH + 2 * slotH + 4, r.getHeight() - chanH - sH - (useSends ? 8 : 4));   /* room for the instrument and + INSERT */
             /* WAVE: what the inserts don't need on a tall screen */
             waveOpen = false;
             int waveH = 0;
-            if (insH - headH - 4 >= headH + 4 * slotH + 4)
+            if (insH - headH - 4 >= headH + 2 * slotH + 4)      /* (its word is there wherever it can be: without it nobody knew that there is a wave) */
             {
                 const bool want = open (s, "wave");
-                for (int n : { 8, 6, 4 })
-                    if (const int left = insH - (headH + n * slotH + 4) - 4; want && ! waveOpen && left >= headH + (n == 8 ? 160 : 70)) { waveOpen = true; waveH = left; }
+                for (int n : { 8, 6, 4, 3, 2 })
+                    if (const int left = insH - (headH + n * slotH + 4) - 4; want && ! waveOpen && (n >= 4 || asked) && left >= headH + (n == 8 ? 160 : waveLeast)) { waveOpen = true; waveH = left; }
                 if (! waveOpen) waveH = headH;
                 insH -= waveH + 4;
             }
@@ -545,8 +571,8 @@ public:
         }
     }
 
-    bool useInst = true, useDyn = true, useSends = true, hasPrint = false, low = false;
-    static constexpr int headH = 15;
+    bool useInst = true, useDyn = true, useSends = true, hasPrint = false, low = false, lessDyn = false, lessInst = false;
+    static constexpr int headH = 15, waveLeast = 60;
     Rectangle<int> segInst, segIns, segChan, segSends, segPre, segWave;
     bool preOpen = false, waveOpen = false;
     /* a section that opens and closes: its line with a small arrow */
@@ -898,8 +924,7 @@ public:
         for (auto* what : { "pre", "wave" })
             if (t != nullptr && (String (what) == "pre" ? segPre : segWave).withHeight (headH).contains (e.getPosition()))
             {
-                s.setUiSetting (String ("mix.") + what, open (s, what) ? 0 : 1);
-                later ([] (MixStrip& m) { if (m.onLayout) m.onLayout(); });
+                pressFold (what);
                 return;
             }
         if (t != nullptr && e.y > getHeight() - nameH())
@@ -976,6 +1001,26 @@ public:
 
 public:
     std::function<void()> onOpenMastering;
+    /* WAVE at this height (PRO): its word is there, each click does what one sees. "": all good */
+    String waveTest()
+    {
+        auto press = [this] { const auto p = segWave.withHeight (headH).getCentre().toFloat(); const auto src = Desktop::getInstance().getMainMouseSource();
+            mouseDown (MouseEvent (src, p, ModifierKeys (ModifierKeys::leftButtonModifier), 0, 0, 0, 0, 0, this, this, Time::getCurrentTime(), p, Time::getCurrentTime(), 1, false)); MessageManager::getInstance()->runDispatchLoopUntil (80); };
+        const int had = s.uiSetting ("mix.wave", 1), pre = s.uiSetting ("mix.pre", 0); String bad;
+        s.setUiSetting ("mix.wave", 1); s.setUiSetting ("mix.pre", 0); if (onLayout) onLayout();
+        if (segWave.isEmpty()) bad = "the word WAVE is not there";
+        else
+        {
+            if (waveOpen) press();
+            if (waveOpen) bad = "open, a click does not close it";
+            press(); if (bad.isEmpty() && ! (waveOpen && tube.isVisible() && tube.getHeight() >= waveLeast - 6)) bad = "a click does not open it";
+            if (bad.isEmpty() && (numSlots < 2 || fader.getHeight() < 110 || eq.getHeight() < 28 || segIns.intersects (segWave) || segWave.intersects (segChan) || segChan.getBottom() > pan.getY() || (! segSends.isEmpty() && segSends.getBottom() > pan.getY()))) bad = "open, but it does not fit";
+            press(); if (bad.isEmpty() && waveOpen) bad = "the next click does not close it";
+            s.setUiSetting ("mix.pre", 1); if (onLayout) onLayout(); press(); if (bad.isEmpty() && ! waveOpen) bad = "with PRE open a click does not open it";
+        }
+        s.setUiSetting ("mix.wave", had); s.setUiSetting ("mix.pre", pre); if (onLayout) onLayout();
+        return bad;
+    }
     bool foldTest()      /* PRE clicked twice, as the mouse does it (PRO, a tall window) */
     {
         if (segPre.isEmpty()) return false;
@@ -1443,6 +1488,7 @@ StringArray MixView::selfCheck()
     resized();
     return bad;
 }
+String MixView::waveTest() { return strips.isEmpty() ? String ("no channel") : strips[0]->waveTest(); }
 bool MixView::foldTest() { return ! strips.isEmpty() && strips[0]->foldTest(); }
 void MixView::place (bool inMix, bool elsewhere)
 {

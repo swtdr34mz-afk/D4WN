@@ -16,11 +16,16 @@ inline int ideaTest (MainView& v)
 
     struct T { const char* text; const char* genre; uint32 parts; int bars, bpm, key, section; const char* lost; };
     const T typed[] = {
+        /* ruled out, doubled, a place instead of a name, endings, one word for two things */
+        { "house chords, no drums", "House", ch, 4, 0, -1, -1, "" }, { "bass and lead, ohne Bass", "Techno", ld, 4, 0, -1, -1, "" }, { "traurige Flaeche, bloss kein Schlagzeug", "Techno", 0, 4, 0, -1, -1, "" }, { "house, no trance", "House", 0, 4, 0, -1, -1, "" },
+        { "no intro please, trance, but not too fast", "Trance", 0, 4, 0, -1, -1, "" }, { "not only drums but bass too", "Techno", dr | bs, 4, 0, -1, -1, "" }, { "jungle drums, double the tempo of 87", "Drum & Bass", dr, 4, 174, -1, -1, "" }, { "hip hop, halb so schnell wie 170", "Hip-Hop", 0, 4, 85, -1, -1, "" },
+        { "metal double bass drums 180", "Metal", dr, 4, 180, -1, -1, "" }, { "Basslinie aus einem Berliner Keller", "Techno", bs, 4, 0, -1, -1, "" }, { "beat zum kopfnicken, new york", "Hip-Hop", dr, 4, 0, -1, -1, "" }, { "house aus berlin", "House", 0, 4, 0, -1, -1, "berlin" },
+        { "warehouse drums", "Techno", dr, 4, 0, -1, -1, "" }, { "a-moll Klavierakkorde", "Techno", ch, 4, 0, 9, -1, "" }, { "chords in a club", "House", ch, 4, 0, -1, -1, "" }, { "trance, the part before the drop", "Trance", 0, 4, 0, -1, 6, "" }, { "synthbass, vier Takte house", "House", bs, 4, 0, -1, -1, "" }, { "8-bar techno loop in f#", "Techno", 0, 8, 0, 6, -1, "" },
         { "punk drums and bass, 8 bars", "Punk", dr | bs, 8, 0, -1, -1, "" }, { "Punk Rock drums 180 bpm", "Punk", dr, 4, 180, -1, -1, "" }, { "metal riff in e minor", "Metal", ch, 4, 0, 4, -1, "" },
         { "drum and bass", "Drum & Bass", 0, 4, 0, -1, -1, "" }, { "Drum & Bass drums", "Drum & Bass", dr, 4, 0, -1, -1, "" }, { "rock drum and bass", "Rock", dr | bs, 4, 0, -1, -1, "" }, { "dnb bass", "Drum & Bass", bs, 4, 0, -1, -1, "" },
         { "deep house chords", "Deep House", ch, 4, 0, -1, -1, "" }, { "hip-hop beat", "Hip-Hop", dr, 4, 0, -1, -1, "" }, { "hip hop melody", "Hip-Hop", ld, 4, 0, -1, -1, "" }, { "lo-fi chords 2 bars", "Lo-Fi", ch, 2, 0, -1, -1, "" },
         { "metalcore breakdown", "Metalcore", 0, 4, 0, -1, -1, "" }, { "breakdown", "Metalcore", 0, 4, 0, -1, -1, "" }, { "house breakdown", "House", 0, 4, 0, -1, 8, "" }, { "heavy metal drums", "Metal", dr, 4, 0, -1, -1, "" }, { "hard rock guitar", "Hard Rock", ch, 4, 0, -1, -1, "" }, { "desert rock", "Stoner Rock", 0, 4, 0, -1, -1, "" },
-        { "rockiges schlagzeug mit bass", "Rock", dr | bs, 4, 0, -1, -1, "" }, { "trauriger grunge refrain in a moll", "Grunge", 0, 4, 0, 9, 3, "trauriger" }, { "Metall Drums", "Metal", dr, 4, 0, -1, -1, "" }, { "indie rock pre chorus", "Indie Rock", 0, 4, 0, -1, 2, "" },
+        { "rockiges schlagzeug mit bass", "Rock", dr | bs, 4, 0, -1, -1, "" }, { "trauriger grunge refrain in a moll", "Grunge", 0, 4, 0, 9, 3, "" }, { "Metall Drums", "Metal", dr, 4, 0, -1, -1, "" }, { "indie rock pre chorus", "Indie Rock", 0, 4, 0, -1, 2, "" },
         { "reggae bass", "Techno", bs, 4, 0, -1, -1, "reggae" }, { "", "Techno", 0, 4, 0, -1, -1, "" }, { "bass", "Techno", bs, 4, 0, -1, -1, "" }, { "a lead in f#", "Techno", ld, 4, 0, 6, -1, "" }, { "synthwave melody 104", "Synthwave", ld, 4, 104, -1, -1, "" } };
     for (auto& t : typed)
     {

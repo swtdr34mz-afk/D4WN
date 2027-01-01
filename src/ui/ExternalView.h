@@ -23,19 +23,19 @@ public:
     void resized() override { cache = {}; dirty = true; }
     void paint (Graphics& g) override
     {
-        const float sc = scale();
+        const float sc = scale(), dens = nightDensity (g), px = sc * dens;
         const auto off = offset (sc);
         g.fillAll (Colour (0xff030509));
-        if (cache.isNull() || cacheScale != sc || cacheName != title()) renderStill (sc);
+        if (cache.isNull() || cacheScale != px || cacheName != title()) renderStill (px);
         if (dirty || shot.isNull())
         {
             shot = cache.createCopy();
-            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); drawLive (fg); }
-            nightBloom (shot);
-            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (sc)); litWords (fg); }
+            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (px)); drawLive (fg); }
+            nightBloom (shot, dens);
+            { Graphics fg (shot); fg.addTransform (AffineTransform::scale (px)); litWords (fg); }
             dirty = false;
         }
-        g.drawImageAt (shot, (int) off.x, (int) off.y);
+        nightDraw (g, shot, off, dens);
     }
 
     void mouseDown (const MouseEvent& e) override

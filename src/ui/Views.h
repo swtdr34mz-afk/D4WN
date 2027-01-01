@@ -49,6 +49,7 @@ inline bool hasOwnPanel (te::Plugin& p)
         || dynamic_cast<te::InsertPlugin*> (&p) != nullptr;      /* an external synth */
 }
 te::Plugin* instrumentOf (te::AudioTrack&);
+PopupMenu forgetMenu (Session&, std::function<void()> then = {});      /* TrackView.cpp: everything a controller was taught, to take back one by one */
 te::Plugin* soundOf (te::AudioTrack&);      /* what makes its sound and has a panel: the K1T, its instrument, the synth on your desk */
 /* plugins open inside D4WN (the lower zone) instead of a window of their own: the setting, and who docks them */
 inline File uiSettingsFile() { return d4wnHome().getChildFile ("ui.txt"); }
@@ -210,7 +211,7 @@ public:
         void mouseDrag (const MouseEvent& e) override { o.dockDrag (e); }
         void mouseDoubleClick (const MouseEvent& e) override { o.dockDouble (e); }
     } dock { *this };
-    static constexpr int tall = 52, dockTall = 54;
+    static int tall (int window) { return window < 820 ? 44 : 52; } static int dockTall (int window) { return window < 820 ? 44 : 54; }      /* (a laptop: the song needs the room) */
     Rectangle<int> middleArea() const { return middle; }      /* free for the tools of the room one is in */
     void paintDock (Graphics&); void layDock(); void dockDown (const MouseEvent&); void dockDrag (const MouseEvent&); void dockDouble (const MouseEvent&);
     void zonesChanged() { int i = 0; for (auto* b : { &paneL, &paneB, &paneR }) { b->setEnabled (! zoneHere || zoneHere (i)); ++i; b->repaint(); } }
@@ -1092,6 +1093,7 @@ public:
     String checkMastering() { return masterPage != nullptr ? masterPage->check() : String ("no page"); }
     void demoWave();
     bool foldTest();                      /* PRE of the first channel, clicked twice */
+    String waveTest();                    /* its WAVE, clicked on and off ("": good) */
     StringArray selfCheck();              /* folding, widths, moving, the FX channels by the MASTER: what went wrong */
     void openAdder();
     void cityAfter (double seconds);      /* pictures */
@@ -1478,7 +1480,7 @@ public:
 private:
     Session& s;
     SearchField search;
-    struct Item { String name, group, id, key, tab; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
+    struct Item { String name, group, id, key, tab, format; bool drum = false, fx = false; std::optional<PluginDescription> desc; };
     Array<Item> items;
     struct Placed { int item; Rectangle<float> r; };
     Array<Placed> placed;

@@ -16,6 +16,23 @@
 - Dawn hears everything now. She dances to whatever comes out of D4WN, also when you press PLAY in a plugin like DICHT while the song stands still, or when you play yourself. She finds the tempo and the beat on her own
 - Fixed: UNDO could get stuck when the MIX room had been opened just before
 
+## 17.2
+- Mac: 4AM, K1T, EXTERNAL SYNTH, STIMMBRUCH and the note and body effects are sharp on Retina screens now. Their panels were drawn in half the resolution, all text looked blurry. The same on Windows with a scaled screen (125 %, 150 % ...)
+- Mac: D4WN keeps its own inner functions to itself now. Plugins of other makers that are built with the same toolkit could run D4WN's version instead of their own and take D4WN down with them
+
+## 17.1
+- Ctrl+K understands how people talk, in English and German: "the vocal sounds dull" opens ASSIST for it, "I can't hear the singer over the guitar", "the bass and the kick are fighting", "hats zu laut", "make the snare half as loud", "snare wieder mittig". It still shows what will happen before you press Enter, and it says which word it does not know
+- Ctrl+K: several commands in one sentence, also without a second verb: "bass louder and pad quieter". "It" and "them" mean the tracks you just named: "mute the bass and pan it left"
+- Ctrl+K fixed: "pan guitar hard left" goes all the way, "half the tempo" works, "turn the bass down to -12 db" sets -12 dB, and words like left or right inside a track's name are no command
+- IDEA: say what you do not want: "no drums", "ohne Bass und Drums". "Double the tempo of 87" is 174 now. A place or a scene is enough for the genre: "bassline from a Berlin basement", "beats to study to". And it knows many more words, with their endings: trauriger, Klavierakkorde, a-Moll, 8-bar
+
+## 17.0
+- BEAT: with a synth open below, a click on a track's name brings that track's synth, as in TRACK. A click on one of the drums brings the drum machine. The next click on the same name folds the track, as before
+- MIX: the word WAVE is there on laptop screens too, and a click on it shows the wave of every channel. The EQ and the inserts make room for it. Up to now it came only on tall screens, and a click on the word could do nothing at all
+- Mac: my plugins are listed once now, also after you scanned the Audio Units. D4WN takes the VST3, or the Audio Unit if that is the only one you have. Songs open as they are. Plugins of other makers that are there in both formats say AU or VST3
+- Take back what you taught your controller: SETUP > CONTROLLERS > Forget what you taught, or MORE > REMOTE > FORGET. One by one: a knob of this track, the controller's own knobs, PLAY, STOP, REC, LOOP, the mixer's faders
+- Mac: the small pictures of other makers' plugins come for panels that draw on the graphics card too, and for Audio Units. Open the plugin once, next time you see it in the list
+
 ## 16.9
 - Fixed: D4WN could crash as soon as 4AM played a sound with the WAVE engine, like Glass Cathedral, Concrete or Bubblegum Error. New in 16.8, please update
 

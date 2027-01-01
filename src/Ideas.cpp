@@ -59,7 +59,7 @@ const Genre genres[] = {
     { "Deep House", "deep deephouse", 118, 124,
       { "x...x...x...x...", "................", "....o.......o...", "g.?.g.?.g.?.g.?.", "..o...o...o...o.", "................", "...?......?....." },
       bOffbeat, cPianoSync, 0.5, 0.4f, 0, mDreamy, true, false, "SIGNATURE POLY", "soft four on the floor, warm 7th chords played off the beat, a round bass" },
-    { "Techno", "techno industrial rave", 126, 140,
+    { "Techno", "techno industrial rave warehouse", 126, 140,
       { "X...X...X...X...", "................", "....?.......?...", "xoxoxoxoxoxoxoxo", "..o...o...o...o.", "......?.......?.", "..?.....?.....?." },
       bRoll16, cStabDub, 0.25, 0.4f, 1, mDark, false, false, "SIGNATURE POLY", "driving four on the floor, 16th hats, a rolling bass that leaves the kick alone, one dub stab" },
     { "Minimal", "minimal minimaltechno microhouse", 124, 130,
@@ -80,7 +80,7 @@ const Genre genres[] = {
     { "Hip-Hop", "hiphop boombap rap", 80, 95,
       { "x......x..?x....", "....X.......X...", "................", "x.o.x.o.x.o.x.o.", "..............?.", "................", "...........g...." },
       bHipHop, cPad, 0.5, 0.45f, -1, mMelancholic, true, true, "SIGNATURE POLY", "a lazy kick, snare on 2 and 4, swung hats, a bass with a pickup, 7th chords" },
-    { "Lo-Fi", "lofi chillhop", 70, 90,
+    { "Lo-Fi", "lofi chillhop chillbeat chillbeats", 70, 90,
       { "x......?..x.....", "....x.......x...", "................", "o.g.o.g.o.g.o.g.", "................", "................", "..........?....." },
       bHipHop, cPad, 0.5, 0.35f, -1, mDreamy, true, true, "SIGNATURE PAD", "soft drums a little behind the beat, jazzy 7th chords, a calm melody" },
     { "Glitch-Pop", "glitchpop glitch", 110, 130,
@@ -89,10 +89,10 @@ const Genre genres[] = {
     { "Hyperpop", "hyperpop", 140, 170,
       { "x..x..x...x..x..", "....X.......X...", "....x.......x...", "xoxoxoxoxoxoxoxo", "................", "..............??", "................" },
       b808, cPluck8, 0.25, 0.6f, 3, mEuphoric, false, false, "SIGNATURE SUPERSAW", "fast and loud: busy kicks, 16th hats, a distorted 808, a supersaw hook" },
-    { "Afro House", "afro afrohouse", 120, 124,
+    { "Afro House", "afro afrohouse african afrikanisch", 120, 124,
       { "x...x...x...x...", "................", "....?.......x...", "?.x.?.x.?.x.?.x.", "......o.........", "..x..x....x..x..", ".?..?..?.?..?..." },
       bOffbeat, cPianoSync, 0.5, 0.45f, 4, mMelancholic, false, false, "SIGNATURE POLY", "four on the floor with congas and shakers, syncopated keys, a bass between the kicks" },
-    { "Amapiano", "amapiano", 110, 115,
+    { "Amapiano", "amapiano logdrum southafrican suedafrikanisch", 110, 115,
       { "x...x...x...x...", "................", "......x.......?.", "?.o.?.o.?.o.?.o.", "................", "x..x..x...x..x..", "...x.....x..x..." },
       bLog, cPianoSync, 0.5, 0.4f, 4, mDreamy, true, false, "SIGNATURE POLY", "a soft kick, shakers, the log drum bass jumping around, jazzy piano chords" },
     { "Phonk", "phonk drift memphis", 130, 150,
@@ -101,7 +101,7 @@ const Genre genres[] = {
     { "UK Garage", "ukg ukgarage garage 2step speedgarage", 130, 135,
       { "x......?..x.....", "....X.......X...", "................", "..x.?.x...x.?.x.", "......o.......o.", "................", ".....?......?..." },
       bUkg, cPianoSync, 0.25, 0.45f, 0, mMelancholic, true, false, "SIGNATURE POLY", "2-step: a skippy kick, shuffled hats, an organ-like bass, chopped chords" },
-    { "Ambient", "ambient drone chill chillout", 60, 90,
+    { "Ambient", "ambient drone", 60, 90,
       { "?...............", "................", "................", "................", "........?.......", "................", "......?........." },
       bSub, cPad, 1.0, 0.4f, -1, mDreamy, true, false, "SIGNATURE PAD", "space: long pads, a deep sub, a few slow notes, almost no drums" },
     { "Rock", "rock classicrock bluesrock poprock softrock", 108, 132,
@@ -162,18 +162,30 @@ StringArray wordsOf (const String& text)
 }
 
 /* the genre in these words, and which of the words say it; -1: none. The longest name wins: "punk rock" is Punk, "deep house" is Deep House */
-int findGenre (const StringArray& w, std::vector<bool>* used = nullptr)
+/* nobody named a genre, but a place, a time or a scene: what most people mean by it. A name always wins over these */
+const std::pair<const char*, const char*> scenes[] = {
+    { "Synthwave", "80er 80ies eighties 1980s achtziger miami neon nightdrive arcade" }, { "House", "club chicago ibiza disco" }, { "Deep House", "rooftop lounge beachbar" },
+    { "Techno", "berlin berghain detroit lagerhalle basement keller bunker afterhour" }, { "Trance", "goa" }, { "Drum & Bass", "breakbeat breaks amen" }, { "Dubstep", "wobble" }, { "Trap", "atlanta" },
+    { "Hip-Hop", "kopfnick headnod newyork brooklyn bronx eastcoast westcoast cypher" }, { "Lo-Fi", "study lernen hausaufgaben homework kassette cassette coffeeshop" },
+    { "Amapiano", "southafrica suedafrika johannesburg" }, { "UK Garage", "london" }, { "Ambient", "sleep schlafen meditation yoga weltraum space chillout chill" },
+    { "Rock", "distorted verzerrt" }, { "Punk", "skateboard skaten" }, { "Metal", "moshpit headbang wacken" }, { "Stoner Rock", "desert wueste" } };
+
+int findGenre (const StringArray& w, std::vector<bool>* used = nullptr, bool byScene = true)
 {
     int best = -1, score = 0, at = 0, n = 0;
-    for (int g = 0; g < numGenres; ++g)
-        for (auto& k : StringArray::fromTokens (genres[g].keys, " ", ""))
+    auto look = [&] (int g, const char* keys)
+    {
+        for (auto& k : StringArray::fromTokens (keys, " ", ""))
             for (int i = 0; i < w.size(); ++i)
                 for (int len = 1; len <= 3 && i + len <= w.size(); ++len)
                 {
                     const String x = w.joinIntoString ("", i, len);
-                    const int s = x == k ? k.length() * 10 + 5 : len == 1 && k.length() >= 4 && x.contains (k) ? k.length() * 10 : 0;
+                    const int s = x == k || (len > 1 && x == k + "s") ? k.length() * 10 + 5 : len == 1 && k.length() >= 4 && x.contains (k) ? k.length() * 10 : 0;
                     if (s > score) { score = s; best = g; at = i; n = len; }
                 }
+    };
+    for (int g = 0; g < numGenres; ++g) look (g, genres[g].keys);
+    if (best < 0 && byScene) for (auto& [name, words] : scenes) for (int g = 0; g < numGenres; ++g) if (String (genres[g].name) == name) look (g, words);
     if (best >= 0 && used != nullptr) for (int i = at; i < at + n; ++i) (*used)[(size_t) i] = true;
     return best;
 }
@@ -186,6 +198,15 @@ int noteOf (const String& n)
         { "fis", 6 }, { "ges", 6 }, { "g", 7 }, { "g#", 8 }, { "ab", 8 }, { "gis", 8 }, { "as", 8 }, { "a", 9 }, { "a#", 10 }, { "bb", 10 }, { "ais", 10 }, { "b", 11 }, { "h", 11 } };
     for (auto& [name, v] : names) if (n == name) return v;
     return -1;
+}
+
+/* a word with or without an ending: traurig, traurige, trauriger; shaker, shakers, shakern */
+bool isWord (const String& x, const char* k)
+{
+    if (x == k) return true;
+    const String key (k); if (key.length() < 4 || ! x.startsWith (key)) return false;
+    const auto e = x.substring (key.length()); for (auto* y : { "e", "er", "es", "en", "em", "n", "r", "s" }) if (e == y) return true;
+    return false;
 }
 }
 
@@ -265,34 +286,68 @@ StringArray Session::ideaWords (const String& text, IdeaChoice& c)
 {
     const auto w = wordsOf (text);
     std::vector<bool> used ((size_t) w.size(), false);
-    auto in = [] (const String& x, std::initializer_list<const char*> l) { for (auto* k : l) if (x == k) return true; return false; };
+    auto in = [] (const String& x, std::initializer_list<const char*> l) { for (auto* k : l) if (isWord (x, k)) return true; return false; };
+    auto isNo = [&] (int i) { return in (w[i], { "no", "not", "nicht", "kein", "keinerlei", "without", "ohne", "except", "ausser", "minus" }) && ! (i + 1 < w.size() && in (w[i + 1], { "only", "just", "nur" })); };
+    const auto& little = { "a", "an", "the", "any", "too", "so", "zu", "der", "die", "das", "den", "dem", "ein", "eine", "irgendein", "irgendwelche" };
 
     /* "drum and bass" is a genre, unless another one is named: then it is two parts */
     std::vector<bool> g1 ((size_t) w.size(), false);
-    int g = findGenre (w, &g1);
+    auto wanted = w; for (int i = 0; i < w.size(); ++i) if (isNo (i)) { int k = i + 1; while (k < w.size() && in (w[k], little)) ++k; if (k < w.size()) { used[(size_t) k] = findGenre (StringArray (w[k])) >= 0; wanted.set (k, "-"); } }      /* "house, no trance" */
+    int g = findGenre (wanted, &g1);
+    const bool scene = g >= 0 && findGenre (wanted, nullptr, false) < 0;      /* (its words may say more: "chill" is calm, too) */
     if (g >= 0 && String (genres[g].name) == "Drum & Bass" && ! w.contains ("dnb"))
     {
-        StringArray rest; for (int i = 0; i < w.size(); ++i) if (! g1[(size_t) i]) rest.add (w[i]);
-        if (const int other = findGenre (rest); other >= 0) { g = other; std::fill (g1.begin(), g1.end(), false); for (int i = 0; i < w.size(); ++i) { std::vector<bool> one (1, false); StringArray x (w[i]); if (findGenre (x, &one) == other) g1[(size_t) i] = true; } }
+        StringArray rest; for (int i = 0; i < w.size(); ++i) if (! g1[(size_t) i]) rest.add (wanted[i]);
+        if (const int other = findGenre (rest, nullptr, false); other >= 0) { g = other; std::fill (g1.begin(), g1.end(), false); for (int i = 0; i < w.size(); ++i) { std::vector<bool> one (1, false); StringArray x (w[i]); if (findGenre (x, &one) == other) g1[(size_t) i] = true; } }
     }
-    if (g >= 0) { c.genre = g; c.bpm = 0; for (size_t i = 0; i < used.size(); ++i) used[i] = used[i] || g1[i]; }
+    if (g >= 0)
+    {
+        c.genre = g; c.bpm = 0;
+        for (int i = 0; i < w.size(); ++i)      /* "liquid dnb", "a Berlin basement": every word that says the same */
+        {
+            used[(size_t) i] = used[(size_t) i] || g1[(size_t) i];
+            std::vector<bool> two (2, false); StringArray pair (wanted[i], i + 1 < w.size() ? wanted[i + 1] : String());
+            if (findGenre (pair, &two, scene) == g) for (int k = 0; k < 2 && i + k < w.size(); ++k) if (two[(size_t) k]) { used[(size_t) (i + k)] = true; if (scene) g1[(size_t) (i + k)] = true; }
+        }
+    }
 
-    uint32 parts = 0;
+    uint32 parts = 0, gone = 0;     /* gone: ruled out ("no drums", "ohne Bass und Drums") */
+    int no = 0;                     /* 1: the next thing is not wanted, 2: that was it, "and" goes on with it */
+    double by = 1; int said = 0;    /* "double the tempo of 87" */
     for (int i = 0; i < w.size(); ++i)
     {
-        if (used[(size_t) i]) continue;
-        const auto& x = w[i]; const auto before = i > 0 ? w[i - 1] : String(), after = i + 1 < w.size() ? w[i + 1] : String();
-        bool known = true;
-        auto part = [&] (int p) { parts |= 1u << p; };
-        if (in (x, { "chords", "chord", "akkorde", "akkord", "guitar", "guitars", "gitarre", "gitarren", "riff", "riffs", "piano", "klavier", "keys", "organ", "orgel" })) part (ipChords);
-        else if (in (x, { "pad", "pads", "flaeche", "flaechen", "strings", "choir", "chor" })) part (ipPad);
+        if (isNo (i)) { no = 1; used[(size_t) i] = true; continue; }
+        if (in (w[i], { "but", "aber", "sondern", "with", "mit", "only", "just", "nur", "dafuer", "dazu" })) no = 0;
+        if (no == 2 && in (w[i], { "and", "und", "or", "oder", "nor", "noch" })) no = 1;
+        /* "synthbass", "klavierakkorde", "technobeat": the end says what it is */
+        auto x = w[i]; bool compound = false;
+        if (! in (x, { "drumandbass", "drumnbass", "upbeat", "offbeat", "downbeat", "breakbeat", "gegenmelodie" }))
+            for (auto* e : { "bass", "bassline", "basslinie", "beat", "beats", "drums", "schlagzeug", "akkorde", "chords", "melodie", "flaeche", "flaechen", "gitarre", "gitarren" }) if (x.endsWith (e) && (x != e || (g1[(size_t) i] && String (genres[g].name) != "Drum & Bass"))) { x = e; compound = true; break; }
+        if (used[(size_t) i] && ! compound && ! (scene && g1[(size_t) i])) continue;
+        const auto before = i > 0 ? w[i - 1] : String(), after = i + 1 < w.size() ? w[i + 1] : String();
+        bool known = true; uint32 now = 0; const auto keep = c;
+        auto part = [&] (int p) { now |= 1u << p; };
+        /* 8bar, 174bpm, amoll, f#m */
+        const auto digits = x.initialSectionContainingOnly ("0123456789"), tail = x.substring (digits.length());
+        static const std::initializer_list<const char*> barWords { "bar", "bars", "takt", "takte", "takten", "taktig", "measures" };
+        static const std::initializer_list<const char*> modes { "minor", "major", "moll", "dur", "min", "maj" };
+        const bool digitsNext = after.isNotEmpty() && after.containsOnly ("0123456789bpm") && after.containsAnyOf ("0123456789");
+        String note = x, mode = after; for (auto* m : { "minor", "major", "moll", "dur" }) if (x.endsWith (m) && noteOf (x.dropLastCharacters (String (m).length())) >= 0) { note = x.dropLastCharacters (String (m).length()); mode = m; }
+        if (x.length() > 1 && x.endsWithChar ('m') && in (before, { "in", "key", "of" }) && noteOf (x.dropLastCharacters (1)) >= 0) { note = x.dropLastCharacters (1); mode = "minor"; }
+        static const std::pair<const char*, int> counts[] = { { "one", 1 }, { "einen", 1 }, { "two", 2 }, { "zwei", 2 }, { "four", 4 }, { "vier", 4 }, { "eight", 8 }, { "acht", 8 } };
+        int count = digits.isNotEmpty() && (tail.isEmpty() || in (tail, barWords)) && (tail.isNotEmpty() || in (after, barWords)) ? digits.getIntValue() : 0;
+        if (in (after, barWords)) for (auto& [word, n] : counts) if (x == word) count = n;
+        if (in (x, { "chords", "chord", "akkorde", "akkord", "akkordfolge", "guitar", "guitars", "gitarre", "gitarren", "riff", "riffs", "piano", "klavier", "keys", "organ", "orgel", "rhodes", "progression", "harmonies", "harmonien" })) part (ipChords);
+        else if (in (x, { "pad", "pads", "flaeche", "flaechen", "strings", "streicher", "choir", "chor", "teppich" })) part (ipPad);
         else if (in (x, { "bass", "basses", "bassline", "basslinie", "bassspur", "sub", "808" })) part (ipBass);
-        else if (in (x, { "lead", "leads", "melody", "melodies", "melodie", "melodien", "solo", "flute", "floete" })) part (ipLead);
+        else if (in (x, { "lead", "leads", "melody", "melodies", "melodie", "melodien", "solo", "flute", "floete", "sax", "saxophon" })) part (ipLead);
         else if (in (x, { "hook", "hooks", "hookline" })) part (ipHook);
         else if (in (x, { "counter", "countermelody", "gegenmelodie", "gegenstimme" })) { part (ipCounter); if (after == "melody") used[(size_t) i + 1] = true; }
         else if (in (x, { "arp", "arps", "arpeggio", "arpeggios" })) part (ipArp);
-        else if (in (x, { "drums", "drum", "beat", "beats", "schlagzeug", "groove", "trommeln" })) part (ipDrums);
-        else if (in (x, { "percussion", "perc", "percs", "congas", "conga", "shaker", "perkussion" })) part (ipPerc);
+        else if (x == "drum" && in (after, { "fill", "fills" })) {}
+        else if (in (x, { "drums", "drum", "beat", "beats", "schlagzeug", "groove", "trommel", "trommeln", "breaks", "breakbeat", "drumbeat", "kick", "kicks", "snare", "hats", "hihat", "clap" })) part (ipDrums);
+        else if (in (x, { "percussion", "perc", "percs", "congas", "conga", "shaker", "perkussion", "bongo", "bongos", "cowbell", "kuhglocke", "tambourine" })) part (ipPerc);
+        else if (x == "band" && in (before, { "full", "whole", "ganze", "komplette" })) { part (ipChords); part (ipBass); part (ipLead); part (ipDrums); }
         else if (in (x, { "fill", "fills" })) part (ipFill);
         else if (in (x, { "riser", "risers", "uplifter" })) part (ipRiser);
         else if (x == "intro") c.section = sIntro;
@@ -303,42 +358,49 @@ StringArray Session::ideaWords (const String& text, IdeaChoice& c)
         else if (in (x, { "bridge", "bruecke" })) c.section = sBridge;
         else if (in (x, { "main", "hauptteil" })) c.section = sMain;
         else if (in (x, { "buildup", "build", "aufbau" })) { c.section = sBuild; if (after == "up") used[(size_t) i + 1] = true; }
-        else if (x == "drop") c.section = sDrop;
+        else if (x == "drop") { c.section = sDrop; for (int k = jmax (0, i - 3); k < i; ++k) if (in (w[k], { "before", "vor", "bevor" })) c.section = sBuild; }      /* "right before the drop" */
         else if (x == "breakdown") { if (g < 0) { c.genre = numGenres - 2; c.bpm = 0; } else if (! genres[g].rock) c.section = sBreak; }      /* (alone: Metalcore; in metal it is the beat itself) */
+        else if (x == "break" && before == "amen") part (ipDrums);
         else if (in (x, { "break", "pause" })) c.section = sBreak;
-        else if (in (x, { "outro", "ending", "ende", "schluss" })) c.section = sOutro;
-        else if (in (x, { "dark", "dunkel", "duester", "evil", "boese" })) c.mood = mDark;
-        else if (in (x, { "euphoric", "happy", "euphorisch", "froehlich", "gluecklich", "uplifting" })) c.mood = mEuphoric;
-        else if (in (x, { "melancholic", "sad", "melancholisch", "traurig" })) c.mood = mMelancholic;
-        else if (in (x, { "dreamy", "vertraeumt", "traeumerisch" })) c.mood = mDreamy;
-        else if (in (x, { "aggressive", "angry", "aggressiv", "wuetend" })) c.mood = mAggressive;
-        else if (in (x, { "calm", "soft", "quiet", "ruhig", "leise", "sanft" })) c.energy = 0;
+        else if (in (x, { "outro", "ending", "schluss" }) || (x == "ende" && ! in (after, { "der", "des", "of" }))) c.section = sOutro;
+        else if (in (x, { "dark", "dunkel", "duester", "evil", "boese", "gloomy", "creepy", "scary", "spooky", "gruselig", "unheimlich", "finster", "sinister" })) c.mood = mDark;
+        else if (in (x, { "euphoric", "happy", "euphorisch", "froehlich", "gluecklich", "uplifting", "upbeat", "cheerful", "joyful", "sunny", "sonnig", "summer", "sommer", "sommerlich" })) c.mood = mEuphoric;
+        else if (in (x, { "melancholic", "sad", "melancholisch", "traurig", "rainy", "verregnet", "regnerisch", "nostalgic", "nostalgisch", "lonely", "einsam", "heartbroken", "wehmuetig" })) c.mood = mMelancholic;
+        else if (in (x, { "dreamy", "vertraeumt", "traeumerisch", "floating", "schwebend", "spacey", "ethereal", "sphaerisch", "atmospheric", "atmosphaerisch" })) c.mood = mDreamy;
+        else if (in (x, { "aggressive", "angry", "aggressiv", "wuetend", "brutal", "nasty", "aggro", "wild" })) c.mood = mAggressive;
+        else if (in (x, { "calm", "soft", "quiet", "ruhig", "leise", "sanft", "gentle", "relaxed", "entspannt", "chill", "chilled", "chillig", "laidback", "mellow", "sparse", "runterkommen" })) c.energy = 0;
         else if (in (x, { "medium", "normal", "mittel" })) c.energy = 1;
-        else if (in (x, { "full", "hard", "loud", "heavy", "energetic", "voll", "hart", "laut" })) c.energy = 2;
+        else if (in (x, { "full", "hard", "loud", "heavy", "energetic", "voll", "hart", "laut", "powerful", "kraftvoll", "energisch", "driving", "treibend", "banger", "massive", "maximum", "max", "maximal", "eskalieren" })) c.energy = 2;
         else if (in (x, { "fast", "schnell" })) { c.tempo = true; c.bpm = genres[jlimit (0, numGenres - 1, c.genre)].bpmHi; }
         else if (in (x, { "slow", "langsam" })) { c.tempo = true; c.bpm = genres[jlimit (0, numGenres - 1, c.genre)].bpmLo; }
-        else if (noteOf (x) >= 0 && (in (before, { "in", "key" }) || (before == "of" && i > 1 && w[i - 2] == "key") || in (after, { "minor", "major", "moll", "dur", "min", "maj" })))
+        else if (x == "laid" && after == "back") { c.energy = 0; used[(size_t) i + 1] = true; }
+        else if (x == "double" && (in (after, { "kick", "kicks", "pedal" }) || (after == "bass" && g >= 0 && genres[g].rock))) { part (ipDrums); used[(size_t) i + 1] = true; }
+        else if (in (x, { "double", "doubled", "twice", "doppelt", "half", "halved", "halb" }) && ! in (after, { "bass", "kick", "kicks", "pedal", "stops" })) { by = in (x, { "half", "halved", "halb" }) ? 0.5 : 2; known = w.joinIntoString (" ").containsAnyOf ("0123456789"); }
+        else if (const int key = noteOf (note); key >= 0 && (note != x || x.containsChar ('#') || in (after, modes) || (before == "of" && i > 1 && w[i - 2] == "key")
+                 || (in (before, { "in", "key" }) && (! in (x, { "a", "as", "es", "des" }) || after.isEmpty() || in (after, { "and", "und", "with", "mit" }) || digitsNext))))      /* ("in a club" is no key) */
         {
-            c.key = noteOf (x);
-            const bool minor = in (after, { "minor", "moll", "min" }), major = in (after, { "major", "dur", "maj" });
-            if (minor || major) used[(size_t) i + 1] = true;
+            c.key = key;
+            const bool minor = in (mode, { "minor", "moll", "min" }), major = in (mode, { "major", "dur", "maj" });
+            if ((minor || major) && note == x) used[(size_t) i + 1] = true;
             const auto& G = genres[jlimit (0, numGenres - 1, c.genre)];
-            const bool now = c.mood == mAuto ? (G.own != nullptr ? G.ownMajor : majorMood (G.mood)) : majorMood ((Mood) c.mood);
-            if (minor && now) c.mood = mMelancholic;
-            if (major && ! now) c.mood = mEuphoric;
+            const bool now2 = c.mood == mAuto ? (G.own != nullptr ? G.ownMajor : majorMood (G.mood)) : majorMood ((Mood) c.mood);
+            if (minor && now2) c.mood = mMelancholic;
+            if (major && ! now2) c.mood = mEuphoric;
         }
-        else if (x.containsOnly ("0123456789") || (x.endsWith ("bpm") && x.dropLastCharacters (3).containsOnly ("0123456789")))
-        {
-            const int n = x.getIntValue();
-            if (in (after, { "bars", "bar", "takte", "takt", "takten" })) { c.bars = n <= 1 ? 1 : n == 2 ? 2 : n <= 4 ? 4 : 8; used[(size_t) i + 1] = true; known = n == 1 || n == 2 || n == 4 || n == 8; }
-            else if (n >= 40 && n <= 300) { c.tempo = true; c.bpm = n; if (after == "bpm") used[(size_t) i + 1] = true; }
-            else known = false;
-        }
-        else known = in (x, { "a", "an", "the", "and", "und", "with", "mit", "in", "im", "of", "for", "fuer", "ein", "eine", "einen", "some", "etwas", "please", "bitte", "make", "mach", "mache", "me", "mir", "my", "mein", "meine", "style", "stil", "like", "wie", "track",
-                               "song", "part", "line", "synth", "new", "neu", "neue", "neuen", "to", "zu", "dazu", "on", "auf", "key", "idea", "idee", "want", "i", "ich", "will", "moechte", "n", "music", "musik", "band", "typical", "typische", "typischer" });
+        else if (count > 0) { c.bars = count <= 1 ? 1 : count == 2 ? 2 : count <= 4 ? 4 : 8; if (tail.isEmpty() || digits.isEmpty()) used[(size_t) i + 1] = true; known = count == 1 || count == 2 || count == 4 || count == 8; }
+        else if (digits.isNotEmpty() && (tail.isEmpty() || tail == "bpm") && digits.getIntValue() >= 30 && digits.getIntValue() <= 300) { c.tempo = true; c.bpm = said = digits.getIntValue(); if (after == "bpm") used[(size_t) i + 1] = true; }
+        else known = in (x, { "a", "an", "the", "and", "und", "with", "mit", "in", "im", "of", "for", "fuer", "ein", "eine", "einen", "einem", "einer", "some", "etwas", "please", "bitte", "make", "mach", "mache", "me", "mir", "my", "mein", "meine", "style", "stil", "like", "wie", "track",
+                               "song", "part", "line", "synth", "new", "neu", "neue", "neuen", "to", "zu", "dazu", "on", "auf", "key", "idea", "idee", "want", "i", "ich", "will", "moechte", "n", "music", "musik", "band", "typical", "typisch",
+                               "was", "so", "just", "only", "nur", "need", "brauche", "sondern", "not", "nicht", "lieber", "rather", "soll", "zum", "lets", "braeuchte", "braucht", "can", "get", "super", "mega", "cool", "mucke", "zeug", "pls", "plz", "diese", "dieser", "diesen", "am", "des", "ende", "loop", "loops", "ne", "nen", "nem", "gib", "give", "ganz", "sehr", "very", "really", "richtig", "bit", "bisschen", "bloss", "but", "aber", "or", "oder", "something", "tempo", "bpm", "speed", "than", "als", "at", "by", "bei", "from", "von", "vom", "aus", "der", "die", "das", "den", "dem", "sound", "vibe", "vibes", "feeling", "right", "before", "vor", "bevor", "up", "it", "is", "this", "that", "there", "da", "noch", "auch", "too", "kurz", "quick" });
+        known = known || (scene && g1[(size_t) i]);
+        /* said with "no" in front: taken back, and the part is ruled out */
+        if (no == 1 && known && (now != 0 || c.toText() != keep.toText())) { gone |= now; c = keep; no = 2; }
+        else { parts |= now; if (now != 0) no = 0; }
         if (known) used[(size_t) i] = true;
     }
+    if (said > 0) c.bpm = jlimit (40, 300, roundToInt (said * by));
     if (parts != 0) c.parts = parts;
+    if (gone != 0 && (c.parts &= ~gone) == 0) c.parts = ((1u << ipChords) | (1u << ipBass) | (1u << ipLead)) & ~gone;     /* "house without drums": the rest of it */
     StringArray out; for (int i = 0; i < w.size(); ++i) if (! used[(size_t) i]) out.add (w[i]);
     return out;
 }

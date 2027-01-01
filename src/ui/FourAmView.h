@@ -48,30 +48,30 @@ public:
     }
     void paint (Graphics& g) override
     {
-        const float sc = scale();
+        const float sc = scale(), dens = nightDensity (g), px = sc * dens;
         const auto off = offset (sc);
-        if (cache.isNull() || cacheScale != sc) renderStill (sc);
+        if (cache.isNull() || cacheScale != px) { renderStill (px); dirty = true; }
         /* the whole panel, the live parts included, gets the neon's bloom - that is what makes it glow */
         if (dirty || frame.isNull())
         {
             Image work (cache.createCopy());
             {
                 Graphics fg (work);
-                fg.addTransform (AffineTransform::scale (sc));
+                fg.addTransform (AffineTransform::scale (px));
                 drawLive (fg);
             }
-            post (work);
+            nightBloom (work, dens);
             frame = NativeImageType().convert (work);   /* (a picture in memory would go to the graphics card again each time) */
             dirty = false;
         }
-        g.drawImageAt (frame, (int) off.x, (int) off.y);
+        nightDraw (g, frame, off, dens);
         if (page == 0)
         {
             Graphics::ScopedSaveState keepG (g);
             g.addTransform (AffineTransform::scale (sc).translated (off));
             for (int k = 0; k < fouram::NMACRO; ++k) if (g.getClipBounds().toFloat().intersects (macroArea (k))) drawMacro (g, k);
         }
-        if (glitchT > 0) glitchOverlay (g);
+        if (glitchT > 0) glitchOverlay (g, off, dens);
     }
 
     void mouseDown (const MouseEvent& e) override
@@ -630,8 +630,6 @@ private:
         }
     }
 
-    static void post (Image& im) { nightBloom (im); }
-
     void ring (Graphics& g, Point<float> c, float r, float v, Colour on, int segs, float th, int seed) const
     {
         Random rnd (seed);
@@ -840,15 +838,16 @@ private:
         const float tot = a + d + 0.2f + rl;
         worn (g, { { x0, y0 }, { x0 + wd * a / tot, y0 - ht }, { x0 + wd * (a + d) / tot, y0 - ht * s }, { x0 + wd * (a + d + 0.2f) / tot, y0 - ht * s }, { x0 + wd, y0 } }, c, 2.2f, seed);
     }
-    void glitchOverlay (Graphics& g)
+    void glitchOverlay (Graphics& g, Point<float> off, float dens)
     {
         if (cache.isNull()) return;
         Random rnd (glitchT * 97 + 3);
-        const auto off = offset (cacheScale);
+        Graphics::ScopedSaveState keepG (g);
+        g.addTransform (AffineTransform::scale (1.0f / dens).translated (off));   /* (from here on in the picture's own pixels) */
         for (int i = 0; i < 4; ++i)
         {
-            const int y = rnd.nextInt (jmax (1, cache.getHeight() - 20)), h = 3 + rnd.nextInt (10), dx = rnd.nextInt (40) - 20;
-            g.drawImage (cache, (int) off.x + dx, (int) off.y + y, cache.getWidth(), h, 0, y, cache.getWidth(), h);
+            const int y = rnd.nextInt (jmax (1, cache.getHeight() - roundToInt (20 * dens))), h = roundToInt ((float) (3 + rnd.nextInt (10)) * dens), dx = roundToInt ((float) (rnd.nextInt (40) - 20) * dens);
+            g.drawImage (cache, dx, y, cache.getWidth(), h, 0, y, cache.getWidth(), h);
         }
     }
 };

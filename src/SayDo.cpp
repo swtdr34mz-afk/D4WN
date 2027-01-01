@@ -118,6 +118,7 @@ void run (Session& s, const std::vector<Action>& actions, const String& preview)
             case Verb::newAudio: case Verb::newSynth:
                 if (auto* x = a.verb == Verb::newAudio ? s.addAudioTrack() : s.addTrack (nullptr)) { if (a.text.isNotEmpty()) x->setName (a.text); s.selectTrack (x); }
                 break;
+            case Verb::assist:   break;      /* (the window opens its card: MainView::openPalette) */
             case Verb::idea:     s.makeIdea (a.text, (int) (Time::currentTimeMillis() / 1000 % 9973)); break;
         }
     }

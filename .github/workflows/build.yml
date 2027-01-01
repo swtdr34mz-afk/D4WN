@@ -107,6 +107,8 @@ jobs:
           $RUN "../$B" --shot photos-window.png 1 1600 960 x photos plugins=../t/plug $BLANK > photos.txt 2>&1 && code=0 || code=$?
           grep -E "photos:|PHOTO" photos.txt || true
           grep -h PHOTO "$HOME/Documents/D4WN/d4wn.log" 2>/dev/null || true
+          # a photo must never make macOS ask for the right to record the screen (MacGrab.mm). (coreaudiod looks that up once for every program that opens a sound card)
+          if [ "$RUNNER_OS" = macOS ]; then log show --last 6m --style compact --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "kTCCServiceScreenCapture"' 2>/dev/null | grep -v coreaudiod > tcc.txt || true; echo "asked for the screen: $(grep -ci d4wn tcc.txt) times by D4WN, $(wc -l < tcc.txt) lines in all"; grep -i d4wn tcc.txt | head -5 || true; fi
           exit $code
       - name: Two panels in turn, filmed (ours, as somebody clicks from track to track; not the Mac, its screen cannot be filmed)
         if: github.event_name == 'pull_request' && runner.os != 'macOS'
@@ -123,6 +125,7 @@ jobs:
           cd ../../../shots
           eval $RUN "../$B" --shot swap-window.png 1 1500 900 x panelswap plugins=../t/ours/plug > swap.txt 2>&1 && code=0 || code=$?
           grep -E "hands:|panelswap|^   " swap.txt || true
+          echo "--- once more, 6 px taller"; eval $RUN "../$B" --shot swap-window2.png 1 1500 906 x panelswap plugins=../t/ours/plug > swap2.txt 2>&1 || true; grep -E "swap [12]" swap2.txt || true
           exit $code
       - name: what the photos show
         if: failure()
@@ -176,6 +179,8 @@ jobs:
         run: |
           # the real start, as a user gets it: a fresh machine, the window open for 12 s, then quit on its own
           if [ "$RUNNER_OS" = macOS ]; then B=build/SwtdDaw_artefacts/Release/D4WN.app/Contents/MacOS/D4WN; RUN=""; else B=build/SwtdDaw_artefacts/Release/D4WN; RUN="xvfb-run -a"; fi
+          # (Mac: D4WN's own functions stay its own, else other makers' JUCE plugins get them, CMakeLists.txt, #541)
+          if [ "$RUNNER_OS" = macOS ]; then n=$(nm -gUj "$B" 2>/dev/null | grep -c juce || true); echo "JUCE functions given to the plugins: $n"; [ "$n" -eq 0 ]; fi
           rm -f "$HOME/Documents/D4WN/crash.txt"
           set +e
           # (macOS has no timeout command: a watchdog kills it after 120 s)

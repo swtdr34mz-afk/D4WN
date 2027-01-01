@@ -207,6 +207,7 @@ public:
 
     /* plugins: our own (swtdr34mz) first */
     Array<PluginDescription> swtdInstruments() const, otherInstruments() const, swtdEffects() const, otherEffects() const;
+    static String formatIfTwice (const Array<PluginDescription>& list, const PluginDescription&);      /* "AU", "VST3": only if the list has it in another format too */
     te::Plugin* addEffect (te::Track&, const PluginDescription&, te::Plugin* before = nullptr);   /* before: that place in the chain, else at its end */
     /* STIMMBRUCH, the voice tuner that is built in: listed with our effects */
     static PluginDescription voiceTuneDesc();
@@ -609,6 +610,8 @@ public:
     void surfaceScan();
     void surfaceTick();
     void surfaceRelearn();
+    bool controllerTaught (int what) const;             /* 0 its knobs, 1 - 4 PLAY, STOP, REC, LOOP */
+    void forgetController (int what);                   /* the same, -1: all of it */
     /* THE MIXER ON ANY CONTROLLER (MixMap.h, MixMap.cpp): kinds are mixmap::Kind, index 0 is the first channel of the bank */
     Array<te::AudioTrack*> mixChannels() const;
     void mixTeach (int kind, int index = 0, bool row = false);
@@ -670,7 +673,7 @@ public:
     te::AutomatableParameter* learningNow() const { return knobLearn ? learnParam.get() : nullptr; }
     int knobOf (te::AutomatableParameter&) const;   /* which of the controller's 8 knobs turns it now, -1: none */
     String taughtName (int i) const;                 /* what LEARN put on the controller's knob i on this track, "": nothing */
-    void forgetLearnedKnobs();
+    void forgetLearnedKnobs (int only = -1);          /* of the selected track; one of the eight, or all */
     bool knobsToPlugin() const;          /* the controller knobs go to the plugin (its MIDI learn) - or D4WN picks */
     void setKnobsToPlugin (bool);
     void panic();
