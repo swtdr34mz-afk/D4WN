@@ -19,3 +19,5 @@ Questions and answers in big words ("NO PIANO?" "CLICK ONE."), with D4WN dancing
 Her dances are unpacked clips (`$DAWN/NN.npy`, 15 pictures a second, RGB on black).
 The end with P0RT4L: `portal_film.py portal_scene.py` films the released Linux P0RT4L live (python-xlib, a local copy of the homepage for its pictures, a made-up
 home folder with a few plugins whose version in installed.json is one back, so that there is something to update).
+One scene again: `clip_keys.txt` is "CLICK ONE." alone. Take only the tracks it needs out of song.json (a whole song is minutes of sums before the first picture; without KICK take `duck` out, too),
+film with `from=` / `to=`, write that start into `tb/from`, let `ta` and `tp` point to `tb`, `clip.py ... --from 10.33333 --to 13.13333`, and put the piece into the old film with one two-pass encode.

@@ -1,0 +1,41 @@
+-9 view 1
+-9 lower -1
+-9 rows 48
+-9 start beat
+-8 follow off
+-8 fit
+-7 select ARP
+-7 jump 1100 560
+-5 keyboard on
+-4 keyboard off
+-2 lower -1
+9.0 select ARP
+9.0 open ARP
+9.0 follow off
+9.1 keyboard on
+9.9 at key 57
+10.33 at key 57
+10.36 down
+10.70 up
+10.72 to 0.07 key 60
+10.80 down
+11.00 up
+11.02 to 0.07 key 64
+11.10 down
+11.24 up
+11.27 to 0.07 key 69
+11.36 down
+11.60 up
+11.63 to 0.07 key 67
+11.72 down
+11.94 up
+11.96 to 0.07 key 64
+12.05 down
+12.22 up
+12.25 to 0.07 key 60
+12.34 down
+12.5 up
+12.52 to 0.07 key 72
+12.62 down
+13.1 up
+13.2 keyboard off
