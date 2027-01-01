@@ -107,6 +107,8 @@ jobs:
           $RUN "../$B" --shot photos-window.png 1 1600 960 x photos plugins=../t/plug $BLANK > photos.txt 2>&1 && code=0 || code=$?
           grep -E "photos:|PHOTO" photos.txt || true
           grep -h PHOTO "$HOME/Documents/D4WN/d4wn.log" 2>/dev/null || true
+          # a photo must never make macOS ask for the right to record the screen (MacGrab.mm). (coreaudiod looks that up once for every program that opens a sound card)
+          if [ "$RUNNER_OS" = macOS ]; then log show --last 6m --style compact --predicate 'subsystem == "com.apple.TCC" AND eventMessage CONTAINS "kTCCServiceScreenCapture"' 2>/dev/null | grep -v coreaudiod > tcc.txt || true; echo "asked for the screen: $(grep -ci d4wn tcc.txt) times by D4WN, $(wc -l < tcc.txt) lines in all"; grep -i d4wn tcc.txt | head -5 || true; fi
           exit $code
       - name: Two panels in turn, filmed (ours, as somebody clicks from track to track; not the Mac, its screen cannot be filmed)
         if: github.event_name == 'pull_request' && runner.os != 'macOS'
