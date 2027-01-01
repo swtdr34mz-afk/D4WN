@@ -147,7 +147,7 @@ and gets cut off is bright red. With LOOP the round before stays to the right of
 sends. Off: only while R is on. Right-click it for Never. The track's IN menu has every input of your interface on its own
 (mono) and in pairs (stereo).
 
-**+ TRACK** asks what it will be: **SYNTH** (the 4AM), **DRUMS** (the K1T), **MIC / GUITAR** or **EXTERNAL SYNTH**. THE WHOLE LIST has every instrument you own. A microphone or a guitar is asked for its input: make a sound and take the one that moves. REC there records at once.
+**+ TRACK** asks what it will be: **SYNTH** (the 4AM), **DRUMS** (the K1T), **AUDIO INPUT** or **EXTERNAL SYNTH**. THE WHOLE LIST has every instrument you own. AUDIO INPUT asks which input it is: **MONO** for a microphone or a guitar, **STEREO** for a synth or a mixer. Make a sound and take the one that moves. REC there records at once.
 
 **4AM**, D4WN's own synth, has two pages. **MACROS**: six big knobs that each move several things at once (the line under a macro says which), and the FX. The small dot outside a ring is where the sound was made; double-click goes back there. **SOUND**: every knob. Right-click any knob of 4AM and turn one on your controller: taught, for every 4AM in every song ("Forget the learned knobs" on a 4AM track takes it back). Songs from before keep the sound they were made with and show **NEW SOUND** at the top: one click changes over, undo brings it back.
 

@@ -44,11 +44,13 @@ public:
     static std::vector<float>& heard() { static std::vector<float> v; return v; }      /* D4WN's output, left and right summed (only while `keep`) */
     static std::atomic<float>& peak (int side) { static std::atomic<float> p[2]; return p[side]; }      /* the loudest since you set it to 0 */
     static std::atomic<float>& mic() { static std::atomic<float> v { 0.0f }; return v; }                /* a steady tone on Line 1 only: somebody at the microphone */
+    static int& inputs() { static int n = 2; return n; }      /* how many it has (set before plugIn): a big interface has 18 and more. Odd ones sound like Line 1, even ones like Line 2 */
+    static String cardName() { return inputs() == 2 ? "TEST CARD" : "TEST CARD " + String (inputs()); }      /* (another number of inputs is another card) */
     static std::atomic<bool>& keep() { static std::atomic<bool> b { false }; return b; }
 
     TestCard() : AudioIODeviceType ("TEST CARD") {}
     void scanForDevices() override {}
-    StringArray getDeviceNames (bool) const override { return { "TEST CARD" }; }
+    StringArray getDeviceNames (bool) const override { return { cardName() }; }
     int getDefaultDeviceIndex (bool) const override { return 0; }
     int getIndexOfDevice (AudioIODevice* d, bool) const override { return d != nullptr ? 0 : -1; }
     bool hasSeparateInputsAndOutputs() const override { return false; }
@@ -61,9 +63,9 @@ public:
         dm.addAudioDeviceType (std::make_unique<TestCard>());
         dm.setCurrentAudioDeviceType ("TEST CARD", true);
         AudioDeviceManager::AudioDeviceSetup s;
-        s.inputDeviceName = s.outputDeviceName = "TEST CARD"; s.sampleRate = rate; s.bufferSize = block;
+        s.inputDeviceName = s.outputDeviceName = cardName(); s.sampleRate = rate; s.bufferSize = block;
         s.useDefaultInputChannels = s.useDefaultOutputChannels = false;
-        s.inputChannels.setRange (0, 2, true); s.outputChannels.setRange (0, 2, true);
+        s.inputChannels.setRange (0, inputs(), true); s.outputChannels.setRange (0, 2, true);
         const auto wrong = dm.setAudioDeviceSetup (s, true);
         e.getDeviceManager().rescanWaveDeviceList();
         return wrong.isEmpty() && dm.getCurrentAudioDevice() != nullptr;
@@ -72,14 +74,14 @@ public:
 private:
     struct Device : AudioIODevice, private Thread
     {
-        Device() : AudioIODevice ("TEST CARD", "TEST CARD"), Thread ("test card") {}
+        Device() : AudioIODevice (cardName(), "TEST CARD"), Thread ("test card") {}
         ~Device() override { close(); }
         StringArray getOutputChannelNames() override { return { "Out 1", "Out 2" }; }
-        StringArray getInputChannelNames() override { return { "Line 1", "Line 2" }; }
+        StringArray getInputChannelNames() override { StringArray n; for (int i = 1; i <= inputs(); ++i) n.add ("Line " + String (i)); return n; }
         Array<double> getAvailableSampleRates() override { return { rate }; }
         Array<int> getAvailableBufferSizes() override { return { block }; }
         int getDefaultBufferSize() override { return block; }
-        String open (const BigInteger& i, const BigInteger& o, double, int) override { ins = i; outs = o; ins.setRange (2, 32, false); outs.setRange (2, 32, false); opened = true; return {}; }
+        String open (const BigInteger& i, const BigInteger& o, double, int) override { ins = i; outs = o; ins.setRange (inputs(), 256, false); outs.setRange (2, 32, false); opened = true; return {}; }
         void close() override { stop(); opened = false; }
         bool isOpen() override { return opened; }
         void start (AudioIODeviceCallback* c) override { stop(); if (c == nullptr) return; c->audioDeviceAboutToStart (this); { const ScopedLock l (lock); cb = c; } startThread (Priority::highest); }
@@ -112,8 +114,9 @@ private:
                 out.clear();
                 {
                     const ScopedLock l (lock);
-                    const float* i[2]; float* o[2]; int ni = 0, no = 0;
-                    for (int c = 0; c < 2; ++c) { if (ins[c]) i[ni++] = in.getReadPointer (c); if (outs[c]) o[no++] = out.getWritePointer (c); }
+                    const float* i[256]; float* o[2]; int ni = 0, no = 0;
+                    for (int c = 0; c < jmin (256, inputs()); ++c) if (ins[c]) i[ni++] = in.getReadPointer (c & 1);
+                    for (int c = 0; c < 2; ++c) if (outs[c]) o[no++] = out.getWritePointer (c);
                     if (cb != nullptr) cb->audioDeviceIOCallbackWithContext (i, ni, o, no, block, {});
                 }
                 for (int c = 0; c < 2; ++c) peak (c) = jmax (peak (c).load(), out.getMagnitude (c, 0, block));
