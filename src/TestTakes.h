@@ -120,7 +120,7 @@ struct TakesTest
             const auto middle = look();
             for (int side : { 1, 2 })
             {
-                tv.setAllPanelSides (side); wait (400); const auto d = tv.docked.getBounds(), a = arr.getBounds(); const String n = side == 1 ? "LEFT" : "RIGHT"; auto* e = editorNow();
+                tv.setPanelSide (side); wait (400); const auto d = tv.docked.getBounds(), a = arr.getBounds(); const String n = side == 1 ? "LEFT" : "RIGHT"; auto* e = editorNow();
                 ok (d.getHeight() == tall && d.getWidth() < full - 180 && a.getBottom() == d.getBottom() && (side == 1 ? d.getX() == a.getX() + arr.headerW : d.getRight() == a.getRight() - SongBar::thick), n + ": as wide as the panel, the song beside it: " + d.toString() + " on " + a.toString());
                 ok (e != nullptr && std::abs (e->getWidth() - was.x) <= 2 && std::abs (e->getHeight() - was.y) <= 2 && tv.docked.getLocalBounds().contains (e->getBounds()), n + ": the panel is as big as in the middle");
                 if (const auto now = look(); ! middle.empty() && now.size() == middle.size()) ok (Film::apart (now, middle) < 0.25, n + ": its window has gone there too, the same picture (" + String (Film::apart (now, middle), 2) + ")");
@@ -131,7 +131,7 @@ struct TakesTest
             }
             click (*ts[1]); wait (500); { auto* e = editorNow(); ok (e != nullptr && tv.docked.getLocalBounds().contains (e->getBounds()) && tv.docked.getRight() == arr.getRight() - SongBar::thick, "RIGHT: the next track's panel stands there too, " + tv.docked.getBounds().toString()); }
             tv.layout.setItemPosition (1, 104); tv.resized(); tv.bar.onMoved(); wait (300); const bool wide = tv.docked.getWidth() == tv.getWidth(); ok (wide || arr.getWidth() - arr.headerW - tv.docked.getWidth() >= 180, "pulled up high: the whole width, or room enough beside it (" + String (tv.docked.getWidth()) + ")");
-            tv.setAllPanelSides (0); wait (300); ok (tv.docked.getWidth() == full && arr.getBottom() <= tv.bar.getY() && arr.coveredBelow == 0, "MIDDLE: as before");
+            tv.setPanelSide (0); wait (300); ok (tv.docked.getWidth() == full && arr.getBottom() <= tv.bar.getY() && arr.coveredBelow == 0, "MIDDLE: as before");
             clean ("MIDDLE");
             tv.showZone (true); click (*ts[0]); wait (400);
         }
@@ -343,24 +343,22 @@ struct TakesTest
             se.setLaneMuted (1, true); se.setLaneNote (1, 62); se.setLaneMuted (1, false);
             ok (se.laneNote (1) == 62, "drums: also while it is muted"); se.setLaneNote (1, was);
         }
-        /* ---- where a plugin's panel stands: every one starts in the middle and keeps its own place */
+        /* ---- where a plugin's panel stands: in the middle until you choose, then that place for every plugin, kept */
         {
-            auto& tv = v.track; const auto keep = se.selectedTrack() != nullptr ? se.selectedTrack()->itemID : te::EditItemID(); const int allWas = se.uiSetting ("panelSideAll", 0);
-            v.setView (1); se.forgetUiSettings ("panelSide."); se.setUiSetting ("panelSideAll", 0); se.setUiSetting ("panelSide", 2);      /* (what 16.6 had written) */
+            auto& tv = v.track; const auto keep = se.selectedTrack() != nullptr ? se.selectedTrack()->itemID : te::EditItemID(); const int was = se.uiSetting ("panelSide", 0);
             te::Plugin *one = nullptr, *two = nullptr;
             for (auto* t : se.tracks()) for (auto* p : t->pluginList) if (dynamic_cast<FourAmPlugin*> (p) != nullptr && one == nullptr) one = p; else if (dynamic_cast<KitPlugin*> (p) != nullptr && two == nullptr) two = p;
             if (one == nullptr || two == nullptr) ok (false, "panel place: a 4AM and a K1T in the song");
             else
             {
-                auto show = [&] (te::Plugin& p) { const bool there = tv.showPlugin (p); wait (80); return there; };
-                ok (show (*one) && tv.panelSide() == 0 && tv.sideBtn.text == "MIDDLE", "panel place: a plugin starts in the MIDDLE (" + tv.sideBtn.text + ")");
-                tv.sideBtn.onClick(); wait (60); ok (tv.sideBtn.text == "LEFT", "panel place: a click, LEFT");
-                ok (show (*two) && tv.sideBtn.text == "MIDDLE", "panel place: another plugin still starts in the MIDDLE (" + tv.sideBtn.text + ")");
-                ok (show (*one) && tv.sideBtn.text == "LEFT", "panel place: the first one is where you put it");
-                tv.setAllPanelSides (2); wait (60); const bool r1 = tv.sideBtn.text == "RIGHT"; show (*two); ok (r1 && tv.sideBtn.text == "RIGHT", "panel place: every plugin RIGHT");
-                tv.setAllPanelSides (0); wait (60); const bool m2 = tv.sideBtn.text == "MIDDLE"; show (*one); ok (m2 && tv.sideBtn.text == "MIDDLE", "panel place: and all of them back in the MIDDLE");
+                auto show = [&] (te::Plugin& p) { const bool there = tv.showPlugin (p); wait (80); return there ? tv.sideBtn.text : String ("-"); };
+                v.setView (1); se.setUiSetting ("panelSide", 0);
+                ok (show (*one) == "MIDDLE", "panel place: MIDDLE to begin with");
+                tv.sideBtn.onClick(); wait (60); ok (tv.sideBtn.text == "LEFT" && show (*two) == "LEFT", "panel place: LEFT, and the next plugin opens there too");
+                ok (se.uiSetting ("panelSide", 0) == 1, "panel place: it is kept for the next start");
+                tv.sideBtn.onClick(); tv.sideBtn.onClick(); wait (60); ok (tv.sideBtn.text == "MIDDLE" && show (*one) == "MIDDLE", "panel place: and back in the MIDDLE");
             }
-            se.forgetUiSettings ("panelSide"); se.setUiSetting ("panelSideAll", allWas); tv.closePlugin(); if (auto* k = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, keep))) se.selectTrack (k); wait (60);
+            se.setUiSetting ("panelSide", was); tv.closePlugin(); if (auto* k = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*se.edit, keep))) se.selectTrack (k); wait (60);
         }
         /* ---- the notes of all drums at once: another plugin plays the beat */
         {

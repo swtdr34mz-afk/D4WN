@@ -1568,12 +1568,8 @@ private:
     } tools { s_, arrange };
     DockedPlugin docked;
     CapButton soundTab { "SOUND", 86 }, popOut { "OWN WINDOW", 87 }, sizeBtn { "SIZE: FIT", 89 }, sideBtn { "MIDDLE", 87 };
-    /* 0 in the middle, 1 left, 2 right: then the song goes on beside it. Every plugin starts in the middle and keeps its own place */
-    static String sideKey (te::Plugin* p) { return "panelSide." + (p != nullptr ? p->getName().retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") + String::toHexString (p->getName().hashCode()) : String()); }
-    int panelSide() const { return jlimit (0, 2, s_.uiSetting (sideKey (docked.shown()), s_.uiSetting ("panelSideAll", 0))); }
-    void setPanelSide (int);         /* this plugin */
-    void setAllPanelSides (int);     /* every one of them */
-    void sideMenu();
+    int panelSide() const { return jlimit (0, 2, s_.uiSetting ("panelSide", 0)); }      /* 0 in the middle, 1 left, 2 right: then the song goes on beside it. One place for every plugin, kept between starts */
+    void setPanelSide (int);
     bool placeBeside (Rectangle<int>);   /* false: no room beside it */
     void sizeMenu();                     /* K1T / 4AM: FIT or a fixed size (readable on a small screen) */
     PianoRoll keys;
