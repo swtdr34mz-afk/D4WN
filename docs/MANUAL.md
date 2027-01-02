@@ -65,6 +65,8 @@ built-in kit or one of the SWTD drum machines.
 
 **Tracks in BEAT**: **+ TRACK** is under the last one, instruments, effects and samples can be dragged in from the right. **A** shows or hides a track's automation, **R** arms it for recording. Drag a name up or down to move the track, drag the lower edge of a row to make that track's rows higher (Ctrl: every track). **ARRANGER** and **CHORDS** are on top, as in TRACK.
 
+**Fewer rows**: right-click a drum's name > **Hide this drum**. **Drums shown** in the same menu (also on the track's name) is the whole list: a click shows or hides one. A hidden drum still plays what is in its row.
+
 **DICHT and BEAT**: put DICHT on an empty BEAT track and its whole song is laid out here, part by part, with a section for each in the ARRANGER. BEAT plays it from then on, DICHT's own sequencer is quiet. A step you change in BEAT changes on its panel and the other way round. Parts with the same pattern share their steps; right-click a step and pick **Only this part: a pattern of its own** to split one off. Automation, ratchets and SWING still come from DICHT. Its switch **DAWLESS | DAW** says who plays. Did you have steps in BEAT already? They stay; right-click the track's name to lay out DICHT's song instead. ENDEGELÄNDE (from its 2.4) works the same way.
 
 **D4WN KIT** (the built-in kit) gives every lane its own sound. Click a lane's name: the INSPECTOR shows its pages:

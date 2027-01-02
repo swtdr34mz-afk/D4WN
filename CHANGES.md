@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fixed: a plugin's own window closed or went behind D4WN when you clicked on a track. It stays open and in front now, until you close it. OWN WINDOW, where a panel has no room, opens the same window as FLOAT: it remembers its place, and DOCK BACK brings it in again
+- BEAT: every drum's row can be hidden. Right-click its name > Hide this drum, or Drums shown for the whole list: a click shows or hides one. What is in a hidden row still plays. Before, a drum you had put there by mistake stayed
 
 ## 17.6
 - K1T has a MASTER now: all lanes together through a filter and a compressor, at the bottom right of its panel. FILTER is one knob, the middle is off, to the left the highs go, to the right the lows. COMP holds the kit together, PUNCH says how much of each hit gets through first, MIX puts the dry kit beside it

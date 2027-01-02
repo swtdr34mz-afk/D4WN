@@ -3038,7 +3038,7 @@ void TrackView::closePlugin()
 void TrackView::isElsewhere (te::Plugin& p)
 {
     if (lower != pluginT) return;
-    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.repaint();
+    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.awayPlain = p.windowState != nullptr && p.windowState->isWindowShowing(); docked.repaint();
     setLower (pluginT);
 }
 

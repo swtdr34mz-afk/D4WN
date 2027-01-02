@@ -106,6 +106,7 @@ void BeatGrid::buildRows()
     };
     for (auto* t : s.tracks())
     {
+        const auto away = hiddenRows (*t);
         const float mine = heightOf (*t);
         const int stepH = roundToInt (36.0f * rowZoom * mine), tall = roundToInt (84.0f * jmax (0.8f, rowZoom) * mine);
         add (Row::head, t, -1, nullptr, 26, t->getName().toUpperCase());
@@ -118,6 +119,7 @@ void BeatGrid::buildRows()
         if (auto* sc = firstPattern (*t))
             for (int ch = 0; ch < sc->getChannels().size(); ++ch)
             {
+                if (away.contains (rowKey (*t, Row::lane, ch))) continue;
                 const String n = sc->getChannels()[ch]->name.get();
                 add (Row::lane, t, ch, nullptr, stepH, headW >= 190 ? (n.isNotEmpty() ? n : drumName (ch)).toUpperCase() : TrigStrip::shortName (n.isNotEmpty() ? n : drumName (ch)));   /* room for it: the whole name */
             }
@@ -128,7 +130,7 @@ void BeatGrid::buildRows()
             for (int n : { 36, 38, 39, 42, 46 }) used.insert (n);   /* the usual ones always: a drum without notes needs a row to get some */
             for (auto& x : StringArray::fromTokens (t->state.getProperty ("d4wnBeatDrums").toString(), " ", {})) if (x.isNotEmpty()) used.insert (jlimit (0, 127, x.getIntValue()));
             int k = 0;
-            for (int n : used) if (k++ < 24) add (Row::drumNotes, t, n, nullptr, stepH, drumNoteName (n));
+            for (int n : used) if (! away.contains (rowKey (*t, Row::drumNotes, n)) && k++ < 24) add (Row::drumNotes, t, n, nullptr, stepH, drumNoteName (n));
             anyMidi = false;
         }
         else if (! anyMidi && ! anyAudio && ! Session::isInstrumentTrack (*t)) anyAudio = s.isArmed (*t);      /* room for the take that is coming */
@@ -1247,22 +1249,79 @@ void BeatGrid::populateMenu (PopupMenu& m, Row r)
     m.addSeparator();
 }
 
+String BeatGrid::rowKey (te::AudioTrack& t, Row::Kind k, int ch)
+{
+    if (k != Row::lane) return "N" + String (ch);
+    auto* sc = firstPattern (t);
+    if (sc == nullptr) return {};
+    auto name = [sc] (int i) { const String n = sc->getChannels()[i]->name.get(); return (n.isNotEmpty() ? n : drumName (i)).toUpperCase().removeCharacters ("|"); };
+    if (ch >= sc->getChannels().size()) return {};
+    int same = 0;
+    for (int i = 0; i < ch; ++i) same += name (i) == name (ch);
+    return "L" + name (ch) + (same > 0 ? "#" + String (same + 1) : String());
+}
+
+StringArray BeatGrid::hiddenRows (const te::AudioTrack& t)
+{
+    auto a = StringArray::fromTokens (t.state.getProperty ("d4wnBeatHidden").toString(), "|", {});
+    a.removeEmptyStrings();
+    return a;
+}
+
+void BeatGrid::showRow (te::EditItemID track, Row::Kind kind, int ch, bool on)
+{
+    auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, track));
+    if (t == nullptr) return;
+    auto away = hiddenRows (*t);
+    const String key = rowKey (*t, kind, ch);
+    if (on) away.removeString (key); else away.addIfNotAlreadyThere (key);
+    if (kind == Row::drumNotes)
+    {   /* one that was put there by hand, maybe by mistake: hidden, it is as if it never was */
+        auto mine = StringArray::fromTokens (t->state.getProperty ("d4wnBeatDrums").toString(), " ", {});
+        mine.removeEmptyStrings();
+        if (on) mine.addIfNotAlreadyThere (String (ch)); else mine.removeString (String (ch));
+        if (mine.isEmpty()) t->state.removeProperty ("d4wnBeatDrums", nullptr); else t->state.setProperty ("d4wnBeatDrums", mine.joinIntoString (" "), nullptr);
+    }
+    if (away.isEmpty()) t->state.removeProperty ("d4wnBeatHidden", nullptr); else t->state.setProperty ("d4wnBeatHidden", away.joinIntoString ("|"), nullptr);
+    if (! on) s.say ("Hidden. It still plays what is in it. Right-click the track's name > Drums shown: a click brings it back");
+    dirty = layerDirty = true; repaint();
+}
+
 void BeatGrid::drumsMenu (PopupMenu& m, Row r)
 {
-    if (r.kind != Row::drumNotes && ! (r.kind == Row::head && firstPattern (*r.t) == nullptr && playsDrums (*r.t))) return;
-    PopupMenu more;
+    auto* pattern = firstPattern (*r.t);
+    const bool lanes = pattern != nullptr && (r.kind == Row::lane || r.kind == Row::head);
+    if (! lanes && r.kind != Row::drumNotes && ! (r.kind == Row::head && pattern == nullptr && playsDrums (*r.t))) return;
+    PopupMenu list;
     Component::SafePointer<BeatGrid> me (this);
-    for (int n = 35; n <= 75; ++n)
+    const auto id = r.t->itemID;
+    const auto kind = lanes ? Row::lane : Row::drumNotes;
+    auto toggle = [&] (int n, const String& name, bool shown) {
+        list.addItem (name, true, shown, [me, id, kind, n, shown] { if (me != nullptr) me->showRow (id, kind, n, ! shown); }); };
+    if (lanes)
     {
-        bool shown = false;
-        for (auto& x : rows) shown = shown || (x.t == r.t && x.kind == Row::drumNotes && x.ch == n);
-        const String note = MidiMessage::getMidiNoteName (n, true, true, 3), name = drumNoteName (n);
-        more.addItem (note + (name != note ? "  " + name : String()), ! shown, shown, [me, id = r.t->itemID, n] {
-            if (me == nullptr) return;
-            for (auto* t : me->s.tracks()) if (t->itemID == id) t->state.setProperty ("d4wnBeatDrums", (t->state.getProperty ("d4wnBeatDrums").toString() + " " + String (n)).trim(), nullptr);
-            me->dirty = me->layerDirty = true; me->repaint(); });
+        const auto away = hiddenRows (*r.t);
+        for (int ch = 0; ch < pattern->getChannels().size(); ++ch)
+        {
+            const String n = pattern->getChannels()[ch]->name.get();
+            toggle (ch, (n.isNotEmpty() ? n : drumName (ch)).toUpperCase(), ! away.contains (rowKey (*r.t, kind, ch)));
+        }
     }
-    m.addSubMenu ("Show another drum (note)", more);
+    else
+    {
+        std::set<int> here, all;
+        for (auto* from : { &rows, &minis }) for (auto& x : *from) if (x.t == r.t && x.kind == Row::drumNotes) here.insert (x.ch);
+        all = here;
+        for (int n = 35; n <= 75; ++n) all.insert (n);
+        for (auto& k : hiddenRows (*r.t)) if (k.startsWithChar ('N')) all.insert (jlimit (0, 127, k.substring (1).getIntValue()));
+        for (int n : all)
+        {
+            const String note = MidiMessage::getMidiNoteName (n, true, true, 3), name = drumNoteName (n);
+            toggle (n, note + (name != note ? "  " + name : String()), here.count (n) > 0);
+        }
+    }
+    if (r.kind != Row::head) m.addItem ("Hide this drum", [me, id, kind, n = r.ch] { if (me != nullptr) me->showRow (id, kind, n, false); });
+    m.addSubMenu ("Drums shown (click: show / hide)", list);
     m.addSeparator();
 }
 
@@ -1444,6 +1503,19 @@ String BeatGrid::selfTest()
         click (14.0f); if (lanes() != 0 || contentH >= high || (int) minis.size() < all) return "a click on the arrow does not fold it up";
         click (60.0f); if (lanes() != 0) return "a click on the name folds the track out";
         click (14.0f); if (lanes() != all || contentH != high) return "a second click does not fold it out";
+    }
+    /* a drum's row is hidden and comes back, with what is in it; folded up too (#561) */
+    {
+        auto* t = rows[(size_t) li].t; const int ch = rows[(size_t) li].ch;
+        auto has = [&] (Row::Kind k, int n) { ensure(); for (auto* from : { &rows, &minis }) for (auto& x : *from) if (x.t == t && x.kind == k && x.ch == n) return true; return false; };
+        const int high = (ensure(), contentH); auto* sc = firstPattern (*t); auto pat = sc->getPattern (0); const bool was = pat.getNote (ch, 3); pat.setNote (ch, 3, true);
+        showRow (t->itemID, Row::lane, ch, false); if (has (Row::lane, ch) || contentH >= high) return "a hidden drum is still there";
+        if (! has (Row::lane, ch + 1)) return "hiding one drum hides the next one too";
+        if (! sc->getPattern (0).getNote (ch, 3)) return "hiding a drum takes its steps";
+        setFolded (t, true); if (has (Row::lane, ch)) return "a hidden drum is in the folded track"; setFolded (t, false);
+        showRow (t->itemID, Row::lane, ch, true); if (! has (Row::lane, ch) || contentH != high) return "a hidden drum does not come back";
+        if (t->state.hasProperty ("d4wnBeatHidden")) return "nothing is hidden, but the song says so";
+        sc->getPattern (0).setNote (ch, 3, was); ensure();
     }
     /* POPULATE: 1/4, offbeat, 2 and 4, clear; the other drums keep theirs */
     {

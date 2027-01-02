@@ -1568,7 +1568,7 @@ void DockedPlugin::paint (Graphics& g)
     if (surface.getWidth() != getWidth() || surface.getHeight() != getHeight()) surface = deviceSurface (getWidth(), getHeight());
     g.drawImageAt (surface, 0, 0); }
     if (own != nullptr) return;
-    if (editor == nullptr) theme::print (g, plugin == nullptr && away.isNotEmpty() ? (away + " has its own window (its DOCK BACK brings it here)").toRawUTF8() : plugin == nullptr ? "Nothing on this track yet. Drag a plugin onto it from the right" : "This plugin has no panel of its own", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
+    if (editor == nullptr) theme::print (g, plugin == nullptr && away.isNotEmpty() ? (away + (awayPlain ? " has its own window (close it, and it opens here again)" : " has its own window (its DOCK BACK brings it here)")).toRawUTF8() : plugin == nullptr ? "Nothing on this track yet. Drag a plugin onto it from the right" : "This plugin has no panel of its own", getLocalBounds().toFloat(), Justification::centred, 15.0f, theme::DIM);
     else if (tooBig)
         theme::print (g, (plugin != nullptr ? plugin->getName().toUpperCase() : String()) + " needs more room (" + String (editor->getWidth()) + " x " + String (editor->getHeight())
                          + ").\nMake D4WN bigger, hide the INSPECTOR (F7) - or give it its own window:",

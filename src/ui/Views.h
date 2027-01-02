@@ -105,6 +105,7 @@ inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.
 void installPluginSpaceHook (std::function<void()>);
 void keysToD4wnOnly (bool);
 class FloatPanel;
+std::function<ComponentPeer*()>& mainPeerHook();                /* MainView: D4WN's own window */
 std::function<void (te::Plugin*)>& floatPluginHook();   /* MainView: open a plugin in a floating window */
 std::function<bool (te::Plugin&)>& floatFrontHook();    /* MainView: it floats already: to the front with it (false: it does not) */   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
 void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the focus */   /* Windows: Space is PLAY even inside a plugin's panel */
@@ -1325,7 +1326,9 @@ public:
             checkFit();
             repaint();
             if (onGone) onGone();
-            if (p != nullptr) p->showWindowExplicitly();
+            if (p == nullptr) return;
+            if (floatPluginHook()) floatPluginHook() (p.get());      /* as FLOAT: it stays in front, and DOCK BACK brings it here */
+            else p->showWindowExplicitly();
         };
     }
     ~DockedPlugin() override { everywhere().removeFirstMatchingValue (this); clear(); }
@@ -1334,6 +1337,7 @@ public:
     static void letGo (AudioProcessor&);
     bool onItsOwn = false;               /* in a window of its own: a card in D4WN does not lie over it */
     String away;                         /* nothing here, because this plugin has a window of its own */
+    bool awayPlain = false;              /* (a plain one of the system: it has no DOCK BACK) */
     int keptPanels() const { return (int) kept.size(); }
     bool bare = false;                   /* it stands beside the song: no surface around it, only an edge */
     int widthAt (int height) const;      /* how wide the zone has to be for this panel at this height (0: nothing here) */
