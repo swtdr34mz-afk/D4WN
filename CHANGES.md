@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 17.7
 - PHONE LINK: your phone is part of D4WN now. Click PHONE at the bottom right, scan the code, done: no app, no cable, only the same Wi-Fi. It has five pages:
   - MIX: every fader with its meter, MUTE and SOLO, the MASTER. Use all your fingers at once
   - LIVE: start clips and scenes, and play the effects (filter, stutter, tape stop ...) with a finger that moves
