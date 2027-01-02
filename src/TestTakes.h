@@ -84,6 +84,7 @@ struct TakesTest
                #if JUCE_LINUX
                 if (broken < 45.0) looks = 0;      /* X11 shows a window for a moment before it is drawn; nobody can wait for that */
                #endif
+                if (i == 1 && broken < 250.0) looks = 0;      /* the first one is made in this click: the plugin draws itself once in its own size before it takes D4WN's (one picture, caught or not by chance). The swaps after it have to be clean */
                 worst = looks; if (looks > 0 || i < 3) f.save ("swap" + String (i));
                 s << " (click took " << String ((int) took) << " ms)";
             }
@@ -142,6 +143,8 @@ struct TakesTest
             auto panelIn = [&] (FloatPanel& f) { AudioProcessorEditor* ed = nullptr; std::function<void (Component&)> look = [&] (Component& c) { for (auto* k : c.getChildren()) { if (auto* x = dynamic_cast<AudioProcessorEditor*> (k)) ed = x; else look (*k); } }; look (f); return ed; };
             tv.popOut.onClick(); wait (900);
             auto* f = v.floats.getLast(); ok (f != nullptr && f->isOnDesktop() && f->isShowing() && v.floats.size() == 1, "FLOAT is a window of its own");
+            ok (tv.lowerTab() == TrackView::pluginT && tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty(), "SOUND stays open, with a card for it (" + tv.docked.away + ")");
+            click (*ts[0]); wait (400); ok (tv.docked.shown() == instrumentOf (*ts[0]), "a click on the next track shows its sound"); click (*t); wait (400); ok (tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty(), "and on its own track the card again");
             if (f != nullptr && f->isOnDesktop())
             {
                 const auto main = v.getScreenBounds(); const Rectangle<int> there (main.getRight() - 300, 200, 640, 520);
@@ -151,13 +154,13 @@ struct TakesTest
                 f->setSize (330, 210); wait (500); ok (whole(), "as small as the plugin gets, never cut off: " + f->getScreenBounds().toString()); f->setBounds (there); f->keepPlace(); wait (300);
                 sound (*ts[0]); ok (tv.docked.shown() == instrumentOf (*ts[0]) && editorNow() != nullptr, "another track shows its own below");
                 sound (*t); ok (v.floats.size() == 1 && tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty() && whole(), "its own track: it stays where it is, the zone says so (" + tv.docked.away + ")");
-                f->onClose(); wait (300); ok (v.floats.isEmpty(), "closed"); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "then its track shows it below again");
+                f->onClose(); wait (500); ok (v.floats.isEmpty() && tv.docked.shown() == p && editorNow() != nullptr, "closed: it is in D4WN again at once"); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "then its track shows it below again");
                 tv.popOut.onClick(); wait (700); f = v.floats.getLast(); ok (f != nullptr && f->getScreenBounds() == there, "FLOAT opens it where it was" + (f != nullptr ? " (" + f->getScreenBounds().toString() + ")" : String()));
                 if (f != nullptr) { f->onDock (p); wait (600); ok (v.floats.isEmpty() && tv.docked.shown() == p && editorNow() != nullptr, "DOCK BACK"); }
                 /* OWN WINDOW (where a panel has no room): the same window as FLOAT. And a plain one of the system stays as well, whatever is clicked (#562) */
                 sound (*t); tv.docked.popBtn.onClick(); wait (700); ok (v.floats.size() == 1 && ! p->windowState->isWindowShowing(), "OWN WINDOW is FLOAT's");
                 if (! v.floats.isEmpty()) { v.floats.getLast()->onClose(); wait (300); }
-                sound (*t); tv.closePlugin(); p->showWindowExplicitly(); wait (700);
+                sound (*t); ok (tv.docked.shown() == p, "it is below, to be taken out"); tv.docked.clear(); p->showWindowExplicitly(); tv.isElsewhere (*p); wait (700);
                 auto stays = [&] (const String& what) { ok (p->windowState->isWindowShowing() && tv.docked.shown() != p, "a plain window stays open: " + what); };
                 stays ("just opened");
                 click (*t); wait (400); stays ("its track clicked");
@@ -166,7 +169,7 @@ struct TakesTest
                #if JUCE_WINDOWS
                 ok (nativeOwnerOf (p->windowState->pluginWindow->getWindowHandle()) == v.getPeer()->getNativeHandle(), "a plain window belongs to D4WN's: it never goes behind it");
                #endif
-                p->windowState->closeWindowExplicitly(); wait (200); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "closed: its track shows it in D4WN again");
+                static_cast<DocumentWindow*> (p->windowState->pluginWindow.get())->closeButtonPressed(); wait (500); ok (tv.docked.shown() == p && editorNow() != nullptr, "closed: its track shows it in D4WN again");
                 FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey());
             }
             /* a plugin goes while its panel is kept */
@@ -483,18 +486,40 @@ struct TakesTest
             auto& top = v.top; auto& tv = v.track;
             const auto was = v.getBounds();
             auto fits = [&] (bool all) {
-                Array<Component*> on; for (auto* c : top.getChildren()) if (c->isVisible() && c != &top.solo) on.add (c);
-                for (auto* a : on) { if (! top.getLocalBounds().contains (a->getBounds()) || a->getBounds().toFloat().intersects (top.display.reduced (1.0f))) return false; for (auto* b : on) if (a != b && a->getBounds().intersects (b->getBounds())) return false; }
+                for (Component* bar : { (Component*) &top, (Component*) &top.dock })
+                {
+                    Array<Component*> on; for (auto* c : bar->getChildren()) if (c->isVisible() && c != &top.solo) on.add (c);
+                    for (auto* a : on) { if (! bar->getLocalBounds().contains (a->getBounds()) || (bar == &top.dock && a->getBounds().toFloat().intersects (top.display.reduced (1.0f))) || (bar == &top && a->getBounds().intersects (tv.tools.getBounds()))) return false; for (auto* b : on) if (a != b && a->getBounds().intersects (b->getBounds())) return false; }
+                }
+                for (int a : Arrange::allTools()) for (int b = 0; b < 9; ++b) if (tv.tools.toolRect (a).intersects (tv.tools.item (b))) return false;
+                for (int b = 0; b < 9; ++b) if (! tv.tools.item (b).isEmpty() && ! tv.tools.getLocalBounds().toFloat().contains (tv.tools.item (b))) return false;
                 return ! all || (top.pre.isVisible() && top.autoQ.isVisible() && top.autoW.isVisible() && top.keysBtn.isVisible()); };
             se.edit->setCountInMode (te::Edit::CountIn::none); se.setAutoQuantize (false); wait (100);
-            ok (top.chipMask() == 0 && ! top.pre.isVisible() && fits (false), "top bar: nothing extra while nothing is on");
+            v.setSize (1536, 864); wait (100);
+            auto where = [&] { String t; for (auto* b : { &top.pre, &top.autoQ, &top.autoQMore, &top.duckBtn, &top.autoW, &top.keysBtn }) t << (b->isVisible() ? b->getBounds().toString() : String ("-")) << " | "; return t; };
+            ok (top.chipMask() == 0 && fits (true) && top.autoQMore.isVisible(), "top bar: PRE, AUTO Q with its arrow, AUTO and KEYS are there while nothing is on"); const auto chipsOff = where(); picture (v, "hands-chips-off.png");
+            for (auto* b : { &top.pre, &top.autoQ, &top.autoW, &top.keysBtn }) { const bool had = b->lit(); b->onClick(); wait (150); const bool one = b->lit() != had && where() == chipsOff; b->onClick(); wait (150); ok (one && b->lit() == had && where() == chipsOff, "top bar: " + b->text + " on and off again, no button goes or moves"); }
+            { const double g = se.autoQuantizeGridSetting(); se.setAutoQuantizeGrid (0.5); wait (150); const auto a = top.gridShown; se.setAutoQuantizeGrid (0.125); wait (150); ok (a == "1/8" && top.gridShown == "1/32" && (top.autoQMore.text.isEmpty() || top.autoQMore.text == "1/32 v"), "top bar: the arrow knows the grid (" + a + ", " + top.gridShown + ")"); se.setAutoQuantizeGrid (g); wait (150); }
+            /* every arrow opens a menu about its own button, and nothing else */
+            {
+                auto words = [] (const PopupMenu& m) { String t; for (PopupMenu::MenuItemIterator it (m, true); it.next();) t << it.getItem().text << "\n"; return t; };
+                struct M { const char* name; PopupMenu m; const char* has; const char* hasNot; };
+                M ms[] = { { "PLAY", top.playMenu(), "Pauses", "MERGE" }, { "STOP", top.stopMenu(), "where it is", "count" }, { "REC", top.recMenu(), "STACKED", "1/16" }, { "PRE", top.preMenu(), "2 bars", "1/16" }, { "CLICK", top.clickMenu(), "Accent", "1 bar" }, { "AUTO Q", top.quantMenu(), "1/16T", "STACKED" }, { "DUCK", top.duckMenu(), "How far down", "1/16" } };
+                for (auto& x : ms) { const auto t = words (x.m); ok (t.contains (x.has) && ! t.contains (x.hasNot), String ("top bar: the menu of ") + x.name); }
+                const int p = se.onPlayMode(), q = se.onStopMode(); se.setOnPlayMode (2); se.setOnStopMode (1); ok (se.onPlayMode() == 2 && se.onStopMode() == 1, "PLAY pauses, STOP goes back to where PLAY began"); se.setOnPlayMode (p); se.setOnStopMode (q);
+            }
             const auto place = top.track.getBounds(); const auto disp = top.display;
             top.pre.onClick(); se.setAutoQuantize (true); top.autoW.onClick(); se.setComputerKeys (true); wait (150);
-            v.setSize (1536, 864); wait (100); ok (top.recMore.lit() && fits (true), "top bar: PRE, AUTO Q, AUTO and KEYS stand there while they are on"); picture (v, "hands-chips.png");
-            for (int w : { 1100, 1180, 1250, 1366, 1700, 1920, 2560 }) { v.setSize (w, w < 1300 ? 640 : 900); wait (30); ok (fits (false), "top bar: nothing overlaps at " + String (w)); }
-            v.setBounds (was); wait (60);
+            ok (fits (true) && where() == chipsOff, "top bar: all four on, in the same places"); picture (v, "hands-chips.png");
+            for (int w : { 1100, 1180, 1250, 1366, 1536, 1700, 1920, 2560 })
+            {
+                v.setSize (w, w < 1300 ? 640 : 900); wait (30); const float off = std::abs (top.display.getCentreX() - (float) top.dock.getWidth() * 0.5f);
+                bool tools = true; for (int t = 1; t <= 8; ++t) tools = tools && ! tv.tools.toolRect (t).isEmpty(); for (int k : { 0, 1, 2, 4 }) tools = tools && ! tv.tools.item (k).isEmpty();
+                ok (fits (true) && tools && off < 2.0f && top.duckBtn.isVisible() && top.play.getRight() < top.stop.getRight() && top.rec.getRight() < top.display.getX() && top.fileMenu.getX() < tv.tools.getX() && top.track.getX() > tv.tools.getRight(), "the bars at " + String (w) + ": everything is there, nothing overlaps, the display in the middle"); picture (v, ("hands-top-" + String (w) + ".png").toRawUTF8());
+            }
+            v.setSize (1536, 864); wait (60);
             top.pre.onClick(); se.setAutoQuantize (false); top.autoW.onClick(); se.setComputerKeys (false); wait (150);
-            ok (top.chipMask() == 0 && ! top.keysBtn.isVisible() && top.track.getBounds() == place && top.display == disp, "top bar: off again, and nothing has moved");
+            ok (top.chipMask() == 0 && where() == chipsOff && top.track.getBounds() == place && top.display == disp, "top bar: off again, and nothing has moved"); v.setBounds (was); wait (60);
             /* tabs */
             te::AudioTrack* syn = nullptr; for (auto* t : se.tracks()) if (syn == nullptr && ! se.isRack (*t) && instrumentOf (*t) != nullptr && ! t->getClips().isEmpty()) syn = t;
             tv.setLower (TrackView::mixT); se.selectOnly (nullptr); se.selectTrack (se.beatTrack()); wait (80);
@@ -641,12 +666,12 @@ struct TakesTest
             }
             /* BEGINNER */
             const auto mode = se.mode(); int pro = 0, few = 0;
-            auto count = [&] { int n = 0; for (auto* c : top.getChildren()) n += c->isVisible() && c != &top.solo ? 1 : 0; for (int t = 1; t <= 8; ++t) n += tv.tools.toolRect (t).isEmpty() ? 0 : 1; for (int k = 0; k <= 6; ++k) n += tv.tools.item (k).isEmpty() ? 0 : 1;
+            auto count = [&] { int n = 0; for (Component* bar : { (Component*) &top, (Component*) &top.dock }) for (auto* c : bar->getChildren()) n += c->isVisible() && c != &top.solo ? 1 : 0; for (int t = 1; t <= 8; ++t) n += tv.tools.toolRect (t).isEmpty() ? 0 : 1; for (int k = 0; k <= 6; ++k) n += tv.tools.item (k).isEmpty() ? 0 : 1;
                                 for (auto* b : { &tv.mixTab, &tv.notesTab, &tv.chordsTab, &tv.soundTab, &tv.samplesTab, &tv.moreTab, &tv.playTab, &tv.zoneTab, &tv.deskTab }) n += b->isVisible() ? 1 : 0; return n + 1; };
             const auto tool = arr.tool; arr.setTool (1); se.setMode (Session::Mode::pro); v.applyMode(); v.setSize (1536, 864); wait (60); pro = count();
             se.setMode (Session::Mode::beginner); v.applyMode(); wait (60); few = count(); ok (fits (false) && ! tv.moreTab.isVisible(), "BEGINNER: nothing overlaps"); picture (v, "hands-beginner.png");
-            ok (pro == 41 && few == 32, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
-            ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() > top.mix.getRight() && top.mode.getRight() < top.fileMenu.getX(), "PRO: between MIX and FILE, dark in BEGINNER");
+            ok (pro == 55 && few == 36, "buttons that are always there: PRO " + String (pro) + ", BEGINNER " + String (few));
+            ok (top.mode.isVisible() && ! top.mode.lit() && top.mode.getX() >= top.setupMenu.getRight() && top.fileMenu.getRight() <= top.setupMenu.getX() && top.mode.getRight() < tv.tools.getX(), "FILE, SETUP, PRO at the left, PRO dark in BEGINNER");
             top.mode.onClick(); wait (80); ok (se.pro() && top.mode.lit() && tv.moreTab.isVisible(), "PRO: one click, and everything is there");
             se.setMode (mode); v.applyMode(); v.setBounds (was); arr.setTool (tool); wait (60);
             /* OPEN MASTERING: big, in both modes and in a low window, and it opens the page */
@@ -763,7 +788,7 @@ struct TakesTest
             if (! v.inspectorShown) v.showInspector (true);
             /* her arrow and F7 just close it, with Dawn in it too; the switches left of TRACK do the same, and the other two sides */
             auto& tb = v.top; auto& tk = v.track; const int shelf = se.uiSetting ("shelf", 1), low = tk.lowerTab();
-            ok (tb.paneL.lit() && tb.paneR.getRight() < tb.track.getX() && tb.paneL.getX() > tb.display.getRight(), "zones: the switches stand left of TRACK");
+            ok (tb.paneL.lit() && tb.paneR.getRight() < tb.track.getX() && tb.paneL.getX() > tb.redoBtn.getRight(), "zones: the switches stand left of TRACK");
             press(); ok (! v.inspector.isVisible() && ! tb.paneL.lit(), "zones: the arrow closes the inspector, nothing else"); press(); ok (v.inspector.isVisible(), "zones: and opens it");
             for (auto view : { 1, 0 })
             {
@@ -870,11 +895,11 @@ struct TakesTest
             std::printf ("hands: DUCK has its place at %s\n", seenAt.toRawUTF8()); v.setSize (1580, 900); wait (150);      /* (on a narrow window it is in REC's menu) */
             ok (v.top.duckBtn.isVisible() && ! v.top.duckBtn.lit() && VoiceDuck::target == 0.0f && other->d4wnSpared && std::abs (l - voice) < 0.05f * voice, "VOICE DUCK: off, as before (" + String (l, 3) + ")");
             {   /* its button stays, in its place, whatever else comes and goes; one click and it is on again with the same microphone */
-                const auto at = v.top.duckBtn.getBounds(); picture (v, "hands-duck-off.png"); ok (! v.top.recMore.lit() || (v.top.chipMask() & 1) == 0, "VOICE DUCK: off, and its button is not lit");
+                const auto at = v.top.duckBtn.getBounds(); picture (v, "hands-duck-off.png"); ok ((v.top.chipMask() & 1) == 0, "VOICE DUCK: off, and its button is not lit");
                 const bool q = se.autoQuantize(); if (! q) v.top.autoQ.onClick(); wait (120); ok (v.top.duckBtn.getBounds() == at && v.top.autoQ.isVisible(), "VOICE DUCK: AUTO Q does not push it away"); if (! q) v.top.autoQ.onClick();
                 se.duck->setMic ("Line 1"); v.top.duckBtn.onClick(); wait (150); ok (v.top.duckBtn.lit() && v.top.duckBtn.getBounds() == at && se.duck->mic() == "Line 1" && VoiceDuck::depth() == depth, "VOICE DUCK: one click, on again as it was");
                 v.top.duckBtn.onClick(); wait (150); ok (v.top.duckBtn.isVisible() && ! v.top.duckBtn.lit(), "VOICE DUCK: and off, it stays"); se.duck->setMic (was);
-                VoiceDuck::keep (false); wait (150); ok (! v.top.duckBtn.isVisible(), "VOICE DUCK: taken out of the bar"); v.setBounds (shapeWas); wait (100);
+                VoiceDuck::keep (false); wait (150); ok (! v.top.duckBtn.isVisible(), "VOICE DUCK: taken out of the bar"); VoiceDuck::keep (true); v.setBounds (shapeWas); wait (100);
             }
         }
         ok (! se.isArmed (*mic), "monitor: and nothing records");
@@ -974,7 +999,7 @@ struct TakesTest
             for (int k = 0; k < roundToInt (loop * 1.4 * 1000.0 / 45.0); ++k) { TestCard::mic() = 0.12f + 0.75f * std::abs (std::sin ((float) k * 0.23f)); wait (45); }
             {
                 const auto take = livewave::of (*se.edit, mic->itemID); const auto lr = tr.getLoopRange();
-                ok (take && take.from + take.wave->seconds() > lr.getEnd().inSeconds() + 0.1 && take.wave->lead() > lr.getLength().inSeconds() * 0.9, "live wave: the LOOP came round, a new take in MERGE (" + String (take ? take.wave->lead() : 0.0, 2) + " s)");
+                ok (take && take.from + take.wave->seconds() > lr.getEnd().inSeconds() + 0.1 && take.wave->lead() < 0.01 && parts (take.from, take.wave->seconds(), true, lr.getStart().inSeconds(), lr.getEnd().inSeconds(), 0.0).size() == 2, "live wave: the LOOP came round, one recording that goes on in MERGE, the round before is still there");
                 picture (v, "hands-livewave-loop.png");
             }
             se.toggleRecord(); wait (1200); if (tr.isPlaying()) se.togglePlay(); wait (300);

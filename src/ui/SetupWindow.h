@@ -38,7 +38,8 @@ public:
     int page() const { return current; }
     int rowsShown() const { return shownRows; }
     int overlaps() const;                               /* tests: controls that touch each other or a text */
-    int pressAll(); void mouseWheelForTest (float y) { view.setViewPosition (0, view.getViewPositionY() - (int) (y * 100)); }                                     /* tests: every switch twice, so nothing stays changed */
+    int pressAll();                                     /* tests: every switch twice, so nothing stays changed */
+    int scrolled() const { return view.getViewPositionY(); } bool scrolls() const { return view.getMaximumVisibleHeight() < (view.getViewedComponent() != nullptr ? view.getViewedComponent()->getHeight() : 0); }
     int pressOther (const String& title);               /* tests: the next choice of this row; what was chosen before, -1 = not there */
     void pressRow (const String& title, int choice);
     void paintOverChildren (Graphics&) override;
@@ -46,6 +47,7 @@ public:
     bool keyPressed (const KeyPress&) override;
     void mouseDown (const MouseEvent&) override;
     void mouseDrag (const MouseEvent&) override;
+    void mouseWheelMove (const MouseEvent&, const MouseWheelDetails&) override;
 private:
     struct Chrome; struct Nav; struct Sheet; struct CloseX;
     void timerCallback() override;

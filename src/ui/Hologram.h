@@ -4,6 +4,7 @@
 #include "HoloDirector.h"
 #include "DawnClips.h"
 #include "../Common.h"
+#include "../Ears.h"
 #include "Theme.h"
 class Session;
 
@@ -58,9 +59,12 @@ private:
     holo::Director director;
     holo::DirectorOut shown;
     bool directorReady = false;
-    double danceBeat = 0, danceBeatAt = 0; bool counting = false;
+    double danceBeat = 0, danceBeatAt = 0, heardBeat = 0; bool counting = false, songWas = false;
+    ears::Ears hearing;
 public:
     static inline bool alwaysInFront = false;
+    bool dancing() const { return shown.clip >= 0; }      /* (tests) */
+    const ears::Ears& ear() const { return hearing; }
     static inline bool idleSoonOnce = false;   /* shots: the next idle scene comes in two seconds */
 private:
     Image stand;                         /* how she stands: the first picture of a quiet clip */

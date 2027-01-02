@@ -350,7 +350,7 @@ namespace
         }
     }
     constexpr const char* pageNames[] = { "AUDIO", "RECORDING", "PLUGINS", "CONTROLLERS", "SONGS", "LOOK", "HOLOGRAM" };
-    constexpr const char* pageSubs[]  = { "sound card, stop, panic", "MIDI timing, learned knobs", "find, open, windows", "keyboards, MIDI in and out", "where they are saved", "size, colour, graphics", "what she does, the tour" };
+    constexpr const char* pageSubs[]  = { "sound card, stop, panic", "timing, learned knobs", "find, open, windows", "keyboards, MIDI in and out", "where they are saved", "size, colour, graphics", "what she does, the tour" };
     constexpr const char* pageIntro[] = { "Everything between D4WN and your speakers.", "What you play lands where you played it.", "Your synths, drums and effects.",
                                           "Keyboards, pads and knobs, and what they do.", "Where your work lives on this computer.", "Easy to read, easy on the eyes, easy on the computer.",
                                           "She lives in the inspector. Tell her how to behave." };
@@ -707,6 +707,9 @@ bool SetupWindow::keyPressed (const KeyPress& k)
 void SetupWindow::mouseDown (const MouseEvent& e) { if (e.y < headH) dragger.startDraggingComponent (this, e); }
 void SetupWindow::mouseDrag (const MouseEvent& e) { if (e.getMouseDownY() < headH && isOnDesktop()) dragger.dragComponent (this, e, nullptr); }
 
+/* a page lets the mouse through where there is no control on it, so the wheel over a text or beside a card came here and not to the page: it only scrolled over a button */
+void SetupWindow::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) { if (! view.useMouseWheelMoveIfNeeded (e.getEventRelativeTo (&view), w)) Component::mouseWheelMove (e, w); }
+
 bool SetupWindow::setDevice (std::function<void (AudioDeviceManager::AudioDeviceSetup&)> change)
 {
     /* a driver that crashes while it opens: the next start sees this file and uses the default device (see Main.cpp) */
@@ -815,6 +818,13 @@ Page SetupWindow::build (int id)
         c.rows.push_back ({ "Notes land too early", "move them later, 10 ms a click", "extra ms early timing", ctl<Push> (String ("LATER"), to (ex - 10), false, ex > -40) });
         c.rows.push_back ({ "Your own correction", ex == 0 ? "none" : ex > 0 ? "notes are moved earlier" : "notes are moved later", "extra ms timing zero",
                             ex == 0 ? ctl<Info> (String ("0 ms"), false) : ctl<Push> (String (std::abs (ex)) + " ms: BACK TO 0", to (0)) });
+        auto& w = card ("AUDIO TIMING");
+        const int aex = s.audioTimingExtraMs();
+        auto move = [this] (int ms) { return std::function<void()> ([this, ms] { s.setAudioTimingExtraMs (ms); s.say (ms == 0 ? String ("Audio recordings land where the sound card says") : "Audio recordings land " + String (std::abs (ms)) + (ms > 0 ? " ms earlier now" : " ms later now")); }); };
+        w.rows.push_back ({ "Recordings land late", "they should not. Some sound cards tell a wrong delay: move them earlier, 2 ms a click", "extra ms late timing audio latency", ctl<Push> (String ("EARLIER"), move (aex + 2), false, aex < 300) });
+        w.rows.push_back ({ "Recordings land too early", "move them later, 2 ms a click", "extra ms early timing audio latency", ctl<Push> (String ("LATER"), move (aex - 2), false, aex > -300) });
+        w.rows.push_back ({ "Your own correction", aex == 0 ? "none" : aex > 0 ? "recordings are moved earlier" : "recordings are moved later", "extra ms timing zero audio",
+                            aex == 0 ? ctl<Info> (String ("0 ms"), false) : ctl<Push> (String (std::abs (aex)) + " ms: BACK TO 0", move (0)) });
         auto& k = card ("KNOBS");
         k.rows.push_back ({ "Learn a knob", "turn one in a plugin, then one on your controller (L)", "learn midi cc controller", ctl<Push> (String ("LEARN"), std::function<void()> ([this] { leaveFor ([x = &s] { x->startKnobLearn(); }); })) });
         k.rows.push_back ({ "Forget the learned knobs", "of the selected track", "learn forget reset cc", ctl<Push> (String ("FORGET"), std::function<void()> ([this] { s.forgetLearnedKnobs(); })) });

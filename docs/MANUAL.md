@@ -36,7 +36,7 @@ One part stays while the view in the middle (BEAT, TRACK, MIX, LIVE) changes:
   them in. Right-click: presets, move, remove.
 - Under it **SENDS** (REVERB, DELAY) and **CHANNEL** (VOLUME, PAN, where it comes from and where it goes).
 - **Plugins open inside D4WN**: in TRACK's lower zone, in a tab with the plugin's name (the beat's machine in BEAT's
-  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. D4WN remembers the place, for every plugin. SETUP > PLUGINS: "Open inside D4WN" off = windows.
+  plugin view). **FLOAT** takes it out into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time; **DOCK BACK** brings it here. So does its X. SOUND stays open meanwhile: click through the tracks and each one shows its sound here. **MIDDLE / LEFT / RIGHT** beside it: left and right the panel is only as wide as it is itself, and the song goes on beside it, to work there too. D4WN remembers the place, for every plugin. SETUP > PLUGINS: "Open inside D4WN" off = windows.
 
 **Faders for the mixer**: SETUP > CONTROLLERS > THE MIXER ON YOUR CONTROLLER. Click **FADERS** and move your faders once, from left to right: the first is channel 1, and so on. Wait a moment, done. The same for **PANS**, **MUTES**, **SOLOS** and **RECS**, and one each for the **MASTER** and **BANK < >** (on to the next channels). One channel alone: right-click its fader, pan, M or S in MIX. It is kept with the device, for every song; two controllers can stand side by side. A small number at a fader in MIX says which of yours moves it. A fader waits until it meets the channel's level, so nothing jumps (a switch in SETUP turns that off). A nanoKONTROL2 needs no teaching. Motor faders and lamps on the controller are not driven yet.
 **LEARN** (key L, SETUP, or right-click an effect's knob in the INSPECTOR): move a knob in the plugin with the mouse, then turn a
@@ -183,9 +183,26 @@ goes back to it - save to keep it, the newer one stays in the list.
 
 **Mixed meter.** Right-click a bar in the ruler (TRACK or BEAT): **Time signature from bar 5 on** changes it up to the next change, **Only bar 5** makes one odd bar and goes on as before. A small orange sign in the ruler shows every change. Your clips stay where they are; the loop and patterns that are still empty keep their number of bars. A drum pattern with steps in it keeps its length: 16 steps that repeat in 7/8 run against the bars, set it to 14 to follow them.
 
-**REC and its arrow.** The small arrow beside REC (or a right-click on it) has everything about recording: **PRE** (a count-in, 1 beat to 2 bars), **AUTO Q** (recorded notes land on the grid by themselves), how a take lands with LOOP, **KEYS** (play with the computer keyboard, M) and **AUTO** (write what you turn as automation). What is on stands lit beside the display, one click there switches it off.
+**The transport, at the bottom.** PLAY, STOP, LOOP and REC, the display with position, tempo and CPU, and what belongs to recording. A small arrow beside a button opens a menu about this one button, a right-click on the button opens the same one. The buttons stay where they are, lit when they are on.
+- **PLAY** (Space): what it does while the song plays - the same as STOP, back to the start, back to where PLAY began, or pause. And FOLLOW: the picture goes along with the playhead.
+- **STOP**: where the playhead goes. Pressed once more it always goes to the very start.
+- **REC** (R): how a MIDI recording lands - MERGE, REPLACE, STACKED or ONE TAKE. CAPTURE and R3W1ND are here too, for what you played without REC.
+- **PRE**: a count-in before recording, 1 beat to 2 bars. **LOOP** (O). **CLICK** (C): its sound, how loud, only while recording.
+- **AUTO Q**: recorded notes land on the grid by themselves, the arrow is the grid. **DUCK**: the music steps back while you talk. **AUTO**: write what you turn as automation. **KEYS** (M): play with the computer keyboard.
+
+**The bar at the top.** At the left FILE, SETUP, PRO, UNDO and REDO. In the middle the tools (keys 1 to 9 and 0), then **SNAP** with its grid, **Q** (the picked clips and their notes go onto the grid, the button beside it says which) and **FOLLOW**, then **IDEA** and **F1N1SH**. At the right the three switches for the panels and the rooms: TRACK, BEAT, LIVE, MIX.
+
+**WARP** (key 0) moves the time inside a recording. Go over a clip: a dotted line shows the hit a click would take. Take it and pull it where it belongs, it lands on the grid (Shift: anywhere). The place stays pinned, and what lies before and behind it gets a little longer or shorter, at the same pitch. Other pins and both ends of the clip stay where they are, so pin what is already right with a click before you pull its neighbour. **Right-click**: every hit onto the grid, this pin out, or as it was recorded. **Double-click** a pin: out with it. The **right edge** with WARP makes the whole clip longer or shorter, notes too. A clip that is warped says WARP in its corner. It does not work on clips that repeat by themselves.
+
+**HAND** (key 9): take the song and move it, up and down too. The middle mouse button does that with every tool.
+
+**COLOUR**: the brush paints clips in the colour beside it. Click the colour to pick another one (or right-click the brush). Clips that are marked get it at once. "The track's own colour" takes the paint off.
+
+**Over the track names: MUTE, SOLO, READ, WRITE, for every track at once.** MUTE is lit while a track is muted: a click and everything is heard again, one more click and the same tracks are muted as before. SOLO does the same. **READ**: the automation moves the knobs. Off, the curves wait and every knob stays where you put it; a song always opens with READ on. **WRITE** is AUTO at the bottom.
 
 **Recording in a LOOP** goes round until you stop it, and all rounds land in the one clip, as long as the loop: kick and snare first, hats on top in the next round, or later with REC again. On a drum track with steps your hits become steps. That is **MERGE**, the usual way; right-click REC for REPLACE, STACKED (every round a take of its own) or ONE TAKE. It records on the track you are on; **R** on tracks picks others.
+
+**Audio in a LOOP** (a microphone, a guitar, a synth on an input): every round is a take. The newest one is heard, the ones before are in the lanes below the clip, ready for comping; with REPLACE and ONE TAKE they go. One UNDO takes the whole recording back. You can press REC while the loop goes round already, it begins where you press it. Everything lands where you played it, D4WN takes the delay of your sound card off. Is a recording still early or late, the same amount every time? Then your sound card tells a wrong delay: SETUP > RECORDING > AUDIO TIMING moves every recording earlier or later.
 
 **Talking over your song** (a video, a stream)? REC's arrow > **VOICE DUCK**: pick your microphone, and the music steps back while you talk, 6 to 24 dB, and comes back when you are done. Its button, DUCK, then stays beside the display: one click off, one click on again, with the same microphone. Lit is on, orange means it hears you, a right-click has the settings. Two ways to have your voice in it:
 - **Through D4WN:** + TRACK > your microphone, switch on the speaker in the track's header. EQ, compressor (VOX) and gate work on your voice as on any track, and this track stays up while the others go down. A recorder like OBS then needs only one source: what D4WN plays.
@@ -214,7 +231,11 @@ Lower zone: **NOTES** (the note editor, see below), **MIXER**, **MOD**. Right: t
 **Right-click** opens the toolbox and the menu. **Alt + right-click** deletes a note, held and dragged every note on the way.
 **Zoom**: the scroll bars on the right and below (drag their ends to zoom, double-click: everything fits), the small sliders in the corner, G / H and with shift the height, Z: the whole clip, ctrl + wheel and ctrl + shift + wheel. The **ruler** shows the song's bars: click puts the playhead there, drag down or up zooms.
 **Lanes under the notes**: the velocity, and with **+ LANE** up to three more: the **automation** of volume, pan and every knob of the track's plugins (the same curve as under the track in TRACK), pitch bend, mod wheel, sustain and all other controllers of the clip. Click a lane's name to change what it shows. A click on the line sets a point, drag points or a frame around several, Del deletes. Pencil or alt draws a curve, LINE a straight ramp, right-click clears it. Drag the upper edge: taller lanes. Every track remembers its lanes.
-Keys: Ctrl+A all, up / down transpose (shift: an octave), left / right go from note to note (shift: select on), ctrl + left / right move by a step, Q quantizes.
+Keys: Ctrl+A all, up / down transpose (shift: an octave), left / right go from note to note (shift: select on), ctrl + left / right move by a step, Q (or Ctrl+Q, Alt+Q) quantizes.
+
+**CRATE**, at the bottom right beside CONTROL ROOM and INSTRUMENTS: every loop of the song like records in a crate, drums, notes and recordings. Nothing has to be put in. The same loop is there once, **x3** says how often it plays in the song. **Click**: you hear it, with its own synth and in the song's tempo, another click and it is quiet. **Drag** it over the song: you see where it will lie, on another track with a synth too. **Double-click**: give it a name, every copy gets it. **Right-click**: put it at the playhead, show all of them in the song. What you delete in the song stays in the crate (ONLY HERE) and is saved with the song, until you throw it out with a right-click. Change one of two copies and it is a loop of its own.
+
+**QUANTIZE**, at the top of NOTES: the picked notes go onto the grid, or all notes of the clip when none is picked. The button beside it is the grid: 1/4 to 1/32, triplets, or the grid of the song. It is the same one AUTO Q uses for recordings. In TRACK, Q does it to the picked clips.
 
 Key editor: a note is heard when you set, touch or move it, and the piano at the left plays: hold a key, slide to the next. The key of the note under the mouse is lit and shows its name, and every note with room for it carries its name. What you play lights up there too, its key and its row: from the computer keyboard (**KEYS**, its letters stand on the piano keys then), the on-screen KEYBOARD or a MIDI keyboard. **F** folds it to the pitches the clip uses, **I** is step input (play notes in one grid step at a time, right arrow = rest). Key editor extras: the scale lights up, **GHOSTS** in its header (what the other tracks play at the same time, faint, each in its track's colour; only to look at), move into the scale, humanize. Track right-click: duplicate, bounce to audio.
 
@@ -255,7 +276,7 @@ Its panel shows the two cables. A note runs out along the cold one, the sound co
 - **CHANNEL**: the same number as in the synth. **AS IT IS PLAYED** keeps the channels, for an MPE keyboard and an MPE synth.
 - **SOUND IN**: the input its audio cable is in. Then it has its channel in the mixer, with EQ, compressor, effects and sends. **NONE**: it only gets notes and is heard outside of D4WN.
 - **TIME**: a synth answers a few milliseconds late. **MEASURE** sends six notes, listens and sets it; D4WN makes up for it. Choose a short, hard sound on the synth first. Without a sound input the notes wait by themselves for what D4WN plays.
-- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. FILE > Export asks you when a synth would be missing, and records all of them in one go.
+- **RECORD ITS SOUND**: an export can't hear a synth. This plays the song once and keeps what comes back, dry, on a track of its own with the same mixer settings. The synth is muted then. **LIVE** and **RECORDED** switch between the two. With **LOOP** on it asks: **the loop**, **the whole song**, or **from the playhead until STOP**. The last one is for a synth that plays its own sequencer, and what it does by itself on a track without notes. Record part after part: what lies elsewhere on the track stays, only the part you record again is new. FILE > Export asks you when a synth would be missing, and records all of them in one go.
 
 The same settings are in the INSPECTOR, under IN and OUT.
 
@@ -332,6 +353,18 @@ compare, then **MASTER IT**.
 
 **Effects by hand**: drag one from FX on the right onto the INSPECTOR, whatever tab is open. The light shows
 where it lands: between two effects or at the end, never in front of the instrument. A mixer channel or a group takes it too.
+
+## PHONE LINK
+Your phone as a part of D4WN. Click **PHONE** at the bottom right and scan the code with the phone's camera. No app, no cable: the phone and the computer only have to be in the same Wi-Fi. If Windows or your Mac asks, allow it for private networks. Close the card, the line stays open.
+- **MIX**: a fader with its meter for every track, **M** and **S**, the MASTER. Several fingers at once. Tap a fader twice: 0 dB. Tap a name: that track is picked, in D4WN too.
+- **LIVE**: tap a clip or a scene to start it, an empty field stops its track. Below them the effects of the STAGE: hold one and move your finger, it is there as long as you touch it.
+- **SOUND**: the knobs of the picked track's synth, the ones that matter first, **<** and **>** for the rest. Under them pads that stay in your scale (tap the key or the scale to change it), or a **PIANO**. On a drum track the pads are its drums. What you play is recorded like any keyboard.
+- **REC**: the big button for beside the microphone, with the level that comes in, COUNT-IN, CLICK, LOOP and UNDO. **ONCE MORE** throws the take away and records again from where it began. Did you change something else since, it leaves the take alone. And SAY IT: type or dictate "bass 3 dB down", it tells you what it would do, DO IT does it.
+- **SHOW**: for a phone on a stand. Your song as a skyline at dusk, as bars or as a wave, with bar, tempo, the part you are in, the chord, and what comes next. Tap for another picture.
+
+On a phone's home screen it stays like an app (Share or menu > Add to Home Screen). Up to eight phones or tablets at once. If a phone drops out, whatever it held is let go.
+
+**Who gets in**: only a phone that scanned your code, and only from your own network. Nothing goes over the internet. **NEW CODE** puts every phone out, **OFF** closes the line. **OTHER NETWORK** is there when your computer is in several networks: try it if the phone does not find D4WN. Guest Wi-Fi often keeps devices apart, use the normal one.
 
 ## STIMMBRUCH
 

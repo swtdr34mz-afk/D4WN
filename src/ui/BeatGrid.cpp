@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "ClipWave.h"
+#include "Views.h"
 #include "BeatGrid.h"
 void laneNoteMenu (PopupMenu&, Session&, int lane);      /* BeatView.cpp */
 void allNotesMenu (PopupMenu&, Session&);
@@ -605,14 +607,15 @@ void BeatGrid::renderSong (Graphics& g, double left, int width)
                 }
                 else
                 {
-                    auto& th = thumbs[c->itemID];
-                    if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, ac->getPlaybackFile(), *this, s.edit.get());
-                    thumbsLoading = thumbsLoading || ! th->isFullyLoaded() || (th->getNumSamplesFinished() <= 0 && ac->getPlaybackFile().getFile().existsAsFile());      /* (nothing read yet counts as loaded, for the engine) */
+                    auto* th = &clipwave::of (thumbs[c->itemID], s.engine, *ac, *this); const File file = clipwave::file (s.engine, *ac).getFile();
+                    const bool inHand = hands->warpHand.clip == c; const auto as = inHand ? hands->warpNow (*ac) : std::vector<warp::Pin>();
+                    thumbsLoading = thumbsLoading || ! th->isFullyLoaded() || (th->getNumSamplesFinished() <= 0 && file.existsAsFile());      /* (nothing read yet counts as loaded, for the engine) */
                     const auto pos = c->getPosition();
                     g.setColour (sodium::ASH.withAlpha (c->isMuted() ? 0.2f : 0.7f));
-                    if (const auto* w = th->getNumSamplesFinished() <= 0 ? fresh.of (ac->getPlaybackFile().getFile()) : nullptr)
+                    if (const auto* w = th->getNumSamplesFinished() <= 0 ? fresh.of (file) : nullptr)
                         livewave::draw (g, *w, box.reduced (0, 3), box.getX(), pos.getOffset().inSeconds(), pos.getLength().inSeconds(), box.getWidth() / jmax (0.001, pos.getLength().inSeconds()), sodium::ASH.withAlpha (0.7f), sodium::ASH, false);
-                    else th->drawChannels (g, box.reduced (0, 3).toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), Decibels::decibelsToGain (ac->getGainDB()));
+                    else clipwave::draw (g, *th, *ac, box.reduced (0, 3), Decibels::decibelsToGain (ac->getGainDB()), inHand ? &as : nullptr);
+                    if (tool() == Arrange::pull) { lend(); hands->paintPins (g, *ac, box); }
                 }
             }
         }

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
+#include "ClipWave.h"
+#include "ColourCard.h"
 #include "../ChordModePlugin.h"
 #include "FourAmView.h"
 #include "Views.h"
@@ -113,7 +115,7 @@ Arrange::Arrange (Session& se, Host& h) : s (se), host (h)
     setupBars();
     s.addChangeListener (this);
     screen.frame = [this] (double dt) { frame (dt); };
-    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); fresh.clear(); clock.playing = false; follower.rest(); });
+    s.beforeSongChange.push_back ([this] { watched.removeListener (this); watched = {}; reel.clear(); thumbs.clear(); fresh.clear(); clock.playing = false; follower.rest(); warpHand.drop(); warpOver = {}; handOn = false; stretching = false; stretchClip = nullptr; dragClip = nullptr; });
     startTimerHz (30);
 }
 
@@ -822,6 +824,7 @@ void Arrange::paint (Graphics& g)
         const String gn = gb >= 4 ? "BAR" : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
         chip (gridChip(), on ? gn : String ("FREE"), on);
     }
+    if (headSeen) paintAll (g);
     if (headSeen) print (g, "ARRANGER", Rectangle<float> (12, (float) timeH(), (float) headerW - 24, (float) arrH), Justification::centredLeft, 10.5f, DIM);
     if (headSeen) print (g, "CHORDS", Rectangle<float> (12, (float) chordY(), (float) headerW - 24, (float) (rulerH() - chordY())), Justification::centredLeft, 10.5f, DIM);
     if (headSeen)
@@ -1067,6 +1070,12 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
         g.setColour (theme::dark (0xff050607).withAlpha (0.55f)); g.fillRoundedRectangle (tag, 2.0f);
         print (g, "FX", tag, Justification::centred, 9.5f, WARN);
     }
+    if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c); ac != nullptr && r.getWidth() > 110.0f && ac->getWarpTime())
+    {
+        auto tag = r.withHeight (14).withTrimmedRight (c.getPluginList() != nullptr && c.getPluginList()->size() > 0 ? 30.0f : 0.0f).removeFromRight (42).reduced (3, 2);
+        g.setColour (theme::dark (0xff050607).withAlpha (0.55f)); g.fillRoundedRectangle (tag, 2.0f);
+        print (g, "WARP", tag, Justification::centred, 9.5f, SODIUM);
+    }
     if (r.getWidth() > 30) dust (g, r.withTrimmedTop (15).reduced (2), seed, 0.6f);
 
     auto body = r.withTrimmedTop (15).reduced (3, 2);
@@ -1080,14 +1089,14 @@ void Arrange::paintClip (Graphics& g, te::Clip& c, Rectangle<float> r, bool sele
     }
     else if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c))
     {
-        auto& th = thumbs[c.itemID];
-        auto file = ac->getPlaybackFile();
-        if (th == nullptr) th = std::make_unique<te::SmartThumbnail> (s.engine, file, *this, s.edit.get());
+        auto* th = &clipwave::of (thumbs[c.itemID], s.engine, *ac, *this);
+        const auto file = clipwave::file (s.engine, *ac); const bool inHand = warpHand.clip == &c; const auto as = inHand ? warpNow (*ac) : std::vector<warp::Pin>();
         const auto pos = c.getPosition();
         g.setColour (TEXT.withAlpha (0.85f));
         if (const auto* w = th->getNumSamplesFinished() <= 0 ? fresh.of (file.getFile()) : nullptr)      /* just recorded: its own wave comes in a moment */
             livewave::draw (g, *w, body, body.getX(), pos.getOffset().inSeconds(), pos.getLength().inSeconds(), body.getWidth() / jmax (0.001, pos.getLength().inSeconds()), TEXT.withAlpha (0.85f), TEXT, false);
-        else th->drawChannels (g, body.toNearestInt(), te::TimeRange (te::TimePosition() + pos.getOffset(), pos.getLength()), juce::Decibels::decibelsToGain (ac->getGainDB()));
+        else clipwave::draw (g, *th, *ac, body, juce::Decibels::decibelsToGain (ac->getGainDB()), inHand ? &as : nullptr);
+        if (tool == pull) paintPins (g, *ac, r.withTrimmedTop (14));
         /* fades: the faded corner shaded under a curve, a handle at its end; gain: a handle in the middle */
         const float fi = fadeW (c, true), fo = fadeW (c, false);
         g.setColour (Colour (0x70000000));
@@ -1147,7 +1156,12 @@ bool Arrange::onHead (Point<float> p) const
 void Arrange::mouseDown (const MouseEvent& e)
 {
     grabKeyboardFocus();
-    headHand.drop();
+    headHand.drop(); warpHand.drop();
+    /* the hand: the whole picture goes along with the mouse */
+    handOn = e.x >= headerW && e.y >= rulerH() && (e.mods.isMiddleButtonDown() || (tool == hand && e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu()));
+    if (handOn) { handBeats = scrollBeats; handY = scrollY; setMouseCursor (MouseCursor::DraggingHandCursor); return; }
+    if (e.mods.isMiddleButtonDown()) return;
+    if (const int a = allAt (e.position); a >= 0) { if (! e.mods.isPopupMenu()) pressAll (a); return; }
     if (e.mods.isLeftButtonDown() && ! e.mods.isPopupMenu() && ! e.mods.isCtrlDown() && ! e.mods.isCommandDown() && ! e.mods.isAltDown() && e.getNumberOfClicks() < 2 && onHead (e.position)) { headHand.grab (e.position); repaint(); return; }
     auto ts = s.tracks();
     const int row = rowAt (e.y);
@@ -1422,6 +1436,7 @@ void Arrange::mouseDown (const MouseEvent& e)
         const double b = jmax (0.0, snapX ((float) e.x, e.mods.isShiftDown()));
         if (e.mods.isPopupMenu() && tool == range && hasRange()) { rangeMenu(); return; }
         if (e.mods.isPopupMenu() && tool == zoom) { zoomAt ((float) e.x, 0.5f); return; }
+        if (e.mods.isPopupMenu() && tool == pull) { warpMenu (hit); return; }
         if (! e.mods.isPopupMenu() && tool != select)
         {
             switch (tool)
@@ -1432,6 +1447,8 @@ void Arrange::mouseDown (const MouseEvent& e)
                 case erase: swept.clear(); sweeping = true; sweep (e.getPosition()); return;
                 case mute:  swept.clear(); sweeping = true; sweepMute = hit == nullptr || ! hit->isMuted(); sweep (e.getPosition()); return;
                 case zoom:  zoomAt ((float) e.x, e.mods.isAltDown() ? 0.5f : 2.0f); return;
+                case pull:  warpDown (hit, e); return;
+                case tint:  s.edit->getUndoManager().beginNewTransaction ("Colour"); swept.clear(); sweeping = true; sweep (e.getPosition()); return;
                 case draw:
                     if (hit != nullptr) { s.selectOnly (hit); if (auto* mc = dynamic_cast<te::MidiClip*> (hit)) s.selectClip (mc); return; }
                     if (t == s.beatTrack() && ! geo) { say ("DRAW: the beat track gets its patterns from BEAT"); return; }
@@ -1520,6 +1537,13 @@ void Arrange::clipMenu()
     if (s.selectedClips().size() == 1) if (auto* sc = dynamic_cast<te::StepClip*> (s.selectedClips()[0]))
         m.addItem ("Steps into notes (for the key editor)", ! Session::isEmptyPattern (*sc), false, [this, id = sc->itemID] {
             if (auto* x = dynamic_cast<te::StepClip*> (te::findClipForID (*s.edit, id))) if (auto* on = dynamic_cast<te::AudioTrack*> (x->getTrack())) if (auto* n = s.patternToNotes (*x, *on)) if (clipTouched) clipTouched (*n, true); });
+    if (auto sel = s.selectedClips(); sel.size() == 1 && warp::can (sel[0]))
+    {
+        m.addSeparator(); const auto id = sel[0]->itemID; const double g = s.autoQuantizeGrid();
+        auto on = [this, id] (auto f) { return [this, id, f] { if (auto* x = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*s.edit, id))) { f (*x); repaint(); } }; };
+        m.addItem ("Warp: every hit onto the grid (" + Session::gridName (g) + ")", on ([this, g] (te::AudioClipBase& x) { const int n = warp::ontoGrid (s, x, g); s.say (n > 0 ? String (n) + (n == 1 ? " hit is" : " hits are") + " on the grid now (Ctrl+Z: back)" : String ("WARP: no hits were heard in this clip")); }));
+        m.addItem ("Warp: as it was recorded", ! warp::pins (*dynamic_cast<te::AudioClipBase*> (sel[0])).empty(), false, on ([this] (te::AudioClipBase& x) { warp::clear (s, x); }));
+    }
     if (midi)
     {
         m.addSeparator();
@@ -1571,12 +1595,12 @@ void Arrange::clipMenu()
             w->enterModalState (true, ModalCallbackFunction::create ([this, c, w] (int r) { if (r == 1) { c->setName (w->getTextEditorContents ("n")); s.changed(); } }), true);
         });
         PopupMenu col;
-        for (int i = 0; i < 12; ++i)
-            col.addColouredItem (100 + i, "Colour " + String (i + 1), theme::trackColour (i), true, false, nullptr);
-        col.addItem ("Track colour", [this] { for (auto* x : s.selectedClips()) x->setColour ({}); s.changed(); });
+        for (int i = 0; i < theme::clipColours; ++i)
+            col.addColouredItem (100 + i, theme::clipColourName (i), theme::clipColour (i), true, false, nullptr);
+        col.addSeparator(); col.addItem ("The track's colour", [this] { s.colourClips ({}); repaint(); });
         m.addSubMenu ("Colour", col);
     }
-    m.showMenuAsync ({}, [this] (int r) { if (r >= 100 && r < 112) { for (auto* x : s.selectedClips()) x->setColour (theme::trackColour (r - 100)); s.changed(); } });
+    m.showMenuAsync ({}, [this] (int r) { if (r >= 100 && r < 100 + theme::clipColours) { s.colourClips (theme::clipColour (r - 100)); repaint(); } });
 }
 
 /* up to the top bar with a clip: it goes back where it was and a copy travels on, over LIVE and into a slot */
@@ -1606,6 +1630,18 @@ bool Arrange::dragToLive (const MouseEvent& e)
 
 void Arrange::mouseDrag (const MouseEvent& e)
 {
+    if (handOn)
+    {
+        scrollBeats = jmax (0.0, handBeats - (double) e.getDistanceFromDragStartX() / (double) pxPerBeat);
+        if (! geo) { scrollY = handY - e.getDistanceFromDragStartY(); clampScroll(); syncBars(); }
+        repaint(); return;
+    }
+    if (warpHand.clip != nullptr)
+    {
+        auto* c = dynamic_cast<te::AudioClipBase*> (warpHand.clip.get()); if (c == nullptr) return;
+        if (! warpHand.moved && e.getDistanceFromDragStart() < 3) return;
+        warpHand.moved = true; warpHand.to = warp::toFile (*c, snapX ((float) e.x, e.mods.isShiftDown())); repaint(); return;
+    }
     if (headHand.on)
     {
         const bool first = ! headHand.used(), zoomed = headHand.zooming();
@@ -1848,6 +1884,13 @@ void Arrange::mouseDrag (const MouseEvent& e)
 
 void Arrange::mouseUp (const MouseEvent& e)
 {
+    if (handOn) { handOn = false; setMouseCursor (toolCursor (tool)); return; }
+    if (warpHand.clip != nullptr)
+    {
+        const auto h = warpHand; warpHand.drop(); warpOver = {}; warpAt = -1;
+        if (auto* c = dynamic_cast<te::AudioClipBase*> (h.clip.get()); c != nullptr && (h.fresh || h.moved)) warp::pull (s, *c, h.src, h.moved ? h.to : h.from);
+        repaint(); return;
+    }
     if (headHand.on)
     {
         const bool was = headHand.moved, used = headHand.used();
@@ -1994,6 +2037,14 @@ Arrange::Grab Arrange::grabAt (Point<float> p, te::Clip** clipOut, te::Clip** se
 void Arrange::mouseMove (const MouseEvent& e)
 {
     if (const bool hot = onHead (e.position); hot != headHot) { headHot = hot; repaint(); }
+    if (const int a = allAt (e.position); a != allOver) { allOver = a; repaint(); }
+    if (allOver >= 0) { tip = allTip (allOver); setMouseCursor (MouseCursor::PointingHandCursor); return; }
+    {   /* WARP: the hit it would take is seen before one clicks */
+        te::EditItemID over; double at = -1; bool pin = false;
+        if (tool == pull && e.x >= headerW && e.y >= rulerH())
+            if (auto* t = s.tracks()[rowAt (e.y)]) if (auto* c = dynamic_cast<te::AudioClipBase*> (clipAt (e.getPosition(), t)); c != nullptr && warp::can (c)) { double src; pin = warpSpot (*c, e.position.x, src, at); over = c->itemID; }
+        if (over != warpOver || at != warpAt) { warpOver = over; warpAt = at; warpPin = pin; repaint(); }
+    }
     if (headHot)
     {
         tip = HeadHand::tip;
@@ -2048,7 +2099,7 @@ void Arrange::mouseMove (const MouseEvent& e)
     {
         setMouseCursor (toolCursor (tool));
         tip = toolName (tool) + (tool == range ? "  |  Del: delete, shift+Del: delete and close the gap, ctrl+C: copy, right-click: more"
-                               : tool == zoom ? "  |  alt-click or right-click: out" : String()) + "  |  Esc or 1: back to the arrow";
+                               : tool == zoom ? "  |  alt-click or right-click: out" : tool == pull ? "  |  double-click a pin: out with it, right-click: every hit onto the grid, right edge: the whole clip" : String()) + "  |  Esc or 1: back to the arrow";
         return;
     }
     const auto g = grabAt (e.position);
@@ -2181,6 +2232,8 @@ void Arrange::mouseDoubleClick (const MouseEvent& e)
     if (e.x < headerW || e.y < rulerH()) return;
     if (const int r0 = rowAt (e.y); r0 >= 0 && laneH (r0) > 0 && e.y >= laneOf (r0).getY()) return;   /* automation lane: no new clip */
     auto* t = s.tracks()[rowAt (e.y)];
+    if (tool == pull) { if (auto* c = dynamic_cast<te::AudioClipBase*> (clipAt (e.getPosition(), t)); c != nullptr && warp::can (c)) { double src = 0, at = 0; if (warpSpot (*c, e.position.x, src, at)) warp::drop (s, *c, src); repaint(); } return; }
+    if (tool != select && tool != draw) return;
     if (auto* c = clipAt (e.getPosition(), t); c != nullptr) { if (tool == select && clipTouched && ! geo && ! e.mods.isPopupMenu()) clipTouched (*c, true); return; }      /* its notes, its steps */
     if (t == nullptr || s.isRack (*t)) return;
     const double bar = bars::floorTo (*s.edit, xToBeat ((float) e.x));
@@ -2210,7 +2263,7 @@ bool Arrange::keyPressed (const KeyPress& k)
 {
     const auto cmd = ModifierKeys::commandModifier;
     if (k.getModifiers().isShiftDown() && ! k.getModifiers().isCommandDown() && (k.getKeyCode() == 'F' || k.getKeyCode() == 'f')) { fitSong(); return true; }
-    if (! compact && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { setTool (k.getKeyCode() - '0'); return true; }
+    if (const int t = compact ? -1 : toolOfKey (k); t > 0) { setTool (t); return true; }
     if (k != KeyPress::deleteKey && k != KeyPress::backspaceKey) { s.headPicked = {}; takePicked = {}; }
     if (hasRange())
     {
@@ -2621,7 +2674,7 @@ static std::unique_ptr<Component> makeSamplerTab (Session& s) { return std::make
 static std::unique_ptr<Component> makeRemoteTab (Session& s) { return std::make_unique<RemoteTab> (s); }
 static std::unique_ptr<Component> makePo16Tab (Session& s) { return std::make_unique<Po16Tab> (s); }
 
-TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s), desk (s, h)
+TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h), keys (s), mods (s), zone (s), desk (s, h), crate_ (s)
 {
     arrange.lowerOpen = [this] { return lower >= 0; };
     arrange.synthShown = [this] { return lower == pluginT; };
@@ -2644,22 +2697,26 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     addAndMakeVisible (arrange);
     addChildComponent (grid);
     grid.onRulerMenu = [this] (double beat) { arrange.rulerMenu (beat); };
-    addAndMakeVisible (tools);
+    for (auto* b : { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab, &popOut, &sideBtn, &sizeBtn, &playTab, &crateTab, &deskTab, &zoneTab }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
+    addAndMakeVisible (tools); tools.onQuantize = [this] { if (onQuantize) onQuantize(); };
     grid.toolNow = [this] { return arrange.tool; };
     grid.pickTool = [this] (int t) { arrange.setTool (t); };
     arrange.onTool = [this] { tools.repaint(); grid.repaint(); };
     addAndMakeVisible (zone);
     addAndMakeVisible (zoneTab);
     zoneTab.textHeight = 11.0f;
-    zoneTab.isOn = [this] { return zoneOpen && ! deskSide; };
-    zoneTab.onClick = [this] { showSide (false); };
+    zoneTab.isOn = [this] { return zoneOpen && side == 0; };
+    zoneTab.onClick = [this] { showSide (0); };
     addChildComponent (desk);
     addAndMakeVisible (deskTab); deskTab.textHeight = 11.0f;
     deskTab.isOn = [this] { return deskShown(); };
-    deskTab.onClick = [this] { showSide (true); };
+    deskTab.onClick = [this] { showSide (1); };
+    addAndMakeVisible (crateTab); crateTab.textHeight = 11.0f; crateTab.isOn = [this] { return crateShown(); }; crateTab.onClick = [this] { showSide (2); };
+    crateTab.setTooltip ("CRATE: every loop of your song like records in a crate. Hear it, name it, drag it into the song. What you delete stays in here");
+    addChildComponent (crate_);
     deskTab.setTooltip ("CONTROL ROOM: the channel of the selected track with everything on it, and the MASTER beside it, in the place of the INSTRUMENTS");
-    zoneOpen = s.uiSetting ("shelf", 1) != 0; deskSide = s.uiSetting ("controlRoom", 0) != 0;
-    zone.setVisible (zoneOpen && ! deskSide); desk.setVisible (deskShown());
+    zoneOpen = s.uiSetting ("shelf", 1) != 0; side = jlimit (0, 2, s.uiSetting ("controlRoom", 0));
+    zone.setVisible (zoneOpen && side == 0); desk.setVisible (deskShown()); crate_.setVisible (crateShown());
     zoneTab.setTooltip ("The instruments on the right: drag one into the song for a new track, onto a track to swap, or right-click it");
     playKeys = std::make_unique<PlayKeys> (s); addChildComponent (*playKeys);
     addAndMakeVisible (playTab); playTab.textHeight = 11.0f;
@@ -2705,14 +2762,17 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     sizeBtn.onClick = [this] { sizeMenu(); };
     popOut.text = "FLOAT";
     popOut.setTooltip ("Take this plugin into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time. DOCK BACK brings it here");
+    /* SOUND stays open: a click on the next track shows its sound there, the one outside stands on its card. It jumped to NOTES before, and who
+       goes from synth to synth by the names of the tracks was thrown out each time (#562) */
     auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
-        setLower (notesNow());
-        if (p == nullptr) return;
+        if (p == nullptr) { setLower (notesNow()); return; }
         if (! ownWindow && floatPluginHook()) floatPluginHook() (p.get());
         else p->showWindowExplicitly();
+        isElsewhere (*p);
     };
+    docked.onOut = [takeOut] { takeOut (false); };
     popOut.onClick = [takeOut] { takeOut (false); };
     popOut.onRightClick = [this, takeOut] {
         PopupMenu m;
@@ -2858,6 +2918,7 @@ void TrackView::pressSound (te::AudioTrack& t)
 void TrackView::changeListenerCallback (ChangeBroadcaster*)
 {
     if (const int n = s_.mergeable(); n != tools.mergeShown) { tools.mergeShown = n; tools.repaint(); }
+    if (const double q = s_.autoQuantizeGrid() * 100.0 + s_.gridBeats(); q != tools.gridsShown) { tools.gridsShown = q; tools.repaint(); }
     auto* t = s_.selectedTrack();
     const auto id = t != nullptr ? t->itemID : te::EditItemID();
     if (id == trackSeen) return;
@@ -2882,7 +2943,7 @@ void TrackView::sizeMenu()
         const int pc = r == 1 ? 0 : r;
         docked.setOwnSize (pc);
         maxed = false; byHand[pluginT] = true;
-        tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+        tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 30) * 0.6);
         setLower (pluginT);
     });
 }
@@ -2896,15 +2957,15 @@ void TrackView::showPlayKeys (bool on)
 void TrackView::showZone (bool on)
 {
     zoneOpen = on; s_.setUiSetting ("shelf", on ? 1 : 0);
-    zone.setVisible (on && ! deskSide); desk.setVisible (on && deskSide);
+    zone.setVisible (on && side == 0); desk.setVisible (deskShown()); crate_.setVisible (crateShown());
     if (mixC != nullptr && mixC->getParentComponent() == this) mixC->place (false, deskShown());
     resized(); repaint();
 }
 
-void TrackView::showSide (bool controlRoom)
+void TrackView::showSide (int which)
 {
-    const bool close = zoneOpen && deskSide == controlRoom;
-    deskSide = controlRoom; s_.setUiSetting ("controlRoom", controlRoom ? 1 : 0);
+    const bool close = zoneOpen && side == which;
+    side = which; s_.setUiSetting ("controlRoom", which);
     showZone (! close);
     if (onSide) onSide();
 }
@@ -2925,14 +2986,14 @@ void TrackView::setLower (int which)
         sizeBtn.text = pc > 0 ? "SIZE: " + String (pc) + " %" : "SIZE: FIT";
         /* our own panel opens tall enough to read (FIT: 60 % of the height, a fixed size: its own height) */
         if (which == pluginT && tabH.count (pluginT) == 0)
-            tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 64) * 0.6);
+            tabH[pluginT] = pc > 0 ? docked.ownHeightFor (pc) : (int) (jmax (200, getHeight() - 30) * 0.6);
     }
     moreTab.text = String (moreName (which) != nullptr ? moreName (which) : "MORE") + "  v";
     bar.setVisible (which >= 0);
     arrange.repaint(); grid.headsChanged();      /* the small synths in the headers */
     if (which < 0) maxed = false;
     /* the mixer needs height for its channel sections: it opens taller */
-    const double avail = jmax (200.0, (double) getHeight() - 64.0);
+    const double avail = jmax (200.0, (double) getHeight() - 30.0);
     const int own = heightOf (which), dragged = tabH.count (own) > 0 ? tabH[own] : 0;
     const bool hand = ! maxed && dragged > 0 && byHand.count (own) > 0;
     const int wantH = which == pluginT && ! docked.hasOwnPanel() ? docked.heightWanted() : 0;      /* (its smallest sensible size: the zone opens as tall as that, if it can) */
@@ -2957,6 +3018,12 @@ void TrackView::paint (Graphics& g)
 {
     g.fillAll (theme::BG);
     theme::coat (g, getLocalBounds().removeFromBottom (30), getTopLevelComponent()->getLocalBounds(), 83);
+    /* the tabs: flat, in fields like everything in the bars */
+    for (auto& l : { std::vector<CapButton*> { &mixTab, &notesTab, &chordsTab, &soundTab, &samplesTab, &moreTab }, { &popOut, &sideBtn, &sizeBtn }, { &playTab, &crateTab, &deskTab, &zoneTab } })
+    {
+        Rectangle<int> f; for (auto* b : l) if (b->isVisible()) f = f.isEmpty() ? b->getBounds() : f.getUnion (b->getBounds());
+        if (! f.isEmpty()) theme::group (g, f.expanded (3, 2).toFloat());
+    }
 }
 
 void TrackView::setBeat (bool on)
@@ -2972,14 +3039,16 @@ void TrackView::setBeat (bool on)
 
 void TrackView::resized()
 {
+    repaint (getLocalBounds().removeFromBottom (30));
     if (lower >= 0 && getHeight() != laidOutH) { laidOutH = getHeight(); setLower (lower); return; }   /* the lower zone never covers the tabs, whatever the window's height */
     auto r = getLocalBounds();
-    tools.setBounds (r.removeFromTop (34));
     Component& upper = beatOn ? (Component&) grid : (Component&) arrange;
     auto tabs = r.removeFromBottom (30).reduced (8, 4);
-    zoneTab.setBounds (tabs.removeFromRight (110)); tabs.removeFromRight (4);
-    deskTab.setBounds (tabs.removeFromRight (116)); tabs.removeFromRight (4);
-    playTab.setBounds (tabs.removeFromRight (100)); tabs.removeFromRight (6);
+    const bool close = getWidth() < 1000;
+    zoneTab.setBounds (tabs.removeFromRight (close ? 92 : 108)); tabs.removeFromRight (4);
+    deskTab.setBounds (tabs.removeFromRight (close ? 98 : 114)); tabs.removeFromRight (4);
+    crateTab.setBounds (tabs.removeFromRight (close ? 52 : 70)); tabs.removeFromRight (4);
+    playTab.setBounds (tabs.removeFromRight (close ? 78 : 96)); tabs.removeFromRight (6);
     if (playKeys->isVisible()) playKeys->setBounds (r.removeFromBottom (PlayKeys::tall));
     /* a narrow window with a plugin open: every tab gives a little, INSTRUMENTS stays whole */
     const bool more = s_.pro() || moreName (lower) != nullptr;      /* (BEGINNER: only while one of them is open, by its key) */
@@ -2992,6 +3061,7 @@ void TrackView::resized()
     tabs.removeFromLeft (wide (12));
     for (auto* b : { &popOut, &sideBtn, &sizeBtn }) if (b->isVisible()) { b->setBounds (tabs.removeFromLeft (wide (b == &popOut ? 90 : b == &sideBtn ? 80 : 106))); tabs.removeFromLeft (wide (4)); }
     if (deskShown()) desk.setBounds (r.removeFromRight (jlimit (272, 320, getWidth() / 5)));
+    else if (crateShown()) crate_.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     else if (zoneOpen) zone.setBounds (r.removeFromRight (jlimit (230, 320, getWidth() / 5)));
     auto alone = [this] { docked.bare = false; if (arrange.coveredBelow != 0) { arrange.coveredBelow = 0; arrange.repaint(); } };
     if (lower < 0) { alone(); upper.setBounds (r); return; }
@@ -3035,10 +3105,17 @@ void TrackView::closePlugin()
     if (lower == 3) setLower (notesNow());
 }
 
+void TrackView::isBack (te::Plugin& p)
+{
+    if (lower != pluginT || docked.shown() != nullptr || docked.awayOf != &p) return;
+    if (p.windowState != nullptr && p.windowState->isWindowShowing()) return;      /* (from one window into another) */
+    if (! pluginsDocked() || p.getOwnerTrack() == nullptr || ! showPlugin (p)) closePlugin();
+}
+
 void TrackView::isElsewhere (te::Plugin& p)
 {
     if (lower != pluginT) return;
-    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.awayPlain = p.windowState != nullptr && p.windowState->isWindowShowing(); docked.repaint();
+    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.awayOf = &p; docked.awayPlain = p.windowState != nullptr && p.windowState->isWindowShowing(); docked.repaint();
     setLower (pluginT);
 }
 
@@ -3173,10 +3250,10 @@ void InstrumentZone::layoutTiles()
         for (int row = 0; row < rows; ++row)
         {
             if (row > 0) top.removeFromTop (4);
-            auto tr = top.removeFromTop (24).toFloat();
+            auto tr = top.removeFromTop (28).toFloat().reduced (3.0f, 3.0f);      /* (the field around them, as in CRATE beside it) */
             const int here = jmin (across, tabs.size() - row * across);
             const float tw = tr.getWidth() / (float) here;
-            for (int i = 0; i < here; ++i) tabRects.add (tr.removeFromLeft (tw).reduced (2, 0));
+            for (int i = 0; i < here; ++i) tabRects.add (tr.removeFromLeft (tw));
         }
     }
     top.removeFromTop (6);
@@ -3229,20 +3306,24 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
+    for (int i = 0, n; i < tabRects.size(); i += n)      /* the same keys as in the bars, a field for every row */
+    {
+        auto row = tabRects[i]; for (n = 1; i + n < tabRects.size() && std::abs (tabRects[i + n].getY() - row.getY()) < 1.0f; ++n) row = row.getUnion (tabRects[i + n]);
+        theme::group (g, row.expanded (3.0f));
+    }
     for (int i = 0; i < tabRects.size(); ++i)
     {
         const bool lit = tabs[i] == tab && search.isEmpty();   /* (a search looks through all of them) */
-        g.setColour (lit ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
-        g.fillRoundedRectangle (tabRects[i], 5.0f);
-        theme::print (g, tabs[i], tabRects[i], Justification::centred, 11.0f, lit ? theme::GLOW : theme::DIM);
+        theme::flat (g, tabRects[i].toNearestInt().toFloat().reduced (1.0f), lit, false, theme::GLOW);
+        theme::print (g, tabs[i], tabRects[i], Justification::centred, 10.5f, theme::flatInk (lit, false, theme::GLOW));
     }
     for (auto& c : chips)
     {
         const bool on = c.id == shelf && search.isEmpty(), drop = c.id == dropChip;
-        g.setColour (drop ? theme::GLOW.withAlpha (0.35f) : on ? theme::GLOW.withAlpha (0.2f) : Colour (0x10ffffff));
-        g.fillRoundedRectangle (c.r, 11.0f);
-        if (on || drop) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (c.r.reduced (0.5f), 11.0f, 1.0f); }
-        theme::print (g, c.text, c.r, Justification::centred, 11.0f, c.id == -1 ? Colour (0xffffc94a) : on ? theme::TEXT : theme::DIM);
+        const auto key = c.r.toNearestInt().toFloat();
+        if (on && ! drop) theme::flat (g, key, true, false, theme::GLOW);
+        else { g.setColour (drop ? theme::GLOW.withAlpha (0.35f) : Colour (0x10ffffff)); g.fillRoundedRectangle (key, 4.0f); if (drop) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (key.reduced (0.5f), 4.0f, 1.0f); } }
+        theme::print (g, c.text, c.r, Justification::centred, 10.5f, c.id == -1 ? Colour (0xffffc94a) : theme::flatInk (on, false, theme::GLOW));
     }
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (getLocalBounds().withTrimmedTop (topH - 4));
@@ -3520,10 +3601,27 @@ void Arrange::filesDropped (const StringArray& files, int x, int y)
     m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (Rectangle<int> (x, y, 1, 1))));
 }
 
+void Arrange::crateOver (const SourceDetails& d)
+{
+    const auto sig = d.description.toString().substring (6);
+    if (sig != dropSig) { dropSig = sig; dropLen = 4.0; dropName = {}; dropHome = {}; if (const auto it = crate::find (s, sig)) { dropLen = it->beats; dropName = crate::shownName (s, *it); dropHome = it->track; } }
+    if (s.tracks()[dropRow] == nullptr) for (int i = 0; i < s.tracks().size(); ++i) if (s.tracks()[i]->itemID == dropHome) dropRow = i;      /* beside every track: its own */
+    dropBeat = fileBeat (d.localPosition.x);
+}
+
 void Arrange::itemDropped (const SourceDetails& d)
 {
     const int row = rowAt (d.localPosition.y);
-    dropRow = -2;
+    dropRow = -2; dropBeat = -1; dropLen = -1; dropSig = {};
+    if (d.description.toString().startsWith ("crate:"))
+    {
+        /* a loop from the CRATE: onto the track under the mouse, or onto its own one when there is none */
+        const auto it = crate::find (s, d.description.toString().substring (6)); if (! it) return;
+        auto* to = s.tracks()[row]; if (to == nullptr) for (auto* t : s.tracks()) if (t->itemID == it->track) to = t;
+        if (to == nullptr) { s.say ("Its own track is gone: drop it onto another one"); repaint(); return; }
+        if (crate::put (s, *it, *to, fileBeat (d.localPosition.x)) == nullptr) s.say (it->kind == crate::drums ? "A drum loop needs a drum track" : it->kind == crate::notes ? "These notes need a track with a synth or an instrument" : "A recording needs an audio track");
+        repaint(); return;
+    }
     if (d.description.toString().startsWith ("clip:"))
     {
         /* a clip from LIVE: a copy, where it is dropped */
@@ -3621,6 +3719,9 @@ String Arrange::toolName (int t)
         case zoom:   return "6 ZOOM: click in";
         case mute:   return "7 MUTE: click or sweep over clips to mute them";
         case draw:   return "8 PENCIL: drag on empty space for a new MIDI clip";
+        case hand:   return "9 HAND: take the song and move it (the middle mouse button does that with every tool)";
+        case pull:   return "0 WARP: take a hit in a recording and pull it where it belongs, the sound around it gives way";
+        case tint:   return "COLOUR: click or sweep over clips, they get the colour beside it";
         default:     return {};
     }
 }
@@ -3687,6 +3788,28 @@ void Arrange::toolIcon (Graphics& g, int t, Rectangle<float> r, Colour c)
             g.strokePath (pen, st);
             return;
         }
+        case hand:
+        {   /* four fingers, a thumb and a palm */
+            const PathStrokeType f (w * 0.125f, PathStrokeType::curved, PathStrokeType::rounded);
+            p.startNewSubPath (P (0.33f, 0.56f)); p.lineTo (P (0.31f, 0.22f)); p.startNewSubPath (P (0.47f, 0.52f)); p.lineTo (P (0.47f, 0.12f));
+            p.startNewSubPath (P (0.61f, 0.52f)); p.lineTo (P (0.63f, 0.17f)); p.startNewSubPath (P (0.74f, 0.58f)); p.lineTo (P (0.79f, 0.31f));
+            p.startNewSubPath (P (0.34f, 0.74f)); p.lineTo (P (0.14f, 0.53f)); g.strokePath (p, f);
+            p.clear(); p.startNewSubPath (P (0.28f, 0.50f)); p.lineTo (P (0.80f, 0.50f)); p.lineTo (P (0.77f, 0.76f)); p.quadraticTo (P (0.72f, 0.95f), P (0.54f, 0.95f)); p.quadraticTo (P (0.38f, 0.95f), P (0.28f, 0.72f)); p.closeSubPath();
+            g.fillPath (p); return;
+        }
+        case pull:
+        {   /* a wave, a pin in it, and both ways */
+            p.startNewSubPath (P (0.50f, 0.26f)); p.lineTo (P (0.50f, 0.92f)); g.strokePath (p, st);
+            p.clear(); p.addTriangle (P (0.37f, 0.06f), P (0.63f, 0.06f), P (0.50f, 0.28f)); g.fillPath (p);
+            p.clear(); p.startNewSubPath (P (0.28f, 0.42f)); p.lineTo (P (0.10f, 0.58f)); p.lineTo (P (0.28f, 0.74f)); p.startNewSubPath (P (0.72f, 0.42f)); p.lineTo (P (0.90f, 0.58f)); p.lineTo (P (0.72f, 0.74f));
+            g.strokePath (p, st); return;
+        }
+        case tint:
+        {   /* a brush */
+            Path b; b.addRoundedRectangle (Rectangle<float> (P (0.42f, 0.02f), P (0.58f, 0.48f)), w * 0.06f); b.addRectangle (Rectangle<float> (P (0.36f, 0.50f), P (0.64f, 0.60f)));
+            b.startNewSubPath (P (0.36f, 0.64f)); b.lineTo (P (0.64f, 0.64f)); b.quadraticTo (P (0.66f, 0.84f), P (0.50f, 0.98f)); b.quadraticTo (P (0.34f, 0.84f), P (0.36f, 0.64f)); b.closeSubPath();
+            b.applyTransform (AffineTransform::rotation (0.7f, r.getCentreX(), r.getCentreY())); g.fillPath (b); return;
+        }
         case 9:      /* LINE, in the note editor only */
             p.startNewSubPath (P (0.16f, 0.84f)); p.lineTo (P (0.84f, 0.16f)); g.strokePath (p, st);
             g.fillEllipse (Rectangle<float> (P (0.06f, 0.74f), P (0.26f, 0.94f))); g.fillEllipse (Rectangle<float> (P (0.74f, 0.06f), P (0.94f, 0.26f))); return;
@@ -3698,6 +3821,7 @@ MouseCursor Arrange::toolCursor (int t)
 {
     if (t == select) return MouseCursor::NormalCursor;
     if (t == range) return MouseCursor::IBeamCursor;
+    if (t == hand) return MouseCursor::DraggingHandCursor;
     static std::map<int, MouseCursor> made;
     if (auto it = made.find (t); it != made.end()) return it->second;
     Image im (Image::ARGB, 26, 26, true);
@@ -3708,13 +3832,14 @@ MouseCursor Arrange::toolCursor (int t)
         toolIcon (g, t, Rectangle<float> (3, 3, 20, 20), Colours::white);
     }
     /* the hot spot: where the tool touches (scissors and pencil at their tip, the rest in the middle) */
-    const Point<int> hot = t == split ? Point<int> (13, 4) : t == draw ? Point<int> (5, 21) : Point<int> (13, 13);
+    const Point<int> hot = t == split ? Point<int> (13, 4) : t == draw || t == tint ? Point<int> (5, 21) : t == pull ? Point<int> (13, 9) : Point<int> (13, 13);
     return made.emplace (t, MouseCursor (ScaledImage (im), hot)).first->second;
 }
 
 void Arrange::setTool (int t)
 {
-    tool = jlimit ((int) select, (int) draw, t);
+    tool = isTool (t) ? t : (int) select;
+    warpHand.drop(); warpOver = {}; handOn = false;
     if (tool != range) rangeR0 = rangeR1 = -1;
     setMouseCursor (toolCursor (tool));
     if (onTool) onTool();
@@ -3722,6 +3847,123 @@ void Arrange::setTool (int t)
 }
 
 void Arrange::zoomAt (float x, float factor) { zoomAround (x, factor); }
+
+const std::vector<int>& Arrange::allTools() { static const std::vector<int> t { select, range, split, glue, erase, mute, draw, pull, zoom, hand, tint }; return t; }
+int Arrange::toolOfKey (const KeyPress& k)
+{
+    if (k.getModifiers().isAnyModifierKeyDown()) return -1;
+    const int c = k.getKeyCode(); return c >= '1' && c <= '8' ? c - '0' : c == '9' ? (int) hand : c == '0' ? (int) pull : -1;
+}
+Colour Arrange::paintColour() const { return Colour ((uint32) s.uiSetting ("paintColour", (int) theme::clipColour (3).getARGB())); }
+void Arrange::setPaintColour (Colour c) { s.setUiSetting ("paintColour", (int) c.getARGB()); if (onTool) onTool(); }
+
+/* ---------------------------------------------------------------------------------------------- WARP --- */
+std::vector<warp::Pin> Arrange::warpNow (te::AudioClipBase& c) const { return warpHand.clip == &c ? warp::with (warp::base (c), warpHand.src, warpHand.to) : warp::pins (c); }
+
+/* what lies under the mouse: a pin, a hit close by, or just this moment */
+bool Arrange::warpSpot (te::AudioClipBase& c, float x, double& src, double& at) const
+{
+    const auto p = warp::pins (c); float best = 7.0f; bool pin = false;
+    for (auto& q : p) if (warp::inside (c, q)) if (const float d = std::abs (beatToX (warp::toBeat (c, q.at)) - x); d < best) { best = d; src = q.src; at = q.at; pin = true; }
+    if (pin) return true;
+    at = warp::toFile (c, xToBeat (x)); src = warp::source (p, at);
+    const double a = warp::source (p, warp::toFile (c, xToBeat (x - 10.0f))), b = warp::source (p, warp::toFile (c, xToBeat (x + 10.0f))); best = 10.0f;
+    for (double h : warp::hits (s, c, a, b)) { const double w = warp::place (p, h); if (const float d = std::abs (beatToX (warp::toBeat (c, w)) - x); d < best) { best = d; src = h; at = w; } }
+    return false;
+}
+
+void Arrange::warpDown (te::Clip* c, const MouseEvent& e)
+{
+    if (c != nullptr)
+    {
+        if (! s.isClipSelected (c)) s.selectOnly (c);
+        /* its right edge: all of it (alt + the edge does that with the arrow) */
+        if (const double end = beatOf (*s.edit, c->getEditTimeRange().getEnd()); beatToX (end) - (float) e.x < 8.0f)
+        {
+            stretching = true; stretchClip = c; grabStart = beatOf (*s.edit, c->getEditTimeRange().getStart()); stretchLen = end - grabStart;
+            return;
+        }
+    }
+    if (String why; ! warp::can (c, &why)) { s.say (why); return; }
+    auto& ac = *dynamic_cast<te::AudioClipBase*> (c); double src = 0, at = 0;
+    const bool there = warpSpot (ac, e.position.x, src, at);
+    warpHand = { c, src, at, at, ! there, false };
+    repaint();
+}
+
+void Arrange::warpMenu (te::Clip* hit)
+{
+    PopupMenu m; m.addSectionHeader ("WARP"); String why;
+    auto* c = dynamic_cast<te::AudioClipBase*> (hit); const bool can = warp::can (hit, &why); const auto id = hit != nullptr ? hit->itemID : te::EditItemID();
+    if (! can) { m.addItem (why, false, false, nullptr); m.showMenuAsync ({}); return; }
+    auto on = [this, id] (auto f) { return [this, id, f] { if (auto* x = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*s.edit, id))) { f (*x); repaint(); } }; };
+    PopupMenu q; for (double g : { 1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0 })
+        q.addItem (Session::gridName (g), true, std::abs (g - s.autoQuantizeGrid()) < 1.0e-6, on ([this, g] (te::AudioClipBase& x) { const int n = warp::ontoGrid (s, x, g); s.say (n > 0 ? String (n) + (n == 1 ? " hit is" : " hits are") + " on the grid now (Ctrl+Z: back)" : String ("WARP: no hits were heard in this clip")); }));
+    m.addSubMenu ("Every hit onto the grid", q);
+    double src = 0, at = 0; const bool pin = warpOver == id && warpPin && warpAt >= 0;
+    if (pin) { at = warpAt; src = warp::source (warp::pins (*c), at); }
+    m.addItem ("Take this pin out (double-click)", pin, false, on ([this, src] (te::AudioClipBase& x) { warp::drop (s, x, src); }));
+    m.addItem ("As it was recorded", ! warp::pins (*c).empty(), false, on ([this] (te::AudioClipBase& x) { warp::clear (s, x); }));
+    m.showMenuAsync ({});
+}
+
+void Arrange::paintPins (Graphics& g, te::AudioClipBase& c, Rectangle<float> body)
+{
+    using namespace theme;
+    if (! warp::can (&c)) return;
+    Graphics::ScopedSaveState ss (g); g.reduceClipRegion (body.expanded (0, 1).toNearestInt());
+    auto pin = [&] (float x, Colour k, float w) {
+        g.setColour (k.withAlpha (0.22f)); g.fillRect (x - w - 1.0f, body.getY(), 2.0f * w + 2.0f, body.getHeight()); g.setColour (k); g.fillRect (x - w * 0.5f, body.getY(), w, body.getHeight());
+        Path p; p.addTriangle (x - 5.0f, body.getY(), x + 5.0f, body.getY(), x, body.getY() + 7.0f); g.fillPath (p); };
+    const bool held = warpHand.clip == &c; const auto now = warpNow (c);
+    if (warpOver == c.itemID && ! held && ! warpPin && warpAt >= 0)      /* the hit a click would take */
+    {
+        const float x = beatToX (warp::toBeat (c, warpAt)); g.setColour (SODIUM.withAlpha (0.65f)); for (float y = body.getY(); y < body.getBottom(); y += 6.0f) g.fillRect (x - 0.5f, y, 1.0f, 3.0f);
+    }
+    if (held && warpHand.moved) { g.setColour (TEXT.withAlpha (0.35f)); g.fillRect (beatToX (warp::toBeat (c, warpHand.from)) - 0.5f, body.getY(), 1.0f, body.getHeight()); }      /* where it was */
+    for (auto& q : now)
+    {
+        const bool mine = held && std::abs (q.src - warpHand.src) < 1.0e-4; if (! mine && ! warp::inside (c, q)) continue;
+        pin (beatToX (warp::toBeat (c, q.at)), mine ? Colours::white : SODIUM, mine || (warpOver == c.itemID && warpPin && std::abs (q.at - warpAt) < 1.0e-6) ? 2.0f : 1.2f);
+    }
+    if (held && std::none_of (now.begin(), now.end(), [this] (const warp::Pin& q) { return std::abs (q.src - warpHand.src) < 1.0e-4; })) pin (beatToX (warp::toBeat (c, warpHand.to)), Colours::white, 2.0f);
+}
+
+/* ---------------------------------------------------------------------------- over the tracks: all of them --- */
+Rectangle<float> Arrange::allSwitch (int i) const
+{
+    if (geo || compact || headerW < 150) return {};
+    const auto f = Rectangle<float> (10.0f, (float) barW() + 8.0f, (float) headerW - 20.0f, 28.0f); const int n = s.pro() ? 4 : 2; if (i >= n) return {};
+    const float w = (f.getWidth() - 6.0f) / (float) n; return { f.getX() + 3.0f + (float) i * w, f.getY() + 3.0f, w, f.getHeight() - 6.0f };
+}
+int Arrange::allAt (Point<float> p) const { for (int i = 0; i < 4; ++i) if (allSwitch (i).contains (p)) return i; return -1; }
+String Arrange::allTip (int i) const
+{
+    return i == 0 ? "MUTE, for every track: lit while one is muted. Click: every track is heard again, and once more: muted as before"
+         : i == 1 ? "SOLO, for every track: lit while one is on solo. Click: every track is heard again, and once more: solo as before"
+         : i == 2 ? "READ: the automation moves the knobs. Off: everything stays where you put it, and the curves wait"
+                  : "WRITE: play and turn a knob, and it is written as automation (the same as AUTO at the bottom)";
+}
+void Arrange::paintAll (Graphics& g)
+{
+    using namespace theme;
+    const auto first = allSwitch (0); if (first.isEmpty()) return;
+    auto& arm = s.edit->getAutomationRecordManager(); Rectangle<float> field = first;
+    for (int i = 1; i < 4; ++i) if (! allSwitch (i).isEmpty()) field = field.getUnion (allSwitch (i));
+    group (g, field.expanded (3.0f));
+    const char* n[] = { "MUTE", "SOLO", "READ", "WRITE" }; const Colour c[] = { SODIUM, GLOW, TEAL, REC };
+    for (int i = 0; i < 4; ++i)
+        if (const auto r = allSwitch (i); ! r.isEmpty())
+        {
+            const bool on = i == 0 ? s.anyMuted() : i == 1 ? s.anySolo() : i == 2 ? arm.isReadingAutomation() : arm.isWritingAutomation();
+            flat (g, r.reduced (1.0f), on, allOver == i, c[i]); print (g, n[i], r, Justification::centred, 10.5f, flatInk (on, allOver == i, c[i]));
+        }
+}
+void Arrange::pressAll (int i)
+{
+    if (i == 0) s.allMutes(); else if (i == 1) s.allSolos(); else if (i == 2) s.setReading (! s.edit->getAutomationRecordManager().isReadingAutomation()); else s.setWriting (! s.edit->getAutomationRecordManager().isWritingAutomation());
+    repaint();
+}
 
 Array<te::AudioTrack*> Arrange::rangeTracks() const
 {
@@ -3756,66 +3998,99 @@ void Arrange::sweep (Point<int> p)
     if (c == nullptr || std::find (swept.begin(), swept.end(), c->itemID) != swept.end()) return;
     swept.push_back (c->itemID);
     if (tool == erase) s.eraseClip (*c);
+    else if (tool == tint) { s.colourClip (*c, paintColour()); s.changed(); }
     else { c->setMuted (sweepMute); if (sweepMute) s.silence (c->getTrack()); s.changed(); }
     repaint();
 }
 
-/* the bar above the arrangement: tools, SNAP and grid, Q, colour, FOLLOW */
-Rectangle<float> TrackView::Tools::item (int i) const
+/* in the bar at the top: the tools and the colour they paint with | SNAP and its grid, Q and its grid, FOLLOW | IDEA, F1N1SH. Three fields, flat,
+   in the middle of the window when there is room */
+void TrackView::Tools::lay (ToolSpots& tool, ItemSpots& it, std::vector<Rectangle<float>>& groups) const
 {
-    float x0 = 0; for (int t = 1; t <= 8; ++t) x0 = jmax (x0, toolRect (t).getRight());
-    x0 += 22.0f;
-    const bool pro = s.pro();
-    const float wm = s.mergeable() > 1 ? 84.0f : 0.0f;
-    const float all = 66 + (pro ? 72.0f + 80.0f + 48.0f : 18.0f) + 74 + 6 + 82 + 18 + wm;
-    const bool tight = wm > 0 && x0 + all > (float) getWidth() - 6.0f;   /* a small window: MERGE stands where IDEA and F1N1SH are, as long as the clips are selected */
-    const float ws[] = { 66, pro ? 72.0f : 0.0f, 0, 0, pro ? 80.0f : 0.0f, tight ? 0.0f : 74.0f, tight ? 0.0f : 82.0f, wm };
-    if (ws[i] <= 0) return {};
-    float x = x0;
-    for (int k = 0; k < i; ++k) if (ws[k] > 0) x += ws[k] + (k == 1 || k == 4 || k == 6 || (! pro && k == 0) ? 18.0f : 6.0f);
-    return { x, 5.0f, ws[i], 24.0f };
+    tool.fill ({}); it.fill ({}); groups.clear();
+    const bool pro = s.pro(), merge = s.mergeable() > 1;
+    float tw = 32.0f, gap = 12.0f;
+    std::array<float, 9> w { 52.0f, pro ? 50.0f : 0.0f, 28.0f, pro ? 50.0f : 0.0f, pro ? 62.0f : 0.0f, 50.0f, 62.0f, merge ? 76.0f : 0.0f, 20.0f };
+    std::array<bool, tools> there {}; for (int t : Arrange::allTools()) there[(size_t) t] = toolShown (t);
+    auto sum = [&] {
+        float a = 6.0f + gap + w[8], b = 0, c = 0; for (bool x : there) a += x ? tw : 0.0f;
+        for (int i = 0; i < 5; ++i) b += w[(size_t) i];
+        for (int i = 5; i < 8; ++i) c += w[(size_t) i];
+        return a + b + 6.0f + (c > 0 ? gap + c + 6.0f : 0.0f); };
+    const float have = (float) getWidth();
+    if (sum() > have && merge) w[5] = w[6] = 0;                    /* a small window: MERGE stands where IDEA and F1N1SH are, as long as the clips are selected */
+    if (sum() > have) { const float f = jmax (0.78f, have / sum()); tw *= f; gap = 6.0f; for (auto& x : w) x *= f; }
+    if (sum() > have) w[3] = 0;                                     /* (Q's grid is AUTO Q's in the dock) */
+    for (int t : { (int) Arrange::hand, (int) Arrange::pull }) if (sum() > have && arr.tool != t) there[(size_t) t] = false;      /* (keys 9 and 0, and the middle button is a hand too) */
+    if (sum() > have) w[6] = 0;
+    if (sum() > have) w[5] = 0;
+    const float h = 36.0f, y = ((float) getHeight() - h) * 0.5f, all = sum();
+    /* the middle of the window, as far as there is room */
+    const float want = getParentWidth() > 0 ? (float) getParentWidth() * 0.5f - (float) getX() - all * 0.5f : 0.0f;
+    float x = std::round (jlimit (0.0f, jmax (0.0f, have - all), want));
+    auto field = [&] (auto put) { const float from = x; x += 3.0f; put(); x += 3.0f; if (x - from > 6.5f) { groups.push_back ({ from, y, x - from, h }); x += gap; } else x = from; };
+    field ([&] {
+        for (int t : Arrange::allTools())
+        {
+            if (there[(size_t) t]) { tool[(size_t) t] = { x, y + 3.0f, tw, h - 6.0f }; x += tw; }
+            if (t == Arrange::tint) { it[8] = { x, y + 3.0f, w[8], h - 6.0f }; x += w[8]; }      /* (the paint beside its brush) */
+        } });
+    field ([&] { for (int i = 0; i < 5; ++i) if (w[(size_t) i] > 0) { it[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
+    field ([&] { for (int i = 5; i < 8; ++i) if (w[(size_t) i] > 0) { it[(size_t) i] = { x, y + 3.0f, w[(size_t) i], h - 6.0f }; x += w[(size_t) i]; } });
+}
+Rectangle<float> TrackView::Tools::toolRect (int t) const { ToolSpots a; ItemSpots b; std::vector<Rectangle<float>> c; lay (a, b, c); return a[(size_t) jlimit (0, tools - 1, t)]; }
+Rectangle<float> TrackView::Tools::item (int i) const { ToolSpots a; ItemSpots b; std::vector<Rectangle<float>> c; lay (a, b, c); return b[(size_t) jlimit (0, items - 1, i)]; }
+int TrackView::Tools::at (Point<float> p) const
+{
+    ToolSpots a; ItemSpots b; std::vector<Rectangle<float>> c; lay (a, b, c);
+    for (int t = 1; t < tools; ++t) if (a[(size_t) t].contains (p)) return t;
+    for (int i = 0; i < items; ++i) if (b[(size_t) i].contains (p)) return 20 + i;
+    return -1;
 }
 
 void TrackView::Tools::paint (Graphics& g)
 {
     using namespace theme;
-    coat (g, getLocalBounds(), getTopLevelComponent()->getLocalBounds(), 19, theme::dark (0xff17191d));
-    g.setColour (Colour (0x40000000)); g.drawHorizontalLine (getHeight() - 1, 0, (float) getWidth());
-    for (int t = 1; t <= 8; ++t)
+    ToolSpots tool; ItemSpots it; std::vector<Rectangle<float>> fields; lay (tool, it, fields);
+    for (auto& f : fields) group (g, f);
+    for (int t = 1; t < tools; ++t)
+        if (const auto r = tool[(size_t) t]; ! r.isEmpty())
+        {
+            const bool on = arr.tool == t, hot = over == t;
+            flat (g, r.reduced (1.0f), on, hot, SODIUM);
+            Arrange::toolIcon (g, t, r.withSizeKeepingCentre (18.0f, 18.0f).translated (0, on ? -2.5f : 0.0f), flatInk (on, hot, SODIUM));      /* (lit: clear of the tube below it) */
+        }
+    if (const auto r = it[8].withSizeKeepingCentre (jmin (14.0f, it[8].getWidth() - 2.0f), 18.0f).translated (-2.5f, 0.0f); ! it[8].isEmpty())      /* the colour in the pot */
     {
-        auto r = toolRect (t);
-        if (r.isEmpty()) continue;
-        const bool on = arr.tool == t;
-        cap (g, r, on ? 1.0f : 0.0f, 0, GLOW);
-        Arrange::toolIcon (g, t, r.reduced (8, 4).translated (-2, 0), on ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
-        print (g, String (t), r.removeFromRight (10).removeFromBottom (12).translated (-2, 0), Justification::centred, 9.0f, on ? theme::dark (0xff050607) : DIM);
+        const auto c = arr.paintColour(); const bool hot = over == 28;
+        if (c.isTransparent()) { g.setColour (TEXT.withAlpha (hot ? 0.9f : 0.6f)); g.drawRoundedRectangle (r.reduced (0.5f), 2.5f, 1.2f); g.drawLine (r.getX() + 2.5f, r.getBottom() - 2.5f, r.getRight() - 2.5f, r.getY() + 2.5f, 1.2f); }
+        else
+        {
+            g.setColour (c.withAlpha (hot ? 0.30f : 0.16f)); g.fillRoundedRectangle (r.expanded (2.0f), 4.0f);
+            g.setGradientFill (ColourGradient (c.interpolatedWith (Colours::white, 0.25f), 0, r.getY(), c.withMultipliedBrightness (0.8f), 0, r.getBottom(), false)); g.fillRoundedRectangle (r, 2.5f);
+        }
     }
-    auto chip = [&] (Rectangle<float> r, const String& t, bool lit)
-    {
-        cap (g, r, lit ? 1.0f : 0.0f, 0, GLOW);
-        print (g, t, r, Justification::centred, 11.5f, lit ? theme::dark (0xff050607) : GLOW.interpolatedWith (TEXT, 0.35f));
-    };
-    const bool on = s.snapOn();
+    auto word = [&] (int i, const String& t, bool on, Colour light, float size = 11.0f) {
+        const auto r = it[(size_t) i]; if (r.isEmpty()) return; const bool hot = over == 20 + i;
+        flat (g, r.reduced (1.0f), on, hot, light); print (g, t, r, Justification::centred, size, ! on && light == MAGENTA ? MAGENTA.interpolatedWith (Colours::white, hot ? 0.6f : 0.3f) : flatInk (on, hot, light)); };
     const double gb = s.gridBeats();
-    const int per = roundToInt (4.0 / gb);   /* grid steps per bar: 6, 12, 24 are triplets */
-    const bool tri = gb < 4 && std::abs (4.0 / gb - per) < 1.0e-6 && per % 3 == 0;
-    const String gn = gb >= 4 ? "BAR" : tri ? "1/" + String (per * 2 / 3) + "T"
-                    : gb >= 1 ? "1/4" : gb >= 0.5 ? "1/8" : gb >= 0.25 ? "1/16" : gb >= 0.125 ? "1/32" : "1/64";
-    chip (item (0), "SNAP", on);
-    if (! item (1).isEmpty()) chip (item (1), gn + "  v", on);
-    if (! item (4).isEmpty()) chip (item (4), "FOLLOW", s.follow());
-    for (auto [i, name] : { std::pair (5, "IDEA"), std::pair (6, "F1N1SH") })
-        if (const auto r = item (i); ! r.isEmpty()) { cap (g, r, 0.0f, 0, WARN); print (g, name, r, Justification::centred, 11.5f, WARN); }
-    const auto merge = item (7);                       /* only while two or more clips are selected that can become one */
-    if (! merge.isEmpty()) { cap (g, merge, 0.0f, 0, GLOW); print (g, "MERGE " + String (s.mergeable()), merge, Justification::centred, 11.5f, GLOW.interpolatedWith (TEXT, 0.35f)); }
-    const float after = (merge.isEmpty() ? item (6) : merge).getRight();
-    print (g, Arrange::toolName (arr.tool), Rectangle<float> (after + 16, 0, (float) getWidth() - after - 24, (float) getHeight()),
-           Justification::centredLeft, 11.0f, DIM);
+    word (0, "SNAP", s.snapOn(), GLOW); word (1, (gb >= 4 ? String ("BAR") : Session::gridName (gb)) + " v", false, GLOW, 10.5f);
+    word (2, "Q", false, GLOW, 12.5f); word (3, Session::gridName (s.autoQuantizeGrid()) + " v", false, GLOW, 10.5f);
+    word (4, "FOLLOW", s.follow(), GLOW);
+    word (5, "IDEA", false, MAGENTA); word (6, "F1N1SH", false, MAGENTA);
+    word (7, "MERGE " + String (s.mergeable()), false, GLOW);      /* only while two or more clips are selected that can become one */
 }
+
+Component* TrackView::Tools::colourCard (Arrange& a) { return new ColourCard (a, a.s); }
 
 void TrackView::Tools::mouseDown (const MouseEvent& e)
 {
-    for (int t = 1; t <= 8; ++t) if (toolRect (t).contains (e.position)) { arr.setTool (t); repaint(); return; }
+    for (int t : Arrange::allTools()) if (toolRect (t).contains (e.position) && ! (t == Arrange::tint && e.mods.isPopupMenu())) { arr.setTool (t); repaint(); return; }
+    if (item (8).contains (e.position) || toolRect (Arrange::tint).contains (e.position))
+    {
+        auto& box = CallOutBox::launchAsynchronously (std::unique_ptr<Component> (colourCard (arr)), localAreaToGlobal (item (8).toNearestInt()), nullptr); ignoreUnused (box);
+        return;
+    }
     if (item (0).contains (e.position)) { s.setSnap (! s.snapOn()); repaint(); arr.repaint(); return; }
     if (item (1).contains (e.position))
     {
@@ -3828,6 +4103,13 @@ void TrackView::Tools::mouseDown (const MouseEvent& e)
             m.addItem (n, true, std::abs (s.gridBeats() - b) < 1.0e-6, [this, b = b] { s.setGrid (b); if (! s.snapOn()) s.setSnap (true); repaint(); arr.repaint(); });
         }
         m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (1).toNearestInt())));
+        return;
+    }
+    if (item (2).contains (e.position) && ! e.mods.isPopupMenu()) { if (onQuantize) onQuantize(); return; }
+    if (item (2).contains (e.position) || item (3).contains (e.position))
+    {
+        PopupMenu m; m.addSectionHeader ("Q: CLIPS AND NOTES GO ONTO"); addQuantizeGrids (m, s);
+        m.showMenuAsync (PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (item (item (3).isEmpty() ? 2 : 3).toNearestInt())));
         return;
     }
     if (item (4).contains (e.position)) { s.setFollow (! s.follow()); repaint(); return; }
@@ -4098,9 +4380,13 @@ void TrackView::Tools::makeIdea (Session::IdeaChoice ch, bool again)
 void TrackView::Tools::mouseMove (const MouseEvent& e)
 {
     String t;
-    for (int k = 1; k <= 8; ++k) if (toolRect (k).contains (e.position)) t = Arrange::toolName (k) + "  (key " + String (k) + ")";
+    if (const int o = at (e.position); o != over) { over = o; repaint(); }
+    for (int k : Arrange::allTools()) if (toolRect (k).contains (e.position)) t = Arrange::toolName (k) + (k <= 8 ? "  (key " + String (k) + ")" : k == Arrange::tint ? String ("  |  right-click: the colours") : String());
+    if (item (8).contains (e.position)) t = "The colour: click and pick another one. Clips that are marked get it at once";
     if (item (0).contains (e.position)) t = "SNAP: clips, notes, sections and chords land on the grid (off: anywhere)";
     if (item (1).contains (e.position)) t = "The grid: bar down to 1/64, triplets too";
+    if (item (2).contains (e.position)) t = "Q (also the key): the picked clips jump onto the grid, and the notes in them too. With NOTES open: its notes";
+    if (item (3).contains (e.position)) t = "The grid for Q, and for AUTO Q at the bottom";
     if (item (4).contains (e.position)) t = "FOLLOW: the view turns the page with the playhead (off: it stays where you are)";
     if (item (6).contains (e.position)) t = "F1N1SH: turns your loop into a whole song - intro, build, drop, break, outro. You see the plan first";
     if (item (7).contains (e.position)) t = "MERGE: the selected clips of a track become one clip (Ctrl+J). Gain, fades and CLIP FX go in, the channel's sound stays adjustable";

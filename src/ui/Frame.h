@@ -443,7 +443,7 @@ private:
             facts.add ({ "LOOP", clip->isLooping() ? "on" : "off" });
             clipBtn[0].text = "QUANTIZE"; clipBtn[1].text = "HUMANIZE"; clipBtn[2].text = "DUPLICATE";
             for (int i = 0; i < 3; ++i) clipBtn[i].setVisible (true);
-            clipBtn[0].onClick = [this] { s.quantizeClips (0.25); sig = {}; };
+            clipBtn[0].onClick = [this] { s.quantizeClips (s.autoQuantizeGrid()); sig = {}; };
             clipBtn[1].onClick = [this] { humanize (s.selectedClip()); sig = {}; };
             clipBtn[2].onClick = [this] { s.duplicateClips (1); sig = {}; };
             if (off > 0) next (String (off) + (off == 1 ? " note sits" : " notes sit") + " off the 16th grid. QUANTIZE puts them on it.", {});

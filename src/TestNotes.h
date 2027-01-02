@@ -58,6 +58,23 @@ struct NotesTest
         { auto* n = note (9, mid + 3); const auto r = kr.placeOf (*n); drag (kr, { r.getRight() - 2.0f, r.getCentreY() }, kr.spot (10.5, mid + 3)); ok (std::abs (len (n) - 1.5) < 0.01, "its right end: longer (" + String (len (n)) + ")");
           const auto q = kr.placeOf (*n); drag (kr, { q.getX() + 2.0f, q.getCentreY() }, kr.spot (9.52, mid + 3)); ok (note (9.5, mid + 3) == n && std::abs (len (n) - 1.0) < 0.01, "its left end: later, the end stays"); }
         click (kr.spot (12, mid - 4)); ok (kr.selected().isEmpty(), "a click on nothing lets go");
+        {   /* QUANTIZE: the button, Q, Ctrl + Q and Alt + Q; the picked notes, or all of them */
+            const double g = se.autoQuantizeGridSetting(); se.setAutoQuantizeGrid (0.25); empty();
+            auto loose = [&] { seq.clear (nullptr); kr.prune(); put (0.07, 60); put (1.31, 62); put (2.92, 64); put (15.95, 65); mark(); };
+            auto all = [&] { return note (0, 60) != nullptr && note (1.25, 62) != nullptr && note (3, 64) != nullptr; };
+            wait (200); pic ("notes-quantize.png");
+            loose(); click (kr.quantBtn.toFloat().getCentre()); ok (all() && count() == 4 && note (15.95, 65) != nullptr, "QUANTIZE: nothing picked, all notes; one just before the end stays where it can be heard"); undo(); ok (note (1.31, 62) != nullptr && note (2.92, 64) != nullptr, "one UNDO takes it back");
+            loose(); key ('q'); ok (all(), "Q"); loose(); key ('q', ModifierKeys::ctrlModifier); ok (all(), "Ctrl + Q"); loose(); key ('q', ModifierKeys::altModifier); ok (all(), "Alt + Q"); loose(); v.keyPressed (KeyPress ('q', ModifierKeys (ModifierKeys::ctrlModifier), 0)); ok (all(), "Ctrl + Q with the keyboard elsewhere in D4WN");
+            loose(); ok (! key ('q', ModifierKeys::ctrlModifier | ModifierKeys::altModifier) && ! all(), "AltGr + Q is an @"); kr.fitNow(); click (kr.spot (1.4, 62)); ok (kr.selected().size() == 1, "one picked"); key ('q'); ok (note (1.25, 62) != nullptr && note (0.07, 60) != nullptr, "only the picked one");
+            loose(); se.setAutoQuantizeGrid (1.0 / 3.0); key ('q'); ok (note (4.0 / 3.0, 62) != nullptr && note (3, 64) != nullptr, "triplets (" + Session::gridName (1.0 / 3.0) + ")");
+            loose(); se.setAutoQuantizeGrid (1.0); key ('q'); ok (note (1, 62) != nullptr, "the grid at the top and here is the same one");
+            {   /* a clip that lies beside the grid jumps onto it, with its notes */
+                auto& ts = se.edit->tempoSequence; auto at = [&] { return ts.toBeats (c->getPosition().getStart()).inBeats(); }; const double was = at(), long0 = c->getPosition().getLength().inSeconds();
+                seq.clear (nullptr); kr.prune(); put (1.02, 62); c->setStart (ts.toTime (te::BeatPosition::fromBeats (was + 0.07)), false, true); se.setAutoQuantizeGrid (0.25); mark(); se.quantizeClips (0.25);
+                ok (std::abs (at() - was) < 1.0e-3 && note (1.0, 62) != nullptr && std::abs (c->getPosition().getLength().inSeconds() - long0) < 1.0e-3, "Q on a clip: it jumps onto the grid (" + String (at(), 3) + "), as long as before, its notes too");
+            }
+            se.setAutoQuantizeGrid (g); empty();
+        }
         const int then = count(); click (kr.spot (12.1, mid - 4), alt); ok (count() == then + 1, "alt: the arrow is a pencil for a moment");
 
         /* pencil */

@@ -35,11 +35,17 @@ void MainView::strike()
 MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), beat (session, *this), track (session, *this), mix (session, *this), rig (session), live (session)
 {
     draw4am();
-    addAndMakeVisible (top);
+    addAndMakeVisible (top); addAndMakeVisible (top.dock); addAndMakeVisible (track.toolStrip());
+    track.onQuantize = [this] { quantizeHere(); };
     addAndMakeVisible (help);
     addAndMakeVisible (bugBtn);
     bugBtn.textHeight = 10.5f; bugBtn.light = theme::REC;
     bugBtn.onClick = [this] { reportBug(); };
+    top.onQuantize = [this] { quantizeHere(); };
+    addAndMakeVisible (phoneBtn); phoneBtn.textHeight = 10.5f; for (auto* b : { &phoneBtn, &bugBtn }) { b->flat = true; b->setRepaintsOnMouseActivity (true); }
+    phoneBtn.isOn = [this] { return phoneLink != nullptr && phoneLink->phones() > 0; };
+    phoneBtn.onClick = [this] { openPhone(); };
+    phoneBtn.setTooltip ("PHONE LINK: your phone as the mixer, LIVE, knobs, keys and REC button of D4WN, or as its big screen. Scan a code, no app needed");
     bugBtn.setTooltip ("Report a bug or an idea: goes straight to the SWTD Discord, no login");
     addChildComponent (chordBar);
     addAndMakeVisible (inspector);
@@ -73,15 +79,25 @@ MainView::MainView (te::Engine& e) : session (e), engine (e), top (session), bea
         if (p.windowState != nullptr && p.windowState->isWindowShowing()) { p.showWindowExplicitly(); track.isElsewhere (p); return true; }
         return false; };
     mainPeerHook() = [this] { return getPeer(); };
+    windowGoneHook() = [this] (te::Plugin& p) { for (auto* f : floats) if (f->shown() == &p) return; track.isBack (p); };
     session.beforeSongGoes = [this] { floats.clear(); gainWin.reset(); };
     session.openGain = [this] { openGainWindow(); };
-    DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || palette != nullptr || startCard != nullptr; };
+    DockedPlugin::covered() = [this] { return newTrack != nullptr || templateCard != nullptr || phoneCard != nullptr || palette != nullptr || startCard != nullptr; };
     keysPoll = std::make_unique<KeysPoll> (*this);
     keysPoll->startTimerHz (100);
     {   /* and the second way (see pollPluginSpace) */
         struct SpacePoll : Timer { void timerCallback() override { pollPluginSpace(); } };
         static SpacePoll poll;
         poll.startTimerHz (60);
+    }
+    {
+        PhoneLink::Live l; l.scenes = LiveView::phoneScenes;
+        l.state = [this] (te::AudioTrack& t, int sc) { return live.phoneState (t, sc); }; l.name = [this] (te::AudioTrack& t, int sc) { return live.phoneName (t, sc); };
+        l.press = [this] (te::AudioTrack& t, int sc) { live.phonePress (t, sc); }; l.stop = [this] (te::AudioTrack& t) { live.phoneStop (t); };
+        l.scene = [this] (int sc) { live.phoneScene (sc); }; l.stopAll = [this] { live.phoneStopAll(); }; l.playing = [this] { return live.phonePlaying(); };
+        phoneLink = std::make_unique<PhoneLink> (session, l);
+        phoneLink->onChange = [this] { phoneBtn.repaint(); if (phoneCard) phoneCard->look(); };
+        session.beforeSongChange.push_back ([this] { if (phoneLink) phoneLink->songGoes(); track.crateView().songGoes(); });
     }
     session.beforeSongChange.push_back ([this] { track.closePlugin(); beat.setPluginMode (false); inspector.forget(); });
     pluginDock() = [this] (te::Plugin& p) {
@@ -1121,7 +1137,8 @@ MainView::~MainView()
 {
     PanelPics::get().own ("4AM", nullptr);
     setupWin.reset();
-    floatPluginHook() = nullptr; floatFrontHook() = nullptr; mainPeerHook() = nullptr;
+    phoneCard.reset(); phoneLink.reset();      /* (no hand from outside reaches a song that is closing) */
+    floatPluginHook() = nullptr; floatFrontHook() = nullptr; mainPeerHook() = nullptr; windowGoneHook() = nullptr;
     DockedPlugin::covered() = nullptr;
     session.beforeSongGoes = nullptr;
     session.openGain = nullptr;
@@ -1154,9 +1171,11 @@ void MainView::paint (Graphics& g) { g.fillAll (theme::BG); }
 void MainView::resized()
 {
     auto r = getLocalBounds();
-    top.setBounds (r.removeFromTop (66));
+    top.setBounds (r.removeFromTop (TopBar::tall (getHeight())));
     help.setBounds (r.removeFromBottom (22));
-    bugBtn.setBounds (help.getBounds().removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1));
+    top.dock.setBounds (r.removeFromBottom (TopBar::dockTall (getHeight())));
+    track.toolStrip().setVisible (top.view == 1); track.toolStrip().setBounds (top.middleArea() + top.getPosition());      /* the tools stand in the bar, in the rooms that have some */
+    { auto h = help.getBounds(); bugBtn.setBounds (h.removeFromRight (bugW + 6).withTrimmedRight (6).reduced (0, 1)); phoneBtn.setBounds (h.removeFromRight (phoneW + 6).withTrimmedRight (6).reduced (0, 1)); }
     chordBar.setVisible (chordBarShown);
     if (chordBarShown) chordBar.setBounds (r.removeFromBottom (112));
     /* the frame: the inspector on the left, with what is on the track */
@@ -1173,9 +1192,20 @@ void MainView::resized()
     if (bugCard) bugCard->setBounds (getLocalBounds());
     if (newTrack) newTrack->setBounds (getLocalBounds());
     if (templateCard) templateCard->setBounds (getLocalBounds());
+    if (phoneCard) phoneCard->setBounds (getLocalBounds());
     if (palette) palette->setBounds (getLocalBounds());
     if (setupShade) setupShade->setBounds (getLocalBounds());
     if (tour) { tour->setBounds (getLocalBounds()); if (tour->running()) tour->toFront (false); }
+}
+
+/* PHONE LINK: opening the card switches it on, there is nothing else anybody could want there */
+void MainView::openPhone()
+{
+    if (phoneCard != nullptr) { phoneCard.reset(); return; }
+    phoneCard = std::make_unique<PhoneCard> (*phoneLink);
+    phoneCard->onClose = [sp = Component::SafePointer<MainView> (this)] { if (sp != nullptr) { sp->phoneCard.reset(); sp->grabKeyboardFocus(); } };
+    addAndMakeVisible (*phoneCard); phoneCard->setBounds (getLocalBounds()); phoneCard->toFront (true);
+    phoneLink->setOn (true); phoneCard->look();
 }
 
 CommandPalette* MainView::commandPalette() const { return dynamic_cast<CommandPalette*> (palette.get()); }
@@ -1183,7 +1213,7 @@ void MainView::closePalette() { palette.reset(); }
 /* THE ROBOT (Robot.h): whatever covers the window goes away; a sentence typed into Ctrl+K and sent */
 void MainView::closeCardsForRobot()
 {
-    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset(); templateCard.reset();
+    startCard.reset(); bugCard.reset(); striking.reset(); tour.reset(); newTrack.reset(); templateCard.reset(); phoneCard.reset();
     closePalette(); closeSetup();
 }
 void MainView::sayForRobot (int n)
@@ -1205,8 +1235,10 @@ void MainView::openPalette()
     add ("VIEW", "CHORD MODE bar", "F6", [this] { toggleChords(); });
     add ("VIEW", "INSPECTOR on / off", "F7", [this] { toggleZone (0); });
     add ("VIEW", "BOTTOM panel on / off", "", [this] { toggleZone (1); });
-    add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (false); });
-    add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (true); });
+    add ("VIEW", "INSTRUMENTS on / off", "", [this] { if (top.view == 1) track.showSide (0); });
+    add ("VIEW", "CONTROL ROOM on / off (channel + master)", "", [this] { if (top.view == 1) track.showSide (1); });
+    add ("VIEW", "CRATE on / off (every loop of the song)", "", [this] { if (top.view == 1) track.showSide (2); });
+    for (int t : Arrange::allTools()) { const auto n = Arrange::toolName (t); add ("TOOLS", n.fromFirstOccurrenceOf (t <= 8 || t == Arrange::hand || t == Arrange::pull ? " " : "", false, false), t <= 8 ? String (t) : t == Arrange::hand ? "9" : t == Arrange::pull ? "0" : "", [this, t] { if (top.view > 1) setView (1); track.setTool (t); }); }
     add ("VIEW", "Key editor", "", [this] { setView (1); track.setLower (0); });
     add ("VIEW", "MOD: modulators", "", [this] { setView (1); track.setLower (2); });
     add ("VIEW", "Mastering", "", [this] { setView (2); mix.openMastering (true); });
@@ -1250,7 +1282,7 @@ void MainView::openPalette()
     add ("EDIT", "Duplicate clips", "Ctrl+D", [this] { session.duplicateClips (1); });
     add ("EDIT", "Split clips at the playhead", "Alt+X", [this] { session.splitClipsAtPlayhead(); });
     add ("EDIT", "Merge clips", "Ctrl+J", [this] { session.glueClips(); });
-    add ("EDIT", "Quantize clips", "Q", [this] { session.quantizeClips (0.25); });
+    add ("EDIT", "QUANTIZE: notes onto the grid", "Q", [this] { quantizeHere(); });
     for (auto& p : session.externalPorts()) add ("TRACK", "External synth on " + p, "", [this, d = Session::externalDesc (p)] { openNew (session.addTrack (&d)); });
     add ("TRACK", "RECORD A SYNTH, so that it can become a plugin (C0PYC4T)", "", [this] { recordSynth(); });
     add ("TRACK", "External synth (your own, on a MIDI port)", "", [this, d = Session::externalDesc (Session::anyExternal)] { openNew (session.addTrack (&d)); });
@@ -1320,6 +1352,7 @@ void MainView::openPalette()
 }
 
 std::function<bool (te::Plugin&)>& floatFrontHook() { static std::function<bool (te::Plugin&)> f; return f; }
+std::function<void (te::Plugin&)>& windowGoneHook() { static std::function<void (te::Plugin&)> f; return f; }
 std::function<ComponentPeer*()>& mainPeerHook() { static std::function<ComponentPeer*()> f; return f; }
 std::function<void (te::Plugin*)>& floatPluginHook() { static std::function<void (te::Plugin*)> f; return f; }
 
@@ -1350,7 +1383,10 @@ void MainView::floatPlugin (te::Plugin* p)
 
 void MainView::closeFloat (FloatPanel* f)
 {
-    if (floats.contains (f)) floats.removeObject (f);
+    if (! floats.contains (f)) return;
+    te::Plugin::Ptr p = f->shown();
+    floats.removeObject (f);
+    if (p != nullptr && windowGoneHook()) windowGoneHook() (*p);
 }
 
 static const char* keysMap = "awsedftgyhujkolp;'";   /* C to F an octave up, like a piano: white keys on A S D ..., black on W E T Y U O P */
@@ -1455,6 +1491,7 @@ bool MainView::keyPressed (const KeyPress& k)
         return true;   /* KEYS on: these letters are notes, not shortcuts */
 
     if (k == KeyPress ('k', ModifierKeys::commandModifier, 0) || k.getTextCharacter() == '?') { openPalette(); return true; }
+    if (isQuantizeKey (k)) { quantizeHere(); return true; }
     if (k == KeyPress::spaceKey) { session.togglePlay(); return true; }
     if (k == KeyPress::F1Key) { setView (1); return true; }
     if (k == KeyPress::F2Key) { setView (0); return true; }
@@ -1464,7 +1501,7 @@ bool MainView::keyPressed (const KeyPress& k)
     if (k == KeyPress (KeyPress::escapeKey, ModifierKeys::shiftModifier, 0)) { session.panic(); return true; }
     if (k == KeyPress ('l', 0, 0)) { session.startKnobLearn(); return true; }
     /* the tools 1-8 like Cubase, in TRACK */
-    if (top.view == 1 && ! k.getModifiers().isAnyModifierKeyDown() && k.getKeyCode() >= '1' && k.getKeyCode() <= '8') { track.setTool (k.getKeyCode() - '0'); return true; }
+    if (const int t = top.view == 1 ? Arrange::toolOfKey (k) : -1; t > 0) { track.setTool (t); return true; }
     if (k == KeyPress::F7Key) { toggleZone (0); return true; }
     if (k.getTextCharacter() == 'r' && ! k.getModifiers().isAnyModifierKeyDown()) { session.toggleRecord(); return true; }
     if (k.getTextCharacter() == 'c' && ! k.getModifiers().isAnyModifierKeyDown()) { session.edit->clickTrackEnabled = ! session.edit->clickTrackEnabled.get(); top.repaint(); return true; }
@@ -2031,7 +2068,7 @@ void MainView::HelpLine::paint (Graphics& g)
     const String line = text.isNotEmpty() ? text : String ("Space: play  |  R: record  |  F1-F5: workspaces  |  Shift+F: the whole song  |  Ctrl+K: find anything");
     /* the zoom on the right while the mouse is over the song or the notes - as long as the line itself leaves room */
     auto wide = [] (const String& t) { return 7.0f * (float) t.length() * 0.92f; };
-    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + 14);
+    auto area = getLocalBounds().toFloat().withTrimmedLeft (24).withTrimmedRight (bugW + phoneW + 20);
     if (zoomHere != 0 && wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = key + " + mouse wheel: zoom";
     if (wide (line) + wide (hint) + 30.0f > area.getWidth()) hint = {};
     if (hint.isNotEmpty()) theme::print (g, hint, area.removeFromRight (wide (hint)), Justification::centredRight, 11.5f, theme::GLOW.withAlpha (0.9f));
@@ -2117,9 +2154,9 @@ void MainView::buildTour()
                     [this] { return seen (*this, &track) ? getLocalArea (&track, track.ideaArea()) : Rectangle<int>(); },
                     [clipCount, clips0] { return clipCount() > *clips0; }, false,
                     [clipCount, clips0] { *clips0 = clipCount(); } });
-    st.push_back ({ "Now listen to it. Hit PLAY - the space bar does the same.", "There it is.", [this] { return areaOf (*this, capIcon (top, (int) CapButton::play)); },
+    st.push_back ({ "Now listen to it. Hit PLAY - the space bar does the same.", "There it is.", [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::play)); },
                     [this] { return session.edit->getTransport().isPlaying(); } });
-    st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::stop)); },
+    st.push_back ({ "And STOP when you've heard enough.", {}, [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::stop)); },
                     [this] { return ! session.edit->getTransport().isPlaying(); } });
     st.push_back ({ "Zoomed in somewhere and lost? Shift+F shows the whole song again, start to end. Ctrl+K finds everything else.", {},
                     [this] { return areaOf (*this, findShowing<Arrange> (track)); } });
@@ -2146,12 +2183,17 @@ void MainView::buildTour()
     st.push_back ({ "Faders, pan, EQ, sends. Grab a fader and you'll hear it right away.", "Sounds better already.",
                     [this] { return areaOf (*this, &mix); }, {}, true,
                     [this] { if (! mixRoom.isVisible()) setView (2); } });
-    st.push_back ({ "When you want to record: pick a track and hit REC. The small arrow beside it has the count-in and the rest. Forgot to hit it? I listen anyway, and I will ask.", {}, [this] { return areaOf (*this, capIcon (top, (int) CapButton::rec)); }, {}, false,
+    st.push_back ({ "When you want to record: pick a track and hit REC. PRE beside it counts you in. Forgot to hit it? I listen anyway, and I will ask.", {}, [this] { return areaOf (*this, capIcon (top.dock, (int) CapButton::rec)); }, {}, false,
                     [this] { setView (1); } });
     st.push_back ({ "SETUP has your sound card, the folder your songs go to, how D4WN looks, and whether I talk to you. The tour is in there too - in case you ever miss me.", {}, cap ("SETUP") });
     st.push_back ({ "That's it. You know your way around now - go make something loud. I'll be right here." });
 }
 
+void MainView::quantizeHere()
+{
+    auto* roll = findShowing<PianoRoll> (track); const auto clips = session.selectedClips();
+    if (clips.size() <= 1 && roll != nullptr && session.selectedClip() != nullptr) roll->quantizeSelected(); else session.quantizeClips (session.autoQuantizeGrid());
+}
 void MainView::showShelfTab (int t) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (t); }
 void MainView::showShelfTab (const String& name) { if (auto* z = findShowing<InstrumentZone> (track)) z->showTab (z->tabs.indexOf (name)); }
 StringArray MainView::shelfTabs() { auto* z = findShowing<InstrumentZone> (track); return z != nullptr ? z->tabs : StringArray(); }

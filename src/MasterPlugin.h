@@ -23,7 +23,8 @@ public:
     String getSelectableDescription() override { return "D4WN mastering chain"; }
     int getNumOutputChannelsGivenInputs (int n) override { return jmin (n, 2); }
     te::Plugin::BusLayout getBusses() const override { return te::Plugin::BusLayout::singleStereoInOut(); }
-    double getLatencySeconds() override { return 0.002; }
+    /* its limiter looks 5 ms ahead, and off it holds nothing back. (It said 2 ms, always: exports began 2 ms late in the song, and what was recorded lay 2 ms early) */
+    double getLatencySeconds() override { return params.active && params.on[5] ? 0.005 : 0.0; }
 
     void initialise (const te::PluginInitialisationInfo& info) override { rate = info.sampleRate; dsp.prepare (info.sampleRate); classic.prepare (info.sampleRate); before.prepare (info.sampleRate); after.prepare (info.sampleRate); sim.prepare (info.sampleRate); }
     void deinitialise() override {}

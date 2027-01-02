@@ -75,7 +75,11 @@ juce_add_binary_data(D4wnData SOURCES
     res/hologram.png
     res/hologram_glow.png
     res/city.bin
-    res/devices.json)
+    res/devices.json
+    res/phone.html
+    res/phoneicon.png
+    res/mark.png
+    res/awake.mp4)
 
 # Dawn's dance clips (AV1 video, more than half of a download, and they hardly ever change) are a file of their own next
 # to the program, dance-<start of its SHA-256>.pack, so an update can leave them out: P0RT4L keeps the installed file when
@@ -124,6 +128,9 @@ target_sources(SwtdDaw PRIVATE
     src/Merge.cpp
     src/SongFinish.cpp
     third_party/h4nd/src/LinkServer.cpp
+    third_party/qrcodegen/qrcodegen.cpp
+    src/PhoneAddress.cpp
+    src/PhoneLink.cpp src/Crate.cpp src/Warp.cpp src/Stretch.cpp
     src/Ideas.cpp
     src/Say.cpp
     src/SayDo.cpp
@@ -239,6 +246,12 @@ add_test(NAME mind COMMAND MindTest)
 add_executable(HoloTest tests/holo_test.cpp)
 target_compile_features(HoloTest PRIVATE cxx_std_20)
 add_test(NAME holo COMMAND HoloTest)
+add_executable(EarsTest tests/ears_test.cpp)
+target_compile_features(EarsTest PRIVATE cxx_std_20)
+add_test(NAME ears COMMAND EarsTest)
+add_executable(StretchTest tests/stretch_test.cpp)
+target_compile_features(StretchTest PRIVATE cxx_std_20)
+add_test(NAME stretch COMMAND StretchTest)
 add_executable(ClipsTest tests/clips_test.cpp)
 target_compile_features(ClipsTest PRIVATE cxx_std_20)
 target_link_libraries(ClipsTest PRIVATE D4wnAv1)
@@ -366,13 +379,22 @@ if (XVFB_RUN AND UNIX AND NOT APPLE)
     add_test(NAME app_templates COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x templates WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_notes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x notetools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_4am COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x fouramtest WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_audiorec COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x audiorec WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_handtools COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1536 864 x handtools WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_crate COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x crate WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+    add_test(NAME app_ears COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x dawnhears WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_kitmaster COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x kitpanel kitmaster WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_faders COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x mixfaders WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # notes lie where they were played. Linux only: ALSA's null device is a sound card that runs without one
     if (UNIX AND NOT APPLE)
         file(WRITE ${CMAKE_BINARY_DIR}/nullcard/.asoundrc "pcm.!default { type null }\nctl.!default { type null }\n")
         add_test(NAME app_miditake COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1500 900 x miditake WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+        set_tests_properties(app_audiorec PROPERTIES RUN_SERIAL TRUE TIMEOUT 1200)
         set_tests_properties(app_miditake PROPERTIES ENVIRONMENT "HOME=${CMAKE_BINARY_DIR}/nullcard" RUN_SERIAL TRUE TIMEOUT 300)
+        # PHONE LINK with a stand-in phone on a real socket: clips have to run for it, so the same card (and a home of its own)
+        file(WRITE ${CMAKE_BINARY_DIR}/phonecard/.asoundrc "pcm.!default { type null }\nctl.!default { type null }\n")
+        add_test(NAME app_phone COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x phonelink WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+        set_tests_properties(app_phone PROPERTIES ENVIRONMENT "HOME=${CMAKE_BINARY_DIR}/phonecard" RUN_SERIAL TRUE TIMEOUT 300)
     endif()
     add_test(NAME app_zoomcost COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1580 900 x zoomcost WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     add_test(NAME app_takes COMMAND ${XVFB_RUN} -a $<TARGET_FILE:SwtdDaw> --shot selftest.png 1 1200 800 x takes touchlane shelves secondlook onestep goneknob WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

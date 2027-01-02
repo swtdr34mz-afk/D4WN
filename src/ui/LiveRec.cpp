@@ -430,6 +430,27 @@ std::pair<int, int> LiveView::padLight (int i) const
     return { lh != nullptr && lh->getPlayingStatus() == te::LaunchHandle::PlayState::playing ? 0x92 : 0x90, col };
 }
 
+/* ---- PHONE LINK: a slot as the phone shows it, and a finger on it: a clip starts, a recording ends, an empty one stops its track */
+char LiveView::phoneState (te::AudioTrack& t, int sc)
+{
+    if (isRecSlot (t, sc)) return 'r';
+    auto* sl = slot (t, sc); auto* c = sl != nullptr ? sl->getClip() : nullptr;
+    if (c == nullptr) return '-';
+    auto lh = c->getLaunchHandle();
+    if (lh != nullptr && lh->getQueuedStatus().has_value()) return 'q';
+    return lh != nullptr && lh->getPlayingStatus() == te::LaunchHandle::PlayState::playing ? 'p' : 'c';
+}
+String LiveView::phoneName (te::AudioTrack& t, int sc) { auto* sl = slot (t, sc); auto* c = sl != nullptr ? sl->getClip() : nullptr; return c != nullptr ? (c->getName().isNotEmpty() ? c->getName() : String ("Clip")) : String(); }
+void LiveView::phonePress (te::AudioTrack& t, int sc)
+{
+    auto* sl = slot (t, sc);
+    if (isRecSlot (t, sc)) endRec();
+    else if (sl != nullptr && sl->getClip() != nullptr) launch (t, sc, nextStart());
+    else phoneStop (t);
+    repaint();
+}
+void LiveView::phoneStop (te::AudioTrack& t) { stopTrack (t, s.edit->getTransport().isPlaying() ? nextStart() : Start()); repaint(); }
+
 void LiveView::padsOn (bool on)
 {
     auto& sf = surface::Shared::get();

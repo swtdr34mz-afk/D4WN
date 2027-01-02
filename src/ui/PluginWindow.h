@@ -191,7 +191,12 @@ private:
         if (updateStoredBounds) storeSize();
     }
     void moved() override;
-    void userTriedToCloseWindow() override          { plugin.windowState->closeWindowExplicitly(); }
+    void userTriedToCloseWindow() override
+    {
+        te::Plugin::Ptr p (&plugin);
+        plugin.windowState->closeWindowExplicitly();      /* (this window is gone now) */
+        MessageManager::callAsync ([p] { if (windowGoneHook()) windowGoneHook() (*p); });
+    }
     void closeButtonPressed() override              { userTriedToCloseWindow(); }
     float getDesktopScaleFactor() const override    { return 1.0f; }
 

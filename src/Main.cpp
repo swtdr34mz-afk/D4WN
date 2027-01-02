@@ -22,6 +22,11 @@ int d4wnColourOnScreen (void* window);
 #include "TestNotes.h"
 #include "TestFourAm.h"
 #include "TestFaders.h"
+#include "TestPhone.h"
+#include "TestEars.h"
+#include "TestCrate.h"
+#include "TestTools.h"
+#include "TestAudioRec.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
 #include "TestStart.h"
@@ -4566,7 +4571,7 @@ private:
                     ok (v.setup()->overlaps() == 0, "the page: nothing touches or is cut off");
                     for (int part = 0; part < 2; ++part)
                     {
-                        if (part == 1) { v.setup()->mouseWheelForTest (-10.0f); wait (300); }
+                        if (part == 1) { MouseWheelDetails w; w.deltaX = 0; w.deltaY = -10.0f; w.isReversed = w.isInertial = false; w.isSmooth = true; if (auto* peer = v.setup()->getPeer()) peer->handleMouseWheel (MouseInputSource::InputSourceType::mouse, { 400.0f, 300.0f }, Time::currentTimeMillis(), w); wait (300); }
                         File o ("/tmp/midi-setup" + String (part) + ".png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (v.setup()->createComponentSnapshot (v.setup()->getLocalBounds(), true, 1.5f), os);
                     }
                     { File o ("/tmp/midi-top.png"); o.deleteFile(); FileOutputStream os (o); PNGImageFormat().writeImageToStream (v.createComponentSnapshot ({ 0, 0, v.getWidth(), 110 }, true, 1.5f), os); }
@@ -4580,6 +4585,12 @@ private:
             if (args.contains ("miditake")) selfTestFails += midiTakeTest (v);      /* notes lie where they were played */
             if (args.contains ("panelswap")) selfTestFails += testPanelSwap (v, args);
             if (args.contains ("ideareal")) selfTestFails += ideaReal (v, args);
+            if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
+            for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
+            if (args.contains ("audiorec")) selfTestFails += AudioRecTest { v }.run();      /* recording a microphone or a synth onto an audio track, and an external synth part by part */
+            if (args.contains ("handtools")) selfTestFails += ToolsTest { v }.run();      /* HAND, WARP, COLOUR, and MUTE / SOLO / READ / WRITE for every track */
+            if (args.contains ("crate")) selfTestFails += CrateTest { v }.run();      /* the CRATE */
+            if (args.contains ("dawnhears")) selfTestFails += earsTest (v);      /* Dawn dances to what comes out, not only to PLAY */
             if (args.contains ("mixfaders")) selfTestFails += FadersTest::run (v);      /* the mixer on any controller, LIVE's clips into the arrangement */
             if (args.contains ("fouramtest")) selfTestFails += fourAmTest (v);                    /* 4AM: both sounds, presets, LEARN on a macro, its panel */
             if (args.contains ("notetools")) selfTestFails += NotesTest { v }.run();      /* the note editor: tools, bars, zoom, lanes */
