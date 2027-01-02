@@ -86,7 +86,10 @@ bool Session::mergeAudio (Array<te::Clip*> cs)
     for (auto* c : cs)
     {
         auto* a = dynamic_cast<te::AudioClipBase*> (c);
-        if (te::insertClipCopy (*on, te::ClipCopy::fromClip (*c)) == nullptr) return false;
+        auto copy = te::insertClipCopy (*on, te::ClipCopy::fromClip (*c)); if (copy == nullptr) return false;
+        /* warped: that edit makes no such files, so its copy plays the one the song has (or is about to have) */
+        if (const auto made = a->getWarpTime() ? madeFile (*a) : File(); made != File())
+            if (auto* w = dynamic_cast<te::WaveAudioClip*> (copy)) { w->setWarpTime (false); w->getSourceFileReference().setToFile (made, te::SourceFileReference::PathStyle::alwaysAbsolute, false); }
         was.push_back ({ c->itemID, c->getPosition() });
         start = jmin (start, c->getPosition().getStart());
         end = jmax (end, c->getPosition().getEnd());
@@ -128,11 +131,12 @@ bool Session::mergeAudio (Array<te::Clip*> cs)
         auto* ct = one->getClipTrack();
         edit->getUndoManager().beginNewTransaction ("Merge clips");
         const auto colour = one->state.getPropertyAsValue (te::IDs::colour, nullptr).getValue();
-        const auto title = one->getName();
+        const auto title = one->getName(); const auto paint = one->state["d4wnCol"];
         for (auto* c : old) c->removeFromParent();
         auto nc = te::insertWaveClip (*ct, title, out, { { start, end }, te::TimeDuration() }, te::DeleteExistingClips::no);
         if (nc == nullptr) { edit->getUndoManager().undoCurrentTransactionOnly(); say ("MERGE did not work this time - your clips are as they were"); changed(); return; }
         if (! colour.isVoid()) nc->state.setProperty (te::IDs::colour, colour, &edit->getUndoManager());
+        if (! paint.isVoid()) nc->state.setProperty ("d4wnCol", paint, &edit->getUndoManager());
         if (follows)
         {
             const auto len = nc->getPosition();

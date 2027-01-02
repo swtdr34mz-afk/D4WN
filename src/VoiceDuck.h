@@ -31,7 +31,7 @@ public:
     }
     bool isOn() const { return running; }
     /* its button stays in the top bar once you have used it, on or off: one click before you talk. (Used before there was this setting: too) */
-    static bool isKept()        { return settings().getBoolValue ("kept", settings().containsKey ("on")); }
+    static bool isKept()        { return settings().getBoolValue ("kept", true); }
     static void keep (bool k)   { settings().setValue ("kept", k); settings().saveIfNeeded(); }
     static String wantedMic()  { return settings().getValue ("mic"); }
     static int depth()         { return jlimit (3, 40, settings().getIntValue ("depth", 16)); }

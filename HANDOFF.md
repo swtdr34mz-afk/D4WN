@@ -32,6 +32,28 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## PROGRAM ICON
 - `python3 tools/app_icon.py` writes resources/d4wn-icon.png and d4wn.ico from the shapes of the start screen (StartPicture.h); `--sheet x.png` shows all sizes. Never scale one picture down: small sizes are drawn thicker. (`--appicon` in Main.cpp is the old sun.)
 
+## THE BARS (1 Jan 2027, asked for: tidy, transport at the bottom as in Cubase, Blade Runner colours)
+- `TopBar` owns all buttons. `resized` = the bar at the top (FILE SETUP PRO, UNDO, rooms), its `middle` is for `TrackView::Tools` (placed by `MainView::resized`, laid out in `Tools::lay`). `TopBar::dock` = the transport and the display at the bottom (`layDock`, `paintDock`).
+- The look: `CapButton::flat` + `theme::group` (one dark field for what belongs together) + `theme::flat` / `flatInk` (a neon sign only while it is on). Colours: SODIUM tools, PRE, CLICK, the position; VIOLET loop; TEAL play; RUST automation; MAGENTA PRO, KEYS, IDEA; GLOW the rest. New buttons in the bars: never `cap`, never a frame of their own.
+- Every button that can do more has an arrow with a menu about itself (`mores`, `playMenu` ... `autoMenu`). Nobody finds a right-click: never put something only there. Nothing disappears when it is switched off. Everything fits from 1100 px on (test `hands`, "the bars at").
+- The sign at the left is the program's icon (res/mark.png). No sun, no name.
+- One quantize grid for AUTO Q and QUANTIZE (`autoQuantizeGrid`, `addQuantizeGrids`), `Session::quantizeNotes` does the work, `isQuantizeKey` = Q, Ctrl+Q, Alt+Q.
+
+## WARP, HAND, COLOUR, and MUTE / SOLO / READ / WRITE for all tracks
+- Tools: `Arrange::Tool`, hand = 10, pull = WARP, tint = COLOUR (9 is NOTES' line); order in the bar: `allTools()`, room: `Tools::lay` (small windows lose HAND and WARP first, keys 9 and 0 stay). The four switches: `allSwitch` / `pressAll`, drawn in the corner over the track names.
+- WARP: src/Warp.h/.cpp, the engine's warp markers in the clip. `base` adds a pin at both visible ends. `write` makes the engine's marker list itself before the engine looks: made by the engine it is an UNDO step, and taken back the engine wrote into a list of no song.
+- Time stretch: src/StretchDsp.h (own, no JUCE, tests/stretch_test.cpp), put in by src/Stretch.cpp through `d4wnStretch` (tools/engine_patch.cmake). All stretched, warped and tempo-following clips go through it, only clips with another pitch use the engine's.
+- Waves in TRACK and BEAT are drawn from the recording, pin by pin (src/ui/ClipWave.h). An export waits for files that are still being made (`stillMaking`).
+- Test `handtools` listens to all of it. Next wish from the same message: nothing open, Cubase's other tools were not asked for.
+
+## CRATE (asked for: the song's patterns beside the instruments, but not FL's look or word)
+- src/Crate.h/.cpp: `look` reads the song, two clips are one record when they sound the same on the same track (`signature`). `keep` is called where a person deletes (`deleteClips`, `eraseClip`), it lies in the song as D4WNCRATE and goes away with UNDO. src/ui/CrateView.h: cards and hearing one (`Ear`). Drag id `crate:<sig>`, `Arrange::crateOver`. Test `crate`.
+- The right side is `TrackView::side`: 0 INSTRUMENTS, 1 CONTROL ROOM, 2 CRATE.
+- Known: a plugin's panel opened for the first time shows itself for up to 0.2 s in its own size before it takes D4WN's (Windows, every size but the one it opens with). The film test lets the first swap pass.
+
+## DAWN HEARS (src/Ears.h)
+- `ears::In::feed` in the last plugin of the master (Safety.h) measures, `ears::Ears` in Hologram.cpp finds music, tempo and beat. While the song plays she keeps the song's beat; while it stands she dances to what she hears. Tests: `ears` (ears_test.cpp), `dawnhears` (TestEars.h).
+
 ## IDEA
 - src/Ideas.cpp: `Genre` table (new genres at the END, the saved choice is an index), `ideaWords` reads what is typed (words it does not know come back, never guess in silence), `ideaFit` / `ideaOnto` = the track one is on, `partFor` = what an instrument is for (its card, SynthTips, a table). Guitar music (`rock`): lane 2 is the ride, 7 the crash; LUFTGITARRE and MOLLOCH get key switches (24 open, 25 palm mute).
 - A genre's name always wins; `scenes` (a place, a time) only count when no name is there. Ruled out (`no drums`): `no` and `gone` in `ideaWords`. `isWord` takes a word with its endings, so lists need the stem only.
@@ -60,8 +82,24 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - src/MixMap.h: the table the MIDI threads read (ClockIn.h `take`, every message of a real port, whatever track is selected). src/MixMap.cpp: teaching, settings (`mixer` in the controller settings, by the device's name, not in the song), pick-up, banks. Launchkey 49 / 61 faders still come through Surface.h.
 - Known layouts only when they are documented: nanoKONTROL2. Not driven: motor faders, lamps. Not tried with real hardware. Self-test `mixfaders` (app_faders), also `Session::slotsToArrangement` (LIVE's clips and scenes into the arrangement).
 
+## PHONE LINK (after 16.8)
+- src/PhoneServer.h the line (one port from 47720 on, HTTP page + WebSocket, key in the QR code, knows nothing of D4WN), src/PhoneLink.* what the phone is told (25 Hz) and what its hands do, res/phone.html the page (all five), src/ui/PhoneCard.h the card.
+- Everything a phone holds (notes, effects) is let go when it is gone or another song comes. A new action = one line in `PhoneLink::handle` and a button in the page. Fields that come from the phone are never trusted (ranges, track ids).
+- Test `phonelink` (TestPhone.h, app_phone); `phoneserve=90` plays a little song for a real browser, address in phone-url.txt. Not tried on a real phone: screen staying awake, firewalls of Windows and Mac.
+- `Session::monitor()` is an undo step of its own ("monitor") and `stepBack` goes past it.
 ## REAL SYNTHS ON THE INTERFACE
 - The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
+
+## LIT KEYS OF THE BARS
+- All drawn by `theme::flat` (Theme.cpp): no light around the key, the tube 3 to 4 px above the lower edge (wanted, 2.1.2027). Don't bring the halo back.
+- `theme::print` draws the menu arrow for a text that ends in " v". INSTRUMENTS has the keys of CRATE. Still in the old look (`theme::cap`, filled, with a halo): the keys inside MIX, LIVE, the inspector.
+
+## RECORDING AUDIO (1.1.2027, a user's report: wild things in a loop, late, external synth overwrites)
+- The engine cut looped takes from the playhead and the blocks' time, several ways wrong; all in tools/engine_patch.cmake (WaveInputDevice.cpp: `d4wnLead`, `d4wnRounds`, first block, punch-in in a loop). Never correct a place once more in Session.cpp.
+- `Session::afterTake()` sorts the takes (newest heard, older in lanes, REPLACE / ONE TAKE remove), its UNDO step stays open for the engine's late changes (`afterTakeStep`, `stepBack`).
+- A new list of MIDI devices waits for the end of a take (patch in DeviceManager.cpp): it took the graph and the recording with it.
+- External synths: `ExternalPart` (song, loop, open until STOP), `placeExternalSound` leaves what lies elsewhere.
+- Self-test `audiorec` (TestAudioRec.h, 5 min): a sound card whose output is cabled into its input (`TestCard::cable`), every mode, sample by sample. Run it after every change to recording, loop, count-in or the master. Not tried with a real sound card. Other cards: `D4WN_CARD="44100 441"` (rate, buffer); ran with 64 to 2048 samples and 44.1 to 96 kHz, all exact.
 
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.

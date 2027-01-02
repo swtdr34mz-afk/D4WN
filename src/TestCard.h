@@ -9,8 +9,9 @@
 class TestCard : public AudioIODeviceType
 {
 public:
-    static constexpr double rate = 48000.0;
-    static constexpr int block = 256, inDelay = 300, outDelay = 420;      /* samples; inDelay counts the block itself */
+    /* (D4WN_CARD="44100 441": the same tests with another card, its rate and its buffer) */
+    static inline const double rate = [] { const double r = StringArray::fromTokens (SystemStats::getEnvironmentVariable ("D4WN_CARD", {}), " ", {})[0].getDoubleValue(); return r > 8000.0 ? r : 48000.0; }();
+    static inline const int block = [] { const int b = StringArray::fromTokens (SystemStats::getEnvironmentVariable ("D4WN_CARD", {}), " ", {})[1].getIntValue(); return b >= 16 ? b : 256; }(), inDelay = block + 44, outDelay = block + 164;      /* samples; inDelay counts the block itself */
 
     struct Synth
     {
@@ -46,6 +47,7 @@ public:
     static std::atomic<float>& mic() { static std::atomic<float> v { 0.0f }; return v; }                /* a steady tone on Line 1 only: somebody at the microphone */
     static int& inputs() { static int n = 2; return n; }      /* how many it has (set before plugIn): a big interface has 18 and more. Odd ones sound like Line 1, even ones like Line 2 */
     static String cardName() { return inputs() == 2 ? "TEST CARD" : "TEST CARD " + String (inputs()); }      /* (another number of inputs is another card) */
+    static std::atomic<float>& cable() { static std::atomic<float> v { 0.0f }; return v; }      /* from its output straight back into both inputs, as long as the real way takes: what is recorded must lie exactly on what was played */
     static std::atomic<bool>& keep() { static std::atomic<bool> b { false }; return b; }
 
     TestCard() : AudioIODeviceType ("TEST CARD") {}
@@ -100,6 +102,7 @@ private:
         {
             AudioBuffer<float> in (2, block), out (2, block);
             const double start = Time::getMillisecondCounterHiRes(), ms = 1000.0 / rate;
+            const int way = inDelay + outDelay; std::vector<float> past ((size_t) (way + block), 0.0f);      /* (what went out, the last of it) */
             for (int64 n = 0; ! threadShouldExit(); ++n)
             {
                 const double due = start + (double) (n * block) * ms;
@@ -111,6 +114,7 @@ private:
                     for (int i = 0; i < block; ++i) { const float v = s.at (due + (double) (i - inDelay) * ms); in.setSample (0, i, v + mic() * (float) std::sin ((double) (n * block + i) * MathConstants<double>::twoPi * 440.0 / rate)); in.setSample (1, i, v); }
                     s.voices.erase (std::remove_if (s.voices.begin(), s.voices.end(), [due] (const Synth::Voice& v) { return v.to < due - 500.0; }), s.voices.end());
                 }
+                if (const float k = cable(); k > 0) for (int c = 0; c < 2; ++c) for (int i = 0; i < block; ++i) in.addSample (c, i, past[(size_t) (block + i)] * k);
                 out.clear();
                 {
                     const ScopedLock l (lock);
@@ -119,6 +123,7 @@ private:
                     for (int c = 0; c < 2; ++c) if (outs[c]) o[no++] = out.getWritePointer (c);
                     if (cb != nullptr) cb->audioDeviceIOCallbackWithContext (i, ni, o, no, block, {});
                 }
+                std::memmove (past.data(), past.data() + block, (size_t) way * sizeof (float)); for (int i = 0; i < block; ++i) past[(size_t) (way + i)] = 0.5f * (out.getSample (0, i) + out.getSample (1, i));
                 for (int c = 0; c < 2; ++c) peak (c) = jmax (peak (c).load(), out.getMagnitude (c, 0, block));
                 if (keep()) for (int k = 0; k < block; ++k) heard().push_back (0.5f * (out.getSample (0, k) + out.getSample (1, k)));
             }

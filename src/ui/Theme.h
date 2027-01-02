@@ -45,9 +45,17 @@ namespace theme
     const Colour GLOW     { calm() ? 0xff74b8b0 : 0xff00d4ff };   /* the one light colour */
     const Colour REC      { 0xffff3b4e };
     const Colour WARN     { 0xffffb020 };
+    /* the city at night, for the bars (asked for: Blade Runner): sodium lamps, neon signs, smoke. Cyan stays the light of the program itself */
+    const Colour SODIUM   { calm() ? 0xffc39a6a : 0xffff9a3d };
+    const Colour MAGENTA  { calm() ? 0xffb58ab0 : 0xffff2e93 };
+    const Colour VIOLET   { calm() ? 0xff9a8fc0 : 0xffa04dff };
+    const Colour TEAL     { calm() ? 0xff7fb8a8 : 0xff1fe5c4 };
+    const Colour RUST     { calm() ? 0xffc08070 : 0xffff5a2a };
     const Colour CLIP     { calm() ? 0xff3f6a68 : 0xff1f6f7c };
 
     Colour trackColour (int index);          /* the palette new tracks get */
+    constexpr int clipColours = 18;          /* what clips are painted with (COLOUR, and the clip's menu) */
+    Colour clipColour (int index); const char* clipColourName (int index);
 
     Font font (float height, bool bold = true);
     Font poster (float height);
@@ -58,6 +66,10 @@ namespace theme
     /* a machined panel: fine grain, light catching the top edge */
     void coat (Graphics&, Rectangle<int> area, Rectangle<int> window, uint32 seed, Colour base = COAT);
     void well (Graphics&, Rectangle<float>, float corner = 3.0f);
+    void group (Graphics&, Rectangle<float>);      /* the dark field several flat buttons share */
+    void flat (Graphics&, Rectangle<float>, bool on, bool hot, Colour light);      /* one of them: a neon sign while it is on */
+    Colour flatInk (bool on, bool hot, Colour light);
+    void smog (Graphics&, Rectangle<float>, bool below);      /* the light of the city behind a bar */
     void glass (Graphics&, Rectangle<float>);
     void glowText (Graphics&, const String&, Rectangle<float>, Justification, float height, Colour = GLOW);
     /* a blade button: dark and cut when off; on, it fills with light from inside */
@@ -164,7 +176,8 @@ public:
     Colour light = theme::GLOW;
     String text;
     float textHeight = 13.0f;
-    enum Icon { none, play, stop, rec, loop, bug, rewind, undo, redo, paneLeft, paneBottom, paneRight } icon = none;
+    bool flat = false;      /* part of a group (theme::group): no frame of its own, a colour only while it is on */
+    enum Icon { none, play, stop, rec, loop, bug, rewind, undo, redo, more, paneLeft, paneBottom, paneRight } icon = none;
     std::function<void (Graphics&, Rectangle<float>)> glyph;   /* a small drawn symbol left of the text (colour already set) */
     void paint (Graphics&) override;
     std::function<void()> onRightClick;   /* optional: a menu on right-click */

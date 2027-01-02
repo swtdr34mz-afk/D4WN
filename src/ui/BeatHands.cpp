@@ -240,6 +240,8 @@ void BeatGrid::mouseDown (const MouseEvent& e)
     if (flickerChip().contains (p)) { switchFlicker(); return; }
     if (p.y < (float) timeH) { if (p.x >= (float) headW) rulerDownAt (e); return; }
     if (p.y < (float) rulerH) { if (p.x >= (float) headW) lentDown (e); return; }
+    /* the HAND, and the middle button with every tool: the picture goes along with the mouse */
+    if (e.mods.isMiddleButtonDown() || (tool() == Arrange::hand && p.x >= (float) headW && ! e.mods.isPopupMenu())) { hand = Hand::pan; panBeats = scroll; panY = scrollY; return; }
     if (rows.empty()) { s.addBeatTrack(); s.changed(); return; }
     if (const int i = rowEdgeAt (p); i >= 0 && ! e.mods.isPopupMenu())
     {
@@ -323,6 +325,12 @@ void BeatGrid::buttonDown (const Row& r, int k)
 void BeatGrid::mouseDrag (const MouseEvent& e)
 {
     if (s.edit == nullptr) return;
+    if (hand == Hand::pan)
+    {
+        if (px > 0) scroll = jmax (0.0, panBeats - (double) e.getDistanceFromDragStartX() / (double) px);
+        scrollY = jlimit (0, jmax (0, contentH - viewH()), panY - e.getDistanceFromDragStartY()); syncBars(); layerDirty = true; repaint();
+        return;
+    }
     if (hand == Hand::lent)
     {
         if (e.getDistanceFromDragStart() > 4) foldOnUp = false;
@@ -350,6 +358,7 @@ void BeatGrid::mouseDrag (const MouseEvent& e)
 
 void BeatGrid::mouseUp (const MouseEvent& e)
 {
+    if (hand == Hand::pan) { hand = Hand::none; return; }
     if (hand == Hand::lent)
     {
         hand = Hand::none;
@@ -448,7 +457,7 @@ bool BeatGrid::keyPressed (const KeyPress& k)
         if (s.deletePickedTrack()) { dirty = layerDirty = true; repaint(); return true; }
     }
     lend();
-    const bool toolKey = bare && k.getKeyCode() >= '1' && k.getKeyCode() <= '8';
+    const bool toolKey = Arrange::toolOfKey (k) > 0;
     /* the clip a click took, with TRACK's keys; never one that was picked somewhere else */
     if (! toolKey && ! clipHand && ! hands->hasRange() && ! cmdKey (k, 'v') && ! cmdKey (k, 'a') && ! (k == KeyPress::escapeKey && tool() != Arrange::select)) return false;
     if (! hands->keyPressed (k)) return false;

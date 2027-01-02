@@ -367,10 +367,19 @@ void PianoRoll::paint (Graphics& g)
         stepBtn = h.removeFromRight (58);
         h.removeFromRight (10);
         ghostBtn = h.removeFromRight (66);
-        cap (g, ghostBtn.toFloat(), ghosts() ? 0.85f : 0.0f, 0x5e8, GLOW);
-        print (g, "GHOSTS", ghostBtn.toFloat(), Justification::centred, 11.0f, ghosts() ? Colours::black.withAlpha (0.85f) : TEXT);
-        cap (g, stepBtn.toFloat(), stepInput ? 1.0f : 0.0f, 0x5e7, WARN);
-        print (g, "STEP", stepBtn.toFloat(), Justification::centred, 11.0f, stepInput ? Colours::black.withAlpha (0.85f) : TEXT);
+        group (g, ghostBtn.expanded (3, 1).toFloat()); group (g, stepBtn.getUnion (velBtn).expanded (3, 1).toFloat());
+        flat (g, ghostBtn.toFloat(), ghosts(), false, GLOW);
+        /* QUANTIZE [1/16 v] behind the tools: for notes that are there already (AUTO Q at the top is for the next ones) */
+        {
+            const bool roomy = h.getRight() - toolsEnd() > 300; const int qx = toolsEnd() - 6;
+            quantBtn = { qx + 6, 4, roomy ? 74 : 26, headH - 8 }; quantMore = { quantBtn.getRight() + 1, 4, 50, headH - 8 };
+            const auto m = getMouseXYRelative(); group (g, quantBtn.getUnion (quantMore).expanded (3, 1).toFloat());
+            flat (g, quantBtn.toFloat(), false, quantBtn.contains (m), GLOW); print (g, roomy ? "QUANTIZE" : "Q", quantBtn.toFloat(), Justification::centred, 11.0f, TEXT.withAlpha (quantBtn.contains (m) ? 1.0f : 0.8f));
+            flat (g, quantMore.toFloat(), false, quantMore.contains (m), GLOW); print (g, Session::gridName (s.autoQuantizeGrid()) + " v", quantMore.toFloat(), Justification::centred, 10.5f, TEXT.withAlpha (quantMore.contains (m) ? 1.0f : 0.72f));
+        }
+        print (g, "GHOSTS", ghostBtn.toFloat(), Justification::centred, 11.0f, flatInk (ghosts(), false, GLOW));
+        flat (g, stepBtn.toFloat(), stepInput, false, SODIUM);
+        print (g, "STEP", stepBtn.toFloat(), Justification::centred, 11.0f, flatInk (stepInput, false, SODIUM));
         well (g, lenBtn.toFloat());
         const double lens[] = { 4.0, 2.0, 1.0, 0.5, 0.25 };
         const char* names[] = { "1/1", "1/2", "1/4", "1/8", "1/16" };
@@ -383,7 +392,7 @@ void PianoRoll::paint (Graphics& g)
         print (g, "VEL", velBtn.toFloat().withTrimmedLeft (20), Justification::centredLeft, 11.0f, stepVel ? TEXT : DIM);
         /* the clip's name behind the tools, then what the tool does: whole or not at all */
         auto wide = [] (const String& x, float size) { GlyphArrangement ga; ga.addLineOfText (theme::font (size), x, 0, 0); return ga.getBoundingBox (0, -1, true).getWidth() + 4.0f; };
-        const float x0 = (float) toolsEnd(), room = (float) h.getRight() - 10.0f - x0;
+        const float x0 = (float) quantMore.getRight() + 12.0f, room = (float) h.getRight() - 10.0f - x0;
         const float named = jmin (room, wide (title, 13.0f));
         if (room > 40.0f) print (g, title, Rectangle<float> (x0, 0.0f, named, (float) headH), Justification::centredLeft, 13.0f);
         const auto hints = stepInput ? String ("STEP: play a chord, let go - next step   space: rest   backspace: take the last one out") : toolName (tool);
@@ -729,11 +738,17 @@ void PianoRoll::nudgeSelected (double beats)
     repaint();
 }
 
+/* QUANTIZE, Q, Ctrl + Q, Alt + Q: the picked notes, or all of them when none is picked */
 void PianoRoll::quantizeSelected()
 {
-    for (auto* n : sel)
-        n->setStartAndLength (te::BeatPosition::fromBeats (jmax (0.0, bars::snap (*s.edit, n->getStartBeat().inBeats() + songOf(), grid) - songOf())), n->getLengthBeats(), &s.edit->getUndoManager());
-    repaint();
+    prune();
+    auto* m = dynamic_cast<te::MidiClip*> (s.selectedClip()); if (m == nullptr) { s.say ("QUANTIZE: pick a clip with notes first"); return; }
+    Array<te::MidiNote*> all = sel; if (all.isEmpty()) for (auto* n : m->getSequence().getNotes()) all.add (n);
+    const double g = s.autoQuantizeGrid(); newUndoStep (*s.edit, "Quantize");
+    const int moved = s.quantizeNotes (*m, all, g);
+    s.say (all.isEmpty() ? String ("QUANTIZE: there are no notes in this clip") : moved == 0 ? "QUANTIZE: " + String (sel.isEmpty() ? "every note is" : "these notes are") + " on " + Session::gridName (g) + " already"
+                         : "QUANTIZE: " + String (moved) + (moved == 1 ? " note onto " : " notes onto ") + Session::gridName (g) + (sel.isEmpty() ? "" : " (only the picked ones)"));
+    s.changed(); repaint();
 }
 
 void PianoRoll::setVelocity (int v)
@@ -810,7 +825,8 @@ void PianoRoll::noteMenu()
     m.addItem ("Duplicate\tCtrl+D", any, false, [this] { copySelected(); paste (selectionEnd()); });
     m.addItem ("Delete\tDel", any, false, [this] { deleteSelected(); });
     m.addSeparator();
-    m.addItem ("Quantize to grid\tQ", any, false, [this] { quantizeSelected(); });
+    m.addItem (String (any ? "Quantize the picked notes" : "Quantize all notes") + " onto " + Session::gridName (s.autoQuantizeGrid()) + "\tQ", [this] { quantizeSelected(); });
+    { PopupMenu q; addQuantizeGrids (q, s); m.addSubMenu ("Quantize: which grid", q); }
     m.addItem ("Fold: only the notes it uses\tF", true, folded, [this] { toggleFold(); });
     m.addItem ("STEP: play chords in, one step each\tI", true, stepInput, [this] { toggleStepInput(); });
     PopupMenu tr;

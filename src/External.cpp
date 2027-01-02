@@ -214,6 +214,7 @@ struct SoundFile : te::InsertPlugin::D4wnTap
     int channels = 2;
     tracktion::graph::PlayHead* head = nullptr;
     bool begun = false; int64 begin = 0, next = 0;       /* the audio thread's own */
+    int64 from = 0;                                      /* the place in the song the file begins at, in samples */
     std::atomic<float> top { 0 }, lately { 0 };
     std::atomic<bool> lost { false };
 
@@ -224,13 +225,13 @@ struct SoundFile : te::InsertPlugin::D4wnTap
         if (! begun)
         {
             if (head == nullptr || ! head->isPlaying()) return;
-            begin = next = sample - head->referenceSamplePositionToTimelinePositionUnlooped (sample) + ins->getLatencyNumSamples();
+            begin = next = sample - head->referenceSamplePositionToTimelinePositionUnlooped (sample) + from + ins->getLatencyNumSamples();
             begun = true;
         }
         if (sample + num <= next) return;
         if (sample > next) { quiet (sample - next); next = sample; }        /* the sound card dropped something: the rest stays in time */
-        const int from = (int) (next - sample), len = num - from;
-        const float* p[2] = { ch[0] + from, ch[jmin (n, 2) - 1] + from };
+        const int skip = (int) (next - sample), len = num - skip;
+        const float* p[2] = { ch[0] + skip, ch[jmin (n, 2) - 1] + skip };
         if (! w->write (p, len)) lost = true;
         next = sample + num;
         float t = 0;
@@ -249,7 +250,7 @@ struct SoundFile : te::InsertPlugin::D4wnTap
 
 struct SoundTake : Session::ExternalJob, private Timer
 {
-    SoundTake (Session& x, const Array<te::AudioTrack*>& which, std::function<void()> f) : s (x), then (std::move (f)), disk ("external synths")
+    SoundTake (Session& x, const Array<te::AudioTrack*>& which, std::function<void()> f, Session::ExternalPart what) : s (x), then (std::move (f)), disk ("external synths"), part (what)
     {
         auto& dm = s.engine.getDeviceManager();
         const double rate = dm.getSampleRate();
@@ -265,11 +266,14 @@ struct SoundTake : Session::ExternalJob, private Timer
             one->file = folder.getChildFile (File::createLegalFileName (t->getName()) + " " + Time::getCurrentTime().formatted ("%H%M%S") + ".wav").getNonexistentSibling();
             if (auto os = one->file.createOutputStream())
                 if (auto* w = WavAudioFormat().createWriterFor (os.get(), rate, (unsigned) one->channels, 32, {}, 0)) { os.release(); one->w = std::make_unique<AudioFormatWriter::ThreadedWriter> (w, disk, 1 << 17); }
-            for (auto* c : t->getClips()) if (dynamic_cast<te::MidiClip*> (c) != nullptr && ! c->isMuted()) end = jmax (end, c->getPosition().getEnd().inSeconds());
+            end = jmax (end, Session::lastNoteOf (*t));
             if (one->w == nullptr) { failed = true; return; }
             synths.push_back (std::move (one));
         }
-        /* the whole song from its first beat, no loop, nothing soloed away, no click */
+        if (part == Session::extLoop) { from = tr.getLoopRange().getStart().inSeconds(); end = tr.getLoopRange().getEnd().inSeconds(); }
+        if (part == Session::extOpen) { from = tr.getPosition().inSeconds(); end = 0; }
+        for (auto& o : synths) o->from = (int64) std::llround (from * rate);
+        /* the song from there on, without going round, nothing soloed away, no click */
         looped = tr.looping.get(); at = tr.getPosition(); click = s.edit->clickTrackEnabled.get();
         for (auto* t : s.tracks()) { if (t->isSolo (false)) { solos.add (t->itemID); t->setSolo (false); } }
         for (auto* t : which)
@@ -278,7 +282,7 @@ struct SoundTake : Session::ExternalJob, private Timer
             if (auto* old = s.externalSound (*t); old != nullptr && ! old->isMuted (false)) { hushed.add (old->itemID); old->setMute (true); }      /* (not both at once) */
         }
         tr.looping = false; s.edit->clickTrackEnabled = false;
-        tr.setPosition (te::TimePosition());
+        tr.setPosition (te::TimePosition::fromSeconds (from));
         s.tendExternals();
         tr.ensureContextAllocated();
         context = s.edit->getCurrentPlaybackContext();
@@ -298,7 +302,8 @@ private:
     TimeSliceThread disk;
     std::vector<std::unique_ptr<SoundFile>> synths;
     te::EditPlaybackContext* context = nullptr;
-    double end = 0, silentSince = -1;
+    const Session::ExternalPart part;
+    double from = 0, end = 0, silentSince = -1;
     bool looped = false, click = false, done = false;
     te::TimePosition at;
     Array<te::EditItemID> solos, mutes, hushed;
@@ -328,6 +333,7 @@ private:
     {
         auto& tr = s.edit->getTransport();
         const double pos = tr.getPosition().inSeconds();
+        if (part == Session::extOpen && ! tr.isPlaying() && Time::getMillisecondCounter() - started > 600) { finish(); return; }      /* STOP: that was it */
         if (! tr.isPlaying() || s.edit->getCurrentPlaybackContext() != context)
         {
             drop();
@@ -335,9 +341,15 @@ private:
             s.stopExternalJob();                      /* (this is gone now) */
             return;
         }
-        progress = end > 0 ? (float) jlimit (0.0, 1.0, pos / end) : 0.0f;
-        if ((int) pos != shown) { shown = (int) pos; s.say ("RECORDING " + names() + ": " + clock (jmin (pos, end)) + " of " + clock (end) + "  -  STOP ends it, then nothing is kept"); s.sendChangeMessage(); }
-        if (pos < end) return;
+        const double gone = jmax (0.0, pos - from), all = end - from;
+        progress = all > 0 ? (float) jlimit (0.0, 1.0, gone / all) : 0.0f;
+        if ((int) gone != shown)
+        {
+            shown = (int) gone;
+            s.say ("RECORDING " + names() + ": " + clock (all > 0 ? jmin (gone, all) : gone) + (part == Session::extOpen ? String ("  -  STOP ends it, and it is kept") : " of " + clock (all) + "  -  STOP ends it, then nothing is kept")); s.sendChangeMessage();
+        }
+        if (part == Session::extOpen || pos < end) return;
+        if (part == Session::extLoop) { if (pos > end + 0.35) finish(); return; }      /* the loop and not more (a little lies hidden behind the clip's right edge) */
         /* its last note rings out: a second of silence, or eight seconds at most */
         float loud = 0;
         for (auto& o : synths) loud = jmax (loud, o->lately.exchange (0));
@@ -358,7 +370,7 @@ private:
                 auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*s.edit, o->track));
                 if (o->top < 0.0003f || t == nullptr) { o->file.deleteFile(); silent.add (o->name); continue; }
                 lost = lost || o->lost;
-                if (s.placeExternalSound (*t, o->file)) kept.add (o->name);
+                if (s.placeExternalSound (*t, o->file, from, part == Session::extLoop ? end - from : 0.0, part == Session::extSong)) kept.add (o->name);
             }
         }
         s.say (! silent.isEmpty() ? "Nothing came in from " + silent.joinIntoString (", ") + ". Is SOUND IN the right input, and is the synth turned up?"
@@ -486,8 +498,20 @@ void Session::stopExternalJob()
     if (auto j = std::shared_ptr<ExternalJob> (externalJob.release())) MessageManager::callAsync ([j] {});
 }
 
-void Session::recordExternals (const Array<te::AudioTrack*>& which, std::function<void()> then)
+double Session::lastNoteOf (te::AudioTrack& t)
 {
+    double end = 0;
+    for (auto* c : t.getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c); m != nullptr && ! m->isMuted() && m->getSequence().getNumNotes() > 0) end = jmax (end, m->getPosition().getEnd().inSeconds());
+    return end;
+}
+
+void Session::recordExternals (const Array<te::AudioTrack*>& which, std::function<void()> then, ExternalPart part)
+{
+    if (auto& tr = edit->getTransport(); part == extAuto)
+    {
+        double last = 0; for (auto* t : which) last = jmax (last, lastNoteOf (*t));
+        part = last > 0 ? extSong : tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.05 ? extLoop : extOpen;
+    }
     if (which.isEmpty()) return;
     if (externalJob != nullptr) { say ("One thing at a time: a synth is being recorded or measured"); return; }
     if (exporting()) { say ("An export is running: wait for it, or stop it in FILE"); return; }
@@ -498,7 +522,7 @@ void Session::recordExternals (const Array<te::AudioTrack*>& which, std::functio
     }
     if (engine.getDeviceManager().deviceManager.getCurrentAudioDevice() == nullptr) { say ("No sound card is running: SETUP > AUDIO"); return; }
     if (edit->getTransport().isPlaying() || edit->getTransport().isRecording()) stopPlay();
-    auto take = std::make_unique<SoundTake> (*this, which, std::move (then));
+    auto take = std::make_unique<SoundTake> (*this, which, std::move (then), part);
     if (take->failed) { say ("The recording could not be written: is the disk full, or the song's folder read-only?"); return; }
     externalJob = std::move (take);
     changed();
@@ -517,10 +541,11 @@ void Session::measureExternal (te::AudioTrack& t)
 }
 
 /* the file onto its own track: a copy of the channel (fader, sends, effects, group), without the synth. Recorded again: the new
-   sound takes the old one's place, the channel stays as you mixed it */
-bool Session::placeExternalSound (te::AudioTrack& t, const File& f)
+   sound takes the old one's place, and only there: a part recorded elsewhere in the song stays (it used to go, and every loop needed a
+   track of its own). The channel stays as you mixed it */
+bool Session::placeExternalSound (te::AudioTrack& t, const File& f, double from, double length, bool whole)
 {
-    const double len = te::AudioFile (engine, f).getLength();
+    double len = te::AudioFile (engine, f).getLength(); if (length > 0.0) len = jmin (len, length);
     if (len <= 0.0) { f.deleteFile(); return false; }
     auto* nt = externalSound (t);
     if (nt == nullptr)
@@ -532,12 +557,14 @@ bool Session::placeExternalSound (te::AudioTrack& t, const File& f)
             if (te::Plugin::Ptr p = nt->pluginList[i]; p->isSynth() || dynamic_cast<NoteFxPlugin*> (p.get()) != nullptr || dynamic_cast<ChordModePlugin*> (p.get()) != nullptr) p->deleteFromParent();
         for (int i = nt->state.getNumProperties(); --i >= 0;)
             if (const auto n = nt->state.getPropertyName (i); n.toString().startsWith ("d4wn") && n.toString() != "d4wnVca") nt->state.removeProperty (n, &edit->getUndoManager());
+        for (auto* c : Array<te::Clip*> (nt->getClips())) c->removeFromParent();      /* (the notes are the synth's) */
         nt->state.setProperty (soundOfID, t.itemID.toString(), &edit->getUndoManager());
         nt->setName (t.getName() + " SOUND");
     }
-    auto clips = nt->getClips();
-    for (int i = clips.size(); --i >= 0;) clips[i]->removeFromParent();
-    auto c = nt->insertWaveClip (t.getName(), f, { { te::TimePosition(), te::TimeDuration::fromSeconds (len) }, te::TimeDuration() }, false);
+    const te::TimeRange here (te::TimePosition::fromSeconds (from), te::TimeDuration::fromSeconds (len));
+    const Array<te::Clip*> clips (nt->getClips());
+    for (auto* c : clips) if (whole) c->removeFromParent(); else if (c->getPosition().time.overlaps (here)) te::deleteRegionOfClip (*c, here);
+    auto c = nt->insertWaveClip (t.getName(), f, { here, te::TimeDuration() }, false);
     if (c == nullptr) return false;
     muteWithUndo (*nt, false);
     muteWithUndo (t, true);

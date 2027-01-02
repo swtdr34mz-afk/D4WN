@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 swtdr34mz - D4WN */
 /* TRACK while the song plays: the playhead drags its light behind it, and what it plays right now flares up. */
+#include "ClipWave.h"
 #include "Views.h"
 #include "Glow.h"
 
@@ -84,15 +85,13 @@ void Arrange::paintGlow (Graphics& g)
                 if (it == thumbs.end() || it->second == nullptr || at >= cl) continue;
                 const float back = 90.0f;
                 g.reduceClipRegion (Rectangle<float> (x - back, body.getY(), back, body.getHeight()).toNearestInt());
-                const auto pos = c->getPosition();
-                const te::TimeRange heard (te::TimePosition() + pos.getOffset(), pos.getLength());
                 const float gain = juce::Decibels::decibelsToGain (ac->getGainDB());
                 auto shine = [&] (Colour k, float a) { g.setGradientFill (ColourGradient (k.withAlpha (0.0f), x - back, 0, k.withAlpha (a), x, 0, false)); };
                 shine (col, 0.38f); g.fillRect (body);
                 shine (col.interpolatedWith (Colours::white, 0.25f).withMultipliedSaturation (1.3f), 0.75f);   /* its halo: the same wave, a little bigger */
-                it->second->drawChannels (g, body.toNearestInt(), heard, gain * 1.45f);
+                clipwave::draw (g, *it->second, *ac, body, gain * 1.45f);
                 shine (Colours::white, 1.0f);
-                it->second->drawChannels (g, body.toNearestInt(), heard, gain);
+                clipwave::draw (g, *it->second, *ac, body, gain);
                 continue;
             }
             const bool steps = dynamic_cast<te::StepClip*> (c) != nullptr;

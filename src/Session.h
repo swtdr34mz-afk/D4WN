@@ -148,14 +148,18 @@ public:
     double externalMs (te::AudioTrack&) const;                          /* how late the synth answers */
     void setExternalMs (te::AudioTrack&, double);
     Array<te::AudioTrack*> unheardExternals() const;                    /* what an export would miss: it cannot hear them */
-    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {});   /* plays the song once and keeps their sound */
+    /* what is played for it: the song from its first beat to its last note, only the loop, or from the playhead until STOP (a synth that plays its own sequencer
+       has no notes here, and nobody knows where it ends). Auto: the song when there are notes, else the loop, else until STOP. What was recorded elsewhere stays */
+    enum ExternalPart { extAuto, extSong, extLoop, extOpen };
+    void recordExternals (const Array<te::AudioTrack*>&, std::function<void()> then = {}, ExternalPart = extAuto);   /* plays it once and keeps their sound */
+    static double lastNoteOf (te::AudioTrack&);                         /* where its clips of notes end, in seconds; 0: there are none */
     te::AudioTrack* externalSound (te::AudioTrack&) const;              /* the track with its recorded sound */
     void setExternalLive (te::AudioTrack&, bool live);                  /* the synth itself, or its recorded sound */
     void measureExternal (te::AudioTrack&);                             /* finds externalMs by itself */
     struct ExternalJob { virtual ~ExternalJob() = default; bool measures = false; te::EditItemID track; float progress = 0; virtual bool isOn (te::EditItemID) const = 0; };
     std::unique_ptr<ExternalJob> externalJob;                           /* runs right now: a recording or a measurement */
     void stopExternalJob();
-    bool placeExternalSound (te::AudioTrack&, const File&);             /* (External.cpp) */
+    bool placeExternalSound (te::AudioTrack&, const File&, double from = 0, double length = 0, bool whole = true);   /* (External.cpp) */
     void tendExternals();                                               /* a few times a second: channel, delay, ports that come and go */
     static bool isDawPortName (const String&);
     /* RECORD A SYNTH (Copycat.cpp): C0PYC4T plays and records it, so that it can become a plugin */
@@ -320,6 +324,10 @@ public:
     bool songFromTemplate (const File& tpl, const File& parent, const String& name);
     String templateOfSong() const;                                    /* the name of the template it was started from, or "" */
     String whatIsMissing();
+    /* over the tracks: MUTE and SOLO of every track at once; off, and once more as it was before */
+    bool anyMuted() const, anySolo() const; void allMutes(), allSolos();
+    void setReading (bool); void setWriting (bool);                   /* READ: does the automation move the knobs; WRITE (AUTO): are knobs written */
+    Array<te::EditItemID> mutesBefore, solosBefore;
     StringArray soloed() const;                                       /* the tracks and groups on SOLO: while there is one, all others are silent */
     void soloOff();
     void newSong();
@@ -572,6 +580,7 @@ public:
     void exportStems (const File& folder);
     void bounceInPlace (te::AudioTrack&);
     void renderPiece (const File& wav, te::TimeRange, std::function<void (const File&)> done);   /* a stretch of the song as you hear it (BL1ND) */
+    bool stillMaking() const;                                   /* warped and stretched clips whose file is not there yet */
     bool exporting() const { return renderHandle != nullptr || ! renderQueue.empty() || renderHold != nullptr; }
     void cancelExport();
     bool revealExports = true;
@@ -627,6 +636,7 @@ public:
     void mixReadAgainForTest() { mixState.reset(); mixScan(); }
     void mixForgetAllForTest() { mixState.reset(); }
     static PropertiesFile& controllerSettings();
+    static Array<te::AutomatableParameter*> mainKnobs (te::Plugin*);      /* the eight that matter on this instrument, as a controller gets them */
     /* LIVE's clips into the arrangement, all from one bar on: the first from here where their tracks have room. Returns that beat, -1: nothing */
     double slotsToArrangement (const Array<te::Clip*>&, double fromBeat);
     int onStopMode() const;            /* 0: back to the start (default), 1: back to where PLAY began, 2: stay */
@@ -655,6 +665,8 @@ public:
     void restoreSolo();
     std::vector<std::unique_ptr<te::Edit>> mergeEdits;   /* the small edits MERGE renders from; they go when the queue is done */
     std::deque<RenderJob> renderQueue;
+    static File madeFile (te::AudioClipBase&);                  /* the file the engine makes of a warped or reversed clip; none: it plays its recording */
+    int renderWaits = 0;
     std::shared_ptr<te::EditRenderer::Handle> renderHandle;
     std::unique_ptr<te::Edit::ScopedRenderStatus> renderHold;   /* the edit stays off the audio device for the whole queue */
     String renderLabel;
@@ -752,6 +764,7 @@ public:
     void eraseClip (te::Clip&);
     static bool healHalves (te::Clip& left, te::Clip& right);    /* two halves of one cut, nothing moved in between: one clip again */
     void colourClips (Colour);                                   /* transparent: back to the track's colour */
+    void colourClip (te::Clip&, Colour);                         /* only this one, and nobody is told (a sweep over many) */
     static Colour clipColour (const te::Clip&, Colour fallback);
     void stretchClip (te::Clip&, double newLengthBeats);         /* MIDI: notes scale; audio: tempo changes, pitch stays */
     /* RANGE: a time span over some tracks */
@@ -781,6 +794,7 @@ public:
     /* SWING for MIDI clips: the off-beat notes of the grid come later (0 = straight, 1 = full triplet feel) */
     void swingClips (double grid, double amount);
     void quantizeClips (double grid);
+    int quantizeNotes (te::MidiClip&, const Array<te::MidiNote*>&, double grid);      /* how many it moved */
     /* AUTO Q: recordings land on the grid by themselves. Grid 0 = the editor's grid */
     bool autoQuantize() const;
     void setAutoQuantize (bool);
@@ -791,9 +805,11 @@ public:
     static String gridName (double beats);
     /* MIDI timing: you hear the click late by the sound card's delay and play to it - a recording is moved back by that
        much (plus an extra you set in SETUP), so it lands where you heard it */
-    void applyMidiTiming();
+    void applyMidiTiming(); void applyAudioTiming();
     int midiTimingExtraMs() const;
     void setMidiTimingExtraMs (int);
+    int audioTimingExtraMs() const;                      /* audio recordings this much earlier: for a sound card that tells a wrong delay */
+    void setAudioTimingExtraMs (int);
     double midiTimingMs() const;                          /* what is taken off now, in ms */
     std::vector<const void*> recNotesBefore;
     std::vector<const void*> chordNotesBefore; int chordTakeSlot = 0; bool chordTakeOn = false;
@@ -841,6 +857,7 @@ public:
     void applyRecMode();
     void landTake();               /* what was just played becomes part of what is there */
     void afterTake();
+    void playNewest (te::AudioTrack&); bool recordsAudio() const;      /* (sound: what it does after a take; is an audio track armed?) */
 public:
     bool countingIn() const { return countInTo >= 0; }
     int countInBeatsLeft() const;

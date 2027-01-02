@@ -198,9 +198,9 @@ private:
               "Six notes go out, D4WN hears when they come back and sets TIME. Choose a short, hard sound on the synth first", [this] { return working() && s.externalJob->measures; },
               [this] { if (auto* t = track(); t != nullptr && ! asleep()) s.measureExternal (*t); }, HOT(), 15.0f);
 
-        chip ({ 44, 540, 330, 56 }, [this] { return working() && ! s.externalJob->measures ? String ("RECORDING  -  STOP") : sound() != nullptr ? String ("RECORD IT AGAIN") : String ("RECORD ITS SOUND"); },
-              "Plays the song once and keeps what comes back, dry, on a track of its own. For an export, for more synths than you have, or for the day the synth is not there",
-              [this] { return working() && ! s.externalJob->measures; }, [this] { if (working()) { s.stop(); return; } if (auto* t = track()) s.recordExternals ({ t }); }, HOT(), 15.0f, [this] { return ! forPlugin(); });
+        chip ({ 44, 540, 330, 56 }, [this] { return working() && ! s.externalJob->measures ? String ("RECORDING  -  STOP") : String ("RECORD ITS SOUND"); },
+              "Plays the song, the loop, or from the playhead until you press STOP, and keeps what comes back, dry, on a track of its own. What you recorded elsewhere in the song stays",
+              [this] { return working() && ! s.externalJob->measures; }, [this] { recordMenu(); }, HOT(), 15.0f, [this] { return ! forPlugin(); });
         chip ({ 394, 540, 150, 56 }, [] { return String ("LIVE"); }, "The synth itself plays", [this] { auto* t = track(); return t != nullptr && sound() != nullptr && ! t->isMuted (false); },
               [this] { if (auto* t = track()) s.setExternalLive (*t, true); }, ON(), 15.0f, [this] { return sound() != nullptr && ! forPlugin(); });
         chip ({ 552, 540, 190, 56 }, [] { return String ("RECORDED"); }, "Its recorded sound plays, the synth can be switched off", [this] { auto* t = track(); return t != nullptr && sound() != nullptr && t->isMuted (false); },
@@ -216,6 +216,21 @@ private:
         chip ({ 44, 540, 330, 56 }, [] { return String ("SHOW C0PYC4T"); }, "Its window: CHECK, START, and how far it is", [] { return true; }, [this] { if (auto* t = track()) s.lendToCopycat (*t); }, HOT(), 15.0f, [this] { return forPlugin() && lent(); });
         chip ({ 394, 540, 250, 56 }, [] { return String ("DONE"); }, "C0PYC4T goes and the synth plays this track again. Is it still recording? Press STOP in its window first, then it packs what it has", [] { return false; },
               [this] { if (auto* t = track()) s.takeFromCopycat (*t); }, ON(), 15.0f, [this] { return forPlugin() && lent(); });
+    }
+
+    /* one answer: at once. With LOOP on there are more, and nobody can know which one is meant */
+    void recordMenu()
+    {
+        if (working()) { s.stop(); return; }
+        auto* t = track(); if (t == nullptr || asleep()) return;
+        auto& tr = s.edit->getTransport(); const bool notes = Session::lastNoteOf (*t) > 0, loop = tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.05;
+        if (! loop || ! s.externalIsThere (*t) || ! s.externalHears (*t)) { s.recordExternals ({ t }); return; }
+        PopupMenu m; SafePointer<ExternalView> safe (this); auto& ts = s.edit->tempoSequence; auto barOf = [&] (te::TimePosition at, double back) { return String (bars::at (*s.edit, jmax (0.0, ts.toBeats (at).inBeats() - back)).index + 1); };
+        auto go = [safe] (Session::ExternalPart part) { return [safe, part] { if (safe != nullptr) if (auto* x = safe->track()) safe->s.recordExternals ({ x }, {}, part); }; };
+        const auto a = barOf (tr.getLoopRange().getStart(), -0.01), b = barOf (tr.getLoopRange().getEnd(), 0.01);
+        m.addSectionHeader ("RECORD ITS SOUND"); m.addItem (a == b ? "The loop: bar " + a : "The loop: bars " + a + " to " + b, go (Session::extLoop));
+        if (notes) m.addItem ("The whole song, all of its notes", go (Session::extSong));
+        m.addItem ("From the playhead until STOP (its own sequencer)", go (Session::extOpen)); m.showMenuAsync (PopupMenu::Options().withMousePosition());
     }
 
     bool ready() const { auto* t = track(); return t != nullptr && got && there() && hears() && s.copycatSynth (*t).isNotEmpty(); }

@@ -1,6 +1,36 @@
 # Changes
 
 ## Unreleased
+- PHONE LINK: your phone is part of D4WN now. Click PHONE at the bottom right, scan the code, done: no app, no cable, only the same Wi-Fi. It has five pages:
+  - MIX: every fader with its meter, MUTE and SOLO, the MASTER. Use all your fingers at once
+  - LIVE: start clips and scenes, and play the effects (filter, stutter, tape stop ...) with a finger that moves
+  - SOUND: the knobs of the synth you are on, and pads or a piano to play it. On a drum track the pads are its drums. The pads stay in your scale
+  - REC: a big record button to keep beside the microphone, with count-in, click, UNDO and ONCE MORE (throws the last take away and records again). You can also type or dictate what you want: "bass 3 dB down"
+  - SHOW: put the phone on a stand and your song is a skyline at dusk that moves with the music, or bars, or a wave. With bar, part and chord, and what comes next
+- PHONE LINK is off until you click it, stays in your own network and lets in only phones that scanned your code. Up to eight at once
+- D4WN looks different: tidy, and lit like a city at night. Buttons that belong together share one dark field and have no frames. Only what is switched on glows, like a neon tube, and every function has its own colour
+- The transport is at the bottom now, as in Cubase: PLAY, STOP, LOOP, REC, the display with position, tempo and CPU, then PRE, CLICK, AUTO Q, AUTO, DUCK and KEYS. They stay where they are, on or off. The small arrow beside a button opens a menu about this one button: what PLAY does while the song plays, where the playhead goes after STOP, how a recording lands, how long the count-in is ...
+- The tools are in the bar at the top, in the middle, with SNAP, Q and FOLLOW. The song has one row less above it. FILE, SETUP and PRO are at the left, the rooms at the right
+- WARP, a new tool at the top (key 0): a hit in a recording came too late? Take it and pull it where it belongs, the sound around it gives way and the pitch stays. Right-click a clip with it: every hit goes onto the grid at once. Double-click a pin and it is out again
+- HAND (key 9): take the song and move it. The middle mouse button does the same with every tool, in BEAT too
+- COLOUR: pick a colour in the bar, then click clips or sweep over them. Clips that are marked get a colour at once. 18 colours
+- MUTE, SOLO, READ and WRITE for all tracks at once, over the track names. MUTE and SOLO are lit while a track is muted or on solo: one click and everything is heard, one more and it is as before. READ off: the automation waits and your knobs stay where you put them
+- Recording audio is new inside. Recordings land where you played them, to the sample: in a loop, with a count-in, punched in while the song plays. Before, a recording in a loop could be late, doubled, in pieces or empty
+- Recording audio in a LOOP: every round is kept and the newest one is heard, the older ones are in the lanes below the clip. One UNDO takes the whole recording back. Loops down to half a second work
+- SETUP > RECORDING has AUDIO TIMING: some sound cards tell a wrong delay, then recordings are always late or early by the same amount. Move them, 2 ms a click
+- EXTERNAL SYNTH, RECORD ITS SOUND: with LOOP on it asks what you want: the loop, the whole song, or from the playhead until you press STOP. The last one is for synths with a sequencer of their own. What you recorded elsewhere on the track stays, no more dragging clips into new tracks
+- Fixed: a recording was lost when a MIDI device was plugged in or woke up in the middle of it
+- Fixed: exports began 2 ms late, and recordings lay 2 ms beside the song, when the limiter of the MASTER was off
+- Fixed: the mouse wheel did not scroll the pages of SETUP, only with the mouse on a button
+- Stretched recordings (Alt + the right edge of a clip) sound better: D4WN has its own time stretch now. Every hit lands exactly where it belongs, before it could be up to 40 ms early or get lost
+- Fixed: the colours in a clip's right-click menu did nothing
+- Fixed: a trimmed recording showed and played a bit of what was cut off when it was stretched
+- Fixed: an export right after stretching a clip could still have the old sound in it
+- CRATE: every loop of your song in one place, like records in a crate. It is at the right, beside INSTRUMENTS and CONTROL ROOM. You see the notes of each loop, its name and how often it plays in the song. Click to hear it, drag it into the song, double-click to name it ("Verse Bass", "Hook Drums"), and every copy gets the name. What you delete in the song stays in the crate
+- QUANTIZE has a button in NOTES, with the grid beside it. It takes the notes you picked, or all of them when none is picked. Q, Ctrl+Q and Alt+Q all do it. In TRACK the picked clips jump onto the grid, chopped audio too. Triplets are new: 1/8T and 1/16T
+- AUTO Q puts recordings on 1/16 unless you choose another grid. Before, it took the grid of the song, and in a new song that is 1/4
+- Dawn hears everything now. She dances to whatever comes out of D4WN, also when you press PLAY in a plugin like DICHT while the song stands still, or when you play yourself. She finds the tempo and the beat on her own
+- Fixed: UNDO could get stuck when the MIX room had been opened just before
 
 ## 17.6
 - K1T has a MASTER now: all lanes together through a filter and a compressor, at the bottom right of its panel. FILTER is one knob, the middle is off, to the left the highs go, to the right the lows. COMP holds the kit together, PUNCH says how much of each hit gets through first, MIX puts the dry kit beside it
