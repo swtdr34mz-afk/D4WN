@@ -101,6 +101,7 @@ static int run (MainView& v, const StringArray& args)
             else { se.selectTrack (base); se.addEffect (*base, d); for (auto* q : base->pluginList) if (auto* x = dynamic_cast<te::ExternalPlugin*> (q)) if (x->desc.name == d.name) p = x; }
             if (! ok (p != nullptr, d.name + " is in the song")) continue;
             const auto key = pictureOf (d); PluginPhotos::get().of (key);
+            if (! v.floats.isEmpty()) { v.floats.clear(); wait (300); }      /* the one before has a window of its own, and that stays in front */
             const auto t0 = Time::getMillisecondCounter();
             openPluginWindow (*p); wait (900);
             ownWindow (v); wait (300);      /* it does not fit into the zone: as somebody would */
