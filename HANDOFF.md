@@ -9,6 +9,10 @@
 Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD A SYNTH with C0PYC4T, lent MIDI ports), HANDOFF-to-11.6.md (panel pictures, BEAT link, MIDI ports and SYNC, the STAGE of LIVE, the robot), HANDOFF-to-10.5.md
 (city, mixer, mastering, SAY IT, FOLLOW, BodyFx, D1GG3R, BL1ND, F1N1SH, cards, two keyboards, plugin search), HANDOFF-to-9.2.md (older).
 
+## State, 2.1.2027
+- 17.7 is out: PHONE LINK, CRATE, the two bars, WARP / HAND / COLOUR, recording audio, external synths. Not tried: a real sound card, a real external synth, a real phone.
+- Next, offered: the keys inside MIX, LIVE and the inspector in the look of the bars (`theme::cap` still has the halo); PHONE easier to find, it is only a small word at the bottom right.
+
 ## State, 28.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
 - After 12.7: the wave while recording (src/ui/LiveWave.h, in TRACK `paintLiveWave`, BEAT, LIVE slots), one click on a track only selects, double-click opens its synth (`openLower`), PLAY and STOP each with its own answer (`onPlayMode`), Del goes on to the next track, songs brought back stay "not saved" (`restoreAutosave`).
@@ -91,6 +95,9 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 - `Session::monitor()` is an undo step of its own ("monitor") and `stepBack` goes past it.
 ## REAL SYNTHS ON THE INTERFACE
 - The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
+
+## PICTURES OF THE ROOMS
+- `D4WN --shot x.png 1 1600 960 x docpics` makes all of them in one go, of the same song (src/TestDocPics.h): docs/*.png here, manuals/d4wn on the homepage. Run it after every change to the look.
 
 ## LIT KEYS OF THE BARS
 - All drawn by `theme::flat` (Theme.cpp): no light around the key, the tube 3 to 4 px above the lower edge (wanted, 2.1.2027). Don't bring the halo back.

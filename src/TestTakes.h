@@ -143,6 +143,8 @@ struct TakesTest
             auto panelIn = [&] (FloatPanel& f) { AudioProcessorEditor* ed = nullptr; std::function<void (Component&)> look = [&] (Component& c) { for (auto* k : c.getChildren()) { if (auto* x = dynamic_cast<AudioProcessorEditor*> (k)) ed = x; else look (*k); } }; look (f); return ed; };
             tv.popOut.onClick(); wait (900);
             auto* f = v.floats.getLast(); ok (f != nullptr && f->isOnDesktop() && f->isShowing() && v.floats.size() == 1, "FLOAT is a window of its own");
+            ok (tv.lowerTab() == TrackView::pluginT && tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty(), "SOUND stays open, with a card for it (" + tv.docked.away + ")");
+            click (*ts[0]); wait (400); ok (tv.docked.shown() == instrumentOf (*ts[0]), "a click on the next track shows its sound"); click (*t); wait (400); ok (tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty(), "and on its own track the card again");
             if (f != nullptr && f->isOnDesktop())
             {
                 const auto main = v.getScreenBounds(); const Rectangle<int> there (main.getRight() - 300, 200, 640, 520);
@@ -152,9 +154,22 @@ struct TakesTest
                 f->setSize (330, 210); wait (500); ok (whole(), "as small as the plugin gets, never cut off: " + f->getScreenBounds().toString()); f->setBounds (there); f->keepPlace(); wait (300);
                 sound (*ts[0]); ok (tv.docked.shown() == instrumentOf (*ts[0]) && editorNow() != nullptr, "another track shows its own below");
                 sound (*t); ok (v.floats.size() == 1 && tv.docked.shown() == nullptr && tv.docked.away.isNotEmpty() && whole(), "its own track: it stays where it is, the zone says so (" + tv.docked.away + ")");
-                f->onClose(); wait (300); ok (v.floats.isEmpty(), "closed"); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "then its track shows it below again");
+                f->onClose(); wait (500); ok (v.floats.isEmpty() && tv.docked.shown() == p && editorNow() != nullptr, "closed: it is in D4WN again at once"); sound (*ts[0]); sound (*t); ok (tv.docked.shown() == p && editorNow() != nullptr, "then its track shows it below again");
                 tv.popOut.onClick(); wait (700); f = v.floats.getLast(); ok (f != nullptr && f->getScreenBounds() == there, "FLOAT opens it where it was" + (f != nullptr ? " (" + f->getScreenBounds().toString() + ")" : String()));
                 if (f != nullptr) { f->onDock (p); wait (600); ok (v.floats.isEmpty() && tv.docked.shown() == p && editorNow() != nullptr, "DOCK BACK"); }
+                /* OWN WINDOW (where a panel has no room): the same window as FLOAT. And a plain one of the system stays as well, whatever is clicked (#562) */
+                sound (*t); tv.docked.popBtn.onClick(); wait (700); ok (v.floats.size() == 1 && ! p->windowState->isWindowShowing(), "OWN WINDOW is FLOAT's");
+                if (! v.floats.isEmpty()) { v.floats.getLast()->onClose(); wait (300); }
+                sound (*t); ok (tv.docked.shown() == p, "it is below, to be taken out"); tv.docked.clear(); p->showWindowExplicitly(); tv.isElsewhere (*p); wait (700);
+                auto stays = [&] (const String& what) { ok (p->windowState->isWindowShowing() && tv.docked.shown() != p, "a plain window stays open: " + what); };
+                stays ("just opened");
+                click (*t); wait (400); stays ("its track clicked");
+                se.selectTrack (t); tv.openSound(); wait (400); stays ("SOUND (" + tv.docked.away + ")");
+                sound (*ts[0]); ok (tv.docked.shown() == instrumentOf (*ts[0]), "another track shows its own below"); stays ("another track"); click (*t); wait (400); stays ("its track, with SOUND open (" + tv.docked.away + ")");
+               #if JUCE_WINDOWS
+                ok (nativeOwnerOf (p->windowState->pluginWindow->getWindowHandle()) == v.getPeer()->getNativeHandle(), "a plain window belongs to D4WN's: it never goes behind it");
+               #endif
+                static_cast<DocumentWindow*> (p->windowState->pluginWindow.get())->closeButtonPressed(); wait (500); ok (tv.docked.shown() == p && editorNow() != nullptr, "closed: its track shows it in D4WN again");
                 FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey());
             }
             /* a plugin goes while its panel is kept */

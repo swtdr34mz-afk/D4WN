@@ -5,6 +5,11 @@
 - Fixed: the FILTER of LIVE clicked when you pulled it over the middle, from low-pass to high-pass, with the mouse too
 - The first knob on the phone and on your controller is the filter's cutoff now, also on synths whose oscillators have a frequency of their own (REEVES, KONSEQUENT 73, OBERBÜRGERMEISTER). Before it could be the pitch of an oscillator
 
+## 17.8
+- Fixed: a plugin's own window closed or went behind D4WN when you clicked on a track. It stays open and in front now, until you close it. OWN WINDOW, where a panel has no room, opens the same window as FLOAT: it remembers its place, and DOCK BACK brings it in again
+- FLOAT and OWN WINDOW: SOUND stays open below, it does not jump to NOTES any more. Click through the tracks and each one shows its sound there. Close a plugin's window and it is back in D4WN at once
+- BEAT: every drum's row can be hidden. Right-click its name > Hide this drum, or Drums shown for the whole list: a click shows or hides one. What is in a hidden row still plays. Before, a drum you had put there by mistake stayed
+
 ## 17.7
 - PHONE LINK: your phone is part of D4WN now. Click PHONE at the bottom right, scan the code, done: no app, no cable, only the same Wi-Fi. It has five pages:
   - MIX: every fader with its meter, MUTE and SOLO, the MASTER. Use all your fingers at once

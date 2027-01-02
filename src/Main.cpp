@@ -26,6 +26,7 @@ int d4wnColourOnScreen (void* window);
 #include "TestEars.h"
 #include "TestCrate.h"
 #include "TestTools.h"
+#include "TestDocPics.h"
 #include "TestAudioRec.h"
 #include "TestMidiTake.h"
 #include "TestIdea.h"
@@ -4589,6 +4590,7 @@ private:
             if (args.contains ("phonelink")) selfTestFails += PhoneTest { v }.run();      /* PHONE LINK, with a stand-in phone */
             for (auto& x : args) if (x.startsWith ("phoneserve=")) selfTestFails += PhoneTest { v }.serve (x.substring (11).getIntValue());
             if (args.contains ("audiorec")) selfTestFails += AudioRecTest { v }.run();      /* recording a microphone or a synth onto an audio track, and an external synth part by part */
+            if (args.contains ("docpics")) selfTestFails += DocPics { v }.run();      /* the pictures of the manual: no test */
             if (args.contains ("handtools")) selfTestFails += ToolsTest { v }.run();      /* HAND, WARP, COLOUR, and MUTE / SOLO / READ / WRITE for every track */
             if (args.contains ("crate")) selfTestFails += CrateTest { v }.run();      /* the CRATE */
             if (args.contains ("dawnhears")) selfTestFails += earsTest (v);      /* Dawn dances to what comes out, not only to PLAY */
