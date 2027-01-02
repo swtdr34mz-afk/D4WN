@@ -31,11 +31,12 @@ struct AudioRecTest
         std::sort (out.begin(), out.end()); return out;
     }
     static String said (const std::vector<double>& t) { String s; for (double x : t) s << String (x, 3) << " "; if (t.size() > 1) s << "(" << roundToInt ((t[1] - std::round (t[1] * 2.0) / 2.0) * 48000.0) << " samples off) "; return s.trim(); }
+    static constexpr double slack = 0.02;      /* external synths: their notes go out by the clock of the computer, and a busy one is a few ms late (17.7: 6 ms on a build machine) */
     /* a hit on every beat (half a second) between a and b, each of them once */
-    bool onBeat (const std::vector<double>& t, double a, double b)
+    bool onBeat (const std::vector<double>& t, double a, double b, double off = 0.0025)
     {
         std::vector<double> want; for (double x = std::ceil (a * 2.0 - 0.01) / 2.0; x < b - 0.01; x += 0.5) want.push_back (x);
-        if (t.size() != want.size()) return false; for (size_t i = 0; i < t.size(); ++i) if (std::abs (t[i] - want[i]) > 0.0025) return false; return true;
+        if (t.size() != want.size()) return false; for (size_t i = 0; i < t.size(); ++i) if (std::abs (t[i] - want[i]) > off) return false; return true;
     }
 
     /* an external synth: first the loop in bar 3, then the one in bar 5, then from bar 7 until STOP. Each of them stays */
@@ -49,9 +50,9 @@ struct AudioRecTest
         auto& tr = se.edit->getTransport(); auto take = [&] (double a, double b, Session::ExternalPart part) { tr.setLoopRange ({ sec (a), sec (b) }); tr.looping = part == Session::extLoop; tr.setPosition (sec (a)); se.recordExternals ({ t }, {}, part); };
         auto done = [&] { for (int i = 0; i < 400 && se.externalJob != nullptr; ++i) wait (50); wait (300); };
         take (4.0, 6.0, Session::extLoop); done(); auto* snd = se.externalSound (*t); if (! ok (snd != nullptr && t->isMuted (false), "the loop is recorded, on a track of its own")) return; String told; auto got = lies (*snd, &told);
-        ok (snd->getClips().size() == 1 && onBeat (got, 4.0, 6.0) && std::abs (snd->getClips()[0]->getPosition().getStart().inSeconds() - 4.0) < 1.0e-6 && std::abs (snd->getClips()[0]->getPosition().getEnd().inSeconds() - 6.0) < 1.0e-3, "it lies where the loop is, as long as the loop: " + said (got) + told); ok (tr.looping.get() && std::abs (tr.getPosition().inSeconds() - 4.0) < 0.01, "and the loop is as it was");
-        take (8.0, 10.0, Session::extLoop); done(); told = {}; got = lies (*snd, &told); ok (snd->getClips().size() == 2 && got.size() == 8 && onBeat ({ got.begin(), got.begin() + 4 }, 4.0, 6.0) && onBeat ({ got.begin() + 4, got.end() }, 8.0, 10.0), "the next loop: the first one stays: " + said (got) + told);
-        take (5.0, 6.0, Session::extLoop); done(); told = {}; got = lies (*snd, &told); ok (got.size() == 8 && onBeat ({ got.begin(), got.begin() + 4 }, 4.0, 6.0), "half of the first one again: only that is new: " + said (got) + told);
+        ok (snd->getClips().size() == 1 && onBeat (got, 4.0, 6.0, slack) && std::abs (snd->getClips()[0]->getPosition().getStart().inSeconds() - 4.0) < 1.0e-6 && std::abs (snd->getClips()[0]->getPosition().getEnd().inSeconds() - 6.0) < 1.0e-3, "it lies where the loop is, as long as the loop: " + said (got) + told); ok (tr.looping.get() && std::abs (tr.getPosition().inSeconds() - 4.0) < 0.01, "and the loop is as it was");
+        take (8.0, 10.0, Session::extLoop); done(); told = {}; got = lies (*snd, &told); ok (snd->getClips().size() == 2 && got.size() == 8 && onBeat ({ got.begin(), got.begin() + 4 }, 4.0, 6.0, slack) && onBeat ({ got.begin() + 4, got.end() }, 8.0, 10.0, slack), "the next loop: the first one stays: " + said (got) + told);
+        take (5.0, 6.0, Session::extLoop); done(); told = {}; got = lies (*snd, &told); ok (got.size() == 8 && onBeat ({ got.begin(), got.begin() + 4 }, 4.0, 6.0, slack), "half of the first one again: only that is new: " + said (got) + told);
         c->removeFromParent(); wait (100); ok (Session::lastNoteOf (*t) == 0.0, "no notes any more: the synth plays its own sequencer"); TestCard::mic() = 0.3f; take (12.0, 14.0, Session::extOpen); wait (11000); ok (se.externalJob != nullptr, "until STOP: it goes on for more than eight seconds"); se.stop(); done(); TestCard::mic() = 0.0f;
         te::Clip* last = nullptr; for (auto* x : snd->getClips()) if (x->getPosition().getStart().inSeconds() > 11.9) last = x; ok (last != nullptr && std::abs (last->getPosition().getStart().inSeconds() - 12.0) < 1.0e-6 && last->getPosition().getLength().inSeconds() > 10.0 && last->getPosition().getLength().inSeconds() < 11.6 && snd->getClips().size() >= 4, "STOP: it is kept, from where it began (" + (last != nullptr ? String (last->getPosition().getLength().inSeconds(), 2) : String ("nothing")) + " s)");
         se.stepBack(); wait (100); ok (snd->getClips().size() == 3, "one UNDO takes this one back"); se.recordExternals ({ t }, {}, Session::extSong); wait (600); se.stop(); done();

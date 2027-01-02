@@ -84,6 +84,8 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## PHONE LINK (after 16.8)
 - src/PhoneServer.h the line (one port from 47720 on, HTTP page + WebSocket, key in the QR code, knows nothing of D4WN), src/PhoneLink.* what the phone is told (25 Hz) and what its hands do, res/phone.html the page (all five), src/ui/PhoneCard.h the card.
+- Values from a finger walk to their new place (`PhoneLink::walk / step`), as long as the finger took to get there; discrete ones are set at once. Test `phoneglide` listens for scratches: `phoneraw` = also as they came in, `plugins=/folder` = with VST3s, `synths` = only those.
+- Which eight knobs a phone and a controller get: `bestKnobs` in Session.cpp, word by word, the best word first. "eq" is in "frequency".
 - Everything a phone holds (notes, effects) is let go when it is gone or another song comes. A new action = one line in `PhoneLink::handle` and a button in the page. Fields that come from the phone are never trusted (ranges, track ids).
 - Test `phonelink` (TestPhone.h, app_phone); `phoneserve=90` plays a little song for a real browser, address in phone-url.txt. Not tried on a real phone: screen staying awake, firewalls of Windows and Mac.
 - `Session::monitor()` is an undo step of its own ("monitor") and `stepBack` goes past it.

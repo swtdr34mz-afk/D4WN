@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- PHONE LINK: knobs, faders and effects glide to where your finger is. Over a busy Wi-Fi the values arrive in big steps, and a plugin that does not smooth them itself could scratch
+- The first knob on the phone and on your controller is the filter's cutoff now, also on synths whose oscillators have a frequency of their own (REEVES, KONSEQUENT 73, OBERBÜRGERMEISTER). Before it could be the pitch of an oscillator
 
 ## 17.7
 - PHONE LINK: your phone is part of D4WN now. Click PHONE at the bottom right, scan the code, done: no app, no cable, only the same Wi-Fi. It has five pages:

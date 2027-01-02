@@ -40,8 +40,19 @@ public:
     int port() const { return server.port(); }
     String key() const;
     void tick() { timerCallback(); }
+    static inline bool rawForTest = false;      /* every value as it comes in: what it sounded like before it glided */
+    bool gliding() const { return ! ways.empty(); }
 
 private:
+    friend struct PhoneGlideTest;
+    /* a finger's places come in steps, 15 to 35 ms apart, over a busy Wi-Fi 100 ms and more. Set as they come, a fader, a filter or an effect jumps from one to the
+       next, and that scratches. So each value walks to its new place, for as long as the finger took to get there */
+    struct Way { const void* id; std::function<float()> get; std::function<void (float)> set; float from = 0, to = 0, last = 0; double start = 0, ms = 0, came = 0, gap = 0; };
+    std::vector<Way> ways;
+    void walk (const void* id, float to, std::function<float()> get, std::function<void (float)> set);
+    void walk (te::AutomatableParameter&, float normalised);
+    void step();
+    struct Walker : Timer { PhoneLink& o; explicit Walker (PhoneLink& p) : o (p) {} void timerCallback() override { o.step(); } } walker { *this };
     void timerCallback() override;
     void work();                       /* what came in since */
     void gone (int who);
