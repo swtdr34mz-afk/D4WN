@@ -90,6 +90,9 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## REAL SYNTHS ON THE INTERFACE
 - The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
 
+## PICTURES OF THE ROOMS
+- `D4WN --shot x.png 1 1600 960 x docpics` makes all of them in one go, of the same song (src/TestDocPics.h): docs/*.png here, manuals/d4wn on the homepage. Run it after every change to the look.
+
 ## LIT KEYS OF THE BARS
 - All drawn by `theme::flat` (Theme.cpp): no light around the key, the tube 3 to 4 px above the lower edge (wanted, 2.1.2027). Don't bring the halo back.
 - `theme::print` draws the menu arrow for a text that ends in " v". INSTRUMENTS has the keys of CRATE. Still in the old look (`theme::cap`, filled, with a halo): the keys inside MIX, LIVE, the inspector.
