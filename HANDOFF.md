@@ -9,6 +9,10 @@
 Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD A SYNTH with C0PYC4T, lent MIDI ports), HANDOFF-to-11.6.md (panel pictures, BEAT link, MIDI ports and SYNC, the STAGE of LIVE, the robot), HANDOFF-to-10.5.md
 (city, mixer, mastering, SAY IT, FOLLOW, BodyFx, D1GG3R, BL1ND, F1N1SH, cards, two keyboards, plugin search), HANDOFF-to-9.2.md (older).
 
+## State, 2.1.2027
+- 17.7 is out: PHONE LINK, CRATE, the two bars, WARP / HAND / COLOUR, recording audio, external synths. Not tried: a real sound card, a real external synth, a real phone.
+- Next, offered: the keys inside MIX, LIVE and the inspector in the look of the bars (`theme::cap` still has the halo); PHONE easier to find, it is only a small word at the bottom right.
+
 ## State, 28.12.2026
 - 11.7 (EXTERNAL SYNTH, RECORD A SYNTH) is out, with its post and the online manual.
 - After 12.7: the wave while recording (src/ui/LiveWave.h, in TRACK `paintLiveWave`, BEAT, LIVE slots), one click on a track only selects, double-click opens its synth (`openLower`), PLAY and STOP each with its own answer (`onPlayMode`), Del goes on to the next track, songs brought back stay "not saved" (`restoreAutosave`).
