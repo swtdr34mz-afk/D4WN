@@ -172,6 +172,26 @@ struct TakesTest
                 static_cast<DocumentWindow*> (p->windowState->pluginWindow.get())->closeButtonPressed(); wait (500); ok (tv.docked.shown() == p && editorNow() != nullptr, "closed: its track shows it in D4WN again");
                 FloatPanel::places().removeValue (FloatPanel (se, *p).placeKey());
             }
+            /* the same on a drum track (#562): a machine plays the pattern, its window is open, and every row of the track is clicked, in TRACK and in BEAT */
+            for (const bool plain : { false, true })
+            {
+                auto* d = se.addBeatTrack(); wait (300); se.setInstrument (*d, &all.getReference (all.size() - 1)); wait (1500);
+                auto* p = instrumentOf (*d); if (! ok (p != nullptr && se.isRack (*d), "a machine on a drum track")) break;
+                se.selectTrack (d); tv.showPlugin (*p); wait (700);
+                if (plain) { tv.docked.clear(); p->showWindowExplicitly(); tv.isElsewhere (*p); } else tv.popOut.onClick();
+                wait (700); int hits = 0; String gone;
+                auto there = [&] { return plain ? p->windowState->isWindowShowing() : v.floats.size() == 1 && v.floats.getLast()->shown() == p && v.floats.getLast()->isShowing(); };
+                auto hit = [&] (Component& c, Point<float> at, const String& what) { dynamic_cast<MouseListener&> (c).mouseDown (ev (c, at, at)); dynamic_cast<MouseListener&> (c).mouseUp (ev (c, at, at)); ++hits; wait (60); if (! there() && gone.isEmpty()) gone = what; };
+                for (int k = 0; k < 2; ++k)
+                {
+                    click (*ts[0]); wait (200); const auto r = arr.rowOf (se.tracks().indexOf (d));
+                    for (float x : { 40.0f, 70.0f, 260.0f, 420.0f, 700.0f }) hit (arr, { x, (float) r.getY() + 12.0f }, "TRACK at " + String (x));
+                }
+                v.setView (0); wait (400); auto& g = tv.beatGrid(); tv.setLower (TrackView::pluginT); g.ensure();
+                for (size_t i = 0; i < g.rows.size(); ++i) if (i < g.rows.size() && g.rows[i].t == d) for (float x : { 60.0f, (float) g.headW + 20.0f, (float) g.headW + 90.0f }) { g.scrollY = jmax (0, g.rows[i].y - 20); const auto y = (float) g.yOf (g.rows[i]) + 8.0f; hit (g, { x, y }, "BEAT, row " + String ((int) i) + " at " + String (x)); }
+                ok (gone.isEmpty() && hits > 15, String (plain ? "a plain window" : "FLOAT") + " of a drum track stays open, " + String (hits) + " clicks on the track, BEAT " + String (g.getWidth()) + " x " + String (g.getHeight()) + ", " + String ((int) g.rows.size()) + " rows" + (gone.isNotEmpty() ? ": gone after " + gone : String()));
+                v.setView (1); wait (300); v.floats.clear(); if (p->windowState->isWindowShowing()) p->windowState->closeWindowExplicitly(); se.deleteTrack (d); wait (300);
+            }
             /* a plugin goes while its panel is kept */
             click (*ts[0]); wait (300); se.deleteTrack (ts[1]); wait (500); ok (tv.docked.keptPanels() == ts.size() - 2, "its track is deleted: its panel too"); se.edit->undo(); wait (500);
         }
