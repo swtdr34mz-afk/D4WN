@@ -350,7 +350,7 @@ namespace
         }
     }
     constexpr const char* pageNames[] = { "AUDIO", "RECORDING", "PLUGINS", "CONTROLLERS", "SONGS", "LOOK", "HOLOGRAM" };
-    constexpr const char* pageSubs[]  = { "sound card, stop, panic", "MIDI timing, learned knobs", "find, open, windows", "keyboards, MIDI in and out", "where they are saved", "size, colour, graphics", "what she does, the tour" };
+    constexpr const char* pageSubs[]  = { "sound card, stop, panic", "timing, learned knobs", "find, open, windows", "keyboards, MIDI in and out", "where they are saved", "size, colour, graphics", "what she does, the tour" };
     constexpr const char* pageIntro[] = { "Everything between D4WN and your speakers.", "What you play lands where you played it.", "Your synths, drums and effects.",
                                           "Keyboards, pads and knobs, and what they do.", "Where your work lives on this computer.", "Easy to read, easy on the eyes, easy on the computer.",
                                           "She lives in the inspector. Tell her how to behave." };
