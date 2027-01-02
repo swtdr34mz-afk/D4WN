@@ -115,7 +115,6 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 
 //=============================================================================
 void nativeOwner (void* window, void* owner);      /* WinKeys.cpp */
-void* nativeOwnerOf (void* window);
 
 class PluginWindow : public juce::DocumentWindow, private juce::Timer
 {
