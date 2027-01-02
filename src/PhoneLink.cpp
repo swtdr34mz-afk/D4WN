@@ -55,7 +55,7 @@ PhoneLink::PhoneLink (Session& se, Live l) : s (se), live (std::move (l))
         Timer::callAfterDelay (1500, [this, ok = alive] { if (ok->load() && ! isOn()) setOn (true); });      /* (a phone that has the page open finds D4WN again) */
 }
 
-PhoneLink::~PhoneLink() { *alive = false; stopTimer(); server.stop(); songGoes(); }
+PhoneLink::~PhoneLink() { *alive = false; stopTimer(); walker.stopTimer(); ways.clear(); server.stop(); songGoes(); }
 
 String PhoneLink::key() const
 {
@@ -181,14 +181,14 @@ void PhoneLink::handle (int who, const var& m)
     /* ---- the mixer: as a fader of a controller moves it */
     if (a == "master")
     {
-        if (auto vp = s.edit->getMasterVolumePlugin()) { const float db = te::volumeFaderPositionToDB (v); vp->setVolumeDb (db); s.say ("MASTER  " + (db < -95.0f ? String ("-inf") : String (db, 1)) + " dB"); }
+        if (auto vp = s.edit->getMasterVolumePlugin()) { const float db = te::volumeFaderPositionToDB (v); if (vp->volParam != nullptr) walk (*vp->volParam, vp->volParam->valueRange.convertTo0to1 (te::decibelsToVolumeFaderPosition (db))); s.say ("MASTER  " + (db < -95.0f ? String ("-inf") : String (db, 1)) + " dB"); }
         return;
     }
     if (a == "vol" || a == "pan" || a == "mute" || a == "solo" || a == "arm" || a == "sel" || a == "cell" || a == "stoptrack")
     {
         auto* t = track (m["t"]); if (t == nullptr) return;
-        if (a == "vol") { if (auto* vp = t->getVolumePlugin()) { const float db = te::volumeFaderPositionToDB (v); vp->setVolumeDb (db); s.say (t->getName() + "  " + (db < -95.0f ? String ("-inf") : String (db, 1)) + " dB"); } }
-        else if (a == "pan") { if (auto* vp = t->getVolumePlugin()) vp->setPan (std::abs (v - 0.5f) < 0.03f ? 0.0f : v * 2.0f - 1.0f); }
+        if (a == "vol") { if (auto* vp = t->getVolumePlugin()) { const float db = te::volumeFaderPositionToDB (v); if (vp->volParam != nullptr) walk (*vp->volParam, vp->volParam->valueRange.convertTo0to1 (te::decibelsToVolumeFaderPosition (db))); s.say (t->getName() + "  " + (db < -95.0f ? String ("-inf") : String (db, 1)) + " dB"); } }
+        else if (a == "pan") { if (auto* vp = t->getVolumePlugin()) if (vp->panParam != nullptr) walk (*vp->panParam, vp->panParam->valueRange.convertTo0to1 (std::abs (v - 0.5f) < 0.03f ? 0.0f : v * 2.0f - 1.0f)); }
         else if (a == "mute") { t->setMute (! t->isMuted (false)); s.changed(); }
         else if (a == "solo") { t->setSolo (! t->isSolo (false)); s.changed(); }
         else if (a == "arm") { s.setArmed (*t, ! s.isArmed (*t)); s.changed(); }
@@ -207,7 +207,9 @@ void PhoneLink::handle (int who, const var& m)
         auto* pf = s.perform(); if (pf == nullptr) return;
         if (on)
         {
-            pf->uiX[i] = jlimit (0.0f, 1.0f, (float) (double) m["x"]); pf->uiY[i] = jlimit (0.0f, 1.0f, (float) (double) m["y"]);
+            const float x = jlimit (0.0f, 1.0f, (float) (double) m["x"]), y = jlimit (0.0f, 1.0f, (float) (double) m["y"]); const te::Plugin::Ptr keep (pf);
+            if (! pf->uiHeld[i]) { ways.erase (std::remove_if (ways.begin(), ways.end(), [&] (const Way& w) { return w.id == &pf->uiX[i] || w.id == &pf->uiY[i]; }), ways.end()); pf->uiX[i] = x; pf->uiY[i] = y; }      /* (the finger comes down: right there) */
+            else for (auto [at, to] : { std::pair { &pf->uiX[i], x }, std::pair { &pf->uiY[i], y } }) { auto* a = at; walk (a, to, [keep, a] { return a->load(); }, [keep, a] (float f) { a->store (f); }); }
             pf->until[i] = 0; pf->uiHeld[i] = true; fx[who].insert (i);
         }
         else { pf->uiHeld[i] = false; fx[who].erase (i); }
@@ -221,7 +223,7 @@ void PhoneLink::handle (int who, const var& m)
         if (i < 0 || i >= perPage || at >= all.size()) return;
         /* the name has to fit: the track may have been changed here while the finger was still on the knob there */
         if (m["n"].toString().isNotEmpty() && m["n"].toString() != all[at]->getParameterName()) return;
-        all[at]->setNormalisedParameter (v, sendNotification);
+        walk (*all[at], v);
         return;
     }
     if (a == "page") { const int n = jmax (1, (knobs().size() + perPage - 1) / perPage); knobPage = ((knobPage + (i < 0 ? -1 : 1)) % n + n) % n; return; }
@@ -266,13 +268,42 @@ void PhoneLink::say (int, const String& text, bool doIt)
     server.tell (("{\"k\":\"said\",\"s\":\"" + kind + "\",\"q\":" + Out::quote (text) + ",\"w\":" + Out::quote (words) + "}").toStdString());
 }
 
+/* ------------------------------------------------------------------------------------ gliding --- */
+void PhoneLink::walk (te::AutomatableParameter& p, float to)
+{
+    const te::AutomatableParameter::Ptr keep (&p); auto set = [keep] (float f) { keep->setNormalisedParameter (f, sendNotification); };
+    if (p.isDiscrete()) { set (to); return; }      /* (a switch has nothing in between) */
+    walk (&p, to, [keep] { return keep->getCurrentNormalisedValue(); }, set);
+}
+void PhoneLink::walk (const void* id, float to, std::function<float()> get, std::function<void (float)> set)
+{
+    if (rawForTest) { set (to); return; }
+    const double now = Time::getMillisecondCounterHiRes();
+    auto it = std::find_if (ways.begin(), ways.end(), [id] (const Way& w) { return w.id == id; });
+    if (it == ways.end()) { ways.push_back ({ id, std::move (get), std::move (set) }); it = ways.end() - 1; it->came = now - 20.0; it->last = it->get(); }
+    it->from = it->get(); it->to = to; it->start = now; it->gap = jmax (jmin (now - it->came, 110.0), it->gap * 0.8); it->ms = jlimit (15.0, 120.0, it->gap * 1.15); it->came = now;      /* (a busy Wi-Fi: nothing for a while, then several at once - the long way is still to go) */
+    if (! walker.isTimerRunning()) walker.startTimer (4);
+}
+void PhoneLink::step()
+{
+    const double now = Time::getMillisecondCounterHiRes();
+    for (size_t i = 0; i < ways.size();)
+    {
+        auto& w = ways[i]; const bool there = now >= w.start + w.ms;
+        const bool taken = std::abs (w.get() - w.last) > 1.0e-4f && w.from != w.get();      /* somebody else moves it: a hand here, the automation */
+        if (! taken) { const float v = there ? w.to : w.from + (w.to - w.from) * (float) ((now - w.start) / w.ms); if (v != w.last) w.set (v); w.last = w.get(); }
+        if (taken || (there && now > w.came + 250.0)) ways.erase (ways.begin() + (std::ptrdiff_t) i); else ++i;      /* (kept for a moment: the next place of the same finger knows how long it took) */
+    }
+    if (ways.empty()) walker.stopTimer();
+}
+
 /* ------------------------------------------------------------------------------------ telling --- */
 void PhoneLink::songGoes()
 {
     for (auto& [who, held] : notes) { for (int n : held) s.keysNote (n, false); held.clear(); }
     if (s.edit != nullptr) for (auto& [who, held] : fx) { if (! held.empty()) if (auto* pf = s.perform()) for (int i : held) pf->uiHeld[i] = false; held.clear(); }
     for (auto& m : ms) if (m->from != nullptr) m->from->removeClient (m->client);
-    ms.clear(); noMaster();
+    ms.clear(); noMaster(); ways.clear(); walker.stopTimer();
     listenTo (nullptr); songSeen.clear(); recTook = recWas = false; knobPage = 0;
 }
 

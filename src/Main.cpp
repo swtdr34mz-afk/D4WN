@@ -56,6 +56,7 @@ int d4wnColourOnScreen (void* window);
 #include "PluginScan.h"
 #include "SwitchTest.h"
 #include "TestCrackle.h"
+#include "TestPhoneGlide.h"
 #include "Robot.h"
 
 #if D4WN_FILM
@@ -4599,6 +4600,7 @@ private:
             if (args.contains ("templates")) selfTestFails += templatesTest (v);      /* FILE > Save as template, MINE on the start screen */
             if (args.contains ("zoomcost")) selfTestFails += CrackleTest::zoomCost (v);
             if (args.contains ("zoneplugins")) selfTestFails += CrackleTest::zonePlugins (v, args);
+            if (args.contains ("phoneglide")) { PhoneGlideTest t { v }; t.args = args; selfTestFails += t.run(); }      /* a finger on the phone must not scratch */
             if (args.contains ("crackle")) selfTestFails += CrackleTest::run (v, args);   /* clicking around while a song plays: TestCrackle.h */
             if (args.contains ("hands")) selfTestFails += testHands (v, args);   /* takes, Del, a new track, notes from a track: TestTakes.h */
             if (args.contains ("inputs")) selfTestFails += testInputs (v, args);   /* real synths on the sound card's inputs: TestInputs.h */

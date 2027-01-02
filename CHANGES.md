@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- PHONE LINK: knobs, faders and effects glide to where your finger is. Over a busy Wi-Fi the values arrive in big steps, and a plugin that does not smooth them itself could scratch
+- Fixed: the FILTER of LIVE clicked when you pulled it over the middle, from low-pass to high-pass, with the mouse too
+- The first knob on the phone and on your controller is the filter's cutoff now, also on synths whose oscillators have a frequency of their own (REEVES, KONSEQUENT 73, OBERBÜRGERMEISTER). Before it could be the pitch of an oscillator
 
 ## 17.8
 - Fixed: a plugin's own window closed or went behind D4WN when you clicked on a track. It stays open and in front now, until you close it. OWN WINDOW, where a panel has no room, opens the same window as FLOAT: it remembers its place, and DOCK BACK brings it in again

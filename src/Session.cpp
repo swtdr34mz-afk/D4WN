@@ -5899,23 +5899,32 @@ static Array<te::AutomatableParameter*> bestKnobs (te::Plugin* p, const StringAr
     auto all = p->getAutomatableParameters();
     for (auto& id : prefer)
         for (auto* a : all) if (a->paramID == id && out.size() < 8) out.addIfNotAlreadyThere (a);
-    static const char* groups[][4] = { { "cutoff", "freq", "filter", nullptr }, { "reso", "emph", "peak", nullptr },
-                                       { "env amt", "env amount", "contour", "env depth" }, { "attack", nullptr, nullptr, nullptr },
-                                       { "decay", nullptr, nullptr, nullptr }, { "sustain", nullptr, nullptr, nullptr },
-                                       { "release", nullptr, nullptr, nullptr }, { "drive", "dist", "sat", "level" } };
+    /* word by word, the best one first: a synth has its oscillators before its filter, and "Osc 1 Freq" got the knob that belongs to the cutoff */
+    struct Group { StringArray words, not_; };
+    static const StringArray noFilter { "osc", "lfo", "mod ", "amt", "amount", "ratio", "type", "mode", "key", "track", "env", " eg", " eq", "eq ", "hpf", "high pass", "highpass", "hp ", "low cut", "fx", "delay", "reverb", "chorus" };
+    static const std::vector<Group> groups {
+        { { "cutoff", "cut off", "lpf freq", "lp freq", "filter freq", "filter 1 freq", "vcf freq", "flt freq", "frequency", "freq", "filter" }, noFilter }, { { "reso", "emph", "peak" }, { "hpf", "fx" } },
+        { { "env amt", "env amount", "eg amt", "eg amount", "env depth", "contour", "env mod", "filter env" }, { "attack", "decay", "sustain", "release", "pitch", "osc", "hpf" } },
+        { { "attack" }, {} }, { { "decay" }, { "delay", "reverb" } }, { { "sustain" }, {} }, { { "release" }, {} }, { { "drive", "dist", "satur", "level" }, { "dry level", "wet level" } } };
     for (auto& g : groups)
-        for (auto* a : all)
+    {
+        te::AutomatableParameter* best = nullptr;
+        for (auto& w : g.words)
         {
-            const auto n = a->getParameterName().toLowerCase();
-            bool hit = false;
-            for (auto* w : g) if (w != nullptr && n.contains (w)) hit = true;
-            if (hit && out.size() < 8 && ! out.contains (a)) { out.add (a); break; }
+            for (auto* a : all)
+            {
+                const auto n = a->getParameterName().toLowerCase(); if (! n.contains (w) || out.contains (a)) continue;
+                bool no = false; for (auto& x : g.not_) no = no || n.contains (x); if (! no) { best = a; break; }
+            }
+            if (best != nullptr) break;
         }
+        if (best != nullptr && out.size() < 8) out.add (best);
+    }
     for (auto* a : all)
     {
         if (out.size() >= 8) break;
         const auto n = a->getParameterName().toLowerCase();
-        if (n.contains ("bypass") || n.contains ("program") || n.contains ("midi cc") || n.startsWith ("cc ") || n.contains ("wet") || n.contains ("enabled")) continue;
+        if (n.contains ("bypass") || n.contains ("program") || n.contains ("midi cc") || n.startsWith ("cc ") || n.contains ("wet") || n == "dry level" || n.contains ("enabled")) continue;
         out.addIfNotAlreadyThere (a);
     }
     return out;
