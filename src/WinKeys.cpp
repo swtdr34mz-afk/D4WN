@@ -322,6 +322,7 @@ void nativeToFront (void* window)
 }
 
 /* a window that belongs to another one: always in front of it, wherever it stands, minimised with it, no button of its own in the taskbar */
+void* nativeOwnerOf (void* window) { return (void*) GetWindow ((HWND) window, GW_OWNER); }
 void nativeOwner (void* window, void* owner) { SetWindowLongPtrW ((HWND) window, GWLP_HWNDPARENT, (LONG_PTR) owner); }
 
 bool pressRealSpace()

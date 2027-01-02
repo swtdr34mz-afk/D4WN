@@ -202,7 +202,12 @@ private:
     /* POPULATE: this drum on every so many beats (from "first" on), in every pattern in sight. what: see populateMenu */
     void populate (Row, double every, double first);
     void populateMenu (PopupMenu&, Row);
-    void drumsMenu (PopupMenu&, Row);    /* a machine played by MIDI: which drums have a row */
+    void drumsMenu (PopupMenu&, Row);    /* which drums have a row: a click shows or hides one */
+    /* the drums of a track you do not want to see: LSNARE = the pattern's lane of that name (not its number: lanes move up when one goes, and
+       another machine has other drums), N38 = the note 38. Only the rows go, what is in them plays on */
+    static String rowKey (te::AudioTrack&, Row::Kind, int ch);
+    static StringArray hiddenRows (const te::AudioTrack&);
+    void showRow (te::EditItemID track, Row::Kind, int ch, bool on);
     void showVel (const Row&, const Step&, float);
     bool strong (double beat) const;
     int stepInBar (double beat) const { return roundToInt ((beat - bars::floorTo (*s.edit, beat)) * 4.0); }

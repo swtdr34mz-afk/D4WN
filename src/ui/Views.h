@@ -108,6 +108,8 @@ inline File audioOpeningFile() { return d4wnHome().getChildFile ("audio-opening.
 void installPluginSpaceHook (std::function<void()>);
 void keysToD4wnOnly (bool);
 class FloatPanel;
+std::function<void (te::Plugin&)>& windowGoneHook();            /* MainView: a plugin's own window was closed */
+std::function<ComponentPeer*()>& mainPeerHook();                /* MainView: D4WN's own window */
 std::function<void (te::Plugin*)>& floatPluginHook();   /* MainView: open a plugin in a floating window */
 std::function<bool (te::Plugin&)>& floatFrontHook();    /* MainView: it floats already: to the front with it (false: it does not) */   /* WinKeys.cpp: KEYS on - the note letters do not reach plugin windows */
 void pollPluginSpace();   /* WinKeys.cpp: SPACE while a plugin window holds the focus */   /* Windows: Space is PLAY even inside a plugin's panel */
@@ -1364,12 +1366,14 @@ public:
         startTimer (150);
         addChildComponent (popBtn);
         popBtn.onClick = [this] {
+            if (onOut && ! onItsOwn) { onOut(); return; }
             te::Plugin::Ptr p = plugin;
             clear();
             checkFit();
             repaint();
             if (onGone) onGone();
-            if (p != nullptr) p->showWindowExplicitly();
+            if (p == nullptr) return;
+            p->showWindowExplicitly();
         };
     }
     ~DockedPlugin() override { everywhere().removeFirstMatchingValue (this); clear(); }
@@ -1378,12 +1382,15 @@ public:
     static void letGo (AudioProcessor&);
     bool onItsOwn = false;               /* in a window of its own: a card in D4WN does not lie over it */
     String away;                         /* nothing here, because this plugin has a window of its own */
+    bool awayPlain = false;              /* (a plain one of the system: it has no DOCK BACK) */
+    te::Plugin* awayOf = nullptr;        /* (only to compare) */
     int keptPanels() const { return (int) kept.size(); }
     bool bare = false;                   /* it stands beside the song: no surface around it, only an edge */
     int widthAt (int height) const;      /* how wide the zone has to be for this panel at this height (0: nothing here) */
     /* how much the panel is bigger than its room: some do not get any smaller */
     Point<int> tooMuch() const { return editor == nullptr ? Point<int>() : Point<int> (jmax (0, editor->getWidth() + 16 - getWidth()), jmax (0, editor->getHeight() + 16 - getHeight())); }
     static std::function<bool()>& covered() { static std::function<bool()> f; return f; }      /* is a card in front of everything? */
+    std::function<void()> onOut;         /* OWN WINDOW: the same as FLOAT (not set: a plain window) */
     std::function<void()> onGone;        /* the plugin was taken off its track (or went to its own window) */
     std::function<void (te::Plugin&)> onSwapped;   /* the track got another instrument: this one */
     Session* session = nullptr;          /* for the K1T's own panel */
@@ -1578,6 +1585,7 @@ public:
     bool showPlugin (te::Plugin&);       /* the plugin's own panel in the lower zone */
     te::Plugin* openPlugin() const { return lower == pluginT ? docked.shown() : nullptr; }   /* the one that is on show there */
     void closePlugin();
+    void isBack (te::Plugin&);           /* its own window was closed: here again, if the zone is still waiting for it */
     void isElsewhere (te::Plugin&);      /* its panel floats: the zone says so instead of showing another track's */
     void keysStayHere();                 /* a plugin's panel takes the keyboard as it opens: back to where it was */
     void setTool (int t) { arrange.setTool (t); }

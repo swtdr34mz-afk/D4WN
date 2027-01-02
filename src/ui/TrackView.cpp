@@ -2762,14 +2762,17 @@ TrackView::TrackView (Session& s, Host& h) : s_ (s), arrange (s, h), grid (s, h)
     sizeBtn.onClick = [this] { sizeMenu(); };
     popOut.text = "FLOAT";
     popOut.setTooltip ("Take this plugin into a window of its own: drag it by its title, onto your second screen too, size it at its corner. It opens there again next time. DOCK BACK brings it here");
+    /* SOUND stays open: a click on the next track shows its sound there, the one outside stands on its card. It jumped to NOTES before, and who
+       goes from synth to synth by the names of the tracks was thrown out each time (#562) */
     auto takeOut = [this] (bool ownWindow) {
         te::Plugin::Ptr p = docked.shown();
         docked.clear();
-        setLower (notesNow());
-        if (p == nullptr) return;
+        if (p == nullptr) { setLower (notesNow()); return; }
         if (! ownWindow && floatPluginHook()) floatPluginHook() (p.get());
         else p->showWindowExplicitly();
+        isElsewhere (*p);
     };
+    docked.onOut = [takeOut] { takeOut (false); };
     popOut.onClick = [takeOut] { takeOut (false); };
     popOut.onRightClick = [this, takeOut] {
         PopupMenu m;
@@ -3102,10 +3105,17 @@ void TrackView::closePlugin()
     if (lower == 3) setLower (notesNow());
 }
 
+void TrackView::isBack (te::Plugin& p)
+{
+    if (lower != pluginT || docked.shown() != nullptr || docked.awayOf != &p) return;
+    if (p.windowState != nullptr && p.windowState->isWindowShowing()) return;      /* (from one window into another) */
+    if (! pluginsDocked() || p.getOwnerTrack() == nullptr || ! showPlugin (p)) closePlugin();
+}
+
 void TrackView::isElsewhere (te::Plugin& p)
 {
     if (lower != pluginT) return;
-    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.repaint();
+    docked.show (nullptr); docked.away = p.getName().toUpperCase(); docked.awayOf = &p; docked.awayPlain = p.windowState != nullptr && p.windowState->isWindowShowing(); docked.repaint();
     setLower (pluginT);
 }
 

@@ -114,7 +114,9 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 };
 
 //=============================================================================
-class PluginWindow : public juce::DocumentWindow
+void nativeOwner (void* window, void* owner);      /* WinKeys.cpp */
+
+class PluginWindow : public juce::DocumentWindow, private juce::Timer
 {
 public:
     bool keyPressed (const KeyPress& k) override
@@ -130,6 +132,8 @@ public:
     static std::unique_ptr<Component> create (te::Plugin&);
 
     void show();
+    void stayInFront();
+    void timerCallback() override { stayInFront(); }
 
     void setEditor (std::unique_ptr<te::Plugin::EditorComponent>);
     te::Plugin::EditorComponent* getEditor() const         { return editor.get(); }
@@ -187,7 +191,12 @@ private:
         if (updateStoredBounds) storeSize();
     }
     void moved() override;
-    void userTriedToCloseWindow() override          { plugin.windowState->closeWindowExplicitly(); }
+    void userTriedToCloseWindow() override
+    {
+        te::Plugin::Ptr p (&plugin);
+        plugin.windowState->closeWindowExplicitly();      /* (this window is gone now) */
+        MessageManager::callAsync ([p] { if (windowGoneHook()) windowGoneHook() (*p); });
+    }
     void closeButtonPressed() override              { userTriedToCloseWindow(); }
     float getDesktopScaleFactor() const override    { return 1.0f; }
 
@@ -226,6 +235,7 @@ PluginWindow::PluginWindow (te::Plugin& plug)
 
 PluginWindow::~PluginWindow()
 {
+    stopTimer();
     updateStoredBounds = false;
     plugin.edit.flushPluginStateIfNeeded (plugin);
     setEditor (nullptr);
@@ -234,8 +244,20 @@ PluginWindow::~PluginWindow()
 void PluginWindow::show()
 {
     setVisible (true);
+    stayInFront();
     toFront (false);
     setBoundsConstrained (getBounds());
+}
+
+/* in front of D4WN, not of other programs: a click into the song laid D4WN over it, and the window seemed closed (#562) */
+void PluginWindow::stayInFront()
+{
+   #if JUCE_WINDOWS
+    if (auto* main = mainPeerHook() ? mainPeerHook()() : nullptr; main != nullptr && getPeer() != nullptr && main != getPeer()) nativeOwner (getWindowHandle(), main->getNativeHandle());
+   #elif JUCE_MAC
+    setAlwaysOnTop (Process::isForegroundProcess());
+    startTimer (400);
+   #endif
 }
 
 void PluginWindow::setEditor (std::unique_ptr<te::Plugin::EditorComponent> newEditor)

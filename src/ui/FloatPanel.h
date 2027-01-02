@@ -5,6 +5,7 @@
 
 #include "Views.h"
 void nativeOwner (void* window, void* owner);      /* WinKeys.cpp */
+void* nativeOwnerOf (void* window);
 
 class FloatPanel : public Component, private Timer
 {
