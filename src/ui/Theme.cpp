@@ -203,12 +203,12 @@ void flat (Graphics& g, Rectangle<float> r, bool on, bool hot, Colour light)
 {
     if (on)
     {
-        const float k = (calm() ? 0.45f : 1.0f) * (0.92f + 0.10f * breath());
-        for (auto [e, a] : { std::pair { 1.0f, 0.34f }, { 2.5f, 0.17f }, { 4.5f, 0.08f } }) { g.setColour (light.withAlpha (a * k)); g.drawRoundedRectangle (r.expanded (e), 4.0f + e, e > 1.0f ? 2.2f : 1.0f); }
         g.setColour (theme::dark (0xff07080b)); g.fillRoundedRectangle (r, 4.0f);
         g.setGradientFill (ColourGradient (light.withAlpha (0.20f), 0, r.getY(), light.withAlpha (0.58f), 0, r.getBottom(), false)); g.fillRoundedRectangle (r, 4.0f);      /* the tube is at the lower edge, its light climbs */
         g.setColour (light.withAlpha (0.75f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
-        g.setColour (light.interpolatedWith (Colours::white, 0.55f)); g.fillRoundedRectangle (r.withTrimmedTop (r.getHeight() - 2.5f).reduced (6.0f, 0).translated (0, -1.0f), 1.0f);
+        /* the tube: clear of the frame, with the dark of the key below it. No light around the key (asked for: a tester found the glow too much and the tube on the edge) */
+        const float up = r.getHeight() < 25.0f ? 3.0f : 4.0f;
+        g.setColour (light.interpolatedWith (Colours::white, 0.55f)); g.fillRoundedRectangle ({ r.getX() + 7.0f, std::round (r.getBottom() - up) - 2.0f, r.getWidth() - 14.0f, 2.0f }, 1.0f);
     }
     else if (hot) { g.setColour (Colours::white.withAlpha (0.075f)); g.fillRoundedRectangle (r, 4.0f); }
 }

@@ -90,6 +90,9 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 ## REAL SYNTHS ON THE INTERFACE
 - The MIDI clock counts on when the graph is built anew (engine patch "the clock goes on"): never let `MidiOutputDeviceInstance::prepareToPlay` reset it. Self-test `inputs` (TestInputs.h, app_inputs): ticks and live sound while tracks are picked, and the card + TRACK > AUDIO INPUT with 32 inputs.
 
+## LIT KEYS OF THE BARS
+- All drawn by `theme::flat` (Theme.cpp): no light around the key, the tube 3 to 4 px above the lower edge (wanted, 2.1.2027). Don't bring the halo back.
+
 ## RECORDING AUDIO (1.1.2027, a user's report: wild things in a loop, late, external synth overwrites)
 - The engine cut looped takes from the playhead and the blocks' time, several ways wrong; all in tools/engine_patch.cmake (WaveInputDevice.cpp: `d4wnLead`, `d4wnRounds`, first block, punch-in in a loop). Never correct a place once more in Session.cpp.
 - `Session::afterTake()` sorts the takes (newest heard, older in lanes, REPLACE / ONE TAKE remove), its UNDO step stays open for the engine's late changes (`afterTakeStep`, `stepBack`).
