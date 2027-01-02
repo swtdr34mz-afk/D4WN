@@ -9,8 +9,9 @@
 class TestCard : public AudioIODeviceType
 {
 public:
-    static constexpr double rate = 48000.0;
-    static constexpr int block = 256, inDelay = 300, outDelay = 420;      /* samples; inDelay counts the block itself */
+    /* (D4WN_CARD="44100 441": the same tests with another card, its rate and its buffer) */
+    static inline const double rate = [] { const double r = StringArray::fromTokens (SystemStats::getEnvironmentVariable ("D4WN_CARD", {}), " ", {})[0].getDoubleValue(); return r > 8000.0 ? r : 48000.0; }();
+    static inline const int block = [] { const int b = StringArray::fromTokens (SystemStats::getEnvironmentVariable ("D4WN_CARD", {}), " ", {})[1].getIntValue(); return b >= 16 ? b : 256; }(), inDelay = block + 44, outDelay = block + 164;      /* samples; inDelay counts the block itself */
 
     struct Synth
     {
@@ -101,7 +102,7 @@ private:
         {
             AudioBuffer<float> in (2, block), out (2, block);
             const double start = Time::getMillisecondCounterHiRes(), ms = 1000.0 / rate;
-            static constexpr int way = inDelay + outDelay; std::vector<float> past ((size_t) (way + block), 0.0f);      /* (what went out, the last of it) */
+            const int way = inDelay + outDelay; std::vector<float> past ((size_t) (way + block), 0.0f);      /* (what went out, the last of it) */
             for (int64 n = 0; ! threadShouldExit(); ++n)
             {
                 const double due = start + (double) (n * block) * ms;

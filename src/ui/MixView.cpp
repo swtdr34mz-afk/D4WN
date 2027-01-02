@@ -561,6 +561,7 @@ public:
             segChan = seg (chanH);
             segSends = useSends ? seg (sH) : Rectangle<int>();
             numSlots = jlimit (0, 8, (segIns.getHeight() - headH - 2) / slotH);
+            if (numSlots == 0) segIns = {};      /* (a low window: no heading over an empty box) */
             slotTop = segIns.getY() + headH + 2;
             if (t != nullptr) assistBtn.setBounds (segChan.withHeight (headH).removeFromRight (50).reduced (2, 1));
             auto c = segChan.withTrimmedTop (headH + 4).reduced (3, 0);

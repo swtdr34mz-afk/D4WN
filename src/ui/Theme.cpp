@@ -265,6 +265,15 @@ void print (Graphics& g, const String& s, Rectangle<float> r, Justification j, f
 {
     g.setFont (font (h * 1.08f, true));
     g.setColour (c);
+    if (lines == 1 && s.endsWith (" v"))      /* a menu opens here: the same arrow as in the bars, not a letter */
+    {
+        const String t = keys (s.dropLastCharacters (1).trimEnd());
+        const float aw = 7.0f, gap = 5.0f, w = jmin (r.getWidth() - aw - gap, std::ceil (GlyphArrangement::getStringWidth (font (h * 1.08f, true), t)) + 1.0f), all = w + gap + aw;
+        const float x = j.testFlags (Justification::left) ? r.getX() : j.testFlags (Justification::right) ? r.getRight() - all : r.getCentreX() - all * 0.5f;
+        g.drawFittedText (t, Rectangle<float> (x, r.getY(), w, r.getHeight()).toNearestInt(), Justification::centredLeft, 1, 0.9f);
+        const float ax = x + w + gap, ay = r.getCentreY(); Path p; p.addTriangle (ax, ay - 1.5f, ax + aw, ay - 1.5f, ax + aw * 0.5f, ay + 2.5f);
+        g.setColour (c.withMultipliedAlpha (0.85f)); g.fillPath (p); return;
+    }
     g.drawFittedText (keys (s), r.toNearestInt(), j, lines, 0.9f);
 }
 

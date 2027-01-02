@@ -3240,10 +3240,10 @@ void InstrumentZone::layoutTiles()
         for (int row = 0; row < rows; ++row)
         {
             if (row > 0) top.removeFromTop (4);
-            auto tr = top.removeFromTop (24).toFloat();
+            auto tr = top.removeFromTop (28).toFloat().reduced (3.0f, 3.0f);      /* (the field around them, as in CRATE beside it) */
             const int here = jmin (across, tabs.size() - row * across);
             const float tw = tr.getWidth() / (float) here;
-            for (int i = 0; i < here; ++i) tabRects.add (tr.removeFromLeft (tw).reduced (2, 0));
+            for (int i = 0; i < here; ++i) tabRects.add (tr.removeFromLeft (tw));
         }
     }
     top.removeFromTop (6);
@@ -3296,20 +3296,24 @@ void InstrumentZone::paint (Graphics& g)
     g.fillAll (theme::dark (0xff0c0d10));
     g.setColour (Colour (0x14ffffff));
     g.drawVerticalLine (0, 0, (float) getHeight());
+    for (int i = 0, n; i < tabRects.size(); i += n)      /* the same keys as in the bars, a field for every row */
+    {
+        auto row = tabRects[i]; for (n = 1; i + n < tabRects.size() && std::abs (tabRects[i + n].getY() - row.getY()) < 1.0f; ++n) row = row.getUnion (tabRects[i + n]);
+        theme::group (g, row.expanded (3.0f));
+    }
     for (int i = 0; i < tabRects.size(); ++i)
     {
         const bool lit = tabs[i] == tab && search.isEmpty();   /* (a search looks through all of them) */
-        g.setColour (lit ? theme::GLOW.withAlpha (0.16f) : Colour (0x0affffff));
-        g.fillRoundedRectangle (tabRects[i], 5.0f);
-        theme::print (g, tabs[i], tabRects[i], Justification::centred, 11.0f, lit ? theme::GLOW : theme::DIM);
+        theme::flat (g, tabRects[i].toNearestInt().toFloat().reduced (1.0f), lit, false, theme::GLOW);
+        theme::print (g, tabs[i], tabRects[i], Justification::centred, 10.5f, theme::flatInk (lit, false, theme::GLOW));
     }
     for (auto& c : chips)
     {
         const bool on = c.id == shelf && search.isEmpty(), drop = c.id == dropChip;
-        g.setColour (drop ? theme::GLOW.withAlpha (0.35f) : on ? theme::GLOW.withAlpha (0.2f) : Colour (0x10ffffff));
-        g.fillRoundedRectangle (c.r, 11.0f);
-        if (on || drop) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (c.r.reduced (0.5f), 11.0f, 1.0f); }
-        theme::print (g, c.text, c.r, Justification::centred, 11.0f, c.id == -1 ? Colour (0xffffc94a) : on ? theme::TEXT : theme::DIM);
+        const auto key = c.r.toNearestInt().toFloat();
+        if (on && ! drop) theme::flat (g, key, true, false, theme::GLOW);
+        else { g.setColour (drop ? theme::GLOW.withAlpha (0.35f) : Colour (0x10ffffff)); g.fillRoundedRectangle (key, 4.0f); if (drop) { g.setColour (theme::GLOW.withAlpha (0.7f)); g.drawRoundedRectangle (key.reduced (0.5f), 4.0f, 1.0f); } }
+        theme::print (g, c.text, c.r, Justification::centred, 10.5f, c.id == -1 ? Colour (0xffffc94a) : theme::flatInk (on, false, theme::GLOW));
     }
     Graphics::ScopedSaveState ss (g);
     g.reduceClipRegion (getLocalBounds().withTrimmedTop (topH - 4));

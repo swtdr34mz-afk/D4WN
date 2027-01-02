@@ -92,13 +92,14 @@ Where every part lives: docs/history/HANDOFF-to-11.7.md (EXTERNAL SYNTH, RECORD 
 
 ## LIT KEYS OF THE BARS
 - All drawn by `theme::flat` (Theme.cpp): no light around the key, the tube 3 to 4 px above the lower edge (wanted, 2.1.2027). Don't bring the halo back.
+- `theme::print` draws the menu arrow for a text that ends in " v". INSTRUMENTS has the keys of CRATE. Still in the old look (`theme::cap`, filled, with a halo): the keys inside MIX, LIVE, the inspector.
 
 ## RECORDING AUDIO (1.1.2027, a user's report: wild things in a loop, late, external synth overwrites)
 - The engine cut looped takes from the playhead and the blocks' time, several ways wrong; all in tools/engine_patch.cmake (WaveInputDevice.cpp: `d4wnLead`, `d4wnRounds`, first block, punch-in in a loop). Never correct a place once more in Session.cpp.
 - `Session::afterTake()` sorts the takes (newest heard, older in lanes, REPLACE / ONE TAKE remove), its UNDO step stays open for the engine's late changes (`afterTakeStep`, `stepBack`).
 - A new list of MIDI devices waits for the end of a take (patch in DeviceManager.cpp): it took the graph and the recording with it.
 - External synths: `ExternalPart` (song, loop, open until STOP), `placeExternalSound` leaves what lies elsewhere.
-- Self-test `audiorec` (TestAudioRec.h, 5 min): a sound card whose output is cabled into its input (`TestCard::cable`), every mode, sample by sample. Run it after every change to recording, loop, count-in or the master. Not tried with a real sound card.
+- Self-test `audiorec` (TestAudioRec.h, 5 min): a sound card whose output is cabled into its input (`TestCard::cable`), every mode, sample by sample. Run it after every change to recording, loop, count-in or the master. Not tried with a real sound card. Other cards: `D4WN_CARD="44100 441"` (rate, buffer); ran with 64 to 2048 samples and 44.1 to 96 kHz, all exact.
 
 ## RECORDING MIDI
 - A take that begins before 0 (count-in at bar 1, punch-in a 16th early) was a 16th late in the engine: engine patch "no clip starts before the song". Never correct it once more in Session.cpp.
