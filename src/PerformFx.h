@@ -246,25 +246,30 @@ public:
             xyMix += ((hand[filter] ? 1.0f : 0.0f) - xyMix) * k * 2.0f;
             if (xyMix > 1.0e-4f)
             {
+                /* two filters side by side, each parked wide open while the hand is on the other half: one that was switched over in the middle clicked */
                 if ((i & 7) == 0)
                 {
-                    const float hz = xyFilter (xs[filter], svLow);
-                    svOpen = hz <= 0;
-                    svG = std::tan (3.14159265f * std::min (0.45f * sr, svOpen ? (svLow ? 18000.0f : 25.0f) : hz) / sr);
+                    bool low = true; const float hz = xyFilter (xs[filter], low), most = 0.45f * sr;
+                    svLow = low; svG[0] = std::tan (3.14159265f * std::min (most, low && hz > 0 ? hz : 18000.0f) / sr); svG[1] = std::tan (3.14159265f * std::min (most, ! low && hz > 0 ? hz : 25.0f) / sr);
                     svR = 1.0f / (0.7f + 7.0f * ys[filter] * ys[filter]);
                 }
+                svSide += ((svLow ? 0.0f : 1.0f) - svSide) * k * 2.0f;
                 float* io[2] = { &l, &r };
                 for (int c = 0; c < 2; ++c)
                 {
-                    float& a = svf[c * 2]; float& b = svf[c * 2 + 1];
-                    const float in = *io[c], hp = (in - (svR + svG) * a - b) / (1.0f + svG * (svG + svR)), bp = svG * hp + a, lp = svG * bp + b;
-                    a = svG * hp + bp; b = svG * bp + lp;
-                    float y = (svLow ? lp : hp) * (0.6f + 0.4f * std::min (1.0f, svR));      /* the peak takes no headroom */
+                    const float in = *io[c]; float way[2];
+                    for (int j = 0; j < 2; ++j)
+                    {
+                        float& a = svf[j * 4 + c * 2]; float& b = svf[j * 4 + c * 2 + 1]; const float g = svG[j];
+                        const float hp = (in - (svR + g) * a - b) / (1.0f + g * (g + svR)), bp = g * hp + a, lp = g * bp + b;
+                        a = g * hp + bp; b = g * bp + lp; way[j] = j == 0 ? lp : hp;
+                    }
+                    float y = (way[0] + (way[1] - way[0]) * svSide) * (0.6f + 0.4f * std::min (1.0f, svR));      /* the peak takes no headroom */
                     if (std::abs (y) > 1.0f) y = (y > 0 ? 1.0f : -1.0f) * (1.0f + std::tanh (std::abs (y) - 1.0f));
                     *io[c] = in + (y - in) * xyMix;
                 }
             }
-            else for (auto& z : svf) z = 0;
+            else { for (auto& z : svf) z = 0; svSide = xs[filter] > 0.5f ? 1.0f : 0.0f; }
 
             /* ECHO: dotted 1/8, fed only while held */
             echoIn += ((held[echo].load() ? 1.0f : 0.0f) - echoIn) * k;
@@ -525,7 +530,7 @@ private:
     int gateN = 0;
     /* the hand: where it is (smoothed), where it wants to be */
     float xs[numFx] {}, ys[numFx] {}, xt[numFx] {}, yt[numFx] {}; bool wasHand[numFx] {}, hand[numFx] {};
-    float svf[4] {}, svG = 0.1f, svR = 1.0f, xyMix = 0, crushBits = 0.3f; bool svLow = true, svOpen = false;
+    float svf[8] {}, svG[2] { 0.1f, 0.001f }, svR = 1.0f, svSide = 0, xyMix = 0, crushBits = 0.3f; bool svLow = true;
     float par[numFx][numPar] {};
     static constexpr float echoLen[5] = { 0.25f, 0.5f, 0.75f, 1.0f, 1.5f };
 

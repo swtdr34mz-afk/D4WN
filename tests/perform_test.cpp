@@ -167,6 +167,19 @@ int main()
         CHECK (h.length == 16 && h.blocks.size() == 2 && h.blocks[1].fx == 3 && h.blocks[1].start == 0.25 && h.blocks[1].len == 0.5 && std::abs (h.blocks[1].x0 - 0.125f) < 0.002f, "GRID: it is kept");
         for (auto* bad : { "", "x", "16;", "16;99,0,1,0,0,0,0", "16;1,-3,1,0,0,0,0", "1e9;1,0,1", ";;;;,,,,", "8;1,0,nan,0,0,0,0" }) CHECK (StageGrid::read (bad, PerformFx::numFx).blocks.empty(), "GRID: nonsense is left out");
     }
+    {   /* FILTER, a hand that goes over the middle and back: from low-pass to high-pass without a click (it was almost as loud as the tone) */
+        for (float res : { 0.3f, 0.9f })
+        {
+            PerformFx fx; fx.prepare (48000); const int f = PerformFx::filter; fx.play[f] = true; fx.held[f] = true; fx.px[f] = 0.08f; fx.py[f] = res; std::vector<float> out; double ph = 0;
+            for (int b = 0; b < 400; ++b)
+            {
+                const double t = b / 400.0; fx.px[f] = (float) (0.08 + 0.84 * (t < 0.5 ? 2 * t : 2 - 2 * t)); float fl[128], fr[128]; for (int i = 0; i < 128; ++i) { fl[i] = fr[i] = 0.2f * (float) std::sin (ph); ph += 6.283185307179586 * 220 / 48000; }
+                float* c[2] = { fl, fr }; fx.process (c, 2, 128); out.insert (out.end(), fl, fl + 128);
+            }
+            for (int k = 0; k < 3; ++k) { const double w = std::tan (3.141592653589793 * 1000 / 48000), q = 1.414, n = 1 / (1 + q * w + w * w), a1 = 2 * (w * w - 1) * n, a2 = (1 - q * w + w * w) * n; double x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (auto& v : out) { const double x = v, y = n * (x - 2 * x1 + x2) - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; v = (float) y; } }
+            float top = 0; for (size_t i = 4800; i < out.size(); ++i) top = std::max (top, std::abs (out[i])); CHECK (top < 0.2f * 0.003f, "FILTER: no click where low-pass becomes high-pass");
+        }
+    }
     std::printf (fails == 0 ? "perform: all good\n" : "perform: %d failed\n", fails);
     return fails == 0 ? 0 : 1;
 }
