@@ -4044,7 +4044,7 @@ void TrackView::Tools::paint (Graphics& g)
         {
             const bool on = arr.tool == t, hot = over == t;
             flat (g, r.reduced (1.0f), on, hot, SODIUM);
-            Arrange::toolIcon (g, t, r.withSizeKeepingCentre (18.0f, 18.0f), flatInk (on, hot, SODIUM));
+            Arrange::toolIcon (g, t, r.withSizeKeepingCentre (18.0f, 18.0f).translated (0, on ? -2.5f : 0.0f), flatInk (on, hot, SODIUM));      /* (lit: clear of the tube below it) */
         }
     if (const auto r = it[8].withSizeKeepingCentre (jmin (14.0f, it[8].getWidth() - 2.0f), 18.0f).translated (-2.5f, 0.0f); ! it[8].isEmpty())      /* the colour in the pot */
     {

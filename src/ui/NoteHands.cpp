@@ -561,8 +561,8 @@ void PianoRoll::paintTools (Graphics& g)
         if (r.isEmpty()) continue;
         const bool on = tool == t;
         const bool hot = r.contains (getMouseXYRelative().toFloat());
-        flat (g, r.reduced (0.5f), on, hot, SODIUM);
-        Arrange::toolIcon (g, t, r.withSizeKeepingCentre (17.0f, 17.0f), flatInk (on, hot, SODIUM));
+        flat (g, r.reduced (1.0f), on, hot, SODIUM);
+        Arrange::toolIcon (g, t, r.withSizeKeepingCentre (on ? 15.0f : 17.0f, on ? 15.0f : 17.0f).translated (0, on ? -2.5f : 0.0f), flatInk (on, hot, SODIUM));
     }
 }
 
